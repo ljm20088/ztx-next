@@ -266,32 +266,7 @@ class DocumentRuntimeBddTest {
     @Test
     fun `通用 Runtime 应按子表元数据校验明细字段`() {
         // Given：注册一个包含 Table 子表的普通 DocType。
-        val metadata =
-            MetadataRegistry.from(
-                JsonObject()
-                    .put("doctype", "Work Order")
-                    .put("name", "work_order")
-                    .put("table", "mfg.work_order")
-                    .put(
-                        "fields",
-                        JsonArray()
-                            .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
-                            .add(JsonObject().put("name", "tasks").put("type", "Table").put("target", "tasks")),
-                    ).put(
-                        "children",
-                        JsonArray().add(
-                            JsonObject()
-                                .put("name", "tasks")
-                                .put("table", "mfg.work_order_task")
-                                .put(
-                                    "fields",
-                                    JsonArray().add(
-                                        JsonObject().put("name", "description").put("type", "Text").put("required", true),
-                                    ),
-                                ),
-                        ),
-                    ),
-            )
+        val metadata = workOrderMetadata()
         val store = FakeDocumentStore()
         val runtime = DocumentRuntime(metadata, store)
 
@@ -316,32 +291,7 @@ class DocumentRuntimeBddTest {
     @Test
     fun `通用 Runtime 应拒绝缺少必填字段的子表明细`() {
         // Given：注册包含必填明细描述字段的 Work Order。
-        val metadata =
-            MetadataRegistry.from(
-                JsonObject()
-                    .put("doctype", "Work Order")
-                    .put("name", "work_order")
-                    .put("table", "mfg.work_order")
-                    .put(
-                        "fields",
-                        JsonArray()
-                            .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
-                            .add(JsonObject().put("name", "tasks").put("type", "Table").put("target", "tasks")),
-                    ).put(
-                        "children",
-                        JsonArray().add(
-                            JsonObject()
-                                .put("name", "tasks")
-                                .put("table", "mfg.work_order_task")
-                                .put(
-                                    "fields",
-                                    JsonArray().add(
-                                        JsonObject().put("name", "description").put("type", "Text").put("required", true),
-                                    ),
-                                ),
-                        ),
-                    ),
-            )
+        val metadata = workOrderMetadata()
         val store = FakeDocumentStore()
         val runtime = DocumentRuntime(metadata, store)
 
@@ -436,6 +386,38 @@ class DocumentRuntimeBddTest {
         assertEquals("REQUIRED", failure.code)
         assertEquals(0, store.createCalls)
     }
+
+    private fun workOrderMetadata(): MetadataRegistry =
+        MetadataRegistry.fromAll(
+            listOf(
+                JsonObject()
+                    .put("doctype", "Work Order")
+                    .put("name", "work_order")
+                    .put("table", "mfg.work_order")
+                    .put(
+                        "fields",
+                        JsonArray()
+                            .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
+                            .add(
+                                JsonObject()
+                                    .put("name", "tasks")
+                                    .put("type", "Table")
+                                    .put("target", "work_order_task"),
+                            ),
+                    ),
+                JsonObject()
+                    .put("doctype", "Work Order Task")
+                    .put("name", "work_order_task")
+                    .put("isChild", true)
+                    .put("table", "mfg.work_order_task")
+                    .put(
+                        "fields",
+                        JsonArray().add(
+                            JsonObject().put("name", "description").put("type", "Text").put("required", true),
+                        ),
+                    ),
+            ),
+        )
 
     private fun testExternalReferences(): ExternalReferenceRegistry =
         ExternalReferenceRegistry.of(
