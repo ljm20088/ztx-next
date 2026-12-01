@@ -148,7 +148,7 @@ class SchemaPlanner {
 
     private fun constraintsExist(connection: Connection, table: SchemaTable): List<String> =
         table.constraints.filterNot { sql ->
-            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\s*\(([^)]+)\)""").find(sql)
+            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\\s*\\(([^)]+)\\)""").find(sql)
                 ?: error("无法解析约束定义：$sql")
             val type = when (match.groupValues[1]) {
                 "PRIMARY KEY" -> "p"
@@ -156,50 +156,30 @@ class SchemaPlanner {
                 "FOREIGN KEY" -> "f"
                 else -> error("不支持的约束类型：$sql")
             }
-            val columns = match.groupValues[2].split(",").joinToString(",") { it.trim().removeSurrounding("\"") }
-            val target =
-                if (type == "f") {
-                    Regex("""REFERENCES\s+"([^"]+)"\."([^"]+)"\s*\(([^)]+)\)""", RegexOption.IGNORE_CASE)
-                        .find(sql)
-                        ?: error("无法解析外键目标：$sql")
-                } else {
-                    null
-                }
-            val targetClause =
-                if (target != null) {
-                    "AND rn.nspname = ? AND rt.relname = ? AND c.confdeltype = 'c' AND c.convalidated = true " +
-                        "AND (SELECT string_agg(a.attname, ',' ORDER BY keys.ordinality) " +
-                        "FROM unnest(c.confkey) WITH ORDINALITY AS keys(attnum, ordinality) " +
-                        "JOIN pg_attribute a ON a.attrelid = rt.oid AND a.attnum = keys.attnum) = ? "
-                } else {
-                    ""
-                }
+            val definition =
+                Regex("""CONSTRAINT\\s+"[^"]+"\\s+(.+)""").find(sql)?.groupValues?.get(1)
+                    ?: error("无法解析约束定义：$sql")
+            val normalizedDefinition =
+                definition.lowercase().filterNot(Char::isWhitespace).replace("\"", "")
             connection.prepareStatement(
-                "SELECT EXISTS (" +
-                    "SELECT 1 FROM pg_constraint c " +
-                    "JOIN pg_class t ON t.oid = c.conrelid " +
-                    "JOIN pg_namespace n ON n.oid = t.relnamespace " +
-                    "LEFT JOIN pg_class rt ON rt.oid = c.confrelid " +
-                    "LEFT JOIN pg_namespace rn ON rn.oid = rt.relnamespace " +
-                    "WHERE n.nspname = ? AND t.relname = ? AND c.contype = ? " +
-                    "AND (SELECT string_agg(a.attname, ',' ORDER BY keys.ordinality) " +
-                    "FROM unnest(c.conkey) WITH ORDINALITY AS keys(attnum, ordinality) " +
-                    "JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = keys.attnum) = ? " +
-                    targetClause +
-                    ")",
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM pg_constraint c
+                    JOIN pg_class t ON t.oid = c.conrelid
+                    JOIN pg_namespace n ON n.oid = t.relnamespace
+                    WHERE n.nspname = ?
+                      AND t.relname = ?
+                      AND c.contype = ?
+                      AND translate(lower(pg_get_constraintdef(c.oid)), ' "', '') = ?
+                      AND (c.contype <> 'f' OR c.convalidated = true)
+                )
+                """.trimIndent(),
             ).use { statement ->
                 statement.setString(1, table.schema)
                 statement.setString(2, table.table)
                 statement.setString(3, type)
-                statement.setString(4, columns)
-                if (target != null) {
-                    statement.setString(5, target.groupValues[1])
-                    statement.setString(6, target.groupValues[2])
-                    statement.setString(
-                        7,
-                        target.groupValues[3].split(",").joinToString(",") { it.trim().removeSurrounding("\"") },
-                    )
-                }
+                statement.setString(4, normalizedDefinition)
                 statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
             }
         }.map { sql -> sql.substringAfter("CONSTRAINT ").substringBefore(" ") }
