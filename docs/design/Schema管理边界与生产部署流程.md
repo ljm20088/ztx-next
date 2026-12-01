@@ -13,7 +13,7 @@ V2–V5 是原型早期建立的历史业务表基线。它们保持不可变；
 
 Flyway 与 Metadata Synchronizer 不应共同维护同一项后续业务结构变更：Flyway 负责平台级、系统级版本迁移；Metadata Synchronizer 负责 DocType 元数据驱动的表结构。
 
-## 2. 两种执行模式
+## 2. 执行模式
 
 开发环境默认：
 
