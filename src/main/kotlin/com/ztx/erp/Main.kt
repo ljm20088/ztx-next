@@ -45,6 +45,14 @@ fun main(args: Array<String>) {
     when (config.schemaSyncMode) {
         "apply" -> schemaSynchronizer.synchronize(metadataRegistry)
         "validate" -> schemaSynchronizer.validate(metadataRegistry)
+        "plan" -> schemaSynchronizer.diff(metadataRegistry).forEach { statement ->
+            println("[${statement.description}]")
+            if (statement.sql.isNotBlank()) println(statement.sql)
+        }
+    }
+
+    require(config.schemaSyncMode != "plan" || args.contains("--prepare")) {
+        "plan 模式只允许通过 --prepare 执行，不会启动应用服务"
     }
 
     // 部署任务只执行 Flyway 与 DocType Schema 准备，不启动 HTTP Server。
