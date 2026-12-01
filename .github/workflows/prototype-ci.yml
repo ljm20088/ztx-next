@@ -152,13 +152,13 @@ jobs:
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] in ("Concurrent Winner A", "Concurrent Winner B")'
           # 故意让子表写入失败，确认父单据与子表在同一事务中回滚。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT IF EXISTS ci_force_child_failure;"
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_force_child_failure CHECK (quantity >= 0);"
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_force_child_failure CHECK (unit_price <> 12345);"
           rollback_orders_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
-          rollback_payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-03","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":-1,"unit_price":10}]}' "$supplier_id" "$item_id")
+          rollback_payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-03","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":12345}]}' "$supplier_id" "$item_id")
           rollback_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-child-rollback.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$rollback_payload")
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_force_child_failure;"
           rollback_orders_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
-          if [ "$rollback_status" = "200" ] || [ "$rollback_orders_before" != "$rollback_orders_after" ]; then
+          if [[ "$rollback_status" == 2* ]] || [ "$rollback_orders_before" != "$rollback_orders_after" ]; then
             echo "子表写入失败后父单据未正确回滚：HTTP=$rollback_status before=$rollback_orders_before after=$rollback_orders_after"
             cat /tmp/ztx-child-rollback.json
             exit 1
