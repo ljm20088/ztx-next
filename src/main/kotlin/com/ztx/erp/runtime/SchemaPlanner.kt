@@ -148,7 +148,7 @@ class SchemaPlanner {
 
     private fun constraintsExist(connection: Connection, table: SchemaTable): List<String> =
         table.constraints.filterNot { sql ->
-            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\s*\\(([^)]+)\\)""").find(sql)
+            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)""").find(sql)
                 ?: error("无法解析约束定义：$sql")
             val type = when (match.groupValues[1]) {
                 "PRIMARY KEY" -> "p"
