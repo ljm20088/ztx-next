@@ -53,7 +53,7 @@ interface DocumentStore {
         field: String,
         context: RequestContext,
     ): Future<JsonObject?> =
-        get(doctype, definition, id).map { document ->
+        get(doctype, definition, id, context).map { document ->
             document?.let { JsonObject().put("field", field).put("value", it.getValue(field)) }
         }
 }
@@ -132,7 +132,7 @@ class DocumentRuntime(
                 else -> {
                     val prepared = ruleEngine.beforeUpdate(definition, data, current)
                     validateDocument(definition, prepared, creating = false, submittedData = submittedData)
-                    validateReferences(definition, prepared).compose {
+                    validateReferences(definition, prepared, context).compose {
                         store.update(definition.doctype, definition, documentId, version, prepared, context).compose { updated ->
                             if (updated == null) {
                                 Future.failedFuture(
