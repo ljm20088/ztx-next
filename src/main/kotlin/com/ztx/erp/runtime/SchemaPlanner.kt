@@ -404,7 +404,7 @@ class SchemaPlanner {
         connection
             .prepareStatement(
                 "SELECT data_type, udt_name, numeric_precision, numeric_scale, " +
-                    "character_maximum_length, is_nullable " +
+                    "character_maximum_length, is_nullable, column_default " +
                     "FROM information_schema.columns " +
                     "WHERE table_schema = ? AND table_name = ? AND column_name = ?",
             ).use { statement ->
@@ -422,6 +422,7 @@ class SchemaPlanner {
                             rows.getInt("numeric_scale").toString(),
                             rows.getString("character_maximum_length") ?: "",
                             rows.getString("is_nullable"),
+                            rows.getString("column_default") ?: "",
                         ).joinToString("|")
                     }
                 }
@@ -431,8 +432,16 @@ class SchemaPlanner {
         column.type == "TEXT" && actual.substringBefore("|") == "character varying"
 
     private fun columnCompatible(column: SchemaColumn, actual: String): Boolean {
-        val nullable = actual.split("|").getOrNull(5) == "YES"
-        return compatible(column.type, actual) && nullable != column.required
+        val parts = actual.split("|")
+        val nullable = parts.getOrNull(5) == "YES"
+        val hasDatabaseDefault = !parts.getOrNull(6).isNullOrBlank()
+        val nullabilityCompatible =
+            if (column.required) {
+                !nullable
+            } else {
+                nullable || hasDatabaseDefault
+            }
+        return compatible(column.type, actual) && nullabilityCompatible
     }
 
     private fun compatible(expected: String, actual: String): Boolean {
