@@ -156,13 +156,22 @@ jobs:
           rollback_orders_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
           rollback_payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-03","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":12345}]}' "$supplier_id" "$item_id")
           rollback_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-child-rollback.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$rollback_payload")
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_force_child_failure;"
           rollback_orders_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
           if [[ "$rollback_status" == 2* ]] || [ "$rollback_orders_before" != "$rollback_orders_after" ]; then
-            echo "子表写入失败后父单据未正确回滚：HTTP=$rollback_status before=$rollback_orders_before after=$rollback_orders_after"
+            echo "创建时子表写入失败后父单据未正确回滚：HTTP=$rollback_status before=$rollback_orders_before after=$rollback_orders_after"
             cat /tmp/ztx-child-rollback.json
             exit 1
           fi
+          # 更新时故意让子表写入失败，父单据版本和原有明细必须保持不变。
+          rollback_update_payload=$(printf '{"version":2,"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-04","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":12345}]}' "$supplier_id" "$item_id")
+          rollback_update_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-child-update-rollback.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$rollback_update_payload")
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_force_child_failure;"
+          if [[ "$rollback_update_status" == 2* ]]; then
+            echo "更新时子表写入失败却返回成功：HTTP=$rollback_update_status"
+            cat /tmp/ztx-child-update-rollback.json
+            exit 1
+          fi
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 42.50; assert len(d["items"]) == 2'
       - name: 输出失败日志
         if: failure()
         run: |
