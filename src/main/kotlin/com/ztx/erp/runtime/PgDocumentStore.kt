@@ -60,9 +60,9 @@ class PgDocumentStore(
                 .addValue(context.tenantId)
                 .addValue(name)
                 .addValue(1L)
-                .addValue(tenantId)
+                .addValue(context.userId)
                 .addValue(now)
-                .addValue(tenantId)
+                .addValue(context.userId)
                 .addValue(now)
         fields.forEach { field ->
             values.addValue(databaseValue(field, data.getValue(field.name)))
@@ -94,7 +94,7 @@ class PgDocumentStore(
         context: RequestContext,
     ): Future<JsonObject?> {
         val sql = "SELECT * FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).compose { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId)).compose { rows ->
             val row = rows.firstOrNull()
             if (row == null) {
                 Future.succeededFuture<JsonObject?>(null)
@@ -120,10 +120,10 @@ class PgDocumentStore(
             values.addValue(databaseValue(field, data.getValue(field.name)))
         }
         values
-            .addValue(tenantId)
+            .addValue(context.userId)
             .addValue(OffsetDateTime.now())
             .addValue(id)
-            .addValue(tenantId)
+            .addValue(context.userId)
             .addValue(version)
         val assignments =
             fields.mapIndexed { index, field ->
@@ -199,7 +199,7 @@ class PgDocumentStore(
         rows.forEach { row ->
             result =
                 result.compose { items ->
-                    addLinkDisplays(definition.fields, documentJson(row, definition)).map { items.add(it) }
+                    addLinkDisplays(definition.fields, documentJson(row, definition), context).map { items.add(it) }
                 }
         }
         return result
@@ -253,7 +253,7 @@ class PgDocumentStore(
             val deleteSql =
                 "DELETE FROM " + childTable + " WHERE " +
                     quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
-            connection.preparedQuery(deleteSql).execute(Tuple.of(parentId, tenantId)).compose {
+            connection.preparedQuery(deleteSql).execute(Tuple.of(parentId, context.tenantId)).compose {
                 var chain: Future<Void> = Future.succeededFuture()
                 val savedLines = JsonArray()
                 lines.forEachIndexed { index, value ->
@@ -266,7 +266,7 @@ class PgDocumentStore(
                         Tuple
                             .tuple()
                             .addValue(id)
-                            .addValue(tenantId)
+                            .addValue(context.userId)
                             .addValue(parentId)
                             .addValue(index + 1)
                     fields.forEach { field ->
@@ -305,8 +305,8 @@ class PgDocumentStore(
                     "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no"
             result =
                 result.compose { current ->
-                    pool.preparedQuery(sql).execute(Tuple.of(parentId, tenantId)).compose { rows ->
-                        loadChildDocuments(child, rows).map { lines -> current.put(child.name, lines) }
+                    pool.preparedQuery(sql).execute(Tuple.of(parentId, context.tenantId)).compose { rows ->
+                        loadChildDocuments(child, rows, context).map { lines -> current.put(child.name, lines) }
                     }
                 }
         }
@@ -316,6 +316,7 @@ class PgDocumentStore(
     private fun loadChildDocuments(
         child: ChildDefinition,
         rows: Iterable<Row>,
+        context: RequestContext,
     ): Future<JsonArray> {
         var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
         rows.forEach { row ->
