@@ -42,8 +42,6 @@ data class DocumentDefinition(
     val module: String = "",
     val rules: List<DocumentRuleDefinition> = emptyList(),
     val isChild: Boolean = false,
-    val parent: String? = null,
-    val parentField: String? = null,
 ) {
     fun field(name: String): FieldDefinition? = fields.firstOrNull { it.name == name }
 }
@@ -69,22 +67,7 @@ class MetadataRegistry private constructor(
 
     fun raw(name: String): JsonObject {
         val definition = get(name)
-        val metadata = rawDefinitions.getValue(definition.doctype).copy()
-        if (definition.children.isNotEmpty()) {
-            val childMetadata = JsonArray()
-            definition.children.forEach { child ->
-                val childJson =
-                    rawDefinitions[child.doctype]?.copy()
-                        ?: JsonObject()
-                            .put("doctype", child.doctype)
-                            .put("name", child.name)
-                            .put("table", child.table)
-                            .put("fields", JsonArray())
-                childMetadata.add(childJson.put("parentField", child.name))
-            }
-            metadata.put("children", childMetadata)
-        }
-        return metadata
+        return rawDefinitions.getValue(definition.doctype).copy()
     }
 
     companion object {
@@ -208,7 +191,8 @@ class MetadataRegistry private constructor(
             }
             val childDefinitions = parsed.filter { it.isChild }
             val rootDefinitions = parsed.filterNot { it.isChild }
-            val rootByDoctype = rootDefinitions.associateBy { it.doctype }
+            val childrenByName = childDefinitions.associateBy { it.name }
+
             childDefinitions.forEachIndexed { index, child ->
                 if (!child.name.matches(Regex("[a-z][a-z0-9_]*"))) {
                     throw MetadataException("子表元数据名称不合法", "metadata[$index].name")
@@ -216,40 +200,46 @@ class MetadataRegistry private constructor(
                 if (!child.table.matches(Regex("[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"))) {
                     throw MetadataException("子表表名必须使用 schema.table 格式", "metadata[$index].table")
                 }
-                if (child.children.isNotEmpty()) {
-                    throw MetadataException("子表 DocType 不支持再定义嵌套子表", "metadata[$index].children")
+                if (child.fields.any { it.type == "Table" }) {
+                    throw MetadataException("子表 DocType 不支持嵌套 Table 字段", "metadata[$index].fields")
                 }
-                val parentName =
-                    child.parent
-                        ?: throw MetadataException("子表 DocType 缺少 parent", "metadata[$index].parent")
-                val parentField =
-                    child.parentField
-                        ?: throw MetadataException("子表 DocType 缺少 parentField", "metadata[$index].parentField")
-                val parent =
-                    rootByDoctype[parentName]
-                        ?: throw MetadataException("子表引用的父 DocType 不存在：$parentName", "metadata[$index].parent")
-                if (parent.fields.none { it.type == "Table" && it.name == parentField && it.target == child.doctype }) {
+            }
+
+            val parentReferences =
+                rootDefinitions.flatMap { parent ->
+                    parent.fields.filter { it.type == "Table" }.map { field -> Triple(parent, field, field.target) }
+                }
+            parentReferences.forEach { (parent, field, target) ->
+                val child = childrenByName[target]
+                    ?: throw MetadataException(
+                        "Table.target 必须引用已声明的子 DocType name：$target",
+                        "fields.${field.name}.target",
+                    )
+            }
+            childDefinitions.forEachIndexed { index, child ->
+                val references = parentReferences.filter { it.third == child.name }
+                if (references.size != 1) {
                     throw MetadataException(
-                        "父 DocType 的 Table 字段必须引用子表 DocType ${child.doctype}",
-                        "metadata[$index].parentField",
+                        "子表必须且只能被一个父 DocType 的 Table 字段引用，实际引用数：${references.size}",
+                        "metadata[$index].name",
                     )
                 }
             }
+
             val resolvedRoots =
                 rootDefinitions.map { parent ->
                     val childTables =
-                        childDefinitions
-                            .filter { it.parent == parent.doctype }
-                            .map { child ->
-                                ChildDefinition(
-                                    doctype = child.doctype,
-                                    name = child.parentField!!,
-                                    label = child.parentField,
-                                    table = child.table,
-                                    fields = child.fields,
-                                )
-                            }
-                    parent.copy(children = parent.children + childTables)
+                        parent.fields.filter { it.type == "Table" }.map { field ->
+                            val child = childrenByName.getValue(field.target!!)
+                            ChildDefinition(
+                                doctype = child.doctype,
+                                name = field.name,
+                                label = field.label,
+                                table = child.table,
+                                fields = child.fields,
+                            )
+                        }
+                    parent.copy(children = childTables)
                 }
             val targets =
                 resources
@@ -267,24 +257,7 @@ class MetadataRegistry private constructor(
 
         fun parse(json: JsonObject): DocumentDefinition {
             val fields = parseFields(json.getJsonArray("fields"), "fields")
-            val children =
-                json.getJsonArray("children")?.mapIndexed { index, value ->
-                    val child =
-                        value as? JsonObject
-                            ?: throw MetadataException("子表定义必须是对象", "children[$index]")
-                    val name =
-                        child.getString("name")
-                            ?: throw MetadataException("缺少子表名称", "children[$index].name")
-                    ChildDefinition(
-                        doctype = child.getString("doctype") ?: name,
-                        name = name,
-                        label = child.getString("label") ?: name,
-                        table =
-                            child.getString("table")
-                                ?: throw MetadataException("缺少数据库表映射", "children[$index].table"),
-                        fields = parseFields(child.getJsonArray("fields"), "children[$index].fields"),
-                    )
-                } ?: emptyList()
+            val children = emptyList<ChildDefinition>()
             val views = json.getJsonObject("views")
             val listFields =
                 views?.getJsonObject("list")?.getJsonArray("fields")?.map { it.toString() } ?: emptyList()
@@ -304,8 +277,6 @@ class MetadataRegistry private constructor(
                 module = json.getString("module") ?: "",
                 rules = parseRules(json.getJsonArray("rules")),
                 isChild = json.getBoolean("isChild") ?: false,
-                parent = json.getString("parent"),
-                parentField = json.getString("parentField"),
             )
         }
 
@@ -373,7 +344,7 @@ class MetadataRegistry private constructor(
                 validateLinks(child.fields, "children[$index].fields")
             }
             definition.fields.filter { it.type == "Table" }.forEach { field ->
-                if (definition.children.none { it.doctype == field.target || it.name == field.target }) {
+                if (definition.children.none { it.name == field.name && it.doctype.let { childType -> allDocTypes.contains(childType) } }) {
                     throw MetadataException("未定义的子表目标：${field.target}", "fields.${field.name}.target")
                 }
             }
