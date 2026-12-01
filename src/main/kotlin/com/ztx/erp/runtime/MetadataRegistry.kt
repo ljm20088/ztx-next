@@ -2,9 +2,6 @@ package com.ztx.erp.runtime
 
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
-import java.net.JarURLConnection
-import java.nio.file.Files
-import java.nio.file.Paths
 
 data class FieldDefinition(
     val name: String,
@@ -93,92 +90,18 @@ class MetadataRegistry private constructor(
         private val supportedTypes =
             setOf("Text", "Link", "Date", "Select", "Money", "Quantity", "Decimal", "Table")
 
-        private const val MODULE_RESOURCE_ROOT = "apps"
-
-        fun loadAll(classLoader: ClassLoader = Thread.currentThread().contextClassLoader): MetadataRegistry {
-            val resources = discoverMetadataResources(classLoader)
+                fun loadAll(classLoader: ClassLoader = Thread.currentThread().contextClassLoader): MetadataRegistry {
+            val resources = MetadataResourceLoader.discover(classLoader)
             if (resources.isEmpty()) {
                 throw MetadataException("没有发现 DocType 元数据资源", MODULE_RESOURCE_ROOT)
             }
             return fromResources(resources)
         }
 
-        internal fun discoverMetadataResources(classLoader: ClassLoader): List<Pair<String, JsonObject>> {
-            val discovered = linkedMapOf<String, JsonObject>()
-            val scannedDirectories = mutableSetOf<String>()
-            val scannedJars = mutableSetOf<String>()
-            val roots =
-                sequenceOf(
-                    classLoader.getResources(MODULE_RESOURCE_ROOT),
-                    classLoader.getResources(MODULE_RESOURCE_ROOT + "/"),
-                    classLoader.getResources("META-INF/MANIFEST.MF"),
-                )
-            roots.forEach { resources ->
-                while (resources.hasMoreElements()) {
-                    val root = resources.nextElement()
-                    when (root.protocol) {
-                        "file" -> {
-                            val directory = Paths.get(root.toURI())
-                            val directoryKey = directory.toAbsolutePath().normalize().toString()
-                            if (
-                                Files.isDirectory(directory) &&
-                                directory.fileName.toString() == MODULE_RESOURCE_ROOT &&
-                                scannedDirectories.add(directoryKey)
-                            ) {
-                                val stream = Files.walk(directory)
-                                try {
-                                    val iterator = stream.iterator()
-                                    while (iterator.hasNext()) {
-                                        val path = iterator.next()
-                                        if (Files.isRegularFile(path) && path.fileName.toString().endsWith(".json")) {
-                                            val relative = directory.relativize(path).toString().replace('\\', '/')
-                                            val resourcePath = directoryKey + "!/" + relative
-                                            discovered[resourcePath] =
-                                                parseMetadataResource(resourcePath, Files.readString(path))
-                                        }
-                                    }
-                                } finally {
-                                    stream.close()
-                                }
-                            }
-                        }
-                        "jar" -> {
-                            val connection = root.openConnection() as JarURLConnection
-                            connection.useCaches = false
-                            val jarKey = connection.jarFileURL.toExternalForm()
-                            if (scannedJars.add(jarKey)) {
-                                val jar = connection.jarFile
-                                try {
-                                    val entries = jar.entries()
-                                    while (entries.hasMoreElements()) {
-                                        val entry = entries.nextElement()
-                                        if (entry.isDirectory) continue
-                                        if (!entry.name.startsWith(MODULE_RESOURCE_ROOT + "/")) continue
-                                        if (!entry.name.endsWith(".json")) continue
-                                        val resourcePath = jarKey + "!/" + entry.name
-                                        val content = jar.getInputStream(entry).bufferedReader().use { it.readText() }
-                                        discovered[resourcePath] = parseMetadataResource(resourcePath, content)
-                                    }
-                                } finally {
-                                    jar.close()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            return discovered.toSortedMap().map { it.key to it.value }
-        }
-
         internal fun parseMetadataResource(
             path: String,
             content: String,
-        ): JsonObject =
-            try {
-                JsonObject(content)
-            } catch (failure: Exception) {
-                throw MetadataException("元数据 JSON 格式无效", path)
-            }
+        ): JsonObject = MetadataResourceLoader.parse(path, content)
 
         fun from(json: JsonObject): MetadataRegistry = fromAll(listOf(json))
 
