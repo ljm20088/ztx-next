@@ -252,6 +252,8 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line VALIDATE CONSTRAINT ix_purchase_order_line_parent_fk;'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -c "SELECT conname, contype, convalidated, confdeltype, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'pur.purchase_order_line'::regclass ORDER BY conname;"
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -c "SELECT conname, translate(lower(pg_get_constraintdef(oid)), ' \"', '') AS normalized_definition FROM pg_constraint WHERE conrelid = 'pur.purchase_order_line'::regclass AND contype IN ('f', 'u') ORDER BY conname;"
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='pur' AND t.relname='purchase_order_line' AND c.contype='f' AND translate(lower(pg_get_constraintdef(c.oid)), ' \"', '')='foreignkey(purchase_order_id)referencespur.purchase_order(id)ondeletecascade' AND c.convalidated=true);"
           # 生产服务普通启动必须拒绝尚未执行的 Flyway 迁移。
           pending_migration=src/main/resources/db/migration/V999__ci_pending_migration.sql
           printf 'SELECT 1;\n' > "$pending_migration"
