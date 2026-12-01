@@ -405,7 +405,10 @@ class DocumentRuntimeBddTest {
         }
 
         // Given：两个父 DocType 都引用同一个子 DocType。
-        fun parent(doctype: String, name: String) =
+        fun parent(
+            doctype: String,
+            name: String,
+        ) =
             JsonObject()
                 .put("doctype", doctype)
                 .put("name", name)
