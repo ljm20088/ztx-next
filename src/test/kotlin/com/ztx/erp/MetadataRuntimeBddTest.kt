@@ -75,7 +75,7 @@ class MetadataRuntimeBddTest {
         val child = purchaseOrder.children.single()
 
         // Then：子表有独立 DocType 身份，但不作为可独立 CRUD 的根 DocType 暴露。
-        assertEquals("Purchase Order Item", itemsField?.target)
+        assertEquals("purchase_order_item", itemsField?.target)
         assertEquals("Purchase Order Item", child.doctype)
         assertEquals("items", child.name)
         assertEquals("pur.purchase_order_line", child.table)
