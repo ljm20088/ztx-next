@@ -177,10 +177,10 @@ jobs:
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 42.50; assert len(d["items"]) == 2'
           # 生产只读校验：不应运行新迁移，也不应修改 Schema State。
           flyway_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
-          schema_state_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state;")
+          schema_state_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
           ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           flyway_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
-          schema_state_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state;")
+          schema_state_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
           test "$flyway_before" = "$flyway_after"
           test "$schema_state_before" = "$schema_state_after"
           # 缺失索引必须被生产只读校验发现，不能被它自动创建。
