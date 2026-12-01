@@ -422,7 +422,13 @@ class DocumentRuntimeBddTest {
 
         // When / Then：多个父级引用时加载失败。
         assertThrows(MetadataException::class.java) {
-            MetadataRegistry.fromAll(listOf(parent("Order A", "order_a"), parent("Order B", "order_b"), child))
+            MetadataRegistry.fromAll(
+                listOf(
+                    parent("Order A", "order_a"),
+                    parent("Order B", "order_b"),
+                    child,
+                ),
+            )
         }
     }
 
