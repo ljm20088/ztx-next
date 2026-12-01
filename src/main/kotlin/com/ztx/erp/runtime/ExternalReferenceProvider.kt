@@ -11,6 +11,7 @@ interface ExternalReferenceProvider {
     fun exists(
         target: String,
         id: UUID,
+        context: RequestContext,
     ): Future<Boolean>
 }
 
@@ -22,8 +23,9 @@ class ExternalReferenceRegistry private constructor(
     fun exists(
         target: String,
         id: UUID,
+        context: RequestContext,
     ): Future<Boolean> =
-        providers[target]?.exists(target, id)
+        providers[target]?.exists(target, id, context)
             ?: Future.failedFuture("未注册外部 Link 提供者：$target")
 
     companion object {
@@ -41,7 +43,6 @@ class ExternalReferenceRegistry private constructor(
 class PgExternalReferenceProvider(
     private val pool: Pool,
     private val tables: Map<String, String>,
-    private val tenantId: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001"),
 ) : ExternalReferenceProvider {
     override val targets: Set<String> = tables.keys
 
@@ -56,10 +57,11 @@ class PgExternalReferenceProvider(
     override fun exists(
         target: String,
         id: UUID,
+        context: RequestContext,
     ): Future<Boolean> {
         val table = tables[target] ?: return Future.failedFuture("外部 Link 目标未注册：$target")
         val quoted = table.split(".").joinToString(".") { "\"$it\"" }
         val sql = "SELECT 1 FROM $quoted WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).map { rows -> rows.size() > 0 }
+        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId)).map { rows -> rows.size() > 0 }
     }
 }
