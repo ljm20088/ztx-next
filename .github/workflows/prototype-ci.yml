@@ -130,7 +130,7 @@ jobs:
           curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/maintenance_request?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'mtn' AND table_name IN ('maintenance_request', 'maintenance_request_task');" | grep -q '^2$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state WHERE doctype = 'Maintenance Request' AND metadata_hash <> '';" | grep -q '^1$'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q '^1
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q ^1
       - name: 输出失败日志
         if: failure()
         run: |
