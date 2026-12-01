@@ -539,17 +539,34 @@ class SchemaSynchronizer(
         DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
             connection.isReadOnly = true
             val physicalChanges = planner.diff(connection, registry)
-            val metadataChanges = registry.all().mapNotNull { definition ->
-                val currentHash = metadataFingerprint(registry.raw(definition.doctype))
-                val previous = loadSchemaState(connection, definition.doctype)
-                when {
-                    previous == null ->
-                        SchemaPlanStatement("新增 Schema State：${definition.doctype}", "-- 首次部署时记录 Metadata 版本、指纹和快照")
-                    previous.first != currentHash ->
-                        SchemaPlanStatement("更新 Metadata Schema State：${definition.doctype}", "-- 当前 Metadata 指纹与上次部署不同")
-                    else -> null
+            val schemaStateExists =
+                connection.prepareStatement(
+                    "SELECT EXISTS (SELECT 1 FROM information_schema.tables " +
+                        "WHERE table_schema = 'platform' AND table_name = 'ztx_schema_state')",
+                ).use { statement ->
+                    statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
                 }
-            }
+            val metadataChanges =
+                if (!schemaStateExists) {
+                    listOf(
+                        SchemaPlanStatement(
+                            "Schema State 尚未初始化",
+                            "-- 首次部署时由 Flyway 创建 platform.ztx_schema_state；随后 apply 会记录 Metadata 快照",
+                        ),
+                    )
+                } else {
+                    registry.all().mapNotNull { definition ->
+                        val currentHash = metadataFingerprint(registry.raw(definition.doctype))
+                        val previous = loadSchemaState(connection, definition.doctype)
+                        when {
+                            previous == null ->
+                                SchemaPlanStatement("新增 Schema State：${definition.doctype}", "-- 首次部署时记录 Metadata 版本、指纹和快照")
+                            previous.first != currentHash ->
+                                SchemaPlanStatement("更新 Metadata Schema State：${definition.doctype}", "-- 当前 Metadata 指纹与上次部署不同")
+                            else -> null
+                        }
+                    }
+                }
             physicalChanges + metadataChanges
         }
 
