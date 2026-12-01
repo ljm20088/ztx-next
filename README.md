@@ -10,22 +10,95 @@
 
 ## 本地运行
 
-要求 JDK 21、Gradle 9.7.0、Node.js 26.13.1、pnpm 12.18.0 和 Docker Compose。
+要求 JDK 21、Gradle 9.7.0 Wrapper、Node.js 26.13.1、pnpm 12.18.0 和 Docker Compose。
 
-    ./ztx dev
+### 一键启动（推荐）
 
-访问 http://localhost:5173；服务端健康检查为 http://localhost:8080/health/ready。
+在仓库根目录执行：
 
-开发环境使用 `application.yaml` + `application-dev.yaml`；生产环境使用 `application.yaml` + `application-prod.yaml`。通过 `ZTX_PROFILE=prod` 选择生产配置，数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。
+```bash
+./ztx dev
+```
 
-停止环境：
+访问：
 
-    ./ztx stop
+- 前端：http://localhost:5173
+- 后端健康检查：http://localhost:8080/health/ready
+
+停止全部服务：
+
+```bash
+./ztx stop
+```
+
+查看服务状态：
+
+```bash
+./ztx status
+```
+
+### 手动分步启动（不使用 ztx 脚本）
+
+如果需要分别调试数据库、后端或前端，可以在三个独立终端中按以下顺序启动。以下命令均从仓库根目录开始，只有启动前端时才进入 `frontend` 目录。
+
+**终端一：启动 PostgreSQL**
+
+```bash
+docker compose up -d --wait postgres
+```
+
+**终端二：启动 Kotlin / Vert.x 后端**
+
+```bash
+./gradlew run
+```
+
+后端默认使用开发配置 `application.yaml` + `application-dev.yaml`，监听 8080 端口。也可以显式指定：
+
+```bash
+ZTX_PROFILE=dev ./gradlew run
+```
+
+**终端三：启动 Vue / Vite 前端**
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+前端访问 http://localhost:5173，后端健康检查地址为 http://localhost:8080/health/ready。
+
+手动停止时，在前端和后端各自的终端按 `Ctrl+C`，然后停止数据库：
+
+```bash
+# 在仓库根目录执行
+docker compose stop postgres
+```
+
+开发环境的数据库默认连接参数与 Docker Compose 保持一致。需要覆盖配置时，可通过环境变量设置 `POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 和 `ZTX_HTTP_PORT`。
+
+### 配置文件
+
+开发环境使用 `application.yaml` + `application-dev.yaml`；生产环境使用 `application.yaml` + `application-prod.yaml`。通过 `ZTX_PROFILE=prod` 选择生产配置。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。
 
 ## 验证
 
-    ./gradlew ktlintCheck test
-    ./gradlew ktlintFormat # 按需格式化 Kotlin 代码
-    cd frontend && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e
+在仓库根目录运行后端测试：
+
+```bash
+./gradlew test
+```
+
+在 `frontend` 目录运行前端检查：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm test:e2e
+```
 
 当前 S0 仅提供健康检查、采购订单元数据加载与最小工作区。后续 Issue 将逐步实现真实 CRUD、权限、事务、扩展和跨单据流程。
