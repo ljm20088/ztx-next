@@ -144,11 +144,14 @@ jobs:
           wait "$concurrent_pid_b"
           concurrent_status_a=$(cat /tmp/ztx-concurrent-a.status)
           concurrent_status_b=$(cat /tmp/ztx-concurrent-b.status)
-          if ! { [ "$concurrent_status_a" = "200" ] && [ "$concurrent_status_b" = "409" ] || [ "$concurrent_status_a" = "409" ] && [ "$concurrent_status_b" = "200" ]; }; then
-            echo "并发乐观锁结果不正确：A=$concurrent_status_a B=$concurrent_status_b"
-            cat /tmp/ztx-concurrent-a.json /tmp/ztx-concurrent-b.json
-            exit 1
-          fi
+          case "$concurrent_status_a:$concurrent_status_b" in
+            200:409|409:200) ;;
+            *)
+              echo "并发乐观锁结果不正确：A=$concurrent_status_a B=$concurrent_status_b"
+              cat /tmp/ztx-concurrent-a.json /tmp/ztx-concurrent-b.json
+              exit 1
+              ;;
+          esac
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] in ("Concurrent Winner A", "Concurrent Winner B")'
           # 故意让子表写入失败，确认父单据与子表在同一事务中回滚。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT IF EXISTS ci_force_child_failure;"
