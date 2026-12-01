@@ -38,7 +38,13 @@ fun main(args: Array<String>) {
     } else {
         when (config.flywayMode) {
             "migrate" -> migration.migrate()
-            "validate" -> migration.validate()
+            "validate" -> {
+                migration.validate()
+                val pending = migration.info().pending()
+                require(pending.isEmpty()) {
+                    "检测到 ${pending.size} 个待执行 Flyway 迁移；生产服务启动前请先执行受控部署准备"
+                }
+            }
         }
     }
 
