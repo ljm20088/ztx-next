@@ -138,7 +138,7 @@ class SchemaPlanner {
 
     private fun constraintsExist(connection: Connection, table: SchemaTable): List<String> =
         table.constraints.filterNot { sql ->
-            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\\s*\\(([^)]+)\\)""").find(sql)
+            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\s*\(([^)]+)\)""").find(sql)
                 ?: error("无法解析约束定义：$sql")
             val type = when (match.groupValues[1]) {
                 "PRIMARY KEY" -> "p"
@@ -146,7 +146,7 @@ class SchemaPlanner {
                 "FOREIGN KEY" -> "f"
                 else -> error("不支持的约束类型：$sql")
             }
-            val columns = match.groupValues[2].split(",").joinToString(",") { it.trim().removeSurrounding("\\\"") }
+            val columns = match.groupValues[2].split(",").joinToString(",") { it.trim().removeSurrounding("\"") }
             connection.prepareStatement(
                 "SELECT EXISTS (" +
                     "SELECT 1 FROM pg_constraint c " +
