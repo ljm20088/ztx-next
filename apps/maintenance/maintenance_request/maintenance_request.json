@@ -9,18 +9,7 @@
     {"name": "subject", "label": "主题", "type": "Text", "required": true},
     {"name": "needed_date", "label": "要求日期", "type": "Date"},
     {"name": "status", "label": "状态", "type": "Select", "options": ["Open", "Completed", "Cancelled"]},
-    {"name": "tasks", "label": "维修任务", "type": "Table", "target": "tasks"}
-  ],
-  "children": [
-    {
-      "name": "tasks",
-      "label": "维修任务",
-      "table": "mtn.maintenance_request_task",
-      "fields": [
-        {"name": "task", "label": "任务", "type": "Text", "required": true},
-        {"name": "planned_hours", "label": "预计工时", "type": "Decimal"}
-      ]
-    }
+    {"name": "tasks", "label": "维修任务", "type": "Table", "target": "maintenance_request_task"}
   ],
   "views": {
     "list": {"fields": ["name", "subject", "needed_date", "status"]},
