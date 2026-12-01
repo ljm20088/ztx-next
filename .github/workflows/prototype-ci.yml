@@ -180,6 +180,25 @@ jobs:
             exit 1
           fi
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 42.50; assert len(d["items"]) == 2'
+          # 通过真实 PostgreSQL 验证安全新增列、幂等同步和删除字段阻断。
+          metadata_file=apps/maintenance/maintenance_request/maintenance_request.json
+          cp "$metadata_file" /tmp/maintenance_request.original.json
+          python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2)+"\\n")'
+          cp "$metadata_file" /tmp/maintenance_request.with_probe.json
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          # 第二次 apply 不应重复创建列或改变结构。
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          # 移除已部署字段必须被 Metadata Schema Evolution 阻断。
+          cp /tmp/maintenance_request.original.json "$metadata_file"
+          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+            echo "删除已部署字段未被阻断"
+            exit 1
+          fi
+          # 恢复 Metadata 后重新 apply，应可恢复一致状态。
+          cp /tmp/maintenance_request.with_probe.json "$metadata_file"
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
           # 生产只读校验：不应运行新迁移，也不应修改 Schema State。
           flyway_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           schema_state_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
