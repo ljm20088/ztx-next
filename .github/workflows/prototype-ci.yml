@@ -131,6 +131,25 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'mtn' AND table_name IN ('maintenance_request', 'maintenance_request_task');" | grep -q '^2$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state WHERE doctype = 'Maintenance Request' AND metadata_hash <> '';" | grep -q '^1$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q ^1
+          # 两个请求同时使用同一版本更新同一供应商，只允许一个成功。
+          concurrent_supplier=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Supplier","status":"Active"}')
+          concurrent_supplier_id=$(printf '%s' "$concurrent_supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          concurrent_payload_a='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner A","status":"Active"}'
+          concurrent_payload_b='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner B","status":"Active"}'
+          curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-a.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_a" > /tmp/ztx-concurrent-a.status &
+          concurrent_pid_a=$!
+          curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-b.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_b" > /tmp/ztx-concurrent-b.status &
+          concurrent_pid_b=$!
+          wait "$concurrent_pid_a"
+          wait "$concurrent_pid_b"
+          concurrent_status_a=$(cat /tmp/ztx-concurrent-a.status)
+          concurrent_status_b=$(cat /tmp/ztx-concurrent-b.status)
+          if ! { [ "$concurrent_status_a" = "200" ] && [ "$concurrent_status_b" = "409" ] || [ "$concurrent_status_a" = "409" ] && [ "$concurrent_status_b" = "200" ]; }; then
+            echo "并发乐观锁结果不正确：A=$concurrent_status_a B=$concurrent_status_b"
+            cat /tmp/ztx-concurrent-a.json /tmp/ztx-concurrent-b.json
+            exit 1
+          fi
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] in ("Concurrent Winner A", "Concurrent Winner B")'
       - name: 输出失败日志
         if: failure()
         run: |
