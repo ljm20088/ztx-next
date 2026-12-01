@@ -12,12 +12,12 @@ fun registerDocumentRoutes(
 ) {
     router.route("/api/v1/documents/*").handler(BodyHandler.create())
     router.post("/api/v1/documents/:doctype").handler { context ->
-        withRuntime(context, runtime) { documentRuntime ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
                     ?: throw IllegalArgumentException("请求体必须是 JSON 对象")
             documentRuntime
-                .create(context.pathParam("doctype") ?: "", body)
+                .create(context.pathParam("doctype") ?: "", body, requestContext)
                 .onSuccess { document ->
                     context.response().setStatusCode(201).end(document.encode())
                 }.onFailure { writeFailure(context, it) }
@@ -28,7 +28,7 @@ fun registerDocumentRoutes(
             val page = context.queryParam("page").firstOrNull()?.toIntOrNull() ?: 1
             val pageSize = context.queryParam("pageSize").firstOrNull()?.toIntOrNull() ?: 20
             documentRuntime
-                .list(context.pathParam("doctype") ?: "", page, pageSize)
+                .list(context.pathParam("doctype") ?: "", page, pageSize, requestContext)
                 .onSuccess { context.json(it) }
                 .onFailure { writeFailure(context, it) }
         }
@@ -40,6 +40,7 @@ fun registerDocumentRoutes(
                     context.pathParam("doctype") ?: "",
                     context.pathParam("id") ?: "",
                     context.pathParam("field") ?: "",
+                    requestContext,
                 ).onSuccess { value ->
                     if (value == null) context.response().setStatusCode(404).end() else context.json(value)
                 }.onFailure { writeFailure(context, it) }
@@ -51,6 +52,7 @@ fun registerDocumentRoutes(
                 .get(
                     context.pathParam("doctype") ?: "",
                     context.pathParam("id") ?: "",
+                    requestContext,
                 ).onSuccess { document ->
                     if (document == null) context.response().setStatusCode(404).end() else context.json(document)
                 }.onFailure { writeFailure(context, it) }
@@ -66,6 +68,7 @@ fun registerDocumentRoutes(
                     context.pathParam("doctype") ?: "",
                     context.pathParam("id") ?: "",
                     body,
+                    requestContext,
                 ).onSuccess { document ->
                     if (document == null) {
                         context.response().setStatusCode(404).end(
@@ -82,7 +85,7 @@ fun registerDocumentRoutes(
 private fun withRuntime(
     context: RoutingContext,
     runtime: DocumentRuntime?,
-    action: (DocumentRuntime) -> Unit,
+    action: (DocumentRuntime, RequestContext) -> Unit,
 ) {
     if (runtime == null) {
         context.response().setStatusCode(503).end(
@@ -90,7 +93,7 @@ private fun withRuntime(
         )
     } else {
         try {
-            action(runtime)
+            action(runtime, RequestContext.prototype())
         } catch (failure: Exception) {
             writeFailure(context, failure)
         }
