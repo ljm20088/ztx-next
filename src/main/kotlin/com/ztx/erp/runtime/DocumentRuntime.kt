@@ -202,7 +202,7 @@ class DocumentRuntime(
                         value as? JsonArray
                             ?: throw DocumentValidationException("必须是明细数组", fieldPath, "INVALID_TYPE")
                     val child =
-                        children.firstOrNull { it.doctype == field.target || it.name == field.target }
+                        children.firstOrNull { it.targetName == field.target }
                             ?: throw DocumentValidationException("子表定义不存在", fieldPath, "UNKNOWN_CHILD")
                     if (field.required && rows.isEmpty()) {
                         throw DocumentValidationException("至少需要一条明细", fieldPath, "REQUIRED")
