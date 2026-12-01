@@ -16,6 +16,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
+      "required": true,
       "options": [
         "Planned",
         "Released",
