@@ -78,7 +78,7 @@ class SchemaPlanner {
                             } else if ((canWidenToText(column, actual) || canWidenVarchar(column, actual))) {
                                 add(
                                     SchemaPlanStatement(
-                                        "安全扩容为 TEXT：${table.schema}.${table.table}.${column.name}",
+                                        "安全扩容为 ${column.type}：${table.schema}.${table.table}.${column.name}",
                                         "ALTER TABLE ${qualified(table.schema, table.table)} ALTER COLUMN ${quote(column.name)} TYPE ${column.type}",
                                     ),
                                 )
