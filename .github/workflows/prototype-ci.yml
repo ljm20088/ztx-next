@@ -187,7 +187,19 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'DROP INDEX mtn.ix_maintenance_request_tenant_created;'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
           grep -q '创建索引 mtn.ix_maintenance_request_tenant_created' /tmp/ztx-schema-diff.log
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t      - name: 输出失败日志
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产只读校验未发现缺失索引"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          # 显式 apply 后应幂等恢复索引；再次生产校验通过。
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NOT NULL;" | grep -q '^t$'
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          test "$flyway_before" = "$flyway_final"
+      - name: 输出失败日志
         if: failure()
         run: |
           cat /tmp/ztx-server.log || true
