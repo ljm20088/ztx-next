@@ -148,7 +148,7 @@ class SchemaPlanner {
 
     private fun constraintsExist(connection: Connection, table: SchemaTable): List<String> =
         table.constraints.filterNot { sql ->
-            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\\s*\\(([^)]+)\\)""").find(sql)
+            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\s*\\(([^)]+)\\)""").find(sql)
                 ?: error("无法解析约束定义：$sql")
             val type = when (match.groupValues[1]) {
                 "PRIMARY KEY" -> "p"
@@ -157,7 +157,7 @@ class SchemaPlanner {
                 else -> error("不支持的约束类型：$sql")
             }
             val definition =
-                Regex("""CONSTRAINT\\s+"[^"]+"\\s+(.+)""").find(sql)?.groupValues?.get(1)
+                Regex("""CONSTRAINT\s+"[^"]+"\s+(.+)""").find(sql)?.groupValues?.get(1)
                     ?: error("无法解析约束定义：$sql")
             val normalizedDefinition =
                 definition.lowercase().filterNot(Char::isWhitespace).replace("\"", "")
@@ -204,7 +204,7 @@ class SchemaPlanner {
         val expectedColumns = Regex("""\((.*)\)\s*$""").find(expectedSql)?.groupValues?.get(1) ?: return false
         val actualColumns = Regex("""USING\s+btree\s+\((.*)\)\s*$""", RegexOption.IGNORE_CASE)
             .find(actualDefinition)?.groupValues?.get(1) ?: return false
-        fun normalize(value: String) = value.replace("\"", "").replace(Regex("\\s+"), "").lowercase()
+        fun normalize(value: String) = value.replace("\"", "").replace(Regex("\s+"), "").lowercase()
         return normalize(expectedColumns) == normalize(actualColumns)
     }
 
