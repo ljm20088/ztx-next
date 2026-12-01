@@ -68,7 +68,7 @@ class SchemaPlanner {
                     }
                 }
                 table.indexes.forEach { sql ->
-                    val indexName = Regex("""CREATE INDEX IF NOT EXISTS "([^"]+)"""")
+                    val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
                         .find(sql)?.groupValues?.get(1)
                         ?: error("无法解析索引定义：$sql")
                     require(indexExists(connection, table.schema, indexName)) {
