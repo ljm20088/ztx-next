@@ -85,6 +85,11 @@ class SchemaPlanner {
                             }
                         }
                     }
+                    if (exists) {
+                        constraintsExist(connection, table).forEach { constraint ->
+                            add(SchemaPlanStatement("需要显式迁移：缺少约束 ${table.schema}.${table.table}.$constraint", "-- 请通过版本化迁移恢复约束"))
+                        }
+                    }
                     table.indexes.forEach { sql ->
                         val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
                             .find(sql)?.groupValues?.get(1)
@@ -115,6 +120,10 @@ class SchemaPlanner {
                         "数据库结构漂移：${table.schema}.${table.table}.${column.name} 类型不兼容，实际 $actual"
                     }
                 }
+                val missingConstraints = constraintsExist(connection, table)
+                require(missingConstraints.isEmpty()) {
+                    "数据库结构漂移：${table.schema}.${table.table} 缺少约束 ${missingConstraints.joinToString()}"
+                }
                 table.indexes.forEach { sql ->
                     val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
                         .find(sql)?.groupValues?.get(1)
@@ -126,6 +135,35 @@ class SchemaPlanner {
             }
         }
     }
+
+    private fun constraintsExist(connection: Connection, table: SchemaTable): List<String> =
+        table.constraints.filterNot { sql ->
+            val match = Regex("""(PRIMARY KEY|UNIQUE|FOREIGN KEY)\\s*\\(([^)]+)\\)""").find(sql)
+                ?: error("无法解析约束定义：$sql")
+            val type = when (match.groupValues[1]) {
+                "PRIMARY KEY" -> "p"
+                "UNIQUE" -> "u"
+                "FOREIGN KEY" -> "f"
+                else -> error("不支持的约束类型：$sql")
+            }
+            val columns = match.groupValues[2].split(",").joinToString(",") { it.trim().removeSurrounding("\\\"") }
+            connection.prepareStatement(
+                "SELECT EXISTS (" +
+                    "SELECT 1 FROM pg_constraint c " +
+                    "JOIN pg_class t ON t.oid = c.conrelid " +
+                    "JOIN pg_namespace n ON n.oid = t.relnamespace " +
+                    "WHERE n.nspname = ? AND t.relname = ? AND c.contype = ? " +
+                    "AND (SELECT string_agg(a.attname, ',' ORDER BY keys.ordinality) " +
+                    "FROM unnest(c.conkey) WITH ORDINALITY AS keys(attnum, ordinality) " +
+                    "JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = keys.attnum) = ?)",
+            ).use { statement ->
+                statement.setString(1, table.schema)
+                statement.setString(2, table.table)
+                statement.setString(3, type)
+                statement.setString(4, columns)
+                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+            }
+        }.map { sql -> sql.substringAfter("CONSTRAINT ").substringBefore(" ") }
 
     private fun indexExists(connection: Connection, schema: String, index: String): Boolean =
         connection.prepareStatement(
@@ -150,6 +188,10 @@ class SchemaPlanner {
                     statement.execute(createTableSql(table))
                 }
                 ensureColumns(connection, table, existed)
+                val missingConstraints = constraintsExist(connection, table)
+                require(missingConstraints.isEmpty()) {
+                    "数据库结构漂移：${table.schema}.${table.table} 缺少约束 ${missingConstraints.joinToString()}；需要显式迁移"
+                }
                 table.indexes.forEach { sql ->
                     connection.createStatement().use { statement -> statement.execute(sql) }
                 }
