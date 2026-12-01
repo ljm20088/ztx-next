@@ -12,18 +12,21 @@ interface DocumentStore {
         doctype: String,
         definition: DocumentDefinition,
         id: UUID,
+        context: RequestContext,
     ): Future<Boolean>
 
     fun create(
         doctype: String,
         definition: DocumentDefinition,
         data: JsonObject,
+        context: RequestContext,
     ): Future<JsonObject>
 
     fun get(
         doctype: String,
         definition: DocumentDefinition,
         id: UUID,
+        context: RequestContext,
     ): Future<JsonObject?>
 
     fun update(
@@ -32,6 +35,7 @@ interface DocumentStore {
         id: UUID,
         version: Long,
         data: JsonObject,
+        context: RequestContext,
     ): Future<JsonObject?>
 
     fun list(
@@ -39,6 +43,7 @@ interface DocumentStore {
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,
+        context: RequestContext,
     ): Future<JsonObject>
 
     fun getValue(
@@ -46,6 +51,7 @@ interface DocumentStore {
         definition: DocumentDefinition,
         id: UUID,
         field: String,
+        context: RequestContext,
     ): Future<JsonObject?> =
         get(doctype, definition, id).map { document ->
             document?.let { JsonObject().put("field", field).put("value", it.getValue(field)) }
@@ -69,41 +75,45 @@ class DocumentRuntime(
     fun create(
         doctype: String,
         input: JsonObject,
+        context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
         val definition = metadata.get(doctype)
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
         val prepared = ruleEngine.beforeCreate(definition, data)
         validateDocument(definition, prepared, creating = true, submittedData = submittedData)
-        return validateReferences(definition, prepared).compose {
-            store.create(definition.doctype, definition, prepared)
+        return validateReferences(definition, prepared, context).compose {
+            store.create(definition.doctype, definition, prepared, context)
         }
     }
 
     fun get(
         doctype: String,
         id: String,
+        context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
-        return store.get(definition.doctype, definition, parseId(id))
+        return store.get(definition.doctype, definition, parseId(id), context)
     }
 
     fun getValue(
         doctype: String,
         id: String,
         field: String,
+        context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
         if (definition.field(field) == null && field != "name") {
             throw DocumentValidationException("未知字段：$field", field, "UNKNOWN_FIELD")
         }
-        return store.getValue(definition.doctype, definition, parseId(id), field)
+        return store.getValue(definition.doctype, definition, parseId(id), field, context)
     }
 
     fun update(
         doctype: String,
         id: String,
         input: JsonObject,
+        context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
         val documentId = parseId(id)
@@ -112,7 +122,7 @@ class DocumentRuntime(
                 ?: throw DocumentValidationException("缺少版本号", "version", "VERSION_REQUIRED")
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
-        return store.get(definition.doctype, definition, documentId).compose { current ->
+        return store.get(definition.doctype, definition, documentId, context).compose { current ->
             when {
                 current == null -> Future.succeededFuture<JsonObject?>(null)
                 current.getLong("version") != version ->
@@ -123,7 +133,7 @@ class DocumentRuntime(
                     val prepared = ruleEngine.beforeUpdate(definition, data, current)
                     validateDocument(definition, prepared, creating = false, submittedData = submittedData)
                     validateReferences(definition, prepared).compose {
-                        store.update(definition.doctype, definition, documentId, version, prepared).compose { updated ->
+                        store.update(definition.doctype, definition, documentId, version, prepared, context).compose { updated ->
                             if (updated == null) {
                                 Future.failedFuture(
                                     DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
@@ -142,11 +152,12 @@ class DocumentRuntime(
         doctype: String,
         page: Int,
         pageSize: Int,
+        context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
         require(page >= 1) { "page 必须大于或等于 1" }
         require(pageSize in 1..100) { "pageSize 必须在 1 到 100 之间" }
         val definition = metadata.get(doctype)
-        return store.list(definition.doctype, definition, page, pageSize)
+        return store.list(definition.doctype, definition, page, pageSize, context)
     }
 
     private fun validateDocument(
@@ -243,6 +254,7 @@ class DocumentRuntime(
     private fun validateReferences(
         definition: DocumentDefinition,
         data: JsonObject,
+        context: RequestContext,
     ): Future<Void> {
         var validation: Future<Void> = Future.succeededFuture()
 
@@ -258,9 +270,9 @@ class DocumentRuntime(
                 validation.compose {
                     val exists =
                         if (target != null) {
-                            store.exists(target.doctype, target, id)
+                            store.exists(target.doctype, target, id, context)
                         } else {
-                            externalReferences.exists(targetName, id)
+                            externalReferences.exists(targetName, id, context)
                         }
                     exists.compose { found ->
                         if (found) {
