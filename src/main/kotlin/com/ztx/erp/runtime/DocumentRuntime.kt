@@ -94,7 +94,7 @@ class DocumentRuntime(
         field: String,
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
-        if (field !in definition.fields.map { it.name } && field != "name") {
+        if (definition.field(field) == null && field != "name") {
             throw DocumentValidationException("未知字段：$field", field, "UNKNOWN_FIELD")
         }
         return store.getValue(definition.doctype, definition, parseId(id), field)
@@ -173,6 +173,7 @@ class DocumentRuntime(
         children: List<ChildDefinition>,
         submittedData: JsonObject = data,
     ) {
+        val childrenByTarget = children.associateBy { it.targetName }
         fields.forEach { field ->
             val fieldPath = if (location.isBlank()) field.name else location + "." + field.name
             if (field.readOnly && submittedData.containsKey(field.name)) {
@@ -202,7 +203,7 @@ class DocumentRuntime(
                         value as? JsonArray
                             ?: throw DocumentValidationException("必须是明细数组", fieldPath, "INVALID_TYPE")
                     val child =
-                        children.firstOrNull { it.targetName == field.target }
+                        childrenByTarget[field.target]
                             ?: throw DocumentValidationException("子表定义不存在", fieldPath, "UNKNOWN_CHILD")
                     if (field.required && rows.isEmpty()) {
                         throw DocumentValidationException("至少需要一条明细", fieldPath, "REQUIRED")
