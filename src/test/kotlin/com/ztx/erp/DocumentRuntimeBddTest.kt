@@ -387,6 +387,45 @@ class DocumentRuntimeBddTest {
         assertEquals(0, store.createCalls)
     }
 
+    // 场景：每个子 DocType 必须且只能归属于一个父 Table 字段
+    @Test
+    fun `Registry 应拒绝没有父级引用或被多个父级引用的子 DocType`() {
+        // Given：一个独立子 DocType，但没有任何父 Table 字段引用它。
+        val child =
+            JsonObject()
+                .put("doctype", "Order Line")
+                .put("name", "order_line")
+                .put("isChild", true)
+                .put("table", "pur.order_line")
+                .put("fields", JsonArray().add(JsonObject().put("name", "description").put("type", "Text")))
+
+        // When / Then：没有父级引用时加载失败。
+        assertThrows(MetadataException::class.java) {
+            MetadataRegistry.fromAll(listOf(child))
+        }
+
+        // Given：两个父 DocType 都引用同一个子 DocType。
+        fun parent(doctype: String, name: String) =
+            JsonObject()
+                .put("doctype", doctype)
+                .put("name", name)
+                .put("table", "pur.$name")
+                .put(
+                    "fields",
+                    JsonArray().add(
+                        JsonObject()
+                            .put("name", "lines")
+                            .put("type", "Table")
+                            .put("target", "order_line"),
+                    ),
+                )
+
+        // When / Then：多个父级引用时加载失败。
+        assertThrows(MetadataException::class.java) {
+            MetadataRegistry.fromAll(listOf(parent("Order A", "order_a"), parent("Order B", "order_b"), child))
+        }
+    }
+
     private fun workOrderMetadata(): MetadataRegistry =
         MetadataRegistry.fromAll(
             listOf(
