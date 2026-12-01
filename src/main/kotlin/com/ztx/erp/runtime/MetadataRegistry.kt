@@ -44,7 +44,12 @@ data class DocumentDefinition(
     val rules: List<DocumentRuleDefinition> = emptyList(),
     val isChild: Boolean = false,
 ) {
-    fun field(name: String): FieldDefinition? = fields.firstOrNull { it.name == name }
+    private val fieldsByName by lazy(LazyThreadSafetyMode.PUBLICATION) { fields.associateBy { it.name } }
+    private val childrenByTarget by lazy(LazyThreadSafetyMode.PUBLICATION) { children.associateBy { it.targetName } }
+
+    fun field(name: String): FieldDefinition? = fieldsByName[name]
+
+    fun child(targetName: String): ChildDefinition? = childrenByTarget[targetName]
 }
 
 class MetadataException(
@@ -58,9 +63,13 @@ class MetadataRegistry private constructor(
     private val referenceTargets: Set<String>,
     private val allDocTypes: Set<String>,
 ) {
+    private val definitionsByName = definitions.values.associateBy { it.name }
+
     fun get(name: String): DocumentDefinition =
-        definitions[name] ?: definitions.values.firstOrNull { it.name == name }
+        definitions[name] ?: definitionsByName[name]
             ?: throw MetadataException("未知 DocType：$name", "doctype")
+
+    fun find(doctype: String): DocumentDefinition? = definitions[doctype]
 
     fun all(): Collection<DocumentDefinition> = definitions.values
 
