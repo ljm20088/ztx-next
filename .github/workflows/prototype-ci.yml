@@ -54,6 +54,10 @@ jobs:
           ZTX_PROFILE: dev
         run: |
           docker compose up -d --wait postgres
+          # 首次部署的 plan 必须可在空库上运行，且不能创建任何数据库对象。
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-initial-schema-plan.log
+          grep -Fq 'CREATE TABLE IF NOT EXISTS "pur"."purchase_order"' /tmp/ztx-initial-schema-plan.log
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('platform.ztx_schema_state') IS NULL AND to_regclass('pur.purchase_order') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
           ./gradlew run > /tmp/ztx-server.log 2>&1 &
           echo $! > /tmp/ztx-server.pid
           for attempt in $(seq 1 60); do
