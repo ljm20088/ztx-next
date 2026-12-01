@@ -202,7 +202,7 @@ class DocumentRuntime(
                         value as? JsonArray
                             ?: throw DocumentValidationException("必须是明细数组", fieldPath, "INVALID_TYPE")
                     val child =
-                        children.firstOrNull { it.targetName == field.target }
+                        definition.child(field.target.orEmpty())
                             ?: throw DocumentValidationException("子表定义不存在", fieldPath, "UNKNOWN_CHILD")
                     if (field.required && rows.isEmpty()) {
                         throw DocumentValidationException("至少需要一条明细", fieldPath, "REQUIRED")
@@ -252,7 +252,7 @@ class DocumentRuntime(
         ) {
             if (targetName.isNullOrBlank() || value == null) return
             val id = parseId(value.toString(), fieldPath)
-            val target = metadata.all().firstOrNull { it.doctype == targetName }
+            val target = metadata.find(targetName)
             validation =
                 validation.compose {
                     val exists =
