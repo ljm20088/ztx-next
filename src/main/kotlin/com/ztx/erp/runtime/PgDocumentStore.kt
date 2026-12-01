@@ -16,21 +16,22 @@ class PgDocumentStore(
     private val pool: Pool,
     private val metadata: MetadataRegistry,
 ) : DocumentStore {
-    private val tenantId = UUID.fromString("00000000-0000-0000-0000-000000000001")
 
     override fun exists(
         doctype: String,
         definition: DocumentDefinition,
         id: UUID,
+        context: RequestContext,
     ): Future<Boolean> {
         val sql = "SELECT 1 FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).map { rows -> rows.size() > 0 }
+        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId)).map { rows -> rows.size() > 0 }
     }
 
     override fun create(
         doctype: String,
         definition: DocumentDefinition,
         data: JsonObject,
+        context: RequestContext,
     ): Future<JsonObject> {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now()
@@ -56,7 +57,7 @@ class PgDocumentStore(
             Tuple
                 .tuple()
                 .addValue(id)
-                .addValue(tenantId)
+                .addValue(context.tenantId)
                 .addValue(name)
                 .addValue(1L)
                 .addValue(tenantId)
@@ -75,14 +76,14 @@ class PgDocumentStore(
             pool.withTransaction<JsonObject> { connection ->
                 connection.preparedQuery(sql).execute(values).compose { rows ->
                     val document = documentJson(rows.first(), definition)
-                    saveChildren(connection, definition, id, data, preserveIds = false).map { children ->
+                    saveChildren(connection, definition, id, data, preserveIds = false, context = context).map { children ->
                         children.forEach { (field, items) -> document.put(field, items) }
                         document
                     }
                 }
             }
         return transaction.compose { created: JsonObject ->
-            get(doctype, definition, id).map { loaded: JsonObject? -> loaded ?: created }
+            get(doctype, definition, id, context).map { loaded: JsonObject? -> loaded ?: created }
         }
     }
 
@@ -90,6 +91,7 @@ class PgDocumentStore(
         doctype: String,
         definition: DocumentDefinition,
         id: UUID,
+        context: RequestContext,
     ): Future<JsonObject?> {
         val sql = "SELECT * FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
         return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).compose { rows ->
@@ -97,8 +99,8 @@ class PgDocumentStore(
             if (row == null) {
                 Future.succeededFuture<JsonObject?>(null)
             } else {
-                addLinkDisplays(definition.fields, documentJson(row, definition)).compose { document ->
-                    loadChildren(definition, id, document).map { it as JsonObject? }
+                addLinkDisplays(definition.fields, documentJson(row, definition), context).compose { document ->
+                    loadChildren(definition, id, document, context).map { it as JsonObject? }
                 }
             }
         }
@@ -110,6 +112,7 @@ class PgDocumentStore(
         id: UUID,
         version: Long,
         data: JsonObject,
+        context: RequestContext,
     ): Future<JsonObject?> {
         val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
         val values = Tuple.tuple()
@@ -144,7 +147,7 @@ class PgDocumentStore(
                         Future.succeededFuture<JsonObject?>(null)
                     } else {
                         val document = documentJson(row, definition)
-                        saveChildren(connection, definition, id, data, preserveIds = true).map { children ->
+                        saveChildren(connection, definition, id, data, preserveIds = true, context = context).map { children ->
                             children.forEach { (field, items) -> document.put(field, items) }
                             document
                         }
@@ -155,7 +158,7 @@ class PgDocumentStore(
             if (updated == null) {
                 Future.succeededFuture<JsonObject?>(null)
             } else {
-                get(doctype, definition, id)
+                get(doctype, definition, id, context)
             }
         }
     }
@@ -165,17 +168,18 @@ class PgDocumentStore(
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,
+        context: RequestContext,
     ): Future<JsonObject> {
         val offset = (page - 1) * pageSize
         val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} WHERE tenant_id = $1"
         val recordsSql =
             "SELECT * FROM ${tableName(definition.table)} " +
                 "WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3"
-        val count = pool.preparedQuery(countSql).execute(Tuple.of(tenantId))
-        val records = pool.preparedQuery(recordsSql).execute(Tuple.of(tenantId, pageSize, offset))
+        val count = pool.preparedQuery(countSql).execute(Tuple.of(context.tenantId))
+        val records = pool.preparedQuery(recordsSql).execute(Tuple.of(context.tenantId, pageSize, offset))
         return count.compose { totals ->
             records.compose { rows ->
-                loadListDocuments(definition, rows).map { items ->
+                loadListDocuments(definition, rows, context).map { items ->
                     JsonObject()
                         .put("items", items)
                         .put("page", page)
@@ -189,6 +193,7 @@ class PgDocumentStore(
     private fun loadListDocuments(
         definition: DocumentDefinition,
         rows: Iterable<Row>,
+        context: RequestContext,
     ): Future<JsonArray> {
         var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
         rows.forEach { row ->
@@ -206,6 +211,7 @@ class PgDocumentStore(
         parentId: UUID,
         data: JsonObject,
         preserveIds: Boolean,
+        context: RequestContext,
     ): Future<Map<String, JsonArray>> {
         var result: Future<Map<String, JsonArray>> = Future.succeededFuture(emptyMap())
         definition.children.forEach { child ->
@@ -213,7 +219,7 @@ class PgDocumentStore(
                 val lines = data.getJsonArray(child.name) ?: JsonArray()
                 result =
                     result.compose { saved ->
-                        saveChild(connection, definition, child, parentId, lines, preserveIds)
+                        saveChild(connection, definition, child, parentId, lines, preserveIds, context)
                             .map { saved + (child.name to it) }
                     }
             }
@@ -228,6 +234,7 @@ class PgDocumentStore(
         parentId: UUID,
         lines: JsonArray,
         preserveIds: Boolean,
+        context: RequestContext,
     ): Future<JsonArray> {
         val parentColumn = definition.name + "_id"
         val childTable = tableName(child.table)
@@ -236,7 +243,7 @@ class PgDocumentStore(
                 val selectSql =
                     "SELECT id FROM " + childTable + " WHERE " +
                         quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
-                connection.preparedQuery(selectSql).execute(Tuple.of(parentId, tenantId)).map { rows ->
+                connection.preparedQuery(selectSql).execute(Tuple.of(parentId, context.tenantId)).map { rows ->
                     rows.map { it.getUUID("id") }.toSet()
                 }
             } else {
@@ -288,6 +295,7 @@ class PgDocumentStore(
         definition: DocumentDefinition,
         parentId: UUID,
         document: JsonObject,
+        context: RequestContext,
     ): Future<JsonObject> {
         var result: Future<JsonObject> = Future.succeededFuture(document)
         definition.children.forEach { child ->
@@ -313,7 +321,7 @@ class PgDocumentStore(
         rows.forEach { row ->
             result =
                 result.compose { items ->
-                    addLinkDisplays(child.fields, childJson(row, child)).map { items.add(it) }
+                    addLinkDisplays(child.fields, childJson(row, child), context).map { items.add(it) }
                 }
         }
         return result
@@ -322,6 +330,7 @@ class PgDocumentStore(
     private fun addLinkDisplays(
         fields: List<FieldDefinition>,
         document: JsonObject,
+        context: RequestContext,
     ): Future<JsonObject> {
         var result: Future<JsonObject> = Future.succeededFuture(document)
         fields.filter { it.type == "Link" }.forEach { field ->
@@ -333,7 +342,7 @@ class PgDocumentStore(
                     "FROM ${tableName(target.table)} WHERE id = $1 AND tenant_id = $2"
             result =
                 result.compose { current ->
-                    pool.preparedQuery(sql).execute(Tuple.of(UUID.fromString(linkedId), tenantId)).map { rows ->
+                    pool.preparedQuery(sql).execute(Tuple.of(UUID.fromString(linkedId), context.tenantId)).map { rows ->
                         rows.firstOrNull()?.getValue("display_value")?.let { value ->
                             current.put(field.name + "_display", value)
                         }
