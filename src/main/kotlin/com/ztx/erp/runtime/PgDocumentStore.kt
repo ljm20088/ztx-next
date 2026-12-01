@@ -266,7 +266,7 @@ class PgDocumentStore(
                         Tuple
                             .tuple()
                             .addValue(id)
-                            .addValue(context.userId)
+                            .addValue(context.tenantId)
                             .addValue(parentId)
                             .addValue(index + 1)
                     fields.forEach { field ->
