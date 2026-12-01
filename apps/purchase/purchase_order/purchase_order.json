@@ -2,15 +2,107 @@
   "doctype": "Purchase Order",
   "name": "purchase_order",
   "version": 1,
+  "module": "purchase",
+  "table": "pur.purchase_order",
   "label": "采购订单",
-  "fields": [
-    { "name": "supplier", "label": "供应商", "type": "Link", "required": true, "target": "Supplier" },
-    { "name": "order_date", "label": "采购日期", "type": "Date", "required": true },
-    { "name": "delivery_date", "label": "要求交货日期", "type": "Date" },
-    { "name": "currency", "label": "币种", "type": "Link", "required": true, "target": "Currency" },
-    { "name": "status", "label": "状态", "type": "Select", "options": ["Draft", "Submitted", "Closed", "Cancelled"] }
+  "referenceTargets": [
+    "Supplier",
+    "Currency",
+    "Item",
+    "Unit"
   ],
-  "children": [
-    { "name": "items", "label": "采购明细", "type": "Table", "target": "Purchase Order Line" }
-  ]
+  "rules": [
+    {"event":"beforeSave","type":"minRows","field":"items","minimum":1,"message":"采购订单至少需要一条明细","code":"REQUIRED"},
+    {"event":"beforeSave","type":"numberCompare","field":"items[].quantity","operator":"gt","value":0,"message":"采购数量必须大于零","code":"INVALID_QUANTITY"},
+    {"event":"beforeSave","type":"numberCompare","field":"items[].unit_price","operator":"gte","value":0,"message":"单价不能小于零","code":"INVALID_AMOUNT"},
+    {"event":"beforeSave","type":"multiply","collection":"items","left":"quantity","right":"unit_price","target":"amount"},
+    {"event":"beforeSave","type":"sumMultiply","collection":"items","left":"quantity","right":"unit_price","target":"total_amount"},
+    {"event":"beforeCreate","type":"default","field":"status","value":"Draft"},
+    {"event":"beforeSave","type":"default","field":"items[].tax_rate","value":0},
+    {"event":"beforeSave","type":"default","field":"items[].received_quantity","value":0},
+    {"event":"beforeSave","type":"default","field":"items[].remaining_quantity","source":"quantity"},
+    {"event":"beforeUpdate","type":"currentValueEquals","field":"status","value":"Draft","message":"只有草稿采购订单允许编辑","code":"DOCUMENT_NOT_EDITABLE"}
+  ],
+  "fields": [
+    {
+      "name": "supplier",
+      "label": "供应商",
+      "type": "Link",
+      "required": true,
+      "target": "Supplier"
+    },
+    {
+      "name": "order_date",
+      "label": "采购日期",
+      "type": "Date",
+      "required": true
+    },
+    {
+      "name": "delivery_date",
+      "label": "要求交货日期",
+      "type": "Date"
+    },
+    {
+      "name": "currency",
+      "label": "币种",
+      "type": "Link",
+      "required": true,
+      "target": "Currency"
+    },
+    {
+      "name": "status",
+      "label": "状态",
+      "type": "Select",
+      "readOnly": true,
+      "options": [
+        "Draft",
+        "Submitted",
+        "Closed",
+        "Cancelled"
+      ]
+    },
+    {
+      "name": "total_amount",
+      "label": "订单总金额",
+      "type": "Money",
+      "readOnly": true
+    },
+    {
+      "name": "items",
+      "label": "采购明细",
+      "type": "Table",
+      "target": "Purchase Order Item"
+    }
+  ],
+  "views": {
+    "list": {
+      "fields": [
+        "name",
+        "supplier",
+        "order_date",
+        "delivery_date",
+        "status",
+        "total_amount"
+      ]
+    },
+    "form": {
+      "sections": [
+        {
+          "label": "基本信息",
+          "fields": [
+            "supplier",
+            "order_date",
+            "delivery_date",
+            "currency"
+          ]
+        },
+        {
+          "label": "采购明细",
+          "fields": [
+            "items"
+          ]
+        }
+      ]
+    }
+  }
 }

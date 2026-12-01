@@ -1,5 +1,13 @@
 package com.ztx.erp
 
+import com.ztx.erp.runtime.DocumentRuleEngine
+import com.ztx.erp.runtime.DocumentRuntime
+import com.ztx.erp.runtime.ExternalReferenceRegistry
+import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.PgDocumentStore
+import com.ztx.erp.runtime.PgExternalReferenceProvider
+import com.ztx.erp.runtime.SchemaSynchronizer
+import com.ztx.erp.runtime.registerDocumentRoutes
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
@@ -19,10 +27,18 @@ fun main() {
         config.databasePassword,
     )
     flyway.locations("classpath:db/migration")
-    flyway.schemas("platform")
+    flyway.schemas("platform", "pur", "md", "mfg")
     flyway.defaultSchema("platform")
     val migration = flyway.load()
     migration.migrate()
+
+    val metadataRegistry = MetadataRegistry.loadAll()
+    DocumentRuleEngine().validate(metadataRegistry.all())
+    SchemaSynchronizer(
+        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
+        config.databaseUser,
+        config.databasePassword,
+    ).synchronize(metadataRegistry)
 
     val vertx = Vertx.vertx()
     val connectOptions = PgConnectOptions()
@@ -38,11 +54,9 @@ fun main() {
     val database = configuredPool.using(vertx).build()
 
     val server = vertx.createHttpServer()
-    server.requestHandler(createRouter(vertx, database, config.serviceName))
+    server.requestHandler(createRouter(vertx, database, config.serviceName, metadataRegistry))
     val listenFuture = server.listen(config.httpPort)
-    listenFuture.onSuccess {
-        println("${config.applicationName} Server listening on ${it.actualPort()}")
-    }
+    listenFuture.onSuccess { println("${config.applicationName} Server listening on ${it.actualPort()}") }
     listenFuture.onFailure {
         System.err.println("Unable to start ${config.applicationName} Server: ${it.message}")
         vertx.close()
@@ -53,73 +67,60 @@ internal fun createRouter(
     vertx: Vertx,
     database: Pool? = null,
     serviceName: String = "ztx-erp",
+    metadataRegistry: MetadataRegistry = MetadataRegistry.loadAll(),
 ): Router {
     val router = Router.router(vertx)
+    val documentRuntime =
+        database?.let {
+            DocumentRuntime(
+                metadataRegistry,
+                PgDocumentStore(it, metadataRegistry),
+                externalReferences =
+                    ExternalReferenceRegistry.of(
+                        listOf(PgExternalReferenceProvider(it, mapOf("Currency" to "md.currency", "Unit" to "md.unit"))),
+                    ),
+            )
+        }
+
     router.get("/health/live").handler { ctx ->
-        val body = JsonObject()
-        body.put("status", "UP")
-        body.put("service", serviceName)
-        ctx.json(body)
+        ctx.json(JsonObject().put("status", "UP").put("service", serviceName))
     }
     router.get("/health/ready").handler { ctx ->
         if (database == null) {
-            val response = ctx.response()
-            response.setStatusCode(503)
-            response.putHeader("content-type", "application/json")
-            val body = JsonObject()
-            body.put("status", "NOT_READY")
-            body.put("database", "NOT_CONFIGURED")
-            response.end(body.encode())
+            ctx.response().setStatusCode(503).end(
+                JsonObject().put("status", "NOT_READY").put("database", "NOT_CONFIGURED").encode(),
+            )
         } else {
             val connectionFuture = database.getConnection()
             connectionFuture.onSuccess { connection ->
                 connection.close()
-                val body = JsonObject()
-                body.put("status", "READY")
-                body.put("database", "UP")
-                ctx.json(body)
+                ctx.json(JsonObject().put("status", "READY").put("database", "UP"))
             }
             connectionFuture.onFailure { failure ->
-                val response = ctx.response()
-                response.setStatusCode(503)
-                response.putHeader("content-type", "application/json")
-                val body = JsonObject()
-                body.put("status", "NOT_READY")
-                body.put("database", "DOWN")
-                body.put("message", failure.message)
-                response.end(body.encode())
+                ctx.response().setStatusCode(503).end(
+                    JsonObject()
+                        .put("status", "NOT_READY")
+                        .put("database", "DOWN")
+                        .put("message", failure.message ?: "数据库连接失败")
+                        .encode(),
+                )
             }
         }
     }
-    router.get("/api/v1/metadata/purchase_order").handler { ctx ->
-        val stream =
-            ApplicationResources::class.java.getResourceAsStream(
-                "/apps/purchase/purchase_order/purchase_order.json",
-            )
-        if (stream == null) {
+    router.get("/api/v1/metadata/:doctype").handler { ctx ->
+        val doctype = ctx.pathParam("doctype") ?: ""
+        val definition = runCatching { metadataRegistry.get(doctype) }.getOrNull()
+        if (definition == null) {
             ctx.response().setStatusCode(404).end()
             return@handler
         }
-        val metadata = stream.bufferedReader().use { it.readText() }
-        try {
-            val parsed = JsonObject(metadata)
-            require(parsed.getString("doctype") == "Purchase Order")
-            require((parsed.getJsonArray("fields")?.size() ?: 0) > 0)
-            val body = JsonObject()
-            body.put("valid", true)
-            body.put("metadata", parsed)
-            ctx.json(body)
-        } catch (failure: Exception) {
-            val response = ctx.response()
-            response.setStatusCode(422)
-            response.putHeader("content-type", "application/json")
-            val body = JsonObject()
-            body.put("valid", false)
-            body.put("message", failure.message)
-            response.end(body.encode())
-        }
+        ctx.json(
+            JsonObject()
+                .put("valid", true)
+                .put("metadata", metadataRegistry.raw(doctype))
+                .put("version", definition.version),
+        )
     }
+    registerDocumentRoutes(router, documentRuntime)
     return router
 }
-
-internal object ApplicationResources

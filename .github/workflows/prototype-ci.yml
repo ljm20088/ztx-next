@@ -13,8 +13,11 @@ jobs:
   backend:
     name: 后端验证
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,7 +27,29 @@ jobs:
         env:
           ZTX_PROFILE: dev
         run: ./gradlew ktlintCheck test
-      - name: 启动 PostgreSQL 并验证服务端
+
+      - name: 检查 Document Runtime 不依赖具体 DocType
+        run: |
+          core_files=(
+            src/main/kotlin/com/ztx/erp/runtime/DocumentRuntime.kt
+            src/main/kotlin/com/ztx/erp/runtime/MetadataRegistry.kt
+            src/main/kotlin/com/ztx/erp/runtime/DocumentRoutes.kt
+            src/main/kotlin/com/ztx/erp/runtime/PgDocumentStore.kt
+          )
+          if grep -Eiq 'Purchase Order|\\bSupplier\\b|\\bItem\\b|Work Order|purchase_order|\\bsupplier\\b|work_order' "${core_files[@]}"; then
+            echo "Document Runtime 核心不得包含具体 DocType 或业务字段判断"
+            exit 1
+          fi
+          if grep -Eiq 'metadataResources|/apps/(purchase|master_data)/' src/main/kotlin/com/ztx/erp/Main.kt; then
+            echo "Main 不得维护固定 DocType 元数据资源清单"
+            exit 1
+          fi
+          if grep -Eq 'defaultDefinition|fun (create|get|update|list)\(data: JsonObject|Future.succeededFuture\(true\)' src/main/kotlin/com/ztx/erp/runtime/PgDocumentStore.kt src/main/kotlin/com/ztx/erp/runtime/DocumentRuntime.kt; then
+            echo "DocumentStore 不得提供默认 DocType 或默认成功的存在性检查"
+            exit 1
+          fi
+
+      - name: 启动 PostgreSQL 并验证服务端 CRUD
         env:
           ZTX_PROFILE: dev
         run: |
@@ -32,15 +57,84 @@ jobs:
           ./gradlew run > /tmp/ztx-server.log 2>&1 &
           echo $! > /tmp/ztx-server.pid
           for attempt in $(seq 1 60); do
-            if curl --silent --fail http://127.0.0.1:8080/health/ready >/dev/null; then
+            if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health/live >/dev/null; then
               break
             fi
             sleep 1
           done
-          curl --fail http://127.0.0.1:8080/health/live
-          curl --fail http://127.0.0.1:8080/health/ready
-          curl --fail http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '1' AND success;" | grep -q '^1$'
+          if ! curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/ready; then
+            cat /tmp/ztx-server.log || true
+            docker compose logs postgres || true
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/live
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
+          supplier=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-SUP-001","supplier_name":"CI Test Supplier","status":"Active"}')
+          supplier_id=$(printf '%s' "$supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          item=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/item -H 'content-type: application/json' -d '{"item_code":"CI-ITEM-001","item_name":"CI Test Item","item_type":"Raw Material","description":"CI master data"}')
+          item_id=$(printf '%s' "$item" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          printf '%s' "$supplier" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["supplier_code"] == "CI-SUP-001"; assert d["version"] == 1'
+          printf '%s' "$item" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["item_code"] == "CI-ITEM-001"; assert d["version"] == 1'
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id | python -c 'import json,sys; assert json.load(sys.stdin)["supplier_name"] == "CI Test Supplier"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/supplier?page=1&pageSize=10' | python -c 'import json,sys; assert json.load(sys.stdin)["total"] == 1'
+          supplier_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"supplier_code":"CI-SUP-001","supplier_name":"CI Updated Supplier","status":"Active"}')
+          printf '%s' "$supplier_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id/values/supplier_name" | python -c 'import json,sys; assert json.load(sys.stdin)["value"] == "CI Updated Supplier"'
+          supplier_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-supplier-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"supplier_code":"CI-SUP-001","supplier_name":"Stale Supplier","status":"Active"}')
+          test "$supplier_conflict_status" = "409"
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/documents/item/$item_id | python -c 'import json,sys; assert json.load(sys.stdin)["item_name"] == "CI Test Item"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/item?page=1&pageSize=10' | python -c 'import json,sys; assert json.load(sys.stdin)["total"] == 1'
+          item_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"item_code":"CI-ITEM-001","item_name":"CI Updated Item","item_type":"Raw Material","description":"CI master data"}')
+          printf '%s' "$item_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["item_name"] == "CI Updated Item"'
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/item/$item_id/values/item_name" | python -c 'import json,sys; assert json.load(sys.stdin)["value"] == "CI Updated Item"'
+          item_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-item-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"item_code":"CI-ITEM-001","item_name":"Stale Item","item_type":"Raw Material","description":"CI master data"}')
+          test "$item_conflict_status" = "409"
+          payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":2,"unit_price":12.5},{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":5}]}' "$supplier_id" "$item_id" "$item_id")
+          created=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$payload")
+          order_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          printf '%s' "$created" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"] == "Draft"; assert d["version"] == 1; assert round(d["total_amount"], 2) == 30.00; assert len(d["items"]) == 2; assert d["supplier_display"] == "CI Updated Supplier"; assert d["items"][0]["item_display"] == "CI Updated Item"; assert d["items"][0]["id"]'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 2; assert d["items"][0]["quantity"] == 2'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["page"] == 1; assert d["pageSize"] == 20; assert d["total"] >= 1'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id/values/total_amount" | python -c 'import json,sys; assert round(json.load(sys.stdin)["value"], 2) == 30.00'
+          line_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')
+          update_payload=$(printf '{"version":1,"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-02","items":[{"id":"%s","item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":3,"unit_price":12.5}]}' "$supplier_id" "$line_id" "$item_id")
+          updated=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$update_payload")
+          printf '%s' "$updated" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 37.50; assert d["items"][0]["id"] == sys.argv[1]' "$line_id"
+          stale_status=$(curl --silent --max-time 10 --output /tmp/ztx-stale-update.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$update_payload")
+          test "$stale_status" = "409"
+          orders_before=$(curl --fail --silent 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=100' | python -c 'import json,sys; print(json.load(sys.stdin)["total"])')
+          missing_supplier_status=$(curl --silent --max-time 10 --output /tmp/ztx-missing-supplier.json --write-out '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d '{"supplier":"00000000-0000-0000-0000-000000000199","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"'$item_id'","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":1}]}')
+          test "$missing_supplier_status" = "400"
+          missing_item_status=$(curl --silent --max-time 10 --output /tmp/ztx-missing-item.json --write-out '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d '{"supplier":"'$supplier_id'","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"00000000-0000-0000-0000-000000000199","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":1}]}')
+          test "$missing_item_status" = "400"
+          orders_after=$(curl --fail --silent 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=100' | python -c 'import json,sys; print(json.load(sys.stdin)["total"])')
+          test "$orders_before" = "$orders_after"
+          work_order=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/work_order -H 'content-type: application/json' -d '{"subject":"CI Assembly Work Order","status":"Planned","planned_start_date":"2026-12-02","tasks":[{"operation":"Prepare Material","work_center":"WC-01","planned_hours":1.5},{"operation":"Assembly","work_center":"WC-02","planned_hours":2.25}]}')
+          work_order_id=$(printf '%s' "$work_order" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "CI Assembly Work Order"; assert len(d["tasks"]) == 2; print(d["id"])')
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["tasks"][1]["operation"] == "Assembly"; assert float(d["tasks"][1]["planned_hours"]) == 2.25'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["field"] == "subject"; assert d["value"] == "CI Assembly Work Order"'
+          curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/work_order?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1'
+          work_order_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" -H 'content-type: application/json' -d '{"version":1,"subject":"CI Updated Work Order","status":"Released","planned_start_date":"2026-12-03","tasks":[{"operation":"Assembly","work_center":"WC-03","planned_hours":3.0}]}')
+          printf '%s' "$work_order_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "CI Updated Work Order"; assert len(d["tasks"]) == 1'
+          stale_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-work-order-stale.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Stale Work Order","status":"Planned","tasks":[{"operation":"Stale Update"}]}')
+          test "$stale_status" = "409"
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/metadata/work_order" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["valid"] is True; assert d["metadata"]["doctype"] == "Work Order"'
+          maintenance_request=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/maintenance_request -H 'content-type: application/json' -d '{"subject":"CI Maintenance Request","needed_date":"2026-12-05","status":"Open","tasks":[{"task":"Inspect equipment","planned_hours":1.25},{"task":"Replace part","planned_hours":2.5}]}')
+          maintenance_request_id=$(printf '%s' "$maintenance_request" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "CI Maintenance Request"; assert len(d["tasks"]) == 2; print(d["id"])')
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["tasks"][1]["task"] == "Replace part"; assert float(d["tasks"][1]["planned_hours"]) == 2.5'
+          maintenance_request_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id" -H 'content-type: application/json' -d '{"version":1,"subject":"CI Updated Maintenance Request","needed_date":"2026-12-06","status":"Completed","tasks":[{"task":"Inspect equipment","planned_hours":1.5}]}')
+          printf '%s' "$maintenance_request_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "CI Updated Maintenance Request"; assert len(d["tasks"]) == 1'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "CI Updated Maintenance Request"'
+          curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/maintenance_request?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'mtn' AND table_name IN ('maintenance_request', 'maintenance_request_task');" | grep -q '^2$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state WHERE doctype = 'Maintenance Request' AND metadata_hash <> '';" | grep -q '^1$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q '^1$'
+      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
       - name: 停止服务
         if: always()
         run: |
@@ -70,7 +164,7 @@ jobs:
           pnpm build
       - name: 安装 Playwright 浏览器
         working-directory: frontend
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
       - name: 浏览器测试
         working-directory: frontend
         run: pnpm test:e2e
@@ -79,5 +173,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: frontend-visual-captures
-          path: frontend/test-results/workspace.png
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
           if-no-files-found: ignore
+

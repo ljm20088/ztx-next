@@ -95,11 +95,8 @@ ztx-architecture-spike/
 │       └── purchase_order/
 │           ├── purchase_order.json
 │           ├── purchase_order.feature
-│           ├── purchase_order.kt       # 可选
-│           ├── purchase_order.ts       # 可选
-│           ├── rules/
-│           ├── services/
-│           └── tests/
+│           ├── PurchaseOrder.kt       # 可选：唯一的服务端业务代码文件
+│           └── purchase_order.ts      # 可选：特殊前端交互
 ├── platform/
 │   ├── metadata/
 │   ├── document/
@@ -269,32 +266,15 @@ Submitted
 
 ### FR-06：Kotlin 服务端扩展
 
-Kotlin 是受信任业务扩展的主要语言。
+Kotlin 是受信任业务扩展的主要语言。当前原型统一采用普通 Kotlin 函数，不使用自定义 Kotlin DSL、Builder、Rule AST 或专用规则注册机制。
 
-必须验证以下实现方式：
+- 每个 DocType 最多先保留一个可选的服务端业务文件，例如 `PurchaseOrder.kt`。
+- 复杂业务通过普通函数和私有辅助函数组织，不强制创建 Rules、Services 等分层目录。
+- 常规字段校验、默认值和简单计算优先由 JSON Metadata 表达。
+- 只有元数据不适合表达的复杂业务才写入 Kotlin 文件。
+- 业务扩展通过受控上下文访问数据库、用户、租户、当前文档和事务能力。
 
-1. Kotlin DSL。
-2. 普通 Kotlin 函数。
-3. 直接使用 Runtime Context。
-
-通过真实业务规则比较可读性、类型安全、IDE 支持、调试成本和实现复杂度。
-
-不能预设 DSL 一定被采用。
-
-扩展只能通过受控上下文访问：
-
-- 数据库能力。
-- 用户上下文。
-- 租户上下文。
-- 当前文档和业务执行上下文。
-
-扩展不得：
-
-- 自行开启不受控数据库连接。
-- 绕过租户隔离和权限验证。
-- 静默覆盖乐观锁冲突。
-- 直接写入审计表。
-- 在事务内直接执行不可回滚的外部副作用。
+Kotlin 代码必须保留静态类型检查、IDE 支持、可测试性和可调试性。不得自行开启不受控数据库连接、绕过租户隔离和权限验证、静默覆盖乐观锁冲突、直接写入审计表，或在事务内直接执行不可回滚的外部副作用。
 
 ### FR-07：UI Runtime
 
@@ -578,7 +558,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 原型完成后必须评估：
 
 - 元数据是否足够简单。
-- Kotlin DSL 是否优于普通 Kotlin。
+- 普通 Kotlin 函数是否足够清晰、易测和易维护。
 - Runtime 是否过度集中职责。
 - DB API 是否足够简单。
 - Route、Runtime 和 DB 职责是否清楚。
@@ -733,7 +713,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 
 ### 7.6 Kotlin 方案
 
-Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context 使用方式比较。
+采用普通 Kotlin 函数表达元数据无法合理承载的复杂业务逻辑。不引入自定义 Kotlin DSL；每个 DocType 初期只保留一个可选的服务端业务文件，按函数组织逻辑。
 
 ### 7.7 UI 技术
 
@@ -747,7 +727,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 ### 7.9 API 契约
 
-本文中的 DB API、Document Client、DSL、JSON Schema 和错误结构均为候选设计，必须通过原型验证，不视为正式平台 API。
+本文中的 DB API、Document Client、JSON Schema 和错误结构均为候选设计，必须通过原型验证，不视为正式平台 API。
 
 ---
 
@@ -803,7 +783,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 - 多数据库适配。
 - 任意租户上传 Kotlin 字节码。
 - 一开始实现 JVM 字节码生成。
-- 复杂 DSL 编译器。
+- 自定义 Kotlin DSL 编译器。
 - 一开始建设庞大的通用平台基础设施。
 
 原型只实现足以验证架构的最小能力。
@@ -814,7 +794,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 以下问题需要在原型实现或架构评审中形成结论：
 
-1. Kotlin DSL、普通 Kotlin 函数和 Runtime Context 三种方式，哪一种最简单、可维护？
+1. 普通 Kotlin 函数通过受控 Runtime Context 执行业务逻辑时，边界和可维护性是否清晰？
 2. 元数据 Schema 应采用怎样的字段和关系表达方式？
 3. Document Client 的正式接口应如何组织？
 4. 通用文档 API、生命周期命令 API、列表查询 API 和关联选择 API 如何划分？
@@ -890,7 +870,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 ### S4：架构评审
 
-- 比较 DSL 和普通 Kotlin API。
+- 评估普通 Kotlin 函数的可读性、类型安全和维护成本。
 - 评估元数据复杂度。
 - 评估前端自动渲染能力。
 - 评估业务代码量。
@@ -956,4 +936,4 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 `docs/design/ZTX_采购订单端到端架构验证原型技术规格_V0.1.md`
 
-原文中的候选 API、DSL、JSON 字段和数据结构仍需经过原型验证，不视为正式平台 API 或最终架构承诺。
+原文中的候选 API、JSON 字段和数据结构仍需经过原型验证，不视为正式平台 API 或最终架构承诺。当前原型采用普通 Kotlin 函数，不使用自定义 Kotlin DSL。

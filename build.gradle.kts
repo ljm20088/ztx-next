@@ -28,8 +28,18 @@ application {
     mainClass.set("com.ztx.erp.MainKt")
 }
 
+sourceSets {
+    main {
+        kotlin.srcDir("apps")
+    }
+}
+
 tasks.processResources {
-    from("apps") { into("apps") }
+    from("apps") {
+        include("**/*.json")
+        include("**/*.feature")
+        into("apps")
+    }
 }
 
 tasks.test {

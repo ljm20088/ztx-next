@@ -1,0 +1,402 @@
+package com.ztx.erp.runtime
+
+import io.vertx.core.json.JsonObject
+import java.security.MessageDigest
+import java.sql.Connection
+import java.sql.DriverManager
+
+data class SchemaPlanStatement(
+    val description: String,
+    val sql: String,
+)
+
+private data class SchemaColumn(
+    val name: String,
+    val type: String,
+    val required: Boolean,
+    val defaultExpression: String? = null,
+)
+
+private data class SchemaTable(
+    val schema: String,
+    val table: String,
+    val columns: List<SchemaColumn>,
+    val constraints: List<String>,
+    val indexes: List<String>,
+)
+
+class SchemaPlanner {
+    fun plan(registry: MetadataRegistry): List<SchemaPlanStatement> =
+        buildList {
+            registry.all().forEach { definition ->
+                tableSpecs(definition).forEach { table ->
+                    add(
+                        SchemaPlanStatement(
+                            "创建 Schema ${table.schema}",
+                            "CREATE SCHEMA IF NOT EXISTS ${quote(table.schema)}",
+                        ),
+                    )
+                    add(
+                        SchemaPlanStatement(
+                            "创建表 ${table.schema}.${table.table}",
+                            createTableSql(table),
+                        ),
+                    )
+                    table.indexes.forEach { index ->
+                        add(SchemaPlanStatement("创建索引 ${table.table}", index))
+                    }
+                }
+            }
+        }
+
+    internal fun synchronize(
+        connection: Connection,
+        registry: MetadataRegistry,
+    ) {
+        registry.all().forEach { definition ->
+            tableSpecs(definition).forEach { table ->
+                connection.createStatement().use { statement ->
+                    statement.execute("CREATE SCHEMA IF NOT EXISTS ${quote(table.schema)}")
+                }
+                val existed = tableExists(connection, table.schema, table.table)
+                connection.createStatement().use { statement ->
+                    statement.execute(createTableSql(table))
+                }
+                ensureColumns(connection, table, existed)
+                table.indexes.forEach { sql ->
+                    connection.createStatement().use { statement -> statement.execute(sql) }
+                }
+            }
+        }
+    }
+
+    private fun tableSpecs(definition: DocumentDefinition): List<SchemaTable> {
+        val mainParts = splitTable(definition.table)
+        val mainColumns = commonDocumentColumns().toMutableList()
+        definition.fields.filter { it.type != "Table" }.forEach { field ->
+            val column = columnName(field)
+            require(column !in reservedColumns) {
+                "字段 ${field.name} 与系统列冲突"
+            }
+            mainColumns.add(SchemaColumn(column, sqlType(field.type), field.required))
+        }
+        val main =
+            SchemaTable(
+                schema = mainParts.first,
+                table = mainParts.second,
+                columns = mainColumns,
+                constraints =
+                    listOf(
+                        "CONSTRAINT ${quote(indexName(mainParts.second, "pk"))} PRIMARY KEY (\"id\")",
+                        "CONSTRAINT ${quote(indexName(mainParts.second, "tenant_name"))} UNIQUE (\"tenant_id\", \"name\")",
+                    ),
+                indexes =
+                    listOf(
+                        "CREATE INDEX IF NOT EXISTS ${quote(indexName(mainParts.second, "tenant_created"))} " +
+                            "ON ${qualified(mainParts.first, mainParts.second)} " +
+                            "(\"tenant_id\", \"created_at\" DESC, \"id\" DESC)",
+                    ),
+            )
+        val children =
+            definition.children.map { child ->
+                val parts = splitTable(child.table)
+                val parentColumn = definition.name + "_id"
+                val columns =
+                    mutableListOf(
+                        SchemaColumn("id", "UUID", true),
+                        SchemaColumn("tenant_id", "UUID", true, tenantDefault),
+                        SchemaColumn(parentColumn, "UUID", true),
+                        SchemaColumn("line_no", "INTEGER", true),
+                        SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
+                    )
+                child.fields.filter { it.type != "Table" }.forEach { field ->
+                    val column = columnName(field)
+                    require(column !in reservedColumns && column != parentColumn) {
+                        "子表字段 ${field.name} 与系统列冲突"
+                    }
+                    columns.add(SchemaColumn(column, sqlType(field.type), field.required))
+                }
+                SchemaTable(
+                    schema = parts.first,
+                    table = parts.second,
+                    columns = columns,
+                    constraints =
+                        listOf(
+                            "CONSTRAINT ${quote(indexName(parts.second, "pk"))} PRIMARY KEY (\"id\")",
+                            "CONSTRAINT ${quote(indexName(parts.second, "parent_fk"))} FOREIGN KEY (${quote(parentColumn)}) " +
+                                "REFERENCES ${qualified(mainParts.first, mainParts.second)} (\"id\") ON DELETE CASCADE",
+                            "CONSTRAINT ${quote(indexName(parts.second, "parent_line"))} " +
+                                "UNIQUE (${quote(parentColumn)}, \"line_no\")",
+                        ),
+                    indexes =
+                        listOf(
+                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "tenant_parent_line"))} " +
+                                "ON ${qualified(parts.first, parts.second)} " +
+                                "(\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
+                        ),
+                )
+            }
+        return listOf(main) + children
+    }
+
+    private fun commonDocumentColumns(): List<SchemaColumn> =
+        listOf(
+            SchemaColumn("id", "UUID", true),
+            SchemaColumn("tenant_id", "UUID", true, tenantDefault),
+            SchemaColumn("name", "VARCHAR(64)", true),
+            SchemaColumn("version", "BIGINT", true, "1"),
+            SchemaColumn("created_by", "UUID", true, tenantDefault),
+            SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
+            SchemaColumn("modified_by", "UUID", true, tenantDefault),
+            SchemaColumn("modified_at", "TIMESTAMPTZ", true, "now()"),
+        )
+
+    private fun createTableSql(table: SchemaTable): String {
+        val definitions = table.columns.map { columnSql(it) } + table.constraints
+        return "CREATE TABLE IF NOT EXISTS ${qualified(table.schema, table.table)} " +
+            "(${definitions.joinToString(", ")})"
+    }
+
+    private fun columnSql(column: SchemaColumn): String =
+        "${quote(column.name)} ${column.type}" +
+            (if (column.required) " NOT NULL" else "") +
+            (column.defaultExpression?.let { " DEFAULT $it" } ?: "")
+
+    private fun ensureColumns(
+        connection: Connection,
+        table: SchemaTable,
+        existed: Boolean,
+    ) {
+        table.columns.forEach { column ->
+            val actual = findColumn(connection, table.schema, table.table, column.name)
+            if (actual == null) {
+                if (existed && column.required && column.defaultExpression == null && hasRows(connection, table)) {
+                    throw IllegalStateException(
+                        "表 ${table.schema}.${table.table} 新增必填列 ${column.name} 需要显式数据迁移",
+                    )
+                }
+                connection.createStatement().use { statement ->
+                    statement.execute(
+                        "ALTER TABLE ${qualified(table.schema, table.table)} " +
+                            "ADD COLUMN IF NOT EXISTS ${columnSql(column)}",
+                    )
+                }
+            } else if (!compatible(column.type, actual)) {
+                throw IllegalStateException(
+                    "数据库结构漂移：${table.schema}.${table.table}.${column.name} " +
+                        "期望 ${column.type}，实际 $actual；需要显式迁移",
+                )
+            }
+        }
+    }
+
+    private fun tableExists(
+        connection: Connection,
+        schema: String,
+        table: String,
+    ): Boolean =
+        connection
+            .prepareStatement(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.tables " +
+                    "WHERE table_schema = ? AND table_name = ?)",
+            ).use { statement ->
+                statement.setString(1, schema)
+                statement.setString(2, table)
+                statement.executeQuery().use { rows ->
+                    rows.next() && rows.getBoolean(1)
+                }
+            }
+
+    private fun hasRows(
+        connection: Connection,
+        table: SchemaTable,
+    ): Boolean =
+        connection
+            .createStatement()
+            .use { statement ->
+                statement
+                    .executeQuery(
+                        "SELECT EXISTS (SELECT 1 FROM ${qualified(table.schema, table.table)} LIMIT 1)",
+                    ).use { rows ->
+                        rows.next() && rows.getBoolean(1)
+                    }
+            }
+
+    private fun findColumn(
+        connection: Connection,
+        schema: String,
+        table: String,
+        column: String,
+    ): String? =
+        connection
+            .prepareStatement(
+                "SELECT data_type, udt_name, numeric_precision, numeric_scale " +
+                    "FROM information_schema.columns " +
+                    "WHERE table_schema = ? AND table_name = ? AND column_name = ?",
+            ).use { statement ->
+                statement.setString(1, schema)
+                statement.setString(2, table)
+                statement.setString(3, column)
+                statement.executeQuery().use { rows ->
+                    if (!rows.next()) {
+                        null
+                    } else {
+                        listOf(
+                            rows.getString("data_type"),
+                            rows.getString("udt_name"),
+                            rows.getInt("numeric_precision").toString(),
+                            rows.getInt("numeric_scale").toString(),
+                        ).joinToString("|")
+                    }
+                }
+            }
+
+    private fun compatible(
+        expected: String,
+        actual: String,
+    ): Boolean {
+        val parts = actual.split("|")
+        val dataType = parts[0]
+        val udtName = parts[1]
+        val precision = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        val scale = parts.getOrNull(3)?.toIntOrNull() ?: 0
+        return when {
+            expected == "TEXT" -> dataType == "text" || dataType == "character varying"
+            expected.startsWith("VARCHAR(") -> dataType == "character varying" || dataType == "text"
+            expected == "UUID" -> udtName == "uuid"
+            expected == "DATE" -> dataType == "date"
+            expected == "BIGINT" -> udtName == "int8"
+            expected == "INTEGER" -> udtName == "int4"
+            expected == "TIMESTAMPTZ" -> dataType == "timestamp with time zone"
+            expected.startsWith("NUMERIC(") -> {
+                val requested = expected.removePrefix("NUMERIC(").removeSuffix(")").split(",")
+                precision >= requested[0].trim().toInt() && scale >= requested[1].trim().toInt()
+            }
+            else -> false
+        }
+    }
+
+    private fun columnName(field: FieldDefinition): String =
+        if (field.type == "Link" && !field.name.endsWith("_id")) {
+            "${field.name}_id"
+        } else {
+            field.name
+        }
+
+    private fun sqlType(type: String): String =
+        when (type) {
+            "Text", "Select" -> "TEXT"
+            "Link" -> "UUID"
+            "Date" -> "DATE"
+            "Money", "Quantity" -> "NUMERIC(20,6)"
+            "Decimal" -> "NUMERIC(12,6)"
+            else -> throw IllegalArgumentException("字段类型不能映射为数据库列：$type")
+        }
+
+    private fun splitTable(value: String): Pair<String, String> {
+        require(value.matches(Regex("[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"))) {
+            "非法数据库表映射：$value"
+        }
+        val parts = value.split(".")
+        return parts[0] to parts[1]
+    }
+
+    private fun qualified(
+        schema: String,
+        table: String,
+    ): String = "${quote(schema)}.${quote(table)}"
+
+    private fun quote(value: String): String {
+        require(value.matches(Regex("[a-z][a-z0-9_]*"))) {
+            "非法数据库标识符：$value"
+        }
+        return "\"$value\""
+    }
+
+    private fun indexName(
+        table: String,
+        suffix: String,
+    ): String = "ix_${table}_$suffix".take(60)
+
+    private val reservedColumns =
+        setOf(
+            "id",
+            "tenant_id",
+            "name",
+            "version",
+            "created_by",
+            "created_at",
+            "modified_by",
+            "modified_at",
+            "line_no",
+        )
+    private val tenantDefault = "'00000000-0000-0000-0000-000000000001'"
+}
+
+class SchemaSynchronizer(
+    private val jdbcUrl: String,
+    private val username: String,
+    private val password: String,
+    private val planner: SchemaPlanner = SchemaPlanner(),
+    private val evolutionValidator: MetadataSchemaEvolutionValidator = MetadataSchemaEvolutionValidator(),
+) {
+    fun synchronize(registry: MetadataRegistry) {
+        DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.createStatement().use { statement ->
+                    statement.execute("SELECT pg_advisory_xact_lock(74192351)")
+                }
+                registry.all().forEach { definition ->
+                    val previous = loadPreviousSnapshot(connection, definition.doctype)
+                    if (previous != null && previous.fieldNames().isNotEmpty()) {
+                        evolutionValidator.validate(previous, registry.raw(definition.doctype))
+                    }
+                }
+                planner.synchronize(connection, registry)
+                registry.all().forEach { definition ->
+                    val rawMetadata = registry.raw(definition.doctype)
+                    val metadataJson = rawMetadata.encode()
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    val fingerprint =
+                        digest.digest(metadataJson.toByteArray()).joinToString("") { "%02x".format(it) }
+                    val upsertSql =
+                        "INSERT INTO platform.ztx_schema_state " +
+                            "(doctype, metadata_version, metadata_hash, metadata_snapshot, synchronized_at) " +
+                            "VALUES (?, ?, ?, ?::jsonb, now()) ON CONFLICT (doctype) DO UPDATE SET " +
+                            "metadata_version = EXCLUDED.metadata_version, " +
+                            "metadata_hash = EXCLUDED.metadata_hash, " +
+                            "metadata_snapshot = EXCLUDED.metadata_snapshot, synchronized_at = now()"
+                    connection.prepareStatement(upsertSql).use { statement ->
+                        statement.setString(1, definition.doctype)
+                        statement.setInt(2, definition.version)
+                        statement.setString(3, fingerprint)
+                        statement.setString(4, metadataJson)
+                        statement.executeUpdate()
+                    }
+                }
+                connection.commit()
+            } catch (failure: Exception) {
+                connection.rollback()
+                throw IllegalStateException(
+                    "DocType 数据库结构同步失败：${failure.message}",
+                    failure,
+                )
+            }
+        }
+    }
+
+    private fun loadPreviousSnapshot(
+        connection: Connection,
+        doctype: String,
+    ): JsonObject? =
+        connection
+            .prepareStatement(
+                "SELECT metadata_snapshot::text FROM platform.ztx_schema_state WHERE doctype = ?",
+            ).use { statement ->
+                statement.setString(1, doctype)
+                statement.executeQuery().use { rows ->
+                    if (rows.next()) JsonObject(rows.getString(1)) else null
+                }
+            }
+}

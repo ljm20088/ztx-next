@@ -45,7 +45,7 @@
 - 实现完整移动端应用。
 - 实现多数据库适配。
 - 实现任意租户上传 Kotlin 字节码。
-- 一开始就实现 JVM 字节码生成或复杂 DSL 编译器。
+- 一开始就实现 JVM 字节码生成或自定义 DSL 编译器。
 
 原型只实现足以验证架构的最小能力。
 
@@ -202,12 +202,10 @@ ztx-architecture-spike/
 │   └── purchase/
 │       └── purchase_order/
 │           ├── purchase_order.json
-│           ├── purchase_order.kt
+│           ├── purchase_order_item.json
+│           ├── PurchaseOrder.kt
 │           ├── purchase_order.ts
-│           ├── purchase_order.feature
-│           ├── rules/
-│           ├── services/
-│           └── tests/
+│           └── purchase_order.feature
 │
 ├── platform/
 │   ├── metadata/
@@ -241,19 +239,18 @@ ztx-architecture-spike/
 
 | 文件或目录 | 必需性 | 职责 |
 |---|---|---|
-| purchase_order.json | 必需 | 元数据和视图定义 |
+| purchase_order.json | 必需 | 采购订单元数据和视图定义 |
+| purchase_order_item.json | 有子表时必需 | 独立子表元数据；与父订单放在同一 DocType 目录 |
 | purchase_order.feature | 必需 | BDD 业务验收场景 |
-| purchase_order.kt | 可选 | 服务端特殊业务逻辑 |
+| PurchaseOrder.kt | 可选 | 服务端特殊业务逻辑 |
 | purchase_order.ts | 可选 | 前端特殊交互 |
-| rules/ | 可选 | 可独立拆分的业务规则 |
-| services/ | 可选 | 可复用业务能力 |
-| tests/ | 可选 | 单元、集成、并发测试和测试数据 |
+| 测试源码（标准 test source set） | 按需 | 单元、集成、并发测试和测试数据；不放入业务 DocType 目录 |
 
 不要求创建空文件和空目录。
 
 简单业务尽量只需要 JSON 和 Feature 文件。
 
-复杂规则不应全部堆积在一个 Kotlin 文件中。
+当前原型的采购订单服务端业务代码只保留一个 `PurchaseOrder.kt`。通过普通 Kotlin 函数和私有辅助函数按业务职责组织；只有后续出现明确的代码规模、复用或协作需求时，才另行评估拆分。
 
 ## 6. 采购订单业务范围
 
@@ -365,7 +362,7 @@ JSON 应定义业务结构，而不是把所有业务逻辑写成配置表达式
     {
       "name": "lines",
       "type": "Table",
-      "target": "PurchaseOrderLine",
+      "target": "PurchaseOrderItem",
       "required": true
     },
     {
@@ -461,47 +458,23 @@ Kotlin 是平台受信任业务扩展的主要语言。
 
 不要求所有业务必须使用 Kotlin。
 
-### 8.2 示例
+### 8.2 实现方式
+
+复杂业务直接使用普通 Kotlin 函数表达，不引入自定义 Kotlin DSL、Builder、Rule AST 或专用规则注册机制。
+
+例如，采购订单的服务端业务代码可以在同一个 `PurchaseOrder.kt` 文件中按职责组织：
 
 ```kotlin
-document("PurchaseOrder") {
-
-    validate {
-        require(supplier.isActive) {
-            "供应商已停用"
-        }
-
-        require(lines.isNotEmpty()) {
-            "采购订单至少需要一条明细"
-        }
-
-        lines.forEach { line ->
-            require(line.quantity > Quantity.zero) {
-                "采购数量必须大于零"
-            }
-        }
-    }
-
-    beforeSubmit {
-        supplierPolicy.check(this)
-        quantityPolicy.check(this)
-    }
-
-    afterSubmit {
-        purchaseOrderService.reserveSourceQuantity(this)
-    }
+fun validatePurchaseOrder(context: PurchaseOrderContext) {
+    validateSupplierQualification(context)
+    validateSourceQuantities(context)
+    validatePurchaseLimits(context)
 }
 ```
 
-以上 DSL 仅作为验证对象，不预设一定采用。
+上例只表达代码组织方式，不代表当前已有同名平台 API。普通 Kotlin 的函数、条件、集合操作、数据类和异常机制已经足以表达跨字段、跨明细和跨单据的复杂逻辑。平台通过受控上下文提供数据库、用户、租户、文档和事务能力，业务函数不自行管理连接或事务。
 
-原型必须比较：
-
-1. DSL 写法。
-2. 普通 Kotlin 函数写法。
-3. 直接使用 Runtime Context 的写法。
-
-如果 DSL 增加了理解成本、调试成本或实现复杂度，应放弃 DSL。
+采购订单常规字段校验、默认值和金额计算继续优先由 JSON Metadata 描述；只有元数据不适合表达的复杂业务才写入 `PurchaseOrder.kt`。
 
 ### 8.3 扩展执行边界
 
@@ -739,7 +712,7 @@ const result = await list.query(
 
 ```text
 pur.purchase_order
-pur.purchase_order_line
+pur.purchase_order_item
 pur.purchase_application
 pur.purchase_application_line
 pur.purchase_receipt
@@ -770,7 +743,7 @@ CREATE TABLE pur.purchase_order (
 ### 11.3 采购订单明细表
 
 ```sql
-CREATE TABLE pur.purchase_order_line (
+CREATE TABLE pur.purchase_order_item (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     purchase_order_id UUID NOT NULL,
@@ -789,7 +762,7 @@ CREATE TABLE pur.purchase_order_line (
         FOREIGN KEY (purchase_order_id)
         REFERENCES pur.purchase_order(id),
 
-    CONSTRAINT uq_purchase_order_line
+    CONSTRAINT uq_purchase_order_item
         UNIQUE (purchase_order_id, line_no)
 );
 ```
@@ -1329,7 +1302,7 @@ Playwright 不替代后端 BDD。
 
 ### 阶段 S4：架构评审
 
-- 比较 DSL 和普通 Kotlin API。
+- 评估普通 Kotlin 函数的可读性、类型安全、调试体验和维护成本。
 - 评估元数据复杂度。
 - 评估前端自动渲染能力。
 - 评估业务代码量。
@@ -1352,7 +1325,7 @@ Playwright 不替代后端 BDD。
 ### 22.2 Kotlin
 
 - Kotlin 扩展是否真的减少代码？
-- DSL 是否比普通 Kotlin 更清楚？
+- 普通 Kotlin 函数是否足够清晰，是否需要拆分业务函数？
 - 是否可以自动获得 IDE 补全？
 - 动态字段和强类型如何共存？
 - 是否存在不必要的编译期耦合？
@@ -1403,12 +1376,12 @@ Frontend API
 
 ```text
 purchase_order.json
-purchase_order.kt
+PurchaseOrder.kt
 purchase_order.ts
 purchase_order.feature
 ```
 
-第二种方式不意味着所有代码必须限制在四个文件中。复杂规则和可复用能力仍然可以拆分到 `rules/`、`services/` 和 `tests/`。
+当前原型将采购订单业务代码收敛在一个可选的 `PurchaseOrder.kt` 文件中；测试放在标准测试源码目录。只有在后续出现明确的规模或复用需求时，才评估拆分。
 
 真正的验收标准是：常规业务开发是否显著减少重复代码，同时不牺牲可维护性、可测试性和业务正确性。
 
@@ -1509,4 +1482,4 @@ purchase_order.feature
 
 **文档结束**
 
-**版本说明：** V0.1 为原型实施前的技术规格。所有候选 API、DSL 和数据结构均需经过原型验证，不视为正式平台 API 或最终架构承诺。
+**版本说明：** V0.1 为原型实施前的技术规格。本文中的 API 和数据结构均为候选设计；当前原型已决定采用普通 Kotlin 函数，不引入 Kotlin DSL。

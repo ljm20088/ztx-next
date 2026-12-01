@@ -1,0 +1,19 @@
+{
+  "doctype": "Item",
+  "name": "item",
+  "version": 1,
+  "module": "master_data",
+  "table": "md.item",
+  "label": "物料",
+  "displayField": "item_name",
+  "fields": [
+    { "name": "item_code", "label": "物料编码", "type": "Text", "required": true },
+    { "name": "item_name", "label": "物料名称", "type": "Text", "required": true },
+    { "name": "item_type", "label": "物料类型", "type": "Select", "options": ["Raw Material", "Component", "Finished Good", "Service"] },
+    { "name": "description", "label": "描述", "type": "Text" }
+  ],
+  "views": {
+    "list": { "fields": ["item_code", "item_name", "item_type"] },
+    "form": { "sections": [{ "label": "基本信息", "fields": ["item_code", "item_name", "item_type", "description"] }] }
+  }
+}

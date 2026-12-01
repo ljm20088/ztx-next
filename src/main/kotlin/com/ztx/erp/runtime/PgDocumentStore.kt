@@ -1,0 +1,409 @@
+package com.ztx.erp.runtime
+
+import io.vertx.core.Future
+import io.vertx.core.json.JsonArray
+import io.vertx.core.json.JsonObject
+import io.vertx.sqlclient.Pool
+import io.vertx.sqlclient.Row
+import io.vertx.sqlclient.SqlConnection
+import io.vertx.sqlclient.Tuple
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.util.UUID
+
+class PgDocumentStore(
+    private val pool: Pool,
+    private val metadata: MetadataRegistry,
+) : DocumentStore {
+    private val tenantId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+
+    override fun exists(
+        doctype: String,
+        definition: DocumentDefinition,
+        id: UUID,
+    ): Future<Boolean> {
+        val sql = "SELECT 1 FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
+        return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).map { rows -> rows.size() > 0 }
+    }
+
+    override fun create(
+        doctype: String,
+        definition: DocumentDefinition,
+        data: JsonObject,
+    ): Future<JsonObject> {
+        val id = UUID.randomUUID()
+        val now = OffsetDateTime.now()
+        val prefix =
+            definition.name
+                .split("_")
+                .joinToString("") { it.take(1) }
+                .uppercase()
+        val name = "$prefix-${id.toString().take(8).uppercase()}"
+        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
+        val columns =
+            listOf(
+                "id",
+                "tenant_id",
+                "name",
+                "version",
+                "created_by",
+                "created_at",
+                "modified_by",
+                "modified_at",
+            ) + fields.map(::columnName)
+        val values =
+            Tuple
+                .tuple()
+                .addValue(id)
+                .addValue(tenantId)
+                .addValue(name)
+                .addValue(1L)
+                .addValue(tenantId)
+                .addValue(now)
+                .addValue(tenantId)
+                .addValue(now)
+        fields.forEach { field ->
+            values.addValue(databaseValue(field, data.getValue(field.name)))
+        }
+        val placeholders = columns.indices.joinToString(", ") { placeholder(it + 1) }
+        val sql =
+            "INSERT INTO ${tableName(definition.table)} " +
+                "(${columns.joinToString(", ") { quoteIdentifier(it) }}) " +
+                "VALUES ($placeholders) RETURNING *"
+        val transaction =
+            pool.withTransaction<JsonObject> { connection ->
+                connection.preparedQuery(sql).execute(values).compose { rows ->
+                    val document = documentJson(rows.first(), definition)
+                    saveChildren(connection, definition, id, data, preserveIds = false).map { children ->
+                        children.forEach { (field, items) -> document.put(field, items) }
+                        document
+                    }
+                }
+            }
+        return transaction.compose { created: JsonObject ->
+            get(doctype, definition, id).map { loaded: JsonObject? -> loaded ?: created }
+        }
+    }
+
+    override fun get(
+        doctype: String,
+        definition: DocumentDefinition,
+        id: UUID,
+    ): Future<JsonObject?> {
+        val sql = "SELECT * FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
+        return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).compose { rows ->
+            val row = rows.firstOrNull()
+            if (row == null) {
+                Future.succeededFuture<JsonObject?>(null)
+            } else {
+                addLinkDisplays(definition.fields, documentJson(row, definition)).compose { document ->
+                    loadChildren(definition, id, document).map { it as JsonObject? }
+                }
+            }
+        }
+    }
+
+    override fun update(
+        doctype: String,
+        definition: DocumentDefinition,
+        id: UUID,
+        version: Long,
+        data: JsonObject,
+    ): Future<JsonObject?> {
+        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
+        val values = Tuple.tuple()
+        fields.forEach { field ->
+            values.addValue(databaseValue(field, data.getValue(field.name)))
+        }
+        values
+            .addValue(tenantId)
+            .addValue(OffsetDateTime.now())
+            .addValue(id)
+            .addValue(tenantId)
+            .addValue(version)
+        val assignments =
+            fields.mapIndexed { index, field ->
+                "${quoteIdentifier(columnName(field))} = ${placeholder(index + 1)}"
+            } +
+                listOf(
+                    "modified_by = ${placeholder(fields.size + 1)}",
+                    "modified_at = ${placeholder(fields.size + 2)}",
+                    "version = version + 1",
+                )
+        val sql =
+            "UPDATE ${tableName(definition.table)} SET ${assignments.joinToString(", ")} " +
+                "WHERE id = ${placeholder(fields.size + 3)} " +
+                "AND tenant_id = ${placeholder(fields.size + 4)} " +
+                "AND version = ${placeholder(fields.size + 5)} RETURNING *"
+        val transaction =
+            pool.withTransaction<JsonObject?> { connection ->
+                connection.preparedQuery(sql).execute(values).compose { rows ->
+                    val row = rows.firstOrNull()
+                    if (row == null) {
+                        Future.succeededFuture<JsonObject?>(null)
+                    } else {
+                        val document = documentJson(row, definition)
+                        saveChildren(connection, definition, id, data, preserveIds = true).map { children ->
+                            children.forEach { (field, items) -> document.put(field, items) }
+                            document
+                        }
+                    }
+                }
+            }
+        return transaction.compose { updated: JsonObject? ->
+            if (updated == null) {
+                Future.succeededFuture<JsonObject?>(null)
+            } else {
+                get(doctype, definition, id)
+            }
+        }
+    }
+
+    override fun list(
+        doctype: String,
+        definition: DocumentDefinition,
+        page: Int,
+        pageSize: Int,
+    ): Future<JsonObject> {
+        val offset = (page - 1) * pageSize
+        val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} WHERE tenant_id = $1"
+        val recordsSql =
+            "SELECT * FROM ${tableName(definition.table)} " +
+                "WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3"
+        val count = pool.preparedQuery(countSql).execute(Tuple.of(tenantId))
+        val records = pool.preparedQuery(recordsSql).execute(Tuple.of(tenantId, pageSize, offset))
+        return count.compose { totals ->
+            records.compose { rows ->
+                loadListDocuments(definition, rows).map { items ->
+                    JsonObject()
+                        .put("items", items)
+                        .put("page", page)
+                        .put("pageSize", pageSize)
+                        .put("total", totals.first().getLong("total"))
+                }
+            }
+        }
+    }
+
+    private fun loadListDocuments(
+        definition: DocumentDefinition,
+        rows: Iterable<Row>,
+    ): Future<JsonArray> {
+        var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
+        rows.forEach { row ->
+            result =
+                result.compose { items ->
+                    addLinkDisplays(definition.fields, documentJson(row, definition)).map { items.add(it) }
+                }
+        }
+        return result
+    }
+
+    private fun saveChildren(
+        connection: SqlConnection,
+        definition: DocumentDefinition,
+        parentId: UUID,
+        data: JsonObject,
+        preserveIds: Boolean,
+    ): Future<Map<String, JsonArray>> {
+        var result: Future<Map<String, JsonArray>> = Future.succeededFuture(emptyMap())
+        definition.children.forEach { child ->
+            if (data.containsKey(child.name)) {
+                val lines = data.getJsonArray(child.name) ?: JsonArray()
+                result =
+                    result.compose { saved ->
+                        saveChild(connection, definition, child, parentId, lines, preserveIds)
+                            .map { saved + (child.name to it) }
+                    }
+            }
+        }
+        return result
+    }
+
+    private fun saveChild(
+        connection: SqlConnection,
+        definition: DocumentDefinition,
+        child: ChildDefinition,
+        parentId: UUID,
+        lines: JsonArray,
+        preserveIds: Boolean,
+    ): Future<JsonArray> {
+        val parentColumn = definition.name + "_id"
+        val childTable = tableName(child.table)
+        val existingIds =
+            if (preserveIds) {
+                val selectSql =
+                    "SELECT id FROM " + childTable + " WHERE " +
+                        quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
+                connection.preparedQuery(selectSql).execute(Tuple.of(parentId, tenantId)).map { rows ->
+                    rows.map { it.getUUID("id") }.toSet()
+                }
+            } else {
+                Future.succeededFuture<Set<UUID>>(emptySet())
+            }
+        return existingIds.compose { ids ->
+            val deleteSql =
+                "DELETE FROM " + childTable + " WHERE " +
+                    quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
+            connection.preparedQuery(deleteSql).execute(Tuple.of(parentId, tenantId)).compose {
+                var chain: Future<Void> = Future.succeededFuture()
+                val savedLines = JsonArray()
+                lines.forEachIndexed { index, value ->
+                    val line = value as JsonObject
+                    val requestedId = line.getString("id")?.let(UUID::fromString)
+                    val id = requestedId?.takeIf { it in ids } ?: UUID.randomUUID()
+                    val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
+                    val columns = listOf("id", "tenant_id", parentColumn, "line_no") + fields.map(::columnName)
+                    val values =
+                        Tuple
+                            .tuple()
+                            .addValue(id)
+                            .addValue(tenantId)
+                            .addValue(parentId)
+                            .addValue(index + 1)
+                    fields.forEach { field ->
+                        values.addValue(databaseValue(field, line.getValue(field.name)))
+                    }
+                    val placeholders = columns.indices.joinToString(", ") { placeholder(it + 1) }
+                    val sql =
+                        "INSERT INTO " + childTable + " (" +
+                            columns.joinToString(", ") { quoteIdentifier(it) } +
+                            ") VALUES ($placeholders) RETURNING *"
+                    chain =
+                        chain.compose {
+                            connection
+                                .preparedQuery(sql)
+                                .execute(values)
+                                .onSuccess { rows -> savedLines.add(childJson(rows.first(), child)) }
+                                .mapEmpty()
+                        }
+                }
+                chain.map { savedLines }
+            }
+        }
+    }
+
+    private fun loadChildren(
+        definition: DocumentDefinition,
+        parentId: UUID,
+        document: JsonObject,
+    ): Future<JsonObject> {
+        var result: Future<JsonObject> = Future.succeededFuture(document)
+        definition.children.forEach { child ->
+            val parentColumn = definition.name + "_id"
+            val sql =
+                "SELECT * FROM ${tableName(child.table)} " +
+                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no"
+            result =
+                result.compose { current ->
+                    pool.preparedQuery(sql).execute(Tuple.of(parentId, tenantId)).compose { rows ->
+                        loadChildDocuments(child, rows).map { lines -> current.put(child.name, lines) }
+                    }
+                }
+        }
+        return result
+    }
+
+    private fun loadChildDocuments(
+        child: ChildDefinition,
+        rows: Iterable<Row>,
+    ): Future<JsonArray> {
+        var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
+        rows.forEach { row ->
+            result =
+                result.compose { items ->
+                    addLinkDisplays(child.fields, childJson(row, child)).map { items.add(it) }
+                }
+        }
+        return result
+    }
+
+    private fun addLinkDisplays(
+        fields: List<FieldDefinition>,
+        document: JsonObject,
+    ): Future<JsonObject> {
+        var result: Future<JsonObject> = Future.succeededFuture(document)
+        fields.filter { it.type == "Link" }.forEach { field ->
+            val target = metadata.all().firstOrNull { it.doctype == field.target } ?: return@forEach
+            val displayField = target.displayField ?: return@forEach
+            val linkedId = document.getString(field.name) ?: return@forEach
+            val sql =
+                "SELECT ${quoteIdentifier(displayField)} AS display_value " +
+                    "FROM ${tableName(target.table)} WHERE id = $1 AND tenant_id = $2"
+            result =
+                result.compose { current ->
+                    pool.preparedQuery(sql).execute(Tuple.of(UUID.fromString(linkedId), tenantId)).map { rows ->
+                        rows.firstOrNull()?.getValue("display_value")?.let { value ->
+                            current.put(field.name + "_display", value)
+                        }
+                        current
+                    }
+                }
+        }
+        return result
+    }
+
+    private fun documentJson(
+        row: Row,
+        definition: DocumentDefinition,
+    ): JsonObject {
+        val document =
+            JsonObject()
+                .put("id", row.getUUID("id").toString())
+                .put("name", row.getString("name"))
+                .put("version", row.getLong("version"))
+                .put("created_at", row.getOffsetDateTime("created_at")?.toString())
+                .put("modified_at", row.getOffsetDateTime("modified_at")?.toString())
+        definition.fields.filter { it.type != "Table" }.forEach { field ->
+            document.put(field.name, jsonValue(row.getValue(columnName(field))))
+        }
+        return document
+    }
+
+    private fun childJson(
+        row: Row,
+        child: ChildDefinition,
+    ): JsonObject {
+        val document =
+            JsonObject()
+                .put("id", row.getUUID("id").toString())
+                .put("line_no", row.getInteger("line_no"))
+        child.fields.filter { it.type != "Table" }.forEach { field ->
+            document.put(field.name, jsonValue(row.getValue(columnName(field))))
+        }
+        return document
+    }
+
+    private fun columnName(field: FieldDefinition): String =
+        if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
+
+    private fun databaseValue(
+        field: FieldDefinition,
+        value: Any?,
+    ): Any? =
+        when {
+            value == null -> null
+            field.type == "Link" -> UUID.fromString(value.toString())
+            field.type == "Date" -> LocalDate.parse(value.toString())
+            field.type in setOf("Money", "Quantity", "Decimal") -> BigDecimal(value.toString())
+            else -> value
+        }
+
+    private fun jsonValue(value: Any?): Any? =
+        when (value) {
+            is UUID -> value.toString()
+            is LocalDate -> value.toString()
+            is OffsetDateTime -> value.toString()
+            else -> value
+        }
+
+    private fun tableName(value: String): String = value.split(".").joinToString(".") { quoteIdentifier(it) }
+
+    private fun quoteIdentifier(value: String): String {
+        require(value.matches(Regex("[a-z][a-z0-9_]*"))) { "非法数据库标识符" }
+        return "\"$value\""
+    }
+
+    private fun placeholder(position: Int): String = "\u0024" + position
+}

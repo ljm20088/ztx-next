@@ -1,9 +1,11 @@
 package com.ztx.erp
 
+import com.ztx.erp.runtime.MetadataRegistry
 import io.vertx.core.Vertx
 import io.vertx.ext.web.client.WebClient
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -59,5 +61,27 @@ class MetadataRuntimeBddTest {
         val metadata = requireNotNull(body.getJsonObject("metadata"))
         assertTrue(body.getBoolean("valid"))
         assertEquals("Purchase Order", metadata.getString("doctype"))
+    }
+
+    // 场景：子表作为独立 DocType 元数据发现，并由父单据统一挂接
+    @Test
+    fun `采购订单明细应独立定义并由父单据关联`() {
+        // Given：自动发现采购模块中的父单据与子表 JSON 元数据。
+        val registry = MetadataRegistry.loadAll()
+
+        // When：读取采购订单定义及其子表关系。
+        val purchaseOrder = registry.get("purchase_order")
+        val itemsField = purchaseOrder.field("items")
+        val child = purchaseOrder.children.single()
+
+        // Then：子表有独立 DocType 身份，但不作为可独立 CRUD 的根 DocType 暴露。
+        assertEquals("Purchase Order Item", itemsField?.target)
+        assertEquals("Purchase Order Item", child.doctype)
+        assertEquals("items", child.name)
+        assertEquals("pur.purchase_order_line", child.table)
+        val exposedChild = registry.raw("purchase_order").getJsonArray("children").getJsonObject(0)
+        assertEquals("Purchase Order Item", exposedChild.getString("doctype"))
+        assertTrue(exposedChild.getBoolean("isChild"))
+        assertFalse(registry.all().any { it.doctype == "Purchase Order Item" })
     }
 }
