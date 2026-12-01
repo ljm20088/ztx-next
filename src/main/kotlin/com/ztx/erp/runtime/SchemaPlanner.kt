@@ -220,7 +220,7 @@ class SchemaPlanner {
                             "ADD COLUMN IF NOT EXISTS ${columnSql(column)}",
                     )
                 }
-            } else if (!compatible(column.type, actual)) {
+            } else if (!columnCompatible(column, actual)) {
                 throw IllegalStateException(
                     "数据库结构漂移：${table.schema}.${table.table}.${column.name} " +
                         "期望 ${column.type}，实际 $actual；需要显式迁移",
