@@ -262,6 +262,7 @@ jobs:
             rm -f "$pending_migration"
             exit 1
           fi
+          cat /tmp/ztx-pending-flyway.log
           grep -Fq '待执行 Flyway 迁移' /tmp/ztx-pending-flyway.log
           rm -f "$pending_migration"
           ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
