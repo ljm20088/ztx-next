@@ -17,7 +17,7 @@ import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PoolOptions
 import org.flywaydb.core.Flyway
 
-fun main() {
+fun main(args: Array<String>) {
     val config = AppConfig.load()
 
     val flyway = Flyway.configure()
@@ -30,15 +30,25 @@ fun main() {
     flyway.schemas("platform", "pur", "md", "mfg")
     flyway.defaultSchema("platform")
     val migration = flyway.load()
-    migration.migrate()
+    when (config.flywayMode) {
+        "migrate" -> migration.migrate()
+        "validate" -> migration.validate()
+    }
 
     val metadataRegistry = MetadataRegistry.loadAll()
     DocumentRuleEngine().validate(metadataRegistry.all())
-    SchemaSynchronizer(
+    val schemaSynchronizer = SchemaSynchronizer(
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
         config.databaseUser,
         config.databasePassword,
-    ).synchronize(metadataRegistry)
+    )
+    when (config.schemaSyncMode) {
+        "apply" -> schemaSynchronizer.synchronize(metadataRegistry)
+        "validate" -> schemaSynchronizer.validate(metadataRegistry)
+    }
+
+    // 部署任务只执行 Flyway 与 DocType Schema 准备，不启动 HTTP Server。
+    if (args.contains("--prepare")) return
 
     val vertx = Vertx.vertx()
     val connectOptions = PgConnectOptions()
