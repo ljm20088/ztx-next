@@ -90,7 +90,9 @@ class MetadataRegistry private constructor(
         private val supportedTypes =
             setOf("Text", "Link", "Date", "Select", "Money", "Quantity", "Decimal", "Table")
 
-                fun loadAll(classLoader: ClassLoader = Thread.currentThread().contextClassLoader): MetadataRegistry {
+        private const val MODULE_RESOURCE_ROOT = "apps"
+
+        fun loadAll(classLoader: ClassLoader = Thread.currentThread().contextClassLoader): MetadataRegistry {
             val resources = MetadataResourceLoader.discover(classLoader)
             if (resources.isEmpty()) {
                 throw MetadataException("没有发现 DocType 元数据资源", MODULE_RESOURCE_ROOT)
