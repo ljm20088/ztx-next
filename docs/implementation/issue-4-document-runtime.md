@@ -23,9 +23,9 @@ apps/purchase/purchase_order/
 └── purchase_order.ts       # 可选：特殊前端交互
 ```
 
-- `purchase_order.json` 与 `purchase_order_item.json` 是两个独立的 Metadata 定义。
+- `purchase_order.json` 与 `purchase_order_item.json` 是两个独立的 Metadata 定义；Work Order Task 和 Maintenance Request Task 同样使用独立文件。
 - 子表定义与父单据聚合在同一目录，不代表子表拥有独立业务 CRUD。
-- 子表通过 `isChild`、`parent`、`parentField` 声明父子关系；父单据统一负责校验、保存、事务和生命周期。
+- 子表使用独立 JSON Metadata，并通过 `isChild` 标记；父子关系只由父 DocType 的 Table 字段 `target` 声明。Registry 根据子 DocType 的技术标识解析关系；父单据统一负责校验、保存、事务和生命周期。
 - 测试代码放在标准 `src/test` 测试源码目录，不放入业务 DocType 目录。
 - 不创建空的 Rules、Services 或 DSL 目录。
 
@@ -106,3 +106,15 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 - 不修改 `.agents/skills/` 项目技能文件。
 - 不以删除有效断言或降低业务行为要求的方式修复 CI。
 - 只在本轮代码和 CI 证据通过后更新相应验收状态；用户本地验收项由用户完成。
+
+
+## 10. Metadata 规范收敛（V0.1）
+
+本原型统一采用《ZTX DocType Metadata 规范（原型阶段）》：
+
+- 一个 DocType 一个 JSON 文件，包括所有子表 DocType。
+- 父子关系只由父字段 `type: Table` 的 `target` 声明。
+- `Table.target` 统一引用子 DocType 的技术标识 `name`。
+- 子 DocType 不再配置 `parent`、`parentField`；这些关系由 Registry 从父 Table 字段推导。
+- 不再使用父 Metadata 内嵌 `children` 的第二种定义形式。
+- 子表独立定义不开放独立 CRUD，仍由父单据统一保存。
