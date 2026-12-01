@@ -63,7 +63,7 @@ class SchemaPlanner {
                         ?: throw IllegalStateException(
                             "数据库结构漂移：缺少列 ${table.schema}.${table.table}.${column.name}",
                         )
-                    require(compatible(column.type, actual)) {
+                    require(columnCompatible(column, actual)) {
                         "数据库结构漂移：${table.schema}.${table.table}.${column.name} 类型不兼容，实际 $actual"
                     }
                 }
@@ -269,7 +269,8 @@ class SchemaPlanner {
     ): String? =
         connection
             .prepareStatement(
-                "SELECT data_type, udt_name, numeric_precision, numeric_scale " +
+                "SELECT data_type, udt_name, numeric_precision, numeric_scale, " +
+                    "character_maximum_length, is_nullable " +
                     "FROM information_schema.columns " +
                     "WHERE table_schema = ? AND table_name = ? AND column_name = ?",
             ).use { statement ->
@@ -285,23 +286,31 @@ class SchemaPlanner {
                             rows.getString("udt_name"),
                             rows.getInt("numeric_precision").toString(),
                             rows.getInt("numeric_scale").toString(),
+                            rows.getString("character_maximum_length") ?: "",
+                            rows.getString("is_nullable"),
                         ).joinToString("|")
                     }
                 }
             }
 
-    private fun compatible(
-        expected: String,
-        actual: String,
-    ): Boolean {
+    private fun columnCompatible(column: SchemaColumn, actual: String): Boolean {
+        val nullable = actual.split("|").getOrNull(5) == "YES"
+        return compatible(column.type, actual) && nullable != column.required
+    }
+
+    private fun compatible(expected: String, actual: String): Boolean {
         val parts = actual.split("|")
         val dataType = parts[0]
         val udtName = parts[1]
         val precision = parts.getOrNull(2)?.toIntOrNull() ?: 0
         val scale = parts.getOrNull(3)?.toIntOrNull() ?: 0
+        val characterLength = parts.getOrNull(4)?.toIntOrNull()
         return when {
             expected == "TEXT" -> dataType == "text" || dataType == "character varying"
-            expected.startsWith("VARCHAR(") -> dataType == "character varying" || dataType == "text"
+            expected.startsWith("VARCHAR(") -> {
+                val requestedLength = expected.removePrefix("VARCHAR(").removeSuffix(")").toInt()
+                dataType == "text" || (dataType == "character varying" && (characterLength ?: 0) >= requestedLength)
+            }
             expected == "UUID" -> udtName == "uuid"
             expected == "DATE" -> dataType == "date"
             expected == "BIGINT" -> udtName == "int8"
@@ -309,12 +318,13 @@ class SchemaPlanner {
             expected == "TIMESTAMPTZ" -> dataType == "timestamp with time zone"
             expected.startsWith("NUMERIC(") -> {
                 val requested = expected.removePrefix("NUMERIC(").removeSuffix(")").split(",")
-                precision >= requested[0].trim().toInt() && scale >= requested[1].trim().toInt()
+                val requestedPrecision = requested[0].trim().toInt()
+                val requestedScale = requested[1].trim().toInt()
+                scale >= requestedScale && precision - scale >= requestedPrecision - requestedScale
             }
             else -> false
         }
     }
-
     private fun columnName(field: FieldDefinition): String =
         if (field.type == "Link" && !field.name.endsWith("_id")) {
             "${field.name}_id"
@@ -383,6 +393,9 @@ class SchemaSynchronizer(
         DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
             connection.autoCommit = false
             try {
+                connection.createStatement().use { statement ->
+                    statement.execute("SELECT pg_advisory_xact_lock(74192351)")
+                }
                 registry.all().forEach { definition ->
                     val state = loadSchemaState(connection, definition.doctype)
                         ?: throw IllegalStateException(
