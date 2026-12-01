@@ -33,32 +33,7 @@
       "name": "tasks",
       "label": "工序任务",
       "type": "Table",
-      "target": "tasks"
-    }
-  ],
-  "children": [
-    {
-      "name": "tasks",
-      "label": "工序任务",
-      "table": "mfg.work_order_task",
-      "fields": [
-        {
-          "name": "operation",
-          "label": "工序名称",
-          "type": "Text",
-          "required": true
-        },
-        {
-          "name": "work_center",
-          "label": "工作中心",
-          "type": "Text"
-        },
-        {
-          "name": "planned_hours",
-          "label": "计划工时",
-          "type": "Decimal"
-        }
-      ]
+      "target": "work_order_task"
     }
   ],
   "views": {
