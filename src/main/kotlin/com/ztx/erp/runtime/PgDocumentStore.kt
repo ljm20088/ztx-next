@@ -325,7 +325,7 @@ class PgDocumentStore(
     ): Future<JsonObject> {
         var result: Future<JsonObject> = Future.succeededFuture(document)
         fields.filter { it.type == "Link" }.forEach { field ->
-            val target = metadata.all().firstOrNull { it.doctype == field.target } ?: return@forEach
+            val target = metadata.find(field.target.orEmpty()) ?: return@forEach
             val displayField = target.displayField ?: return@forEach
             val linkedId = document.getString(field.name) ?: return@forEach
             val sql =
