@@ -46,7 +46,7 @@ ZTX_SCHEMA_SYNC_MODE=apply \
 ./gradlew run --args='--prepare'
 ```
 
-`--prepare` 只运行 Flyway 和 Metadata Schema Synchronizer，成功后退出，不启动 HTTP Server。\`plan\` 模式只读输出差异；\`apply\` 才会执行 DDL。部署准备成功后，再以默认只读校验模式启动服务：
+`--prepare` 只运行 Flyway 和 Metadata Schema Synchronizer，成功后退出，不启动 HTTP Server。`plan` 模式只读输出差异；`apply` 才会执行 DDL。部署准备成功后，再以默认只读校验模式启动服务：
 
 ```bash
 ZTX_PROFILE=prod ./gradlew run
