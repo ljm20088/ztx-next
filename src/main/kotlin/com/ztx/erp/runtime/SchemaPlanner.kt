@@ -161,7 +161,6 @@ class SchemaPlanner {
                     ?: error("无法解析约束定义：$sql")
             val normalizedDefinition =
                 definition.lowercase().filterNot(Char::isWhitespace).replace("\"", "")
-            println("[SchemaPlanner] 约束匹配：${table.schema}.${table.table} type=$type expected=<$normalizedDefinition>")
             val exists =
                 connection.prepareStatement(
                     """
@@ -184,7 +183,6 @@ class SchemaPlanner {
                     statement.setString(4, normalizedDefinition)
                     statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
                 }
-            println("[SchemaPlanner] 约束匹配结果：${table.schema}.${table.table} type=$type exists=$exists")
             exists
         }.map { sql -> sql.substringAfter("CONSTRAINT ").substringBefore(" ") }
 
