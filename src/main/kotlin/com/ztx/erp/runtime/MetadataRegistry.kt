@@ -68,7 +68,16 @@ class MetadataRegistry private constructor(
 
     fun raw(name: String): JsonObject {
         val definition = get(name)
-        return rawDefinitions.getValue(definition.doctype).copy()
+        val metadata = rawDefinitions.getValue(definition.doctype).copy()
+        if (definition.children.isNotEmpty()) {
+            val childMetadata = JsonArray()
+            definition.children.forEach { child ->
+                val childJson = rawDefinitions.getValue(child.doctype).copy()
+                childMetadata.add(childJson.put("parentField", child.name))
+            }
+            metadata.put("children", childMetadata)
+        }
+        return metadata
     }
 
     companion object {
