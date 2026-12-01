@@ -408,8 +408,7 @@ class DocumentRuntimeBddTest {
         fun parent(
             doctype: String,
             name: String,
-        ) =
-            JsonObject()
+        ) = JsonObject()
                 .put("doctype", doctype)
                 .put("name", name)
                 .put("table", "pur.$name")
