@@ -1,0 +1,83 @@
+name: ZTX 原型持续集成
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: 后端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Kotlin 格式检查与后端测试
+        env:
+          ZTX_PROFILE: dev
+        run: ./gradlew ktlintCheck test
+      - name: 启动 PostgreSQL 并验证服务端
+        env:
+          ZTX_PROFILE: dev
+        run: |
+          docker compose up -d --wait postgres
+          ./gradlew run > /tmp/ztx-server.log 2>&1 &
+          echo $! > /tmp/ztx-server.pid
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:8080/health/ready >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:8080/health/live
+          curl --fail http://127.0.0.1:8080/health/ready
+          curl --fail http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '1' AND success;" | grep -q '^1$'
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/test-results/workspace.png
+          if-no-files-found: ignore
