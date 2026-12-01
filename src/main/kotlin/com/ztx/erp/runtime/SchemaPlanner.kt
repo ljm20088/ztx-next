@@ -75,6 +75,13 @@ class SchemaPlanner {
                                         ),
                                     )
                                 }
+                            } else if (canWidenToText(column, actual)) {
+                                add(
+                                    SchemaPlanStatement(
+                                        "安全扩容为 TEXT：${table.schema}.${table.table}.${column.name}",
+                                        "ALTER TABLE ${qualified(table.schema, table.table)} ALTER COLUMN ${quote(column.name)} TYPE TEXT",
+                                    ),
+                                )
                             } else if (!columnCompatible(column, actual)) {
                                 add(
                                     SchemaPlanStatement(
@@ -335,6 +342,18 @@ class SchemaPlanner {
                             "ADD COLUMN IF NOT EXISTS ${columnSql(column)}",
                     )
                 }
+            } else if (canWidenToText(column, actual)) {
+                connection.createStatement().use { statement ->
+                    statement.execute(
+                        "ALTER TABLE ${qualified(table.schema, table.table)} " +
+                            "ALTER COLUMN ${quote(column.name)} TYPE TEXT",
+                    )
+                }
+                val widened = findColumn(connection, table.schema, table.table, column.name)
+                    ?: error("列扩容后未找到：${table.schema}.${table.table}.${column.name}")
+                require(columnCompatible(column, widened)) {
+                    "数据库结构漂移：${table.schema}.${table.table}.${column.name} 扩容后仍不兼容，实际 $widened"
+                }
             } else if (!columnCompatible(column, actual)) {
                 throw IllegalStateException(
                     "数据库结构漂移：${table.schema}.${table.table}.${column.name} " +
@@ -408,6 +427,9 @@ class SchemaPlanner {
                 }
             }
 
+    private fun canWidenToText(column: SchemaColumn, actual: String): Boolean =
+        column.type == "TEXT" && actual.substringBefore("|") == "character varying"
+
     private fun columnCompatible(column: SchemaColumn, actual: String): Boolean {
         val nullable = actual.split("|").getOrNull(5) == "YES"
         return compatible(column.type, actual) && nullable != column.required
@@ -421,7 +443,7 @@ class SchemaPlanner {
         val scale = parts.getOrNull(3)?.toIntOrNull() ?: 0
         val characterLength = parts.getOrNull(4)?.toIntOrNull()
         return when {
-            expected == "TEXT" -> dataType == "text" || dataType == "character varying"
+            expected == "TEXT" -> dataType == "text"
             expected.startsWith("VARCHAR(") -> {
                 val requestedLength = expected.removePrefix("VARCHAR(").removeSuffix(")").toInt()
                 dataType == "text" || (dataType == "character varying" && (characterLength ?: 0) >= requestedLength)
