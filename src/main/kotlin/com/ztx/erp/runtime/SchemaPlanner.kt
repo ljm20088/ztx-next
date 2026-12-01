@@ -709,7 +709,11 @@ class SchemaSynchronizer(
             ).use { statement ->
                 statement.setString(1, doctype)
                 statement.executeQuery().use { rows ->
-                    if (rows.next()) JsonObject(rows.getString(1)) else null
+                    if (!rows.next()) {
+                        null
+                    } else {
+                        rows.getString(1)?.takeIf(String::isNotBlank)?.let(::JsonObject)
+                    }
                 }
             }
 }
