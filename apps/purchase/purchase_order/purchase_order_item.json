@@ -4,8 +4,6 @@
   "version": 1,
   "module": "purchase",
   "isChild": true,
-  "parent": "Purchase Order",
-  "parentField": "items",
   "table": "pur.purchase_order_line",
   "label": "采购订单明细",
   "fields": [
