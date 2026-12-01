@@ -49,6 +49,45 @@ class SchemaPlanner {
             }
         }
 
+    internal fun validate(
+        connection: Connection,
+        registry: MetadataRegistry,
+    ) {
+        registry.all().forEach { definition ->
+            tableSpecs(definition).forEach { table ->
+                require(tableExists(connection, table.schema, table.table)) {
+                    "缺少 DocType 数据表 ${table.schema}.${table.table}；请先执行受控 Schema 部署"
+                }
+                table.columns.forEach { column ->
+                    val actual = findColumn(connection, table.schema, table.table, column.name)
+                        ?: throw IllegalStateException(
+                            "数据库结构漂移：缺少列 ${table.schema}.${table.table}.${column.name}",
+                        )
+                    require(compatible(column.type, actual)) {
+                        "数据库结构漂移：${table.schema}.${table.table}.${column.name} 类型不兼容，实际 $actual"
+                    }
+                }
+                table.indexes.forEach { sql ->
+                    val indexName = Regex("""CREATE INDEX IF NOT EXISTS "([^"]+)"""")
+                        .find(sql)?.groupValues?.get(1)
+                        ?: error("无法解析索引定义：$sql")
+                    require(indexExists(connection, table.schema, indexName)) {
+                        "数据库结构漂移：缺少索引 ${table.schema}.$indexName"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun indexExists(connection: Connection, schema: String, index: String): Boolean =
+        connection.prepareStatement(
+            "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = ? AND indexname = ?)",
+        ).use { statement ->
+            statement.setString(1, schema)
+            statement.setString(2, index)
+            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+        }
+
     internal fun synchronize(
         connection: Connection,
         registry: MetadataRegistry,
@@ -340,6 +379,29 @@ class SchemaSynchronizer(
     private val planner: SchemaPlanner = SchemaPlanner(),
     private val evolutionValidator: MetadataSchemaEvolutionValidator = MetadataSchemaEvolutionValidator(),
 ) {
+    fun validate(registry: MetadataRegistry) {
+        DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
+            connection.autoCommit = false
+            try {
+                registry.all().forEach { definition ->
+                    val state = loadSchemaState(connection, definition.doctype)
+                        ?: throw IllegalStateException(
+                            "DocType ${definition.doctype} 尚无 Schema State；请先执行受控 Schema 部署",
+                        )
+                    val currentHash = metadataFingerprint(registry.raw(definition.doctype))
+                    require(state.first == currentHash) {
+                        "DocType ${definition.doctype} 的 Metadata 已变化；生产环境不会自动修改结构，请先执行 Schema 部署"
+                    }
+                }
+                planner.validate(connection, registry)
+                connection.commit()
+            } catch (failure: Exception) {
+                connection.rollback()
+                throw IllegalStateException("DocType 数据库结构校验失败：${failure.message}", failure)
+            }
+        }
+    }
+
     fun synchronize(registry: MetadataRegistry) {
         DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
             connection.autoCommit = false
@@ -357,9 +419,7 @@ class SchemaSynchronizer(
                 registry.all().forEach { definition ->
                     val rawMetadata = registry.raw(definition.doctype)
                     val metadataJson = rawMetadata.encode()
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    val fingerprint =
-                        digest.digest(metadataJson.toByteArray()).joinToString("") { "%02x".format(it) }
+                    val fingerprint = metadataFingerprint(rawMetadata)
                     val upsertSql =
                         "INSERT INTO platform.ztx_schema_state " +
                             "(doctype, metadata_version, metadata_hash, metadata_snapshot, synchronized_at) " +
@@ -385,6 +445,21 @@ class SchemaSynchronizer(
             }
         }
     }
+
+    private fun metadataFingerprint(metadata: JsonObject): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(metadata.encode().toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+    private fun loadSchemaState(connection: Connection, doctype: String): Pair<String, JsonObject>? =
+        connection.prepareStatement(
+            "SELECT metadata_hash, metadata_snapshot::text FROM platform.ztx_schema_state WHERE doctype = ?",
+        ).use { statement ->
+            statement.setString(1, doctype)
+            statement.executeQuery().use { rows ->
+                if (rows.next()) rows.getString(1) to JsonObject(rows.getString(2)) else null
+            }
+        }
 
     private fun loadPreviousSnapshot(
         connection: Connection,
