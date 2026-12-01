@@ -183,7 +183,7 @@ jobs:
           # 通过真实 PostgreSQL 验证安全新增列、幂等同步和删除字段阻断。
           metadata_file=apps/maintenance/maintenance_request/maintenance_request.json
           cp "$metadata_file" /tmp/maintenance_request.original.json
-          python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2)+"\\n")'
+          python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
           cp "$metadata_file" /tmp/maintenance_request.with_probe.json
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
