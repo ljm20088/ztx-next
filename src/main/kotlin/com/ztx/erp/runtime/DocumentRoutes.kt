@@ -93,7 +93,9 @@ private fun withRuntime(
         )
     } else {
         try {
-            action(runtime, RequestContext.prototype())
+            val requestContext = RequestContext.prototype()
+            context.put("ztx.requestId", requestContext.requestId)
+            action(runtime, requestContext)
         } catch (failure: Exception) {
             writeFailure(context, failure)
         }
@@ -125,7 +127,7 @@ private fun writeFailure(
                         JsonObject().put("field", validation.field).put("code", validation.code).put("message", message),
                     )
                 },
-            ).put("traceId", UUID.randomUUID().toString())
+            ).put("traceId", context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString())
     context
         .response()
         .setStatusCode(status)
