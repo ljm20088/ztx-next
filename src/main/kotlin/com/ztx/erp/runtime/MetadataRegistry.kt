@@ -135,18 +135,6 @@ class MetadataRegistry private constructor(
             val rootDefinitions = parsed.filterNot { it.isChild }
             val childrenByName = childDefinitions.associateBy { it.name }
 
-            childDefinitions.forEachIndexed { index, child ->
-                if (!child.name.matches(Regex("[a-z][a-z0-9_]*"))) {
-                    throw MetadataException("子表元数据名称不合法", "metadata[$index].name")
-                }
-                if (!child.table.matches(Regex("[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"))) {
-                    throw MetadataException("子表表名必须使用 schema.table 格式", "metadata[$index].table")
-                }
-                if (child.fields.any { it.type == "Table" }) {
-                    throw MetadataException("子表 DocType 不支持嵌套 Table 字段", "metadata[$index].fields")
-                }
-            }
-
             val parentReferences =
                 rootDefinitions.flatMap { parent ->
                     parent.fields.filter { it.type == "Table" }.map { field ->
@@ -284,8 +272,14 @@ class MetadataRegistry private constructor(
                 throw MetadataException("子表名称重复", "children")
             }
             definition.children.forEachIndexed { index, child ->
+                if (!child.name.matches(Regex("[a-z][a-z0-9_]*"))) {
+                    throw MetadataException("子表元数据名称不合法", "children[$index].name")
+                }
                 if (!child.table.matches(Regex("[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"))) {
                     throw MetadataException("表名必须使用 schema.table 格式", "children[$index].table")
+                }
+                if (child.fields.any { it.type == "Table" }) {
+                    throw MetadataException("子表 DocType 不支持嵌套 Table 字段", "children[$index].fields")
                 }
                 validateFields(child.fields, "children[$index].fields")
                 validateLinks(child.fields, "children[$index].fields")
