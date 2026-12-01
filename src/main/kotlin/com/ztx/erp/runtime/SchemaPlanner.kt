@@ -94,8 +94,11 @@ class SchemaPlanner {
                         val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
                             .find(sql)?.groupValues?.get(1)
                             ?: error("无法解析索引定义：$sql")
-                        if (!indexMatches(connection, table.schema, indexName, sql)) {
-                            add(SchemaPlanStatement("创建索引 ${table.schema}.$indexName", sql))
+                        when {
+                            !indexExists(connection, table.schema, indexName) ->
+                                add(SchemaPlanStatement("创建索引 ${table.schema}.$indexName", sql))
+                            !indexMatches(connection, table.schema, indexName, sql) ->
+                                add(SchemaPlanStatement("需要显式迁移：索引定义不兼容 ${table.schema}.$indexName", "-- 请通过版本化迁移重建索引"))
                         }
                     }
                 }
@@ -164,6 +167,15 @@ class SchemaPlanner {
                 statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
             }
         }.map { sql -> sql.substringAfter("CONSTRAINT ").substringBefore(" ") }
+
+    private fun indexExists(connection: Connection, schema: String, index: String): Boolean =
+        connection.prepareStatement(
+            "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = ? AND indexname = ?)",
+        ).use { statement ->
+            statement.setString(1, schema)
+            statement.setString(2, index)
+            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+        }
 
     private fun indexMatches(connection: Connection, schema: String, index: String, expectedSql: String): Boolean {
         val actualDefinition = connection.prepareStatement(
