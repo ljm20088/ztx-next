@@ -243,3 +243,116 @@ jobs:
           path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
           if-no-files-found: ignore
 
+
+      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
+          if-no-files-found: ignore
+
+
+          # 并发场景：两个请求基于同一版本更新同一文档，只允许一个成功。
+          concurrent_supplier=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Supplier","status":"Active"}')
+          concurrent_supplier_id=$(printf '%s' "$concurrent_supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          concurrent_payload_a='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner A","status":"Active"}'
+          concurrent_payload_b='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner B","status":"Active"}'
+          curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-a.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_a" > /tmp/ztx-concurrent-a.status &
+          concurrent_pid_a=$!
+          curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-b.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_b" > /tmp/ztx-concurrent-b.status &
+          concurrent_pid_b=$!
+          wait "$concurrent_pid_a"
+          wait "$concurrent_pid_b"
+          concurrent_status_a=$(cat /tmp/ztx-concurrent-a.status)
+          concurrent_status_b=$(cat /tmp/ztx-concurrent-b.status)
+          if ! { [ "$concurrent_status_a" = "200" ] && [ "$concurrent_status_b" = "409" ] || [ "$concurrent_status_a" = "409" ] && [ "$concurrent_status_b" = "200" ]; }; then
+            echo "并发乐观锁结果不正确：A=$concurrent_status_a B=$concurrent_status_b"
+            cat /tmp/ztx-concurrent-a.json /tmp/ztx-concurrent-b.json
+            exit 1
+          fi
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] in ("Concurrent Winner A", "Concurrent Winner B")'
+      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
+          if-no-files-found: ignore
+
