@@ -30,9 +30,16 @@ fun main(args: Array<String>) {
     flyway.schemas("platform", "pur", "md", "mfg")
     flyway.defaultSchema("platform")
     val migration = flyway.load()
-    when (config.flywayMode) {
-        "migrate" -> migration.migrate()
-        "validate" -> migration.validate()
+    if (config.schemaSyncMode == "plan") {
+        // plan 必须保持只读；Flyway info 可在全新数据库上展示待执行迁移，不创建 Schema History。
+        migration.info().pending().forEach { pending ->
+            println("[Flyway 待执行] ${pending.version ?: "repeatable"} ${pending.description}")
+        }
+    } else {
+        when (config.flywayMode) {
+            "migrate" -> migration.migrate()
+            "validate" -> migration.validate()
+        }
     }
 
     val metadataRegistry = MetadataRegistry.loadAll()
