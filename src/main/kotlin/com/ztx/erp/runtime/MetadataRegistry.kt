@@ -238,11 +238,12 @@ class MetadataRegistry private constructor(
                         "fields.${field.name}.target",
                     )
             }
+            val parentReferencesByTarget = parentReferences.groupBy { it.third }
             childDefinitions.forEachIndexed { index, child ->
-                val references = parentReferences.filter { it.third == child.name }
-                if (references.size != 1) {
+                val referenceCount = parentReferencesByTarget[child.name].orEmpty().size
+                if (referenceCount != 1) {
                     throw MetadataException(
-                        "子表必须且只能被一个父 DocType 的 Table 字段引用，实际引用数：${references.size}",
+                        "子表必须且只能被一个父 DocType 的 Table 字段引用，实际引用数：$referenceCount",
                         "metadata[$index].name",
                     )
                 }
