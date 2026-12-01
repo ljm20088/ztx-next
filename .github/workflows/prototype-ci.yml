@@ -190,8 +190,10 @@ jobs:
           # 第二次 apply 不应重复创建列或改变结构。
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
-          # 移除已部署字段必须被 Metadata Schema Evolution 阻断。
+          # 移除已部署字段必须在 plan 中明确提示，并被 apply 阻断。
           cp /tmp/maintenance_request.original.json "$metadata_file"
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
+          grep -Fq '需要显式迁移：Maintenance Request' /tmp/ztx-delete-field-plan.log
           if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
             echo "删除已部署字段未被阻断"
             exit 1
