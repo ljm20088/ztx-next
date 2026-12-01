@@ -507,7 +507,19 @@ class SchemaSynchronizer(
     fun diff(registry: MetadataRegistry): List<SchemaPlanStatement> =
         DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
             connection.isReadOnly = true
-            planner.diff(connection, registry)
+            val physicalChanges = planner.diff(connection, registry)
+            val metadataChanges = registry.all().mapNotNull { definition ->
+                val currentHash = metadataFingerprint(registry.raw(definition.doctype))
+                val previous = loadSchemaState(connection, definition.doctype)
+                when {
+                    previous == null ->
+                        SchemaPlanStatement("新增 Schema State：${definition.doctype}", "-- 首次部署时记录 Metadata 版本、指纹和快照")
+                    previous.first != currentHash ->
+                        SchemaPlanStatement("更新 Metadata Schema State：${definition.doctype}", "-- 当前 Metadata 指纹与上次部署不同")
+                    else -> null
+                }
+            }
+            physicalChanges + metadataChanges
         }
 
     fun validate(registry: MetadataRegistry) {
