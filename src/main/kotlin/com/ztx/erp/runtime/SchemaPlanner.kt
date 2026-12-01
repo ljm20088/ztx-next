@@ -585,9 +585,24 @@ class SchemaSynchronizer(
                     )
                 } else {
                     registry.all().mapNotNull { definition ->
-                        val currentHash = metadataFingerprint(registry.raw(definition.doctype))
+                        val currentMetadata = registry.raw(definition.doctype)
+                        val currentHash = metadataFingerprint(currentMetadata)
                         val previous = loadSchemaState(connection, definition.doctype)
+                        val previousSnapshot = loadPreviousSnapshot(connection, definition.doctype)
+                        val migrationRequired =
+                            if (previousSnapshot != null && previousSnapshot.fieldNames().isNotEmpty()) {
+                                runCatching {
+                                    evolutionValidator.validate(previousSnapshot, currentMetadata)
+                                }.exceptionOrNull() as? SchemaMigrationRequiredException
+                            } else {
+                                null
+                            }
                         when {
+                            migrationRequired != null ->
+                                SchemaPlanStatement(
+                                    "需要显式迁移：${definition.doctype}",
+                                    "-- ${migrationRequired.message}",
+                                )
                             previous == null ->
                                 SchemaPlanStatement("新增 Schema State：${definition.doctype}", "-- 首次部署时记录 Metadata 版本、指纹和快照")
                             previous.first != currentHash ->
