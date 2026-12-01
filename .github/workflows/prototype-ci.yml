@@ -236,7 +236,7 @@ jobs:
           fi
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT uq_purchase_order_line_number UNIQUE (purchase_order_id, line_no);'
           # 外键存在但目标表错误时，也必须被视为结构漂移。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_fk;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT fk_purchase_order_line_parent;'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-wrong-fk-plan.log
@@ -249,7 +249,7 @@ jobs:
             exit 1
           fi
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_wrong_parent_fk;'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT fk_purchase_order_line_parent FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
           # 生产服务普通启动必须拒绝尚未执行的 Flyway 迁移。
           pending_migration=src/main/resources/db/migration/V999__ci_pending_migration.sql
           printf 'SELECT 1;\n' > "$pending_migration"
