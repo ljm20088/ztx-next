@@ -25,11 +25,19 @@ Flyway 与 Metadata Synchronizer 不应共同维护同一项后续业务结构�
 - `ZTX_FLYWAY_MODE=validate`
 - `ZTX_SCHEMA_SYNC_MODE=validate`
 
+部署前可使用 `ZTX_SCHEMA_SYNC_MODE=plan` 输出只读结构差异，不执行 DDL。
+
 生产服务普通启动只验证数据库，不自动执行迁移或 DDL。验证发现 Metadata 已变化、表/列缺失、列类型容量不兼容、可空性不匹配或索引缺失时，启动失败并提示先执行部署准备任务。
 
 ## 3. 生产部署
 
-在发布窗口或独立部署 Job 中执行：
+先预览差异：
+
+```bash
+ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ./gradlew run --args='--prepare'
+```
+
+确认差异后，在发布窗口或独立部署 Job 中执行：
 
 ```bash
 ZTX_PROFILE=prod \
@@ -38,7 +46,7 @@ ZTX_SCHEMA_SYNC_MODE=apply \
 ./gradlew run --args='--prepare'
 ```
 
-`--prepare` 只运行 Flyway 和 Metadata Schema Synchronizer，成功后退出，不启动 HTTP Server。部署准备成功后，再以默认只读校验模式启动服务：
+`--prepare` 只运行 Flyway 和 Metadata Schema Synchronizer，成功后退出，不启动 HTTP Server。\`plan\` 模式只读输出差异；\`apply\` 才会执行 DDL。部署准备成功后，再以默认只读校验模式启动服务：
 
 ```bash
 ZTX_PROFILE=prod ./gradlew run
