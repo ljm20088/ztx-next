@@ -233,7 +233,7 @@ jobs:
           pnpm build
       - name: 安装 Playwright 浏览器
         working-directory: frontend
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
       - name: 浏览器测试
         working-directory: frontend
         run: pnpm test:e2e
@@ -242,5 +242,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: frontend-visual-captures
-          path: frontend/test-results/workspace.png
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
           if-no-files-found: ignore
