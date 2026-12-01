@@ -91,7 +91,7 @@ class SchemaPlanner {
                         }
                     }
                     table.indexes.forEach { sql ->
-                        val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
+                        val indexName = Regex("""CREATE INDEX IF NOT EXISTS "([^"]+)""" )
                             .find(sql)?.groupValues?.get(1)
                             ?: error("无法解析索引定义：$sql")
                         when {
@@ -128,7 +128,7 @@ class SchemaPlanner {
                     "数据库结构漂移：${table.schema}.${table.table} 缺少约束 ${missingConstraints.joinToString()}"
                 }
                 table.indexes.forEach { sql ->
-                    val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
+                    val indexName = Regex("""CREATE INDEX IF NOT EXISTS "([^"]+)""" )
                         .find(sql)?.groupValues?.get(1)
                         ?: error("无法解析索引定义：$sql")
                     require(indexMatches(connection, table.schema, indexName, sql)) {
@@ -213,7 +213,7 @@ class SchemaPlanner {
                 }
                 table.indexes.forEach { sql ->
                     connection.createStatement().use { statement -> statement.execute(sql) }
-                    val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
+                    val indexName = Regex("""CREATE INDEX IF NOT EXISTS "([^"]+)""" )
                         .find(sql)?.groupValues?.get(1)
                         ?: error("无法解析索引定义：$sql")
                     require(indexMatches(connection, table.schema, indexName, sql)) {
