@@ -503,12 +503,14 @@ class DocumentRuntimeBddTest {
             doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
+            context: com.ztx.erp.runtime.RequestContext,
         ): Future<Boolean> = Future.succeededFuture(true)
 
         override fun create(
             doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             data: JsonObject,
+            context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject> {
             createCalls++
             return Future.succeededFuture(data.copy().put("id", UUID.randomUUID().toString()).put("version", 1L))
@@ -518,6 +520,7 @@ class DocumentRuntimeBddTest {
             doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
+            context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> = Future.succeededFuture(null)
 
         override fun update(
@@ -526,6 +529,7 @@ class DocumentRuntimeBddTest {
             id: UUID,
             version: Long,
             data: JsonObject,
+            context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> = Future.succeededFuture(null)
 
         override fun list(
@@ -533,6 +537,7 @@ class DocumentRuntimeBddTest {
             definition: com.ztx.erp.runtime.DocumentDefinition,
             page: Int,
             pageSize: Int,
+            context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject> =
             Future.succeededFuture(
                 JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
