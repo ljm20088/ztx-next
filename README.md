@@ -82,7 +82,15 @@ docker compose stop postgres
 
 开发环境使用 `application.yaml` + `application-dev.yaml`；生产环境使用 `application.yaml` + `application-prod.yaml`。通过 `ZTX_PROFILE=prod` 选择生产配置。生产环境默认 `ZTX_FLYWAY_MODE=validate`、`ZTX_SCHEMA_SYNC_MODE=validate`：普通服务启动只校验已部署的数据库迁移和 DocType 结构，不自动修改数据库。
 
-首次部署或发布包含数据库变更的版本时，先执行一次受控准备任务，再启动服务：
+首次部署或发布包含数据库变更的版本时，先查看结构差异，再执行受控准备任务，最后启动服务。
+
+只读预览（不修改数据库）：
+
+```bash
+ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ./gradlew run --args='--prepare'
+```
+
+确认差异后，在部署 Job 中显式授权执行迁移和结构同步：
 
 ```bash
 ZTX_PROFILE=prod \
@@ -97,7 +105,7 @@ ZTX_SCHEMA_SYNC_MODE=apply \
 ZTX_PROFILE=prod ./gradlew run
 ```
 
-`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`；`ZTX_SCHEMA_SYNC_MODE` 只允许 `apply` / `validate`。生产部署必须显式授权写入模式。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。
+`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`；`ZTX_SCHEMA_SYNC_MODE` 只允许 `plan` / `apply` / `validate`。生产部署必须显式授权写入模式。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。
 
 ## 验证
 
