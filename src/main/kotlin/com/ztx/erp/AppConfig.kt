@@ -52,7 +52,7 @@ data class AppConfig(
                 schemaSyncMode = configured("ZTX_SCHEMA_SYNC_MODE", schema["sync-mode"] ?: if (profile == "prod") "validate" else "apply"),
             ).also { config ->
                 require(config.flywayMode in setOf("migrate", "validate")) { "ZTX_FLYWAY_MODE 只能是 migrate 或 validate" }
-                require(config.schemaSyncMode in setOf("apply", "validate")) { "ZTX_SCHEMA_SYNC_MODE 只能是 apply 或 validate" }
+                require(config.schemaSyncMode in setOf("apply", "validate", "plan")) { "ZTX_SCHEMA_SYNC_MODE 只能是 apply、validate 或 plan" }
             }
         }
 
