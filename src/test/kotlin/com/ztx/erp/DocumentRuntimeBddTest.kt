@@ -475,6 +475,7 @@ class DocumentRuntimeBddTest {
                     override fun exists(
                         target: String,
                         id: UUID,
+                        context: com.ztx.erp.runtime.RequestContext,
                     ): Future<Boolean> = Future.succeededFuture(true)
                 },
             ),
