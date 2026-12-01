@@ -7,3 +7,7 @@ database:
   name: ztx_erp
   user: ztx
   password: ztx_local_dev_only
+
+schema:
+  flyway-mode: migrate
+  sync-mode: apply
