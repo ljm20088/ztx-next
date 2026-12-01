@@ -161,27 +161,31 @@ class SchemaPlanner {
                     ?: error("无法解析约束定义：$sql")
             val normalizedDefinition =
                 definition.lowercase().filterNot(Char::isWhitespace).replace("\"", "")
-            connection.prepareStatement(
-                """
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM pg_constraint c
-                    JOIN pg_class t ON t.oid = c.conrelid
-                    JOIN pg_namespace n ON n.oid = t.relnamespace
-                    WHERE n.nspname = ?
-                      AND t.relname = ?
-                      AND c.contype = ?
-                      AND translate(lower(pg_get_constraintdef(c.oid)), ' "', '') = ?
-                      AND (c.contype <> 'f' OR c.convalidated = true)
-                )
-                """.trimIndent(),
-            ).use { statement ->
-                statement.setString(1, table.schema)
-                statement.setString(2, table.table)
-                statement.setString(3, type)
-                statement.setString(4, normalizedDefinition)
-                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
-            }
+            println("[SchemaPlanner] 约束匹配：${table.schema}.${table.table} type=$type expected=<$normalizedDefinition>")
+            val exists =
+                connection.prepareStatement(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint c
+                        JOIN pg_class t ON t.oid = c.conrelid
+                        JOIN pg_namespace n ON n.oid = t.relnamespace
+                        WHERE n.nspname = ?
+                          AND t.relname = ?
+                          AND c.contype = ?
+                          AND translate(lower(pg_get_constraintdef(c.oid)), ' "', '') = ?
+                          AND (c.contype <> 'f' OR c.convalidated = true)
+                    )
+                    """.trimIndent(),
+                ).use { statement ->
+                    statement.setString(1, table.schema)
+                    statement.setString(2, table.table)
+                    statement.setString(3, type)
+                    statement.setString(4, normalizedDefinition)
+                    statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+                }
+            println("[SchemaPlanner] 约束匹配结果：${table.schema}.${table.table} type=$type exists=$exists")
+            exists
         }.map { sql -> sql.substringAfter("CONSTRAINT ").substringBefore(" ") }
 
     private fun indexExists(connection: Connection, schema: String, index: String): Boolean =
