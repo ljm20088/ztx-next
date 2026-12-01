@@ -24,7 +24,7 @@ fun registerDocumentRoutes(
         }
     }
     router.get("/api/v1/documents/:doctype").handler { context ->
-        withRuntime(context, runtime) { documentRuntime ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
             val page = context.queryParam("page").firstOrNull()?.toIntOrNull() ?: 1
             val pageSize = context.queryParam("pageSize").firstOrNull()?.toIntOrNull() ?: 20
             documentRuntime
@@ -34,7 +34,7 @@ fun registerDocumentRoutes(
         }
     }
     router.get("/api/v1/documents/:doctype/:id/values/:field").handler { context ->
-        withRuntime(context, runtime) { documentRuntime ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
             documentRuntime
                 .getValue(
                     context.pathParam("doctype") ?: "",
@@ -47,7 +47,7 @@ fun registerDocumentRoutes(
         }
     }
     router.get("/api/v1/documents/:doctype/:id").handler { context ->
-        withRuntime(context, runtime) { documentRuntime ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
             documentRuntime
                 .get(
                     context.pathParam("doctype") ?: "",
@@ -59,7 +59,7 @@ fun registerDocumentRoutes(
         }
     }
     router.put("/api/v1/documents/:doctype/:id").handler { context ->
-        withRuntime(context, runtime) { documentRuntime ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
                     ?: throw IllegalArgumentException("请求体必须是 JSON 对象")
