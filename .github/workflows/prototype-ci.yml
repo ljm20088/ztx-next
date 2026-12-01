@@ -252,7 +252,7 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT fk_purchase_order_line_parent FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
           # 生产服务普通启动必须拒绝尚未执行的 Flyway 迁移。
           pending_migration=src/main/resources/db/migration/V999__ci_pending_migration.sql
-          printf 'SELECT 1;\\n' > "$pending_migration"
+          printf 'SELECT 1;\n' > "$pending_migration"
           if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' > /tmp/ztx-pending-flyway.log 2>&1; then
             echo "生产 validate 模式允许存在待执行 Flyway 迁移"
             rm -f "$pending_migration"
