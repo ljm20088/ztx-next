@@ -71,7 +71,7 @@
       "name": "items",
       "label": "采购明细",
       "type": "Table",
-      "target": "Purchase Order Item"
+      "target": "purchase_order_item"
     }
   ],
   "views": {
