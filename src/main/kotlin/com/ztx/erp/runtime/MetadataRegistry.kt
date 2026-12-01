@@ -19,6 +19,7 @@ data class FieldDefinition(
 data class ChildDefinition(
     val doctype: String,
     val name: String,
+    val targetName: String,
     val label: String,
     val table: String,
     val fields: List<FieldDefinition>,
@@ -207,11 +208,14 @@ class MetadataRegistry private constructor(
 
             val parentReferences =
                 rootDefinitions.flatMap { parent ->
-                    parent.fields.filter { it.type == "Table" }.map { field -> Triple(parent, field, field.target) }
+                    parent.fields.filter { it.type == "Table" }.map { field ->
+                        val target = field.target
+                            ?: throw MetadataException("Table 字段必须指定 target", "fields.${field.name}.target")
+                        Triple(parent, field, target)
+                    }
                 }
-            parentReferences.forEach { (parent, field, target) ->
-                val child = childrenByName[target]
-                    ?: throw MetadataException(
+            parentReferences.forEach { (_, field, target) ->
+                childrenByName[target] ?: throw MetadataException(
                         "Table.target 必须引用已声明的子 DocType name：$target",
                         "fields.${field.name}.target",
                     )
@@ -234,6 +238,7 @@ class MetadataRegistry private constructor(
                             ChildDefinition(
                                 doctype = child.doctype,
                                 name = field.name,
+                                targetName = child.name,
                                 label = field.label,
                                 table = child.table,
                                 fields = child.fields,
@@ -344,7 +349,7 @@ class MetadataRegistry private constructor(
                 validateLinks(child.fields, "children[$index].fields")
             }
             definition.fields.filter { it.type == "Table" }.forEach { field ->
-                if (definition.children.none { it.name == field.name && it.doctype.let { childType -> allDocTypes.contains(childType) } }) {
+                if (definition.children.none { it.targetName == field.target }) {
                     throw MetadataException("未定义的子表目标：${field.target}", "fields.${field.name}.target")
                 }
             }
