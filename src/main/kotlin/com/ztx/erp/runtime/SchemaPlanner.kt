@@ -204,7 +204,7 @@ class SchemaPlanner {
         val expectedColumns = Regex("""\((.*)\)\s*$""").find(expectedSql)?.groupValues?.get(1) ?: return false
         val actualColumns = Regex("""USING\s+btree\s+\((.*)\)\s*$""", RegexOption.IGNORE_CASE)
             .find(actualDefinition)?.groupValues?.get(1) ?: return false
-        fun normalize(value: String) = value.replace("\"", "").replace(Regex("""\\s+"""), "").lowercase()
+        fun normalize(value: String) = value.replace("\"", "").replace(Regex("""\s+"""), "").lowercase()
         return normalize(expectedColumns) == normalize(actualColumns)
     }
 
