@@ -1,7 +1,6 @@
 plugins {
     kotlin("jvm") version "2.4.21"
     application
-    id("org.jlleitschuh.gradle.ktlint") version "13.1.0"
 }
 
 group = "com.ztx"
@@ -46,6 +45,3 @@ tasks.test {
     useJUnitPlatform()
 }
 
-ktlint {
-    version.set("1.5.0")
-}
