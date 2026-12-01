@@ -49,6 +49,54 @@ class SchemaPlanner {
             }
         }
 
+    internal fun diff(
+        connection: Connection,
+        registry: MetadataRegistry,
+    ): List<SchemaPlanStatement> =
+        buildList {
+            registry.all().forEach { definition ->
+                tableSpecs(definition).forEach { table ->
+                    val exists = tableExists(connection, table.schema, table.table)
+                    if (!exists) {
+                        add(SchemaPlanStatement("创建 Schema ${table.schema}", "CREATE SCHEMA IF NOT EXISTS ${quote(table.schema)}"))
+                        add(SchemaPlanStatement("创建表 ${table.schema}.${table.table}", createTableSql(table)))
+                    } else {
+                        table.columns.forEach { column ->
+                            val actual = findColumn(connection, table.schema, table.table, column.name)
+                            if (actual == null) {
+                                val requiresMigration = column.required && column.defaultExpression == null && hasRows(connection, table)
+                                if (requiresMigration) {
+                                    add(SchemaPlanStatement("需要显式迁移：新增必填列 ${table.schema}.${table.table}.${column.name}", ""))
+                                } else {
+                                    add(
+                                        SchemaPlanStatement(
+                                            "新增列 ${table.schema}.${table.table}.${column.name}",
+                                            "ALTER TABLE ${qualified(table.schema, table.table)} ADD COLUMN IF NOT EXISTS ${columnSql(column)}",
+                                        ),
+                                    )
+                                }
+                            } else if (!columnCompatible(column, actual)) {
+                                add(
+                                    SchemaPlanStatement(
+                                        "需要显式迁移：列结构不兼容 ${table.schema}.${table.table}.${column.name}",
+                                        "-- 实际结构：$actual；期望类型：${column.type}，必填：${column.required}",
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    table.indexes.forEach { sql ->
+                        val indexName = Regex("CREATE INDEX IF NOT EXISTS \\\"([^\\\"]+)\\\"")
+                            .find(sql)?.groupValues?.get(1)
+                            ?: error("无法解析索引定义：$sql")
+                        if (!indexExists(connection, table.schema, indexName)) {
+                            add(SchemaPlanStatement("创建索引 ${table.schema}.$indexName", sql))
+                        }
+                    }
+                }
+            }
+        }
+
     internal fun validate(
         connection: Connection,
         registry: MetadataRegistry,
@@ -389,6 +437,12 @@ class SchemaSynchronizer(
     private val planner: SchemaPlanner = SchemaPlanner(),
     private val evolutionValidator: MetadataSchemaEvolutionValidator = MetadataSchemaEvolutionValidator(),
 ) {
+    fun diff(registry: MetadataRegistry): List<SchemaPlanStatement> =
+        DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
+            connection.isReadOnly = true
+            planner.diff(connection, registry)
+        }
+
     fun validate(registry: MetadataRegistry) {
         DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
             connection.autoCommit = false
