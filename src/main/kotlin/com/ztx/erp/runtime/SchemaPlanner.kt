@@ -712,7 +712,8 @@ class SchemaSynchronizer(
                     if (!rows.next()) {
                         null
                     } else {
-                        rows.getString(1)?.takeIf(String::isNotBlank)?.let(::JsonObject)
+                        val snapshot = rows.getString(1)
+                        if (snapshot.isNullOrBlank()) null else JsonObject(snapshot)
                     }
                 }
             }
