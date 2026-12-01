@@ -1,0 +1,16 @@
+{
+  "doctype": "Purchase Order",
+  "name": "purchase_order",
+  "version": 1,
+  "label": "采购订单",
+  "fields": [
+    { "name": "supplier", "label": "供应商", "type": "Link", "required": true, "target": "Supplier" },
+    { "name": "order_date", "label": "采购日期", "type": "Date", "required": true },
+    { "name": "delivery_date", "label": "要求交货日期", "type": "Date" },
+    { "name": "currency", "label": "币种", "type": "Link", "required": true, "target": "Currency" },
+    { "name": "status", "label": "状态", "type": "Select", "options": ["Draft", "Submitted", "Closed", "Cancelled"] }
+  ],
+  "children": [
+    { "name": "items", "label": "采购明细", "type": "Table", "target": "Purchase Order Line" }
+  ]
+}
