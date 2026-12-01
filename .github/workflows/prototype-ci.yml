@@ -185,6 +185,151 @@ jobs:
           test "$schema_state_before" = "$schema_state_after"
           # 缺失索引必须被生产只读校验发现，不能被它自动创建。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'DROP INDEX mtn.ix_maintenance_request_tenant_created;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
+          grep -q '创建索引 mtn.ix_maintenance_request_tenant_created' /tmp/ztx-schema-diff.log
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
+          if-no-files-found: ignore
+
+          # 显式授权 apply 后应幂等恢复索引；再次生产校验通过。
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NOT NULL;" | grep -q '^t      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
+          if-no-files-found: ignore
+
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          test "$flyway_before" = "$flyway_final"
+      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
+          if-no-files-found: ignore
+
           if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产只读校验未发现缺失索引"
             exit 1
