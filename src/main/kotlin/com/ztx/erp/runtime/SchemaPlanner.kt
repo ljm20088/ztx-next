@@ -75,11 +75,11 @@ class SchemaPlanner {
                                         ),
                                     )
                                 }
-                            } else if (canWidenToText(column, actual)) {
+                            } else if ((canWidenToText(column, actual) || canWidenVarchar(column, actual))) {
                                 add(
                                     SchemaPlanStatement(
                                         "安全扩容为 TEXT：${table.schema}.${table.table}.${column.name}",
-                                        "ALTER TABLE ${qualified(table.schema, table.table)} ALTER COLUMN ${quote(column.name)} TYPE TEXT",
+                                        "ALTER TABLE ${qualified(table.schema, table.table)} ALTER COLUMN ${quote(column.name)} TYPE ${column.type}",
                                     ),
                                 )
                             } else if (!columnCompatible(column, actual)) {
@@ -371,11 +371,11 @@ class SchemaPlanner {
                             "ADD COLUMN IF NOT EXISTS ${columnSql(column)}",
                     )
                 }
-            } else if (canWidenToText(column, actual)) {
+            } else if ((canWidenToText(column, actual) || canWidenVarchar(column, actual))) {
                 connection.createStatement().use { statement ->
                     statement.execute(
                         "ALTER TABLE ${qualified(table.schema, table.table)} " +
-                            "ALTER COLUMN ${quote(column.name)} TYPE TEXT",
+                            "ALTER COLUMN ${quote(column.name)} TYPE ${column.type}",
                     )
                 }
                 val widened = findColumn(connection, table.schema, table.table, column.name)
@@ -459,6 +459,19 @@ class SchemaPlanner {
 
     private fun canWidenToText(column: SchemaColumn, actual: String): Boolean =
         column.type == "TEXT" && actual.substringBefore("|") == "character varying"
+
+    /**
+     * VARCHAR 容量增加不会丢失已有数据，可以在受控同步中自动执行；
+     * 容量缩小不属于安全扩容，必须走显式版本迁移。
+     */
+    private fun canWidenVarchar(column: SchemaColumn, actual: String): Boolean {
+        if (!column.type.startsWith("VARCHAR(")) return false
+        val parts = actual.split("|")
+        if (parts.getOrNull(0) != "character varying") return false
+        val requestedLength = column.type.removePrefix("VARCHAR(").removeSuffix(")").toInt()
+        val actualLength = parts.getOrNull(4)?.toIntOrNull() ?: return false
+        return actualLength in 1 until requestedLength
+    }
 
     private fun columnCompatible(column: SchemaColumn, actual: String): Boolean {
         val parts = actual.split("|")
