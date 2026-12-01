@@ -205,15 +205,128 @@ jobs:
           # 恢复 Metadata 后重新 apply，应可恢复一致状态。
           cp /tmp/maintenance_request.with_probe.json "$metadata_file"
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
-          # 缩小 VARCHAR 长度和 NUMERIC 小数位必须被 plan / validate 阻断，不能自动改写。
+          # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN name TYPE VARCHAR(32);'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-shrink-plan.log
-          grep -Fq '需要显式迁移：列结构不兼容 md.supplier.name' /tmp/ztx-varchar-shrink-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
+          grep -Fq '安全扩容为 VARCHAR(64)：md.supplier.name' /tmp/ztx-varchar-widen-plan.log
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='name';" | grep -q '^64          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,2);'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
+          grep -Fq '需要显式迁移：列结构不兼容 pur.purchase_order_line.amount' /tmp/ztx-numeric-shrink-plan.log
           if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
-            echo "生产校验未发现 VARCHAR 长度缩小"
+            echo "生产校验未发现 NUMERIC 精度缩小"
             exit 1
           fi
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN name TYPE VARCHAR(64);'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,6);'
+          # 删除已部署唯一约束必须被只读校验发现，apply 不得擅自重建。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT uq_purchase_order_line_number;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
+          grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-constraint-drift-plan.log
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产校验未发现缺失唯一约束"
+            exit 1
+          fi
+          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+            echo "Schema Synchronizer 不应自动重建缺失的唯一约束"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT uq_purchase_order_line_number UNIQUE (purchase_order_id, line_no);'
+          # 外键存在但目标表错误时，也必须被视为结构漂移。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_fk;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
+          grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-wrong-fk-plan.log
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产校验未发现错误外键目标"
+            exit 1
+          fi
+          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+            echo "Schema Synchronizer 不应接受错误外键目标"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_wrong_parent_fk;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
+          # 生产服务普通启动必须拒绝尚未执行的 Flyway 迁移。
+          pending_migration=src/main/resources/db/migration/V999__ci_pending_migration.sql
+          printf 'SELECT 1;\n' > "$pending_migration"
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' > /tmp/ztx-pending-flyway.log 2>&1; then
+            echo "生产 validate 模式允许存在待执行 Flyway 迁移"
+            rm -f "$pending_migration"
+            exit 1
+          fi
+          grep -Fq '待执行 Flyway 迁移' /tmp/ztx-pending-flyway.log
+          rm -f "$pending_migration"
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          # 生产只读校验：不应运行新迁移，也不应修改 Schema State。
+          flyway_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          schema_state_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          schema_state_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
+          test "$flyway_before" = "$flyway_after"
+          test "$schema_state_before" = "$schema_state_after"
+          # 缺失索引必须被生产只读校验发现，不能被它自动创建。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'DROP INDEX mtn.ix_maintenance_request_tenant_created;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
+          grep -q '创建索引 mtn.ix_maintenance_request_tenant_created' /tmp/ztx-schema-diff.log
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产只读校验未发现缺失索引"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          # 显式 apply 后应幂等恢复索引；再次生产校验通过。
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NOT NULL;" | grep -q '^t$'
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          test "$flyway_before" = "$flyway_final"
+      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
+          if-no-files-found: ignore
+
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,2);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
           grep -Fq '需要显式迁移：列结构不兼容 pur.purchase_order_line.amount' /tmp/ztx-numeric-shrink-plan.log
