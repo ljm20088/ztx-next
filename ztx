@@ -17,7 +17,7 @@ wait_http() {
   done
   echo "$name 未能在 60 秒内就绪，日志：$log" >&2
   tail -n 60 "$log" >&2 || true
-  exit 1
+  return 1
 }
 stop_one() {
   local name="$1" file="$PID_DIR/$1.pid"
@@ -26,12 +26,29 @@ stop_one() {
   if kill -0 "$pid" 2>/dev/null; then kill "$pid"; fi
   rm -f "$file"
 }
+cleanup_failed_start() {
+  local status=$?
+  trap - ERR INT TERM
+  stop_one web || true
+  stop_one server || true
+  docker compose stop postgres >/dev/null 2>&1 || true
+  exit "$status"
+}
+cleanup_interrupted_start() {
+  trap - ERR INT TERM
+  stop_one web || true
+  stop_one server || true
+  docker compose stop postgres >/dev/null 2>&1 || true
+  exit 130
+}
 case "${1:-help}" in
   dev)
     require docker; require java; require node; require pnpm; require curl
     ./gradlew --version | grep -q 'Gradle 9.7.0' || { echo "需要 Gradle 9.7.0（沿用旧 ZTX 版本基线）" >&2; exit 1; }
     node --version | grep -q 'v26.13.1' || { echo "需要 Node.js 26.13.1" >&2; exit 1; }
     pnpm --version | grep -q '^12.18.0$' || { echo "需要 pnpm 12.18.0" >&2; exit 1; }
+    trap cleanup_failed_start ERR
+    trap cleanup_interrupted_start INT TERM
     docker compose up -d --wait postgres
     if [[ ! -x "$ROOT_DIR/frontend/node_modules/.bin/vite" ]]; then
       (cd "$ROOT_DIR/frontend" && pnpm install --frozen-lockfile)
@@ -44,6 +61,7 @@ case "${1:-help}" in
     wait_http "http://127.0.0.1:5173/" "Web" "$LOG_DIR/web.log"
     echo "ZTX 原型已启动：Web http://localhost:5173；API http://localhost:8080"
     echo "日志：$LOG_DIR；停止：./ztx stop"
+    trap - ERR INT TERM
     ;;
   stop)
     stop_one web; stop_one server; docker compose stop postgres
