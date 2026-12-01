@@ -224,6 +224,10 @@ jobs:
             echo "生产校验未发现缺失唯一约束"
             exit 1
           fi
+          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+            echo "Schema Synchronizer 不应自动重建缺失的唯一约束"
+            exit 1
+          fi
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT uq_purchase_order_line_number UNIQUE (purchase_order_id, line_no);'
           # 生产只读校验：不应运行新迁移，也不应修改 Schema State。
           flyway_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
