@@ -123,7 +123,7 @@ class PgDocumentStore(
             .addValue(context.userId)
             .addValue(OffsetDateTime.now())
             .addValue(id)
-            .addValue(context.userId)
+            .addValue(context.tenantId)
             .addValue(version)
         val assignments =
             fields.mapIndexed { index, field ->
