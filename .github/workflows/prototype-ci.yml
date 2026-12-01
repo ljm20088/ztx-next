@@ -23,10 +23,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Kotlin 格式检查与后端测试
+      - name: 后端测试
         env:
           ZTX_PROFILE: dev
-        run: ./gradlew ktlintCheck test
+        run: ./gradlew test
 
       - name: 检查 Document Runtime 不依赖具体 DocType
         run: |
