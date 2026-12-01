@@ -173,10 +173,10 @@ class SchemaPlanner {
             statement.setString(2, index)
             statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
         } ?: return false
-        val expectedColumns = Regex("""\\((.*)\\)\\s*$""").find(expectedSql)?.groupValues?.get(1) ?: return false
-        val actualColumns = Regex("""USING\\s+btree\\s+\\((.*)\\)\\s*$""", RegexOption.IGNORE_CASE)
+        val expectedColumns = Regex("""\((.*)\)\s*$""").find(expectedSql)?.groupValues?.get(1) ?: return false
+        val actualColumns = Regex("""USING\s+btree\s+\((.*)\)\s*$""", RegexOption.IGNORE_CASE)
             .find(actualDefinition)?.groupValues?.get(1) ?: return false
-        fun normalize(value: String) = value.replace("\\\"", "").replace(Regex("\\s+"), "").lowercase()
+        fun normalize(value: String) = value.replace("\"", "").replace(Regex("\\s+"), "").lowercase()
         return normalize(expectedColumns) == normalize(actualColumns)
     }
 
