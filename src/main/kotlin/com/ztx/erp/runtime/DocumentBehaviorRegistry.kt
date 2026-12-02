@@ -66,10 +66,10 @@ class DocumentBehaviorRegistry private constructor(
             val overridesByDoctype = linkedMapOf<String, MutableList<Class<*>>>()
 
             discoveredClasses.forEach { type ->
-                type.getAnnotation(ZtxExtend::class.java)?.let { declaration ->
+                type.getAnnotation(ZExtend::class.java)?.let { declaration ->
                     if (declaration.doctype !in definitionsByDoctype) return@let
                     require(DocumentBehaviorExtension::class.java.isAssignableFrom(type)) {
-                        type.name + " 使用 @ZtxExtend 时必须实现 DocumentBehaviorExtension"
+                        type.name + " 使用 @ZExtend 时必须实现 DocumentBehaviorExtension"
                     }
                     require(!type.isInterface && !Modifier.isAbstract(type.modifiers)) {
                         type.name + " 扩展类必须是可实例化的具体类"
@@ -78,7 +78,7 @@ class DocumentBehaviorRegistry private constructor(
                     extensionsByDoctype.getOrPut(declaration.doctype) { mutableListOf() }
                         .add(declaration.priority to instance)
                 }
-                type.getAnnotation(ZtxOverride::class.java)?.let { declaration ->
+                type.getAnnotation(ZOverride::class.java)?.let { declaration ->
                     if (declaration.doctype !in definitionsByDoctype) return@let
                     overridesByDoctype.getOrPut(declaration.doctype) { mutableListOf() }.add(type)
                 }
@@ -90,12 +90,12 @@ class DocumentBehaviorRegistry private constructor(
                 val baseType = conventionClass(definition, classLoader)
                 val overrides = overridesByDoctype[definition.doctype].orEmpty()
                 require(overrides.size <= 1) {
-                    definition.doctype + " 存在多个 @ZtxOverride：" + overrides.joinToString { it.name }
+                    definition.doctype + " 存在多个 @ZOverride：" + overrides.joinToString { it.name }
                 }
                 val selectedType =
                     overrides.singleOrNull()?.also { overrideType ->
                         require(baseType != null) {
-                            definition.doctype + " 声明了 @ZtxOverride，但默认业务类不存在"
+                            definition.doctype + " 声明了 @ZOverride，但默认业务类不存在"
                         }
                         require(baseType.isAssignableFrom(overrideType) && overrideType != baseType) {
                             overrideType.name + " 必须继承 " + baseType.name
@@ -125,7 +125,7 @@ class DocumentBehaviorRegistry private constructor(
             val routeKeys = mutableSetOf<Pair<String, String>>()
             routeSources.forEach { target ->
                 target.javaClass.methods.forEach methodLoop@{ method ->
-                    val declaration = method.getAnnotation(ZtxRoute::class.java) ?: return@methodLoop
+                    val declaration = method.getAnnotation(ZRoute::class.java) ?: return@methodLoop
                     val httpMethod = declaration.method.uppercase()
                     require(httpMethod in setOf("GET", "POST", "PUT", "PATCH", "DELETE")) {
                         target.javaClass.name + "." + method.name + " 的 HTTP 方法无效：" + declaration.method
