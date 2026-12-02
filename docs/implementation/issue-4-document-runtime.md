@@ -19,15 +19,19 @@
 apps/purchase/purchase_order/
 ├── purchase_order.json
 ├── purchase_order_item.json
-├── purchase_order.feature
-├── PurchaseOrder.kt       # 可选：唯一的服务端业务代码文件
-└── purchase_order.ts       # 可选：特殊前端交互
+├── PurchaseOrder.kt
+├── purchase_order.ts
+├── PurchaseOrderBusinessLogicTest.kt
+├── PurchaseOrderRuntimeTest.kt
+├── PurchaseOrderApiTest.kt
+└── PurchaseOrderExtensionsTest.kt  # 测试扩展夹具与注册验收
 ```
 
 - `purchase_order.json` 与 `purchase_order_item.json` 是两个独立的 Metadata 定义；Work Order Task 和 Maintenance Request Task 同样使用独立文件。
 - 子表定义与父单据聚合在同一目录，不代表子表拥有独立业务 CRUD。
 - 子表使用独立 JSON Metadata，并通过 `isChild` 标记；父子关系只由父 DocType 的 Table 字段 `target` 声明。Registry 根据子 DocType 的技术标识解析关系；父单据统一负责校验、保存、事务和生命周期。
-- 测试代码放在标准 `src/test` 测试源码目录，不放入业务 DocType 目录。
+- DocType 专属测试与业务文件、元数据放在同一目录，不创建 `tests/` 子目录；平台通用测试和共享夹具留在 `src/test/kotlin/`。
+- Gradle 将业务目录中的 `*Test.kt` 仅编译到 test source set，并从生产源码集中排除。
 - 不创建空的 Rules、Services 或 DSL 目录。
 
 ## 3. JSON Metadata 与通用 Runtime
@@ -51,7 +55,7 @@ DocType JSON 不配置通用 rules 数组，也不建设独立业务规则解释
 - 不创建 DSL 作用域类、Builder、Rule AST 或规则注册机制。
 - 不把字段类型、required、readOnly、options、Link/Table 关系等字段级约束重复写入 Kotlin。
 - 业务默认值、数量/单价校验、金额计算和状态限制由 Kotlin 生命周期方法负责；跨字段、跨明细、跨单据业务也由同一业务文件中的普通函数表达。
-- 测试代码放在标准 `src/test` 测试源码目录，不计入 DocType 业务代码文件数量。
+- DocType 专属测试与业务文件同目录，不创建 `tests/` 子目录；测试文件不计入 DocType 生产业务代码文件数量。
 
 当前普通 Kotlin 样例覆盖：
 
@@ -90,7 +94,7 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 - 采购订单 JSON 不再包含通用 rules 数组；字段级约束由 Metadata 负责，默认值、数量校验、金额计算和状态限制由 PurchaseOrder.kt 负责。
 - 普通 Kotlin 函数在单个 `PurchaseOrder.kt` 文件中表达供应商资格、跨明细来源数量聚合、组合信用敞口等复杂业务；对应单元测试覆盖有效与非法输入。
 - 通用 Runtime / Route / Store 不包含 DocType 专属分支。
-- 单元测试、BDD、PostgreSQL 集成测试和前端既有 CI 验证继续通过。
+- Kotlin/JUnit Given-When-Then 业务测试、Runtime/API 测试、PostgreSQL 集成测试和前端 CI 验证继续通过。
 
 ## 8. 不属于本阶段
 
