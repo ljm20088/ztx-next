@@ -4,7 +4,7 @@ import com.ztx.erp.runtime.ApiContext
 import com.ztx.erp.runtime.DocumentBehavior
 import com.ztx.erp.runtime.DocumentContext
 import com.ztx.erp.runtime.DocumentValidationException
-import com.ztx.erp.runtime.ZtxRoute
+import com.ztx.erp.runtime.ZRoute
 import io.vertx.core.Future
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
@@ -78,7 +78,7 @@ open class PurchaseOrder : DocumentBehavior {
             )
         }.setScale(6, RoundingMode.HALF_UP)
 
-    @ZtxRoute(method = "POST", path = "/api/v1/purchase-orders/:id/summary")
+    @ZRoute(method = "POST", path = "/api/v1/purchase-orders/:id/summary")
     fun summary(context: ApiContext): Future<JsonObject> {
         val id = context.pathParameters["id"]
             ?: return Future.failedFuture(IllegalArgumentException("缺少采购订单 ID"))
