@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import ZLinkSelect from '@ztx/ui'
+import { ZLinkSelect } from '@ztx/ui'
 
 describe('ZLinkSelect', () => {
   // 场景：用户输入关键词并选择关联项时，控件应返回稳定 ID 而非显示文本。

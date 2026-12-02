@@ -218,6 +218,7 @@ class PgDocumentStore(
         }
         val where = conditions.joinToString(" AND ")
         val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} t WHERE $where"
+        val countParameters = parameters.toList()
         val sort = query.sortField?.takeIf { it.isNotBlank() }?.let(::sortExpression) ?: "t.created_at"
         val direction = if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
         val limit = bind(pageSize)
@@ -227,10 +228,8 @@ class PgDocumentStore(
                 "ORDER BY $sort $direction, t.created_at DESC, t.id DESC LIMIT $limit OFFSET $offset"
         val countValues = Tuple.tuple()
         val recordsValues = Tuple.tuple()
-        parameters.forEach { value ->
-            countValues.addValue(value)
-            recordsValues.addValue(value)
-        }
+        countParameters.forEach(countValues::addValue)
+        parameters.forEach(recordsValues::addValue)
         val count = pool.preparedQuery(countSql).execute(countValues)
         val records = pool.preparedQuery(recordsSql).execute(recordsValues)
         return count.compose { totals ->

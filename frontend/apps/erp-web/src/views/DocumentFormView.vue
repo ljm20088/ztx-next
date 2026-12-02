@@ -229,7 +229,7 @@ async function onDetailKeydown(event: KeyboardEvent, tableName: string, rowIndex
   if (nextRow < 0 || nextRow >= items.value.length) return
   event.preventDefault()
   await nextTick()
-  const target = document.querySelector<HTMLElement>('[data-grid-cell="' + detailCellId(tableName, nextRow, nextColumn) + '"]')
+  const target = window.document.querySelector<HTMLElement>('[data-grid-cell="' + detailCellId(tableName, nextRow, nextColumn) + '"]')
   target?.focus()
 }
 function fieldError(path: string) {
@@ -237,7 +237,7 @@ function fieldError(path: string) {
 }
 function cleanRows(field: RuntimeField, value: unknown) {
   if (!Array.isArray(value)) return []
-  const allowed = new Set(['id', 'line_no', ...(field.childFields ?? []).map(child => child.name)])
+  const allowed = new Set(['id', 'line_no', ...(field.childFields ?? []).filter(child => !child.readOnly).map(child => child.name)])
   return value.map(rowValue => {
     const row = rowValue as DocumentData
     return Object.fromEntries(Object.entries(row).filter(([key]) => allowed.has(key)))
