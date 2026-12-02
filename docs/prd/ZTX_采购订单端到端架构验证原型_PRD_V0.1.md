@@ -111,16 +111,15 @@ ztx-architecture-spike/
 │   ├── app-shell/
 │   ├── runtime/
 │   ├── components/
-│   └── extensions/
+│   ├── extensions/
+│   └── tests/
+│       └── e2e/                       # Playwright 浏览器验收
 ├── database/
 │   ├── platform/
 │   └── purchase/
 ├── src/
 │   └── test/
 │       └── kotlin/                    # 平台通用测试；DocType 专属测试放在业务目录
-└── frontend/
-    └── tests/
-        └── e2e/                       # Playwright 浏览器验收
 └── docs/
 ```
 
@@ -612,7 +611,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 
 ## 6. BDD Scenarios
 
-### Feature：采购订单
+### 业务场景组：采购订单
 
 **Scenario：创建有效采购订单**
 
@@ -643,7 +642,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 - Then 修改被拒绝
 - And 原供应商保持不变
 
-### Feature：乐观锁
+### 业务场景组：乐观锁
 
 **Scenario：拒绝旧版本保存**
 
@@ -654,7 +653,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 - And 系统提示数据已被其他用户修改
 - And 用户 A 的修改保持不变
 
-### Feature：采购申请转采购订单
+### 业务场景组：采购申请转采购订单
 
 **Scenario：部分转换采购申请**
 
@@ -673,7 +672,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 - Then 最终有效转换数量不得超过 100
 - And 失败请求得到明确结果
 
-### Feature：采购收货
+### 业务场景组：采购收货
 
 **Scenario：部分收货**
 
