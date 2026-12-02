@@ -84,6 +84,8 @@ function initializeDefaults() {
   Object.keys(linkLabels).forEach(key => delete linkLabels[key])
   Object.keys(linkOptions).forEach(key => delete linkOptions[key])
   Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  Object.keys(linkRequestGeneration).forEach(key => { linkRequestGeneration[key]++ })
+  Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
   for (const field of definition.value?.fields ?? []) {
     document[field.name] = field.defaultValue ?? (field.type === 'table' ? [] : '')
   }
@@ -167,6 +169,7 @@ function clearFieldError(path: string) {
 }
 function setFieldValue(name: string, value: string) {
   document[name] = value
+  if (!value) delete linkLabels[name]
   clearFieldError(name)
 }
 function setChildValue(tableName: string, rowIndex: number, name: string, value: string) {
@@ -174,6 +177,7 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
   if (!Array.isArray(rows)) return
   const row = rows[rowIndex] as DocumentData
   row[name] = value
+  if (!value) delete linkLabels[childLinkKey(tableName, rowIndex, name)]
   clearFieldError(tableName + '[' + rowIndex + '].' + name)
 }
 function setLinkLabel(key: string, option: ZLinkOption) {
@@ -217,6 +221,8 @@ function detailCellId(tableName: string, rowIndex: number, columnIndex: number) 
 }
 async function onDetailKeydown(event: KeyboardEvent, tableName: string, rowIndex: number, columnIndex: number) {
   if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return
+  const source = event.target as HTMLElement
+  if (source.getAttribute('aria-expanded') === 'true') return
   const tableField = definition.value?.fields.find(field => field.name === tableName)
   const children = tableField?.childFields ?? []
   if (!children.length) return
@@ -224,9 +230,16 @@ async function onDetailKeydown(event: KeyboardEvent, tableName: string, rowIndex
   let nextColumn = columnIndex
   if (event.key === 'ArrowDown') nextRow++
   else if (event.key === 'ArrowUp') nextRow--
-  else if (columnIndex < children.length - 1) nextColumn++
-  else { nextRow++; nextColumn = 0 }
-  if (nextRow < 0 || nextRow >= items.value.length) return
+  else {
+    nextColumn++
+    while (nextRow < items.value.length && nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
+    while (nextColumn >= children.length) {
+      nextRow++
+      nextColumn = 0
+      while (nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
+    }
+  }
+  if (nextRow < 0 || nextRow >= items.value.length || nextColumn >= children.length) return
   event.preventDefault()
   await nextTick()
   const target = window.document.querySelector<HTMLElement>('[data-grid-cell="' + detailCellId(tableName, nextRow, nextColumn) + '"]')

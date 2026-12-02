@@ -44,6 +44,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 服务端返回明细字段错误，When 用户修正数量，Then 错误定位应清除且可继续保存。
   await quantityCell.fill('2')
+  await quantityCell.press('Enter')
+  await expect(priceCell).toBeFocused()
   await expect(page.getByText('25.00').first()).toBeVisible()
   await expect(quantityCell).not.toHaveAttribute('aria-invalid', 'true')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
