@@ -251,7 +251,7 @@ class DocumentRuntimeBddTest {
             JsonObject()
                 .put("doctype", "Unsafe Document")
                 .put("name", "unsafe_document")
-                .put("table", "pur.purchase_order;drop_table")
+                .put("table", "test.sample_document;drop_table")
                 .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
 
         // When：尝试注册该元数据。
