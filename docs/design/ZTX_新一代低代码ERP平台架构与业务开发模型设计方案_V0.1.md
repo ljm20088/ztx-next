@@ -1107,11 +1107,11 @@ ZTX 的竞争力不应来自"比 ERPNext
     https://docs.frappe.io/framework/user/en/basics/doctypes/child-doctype\
     父子单据和 Child DocType 的关系模型。
 
-7.  Kotlin --- Data Classes\
+5.  Kotlin --- Data Classes\
     https://kotlinlang.org/docs/data-classes.html\
     Kotlin 数据类及编译器生成能力。
 
-8.  Kotlin --- Sealed Classes and Interfaces\
+6.  Kotlin --- Sealed Classes and Interfaces\
     https://kotlinlang.org/docs/sealed-classes.html\
     使用受控类型层次表达有限状态和穷尽式分支的能力。
 
@@ -1144,6 +1144,6 @@ Kotlin Controller。
 1. 不为采购订单维护通用 JSON `rules` 数组，也不建设通用业务 Rule Engine。字段类型、required、readOnly、options、Link/Table 关系仍由 Metadata 表达。
 2. 采购订单默认值、数量/单价验证、金额计算和草稿状态限制统一放在唯一的 `PurchaseOrder.kt` 中，避免同一业务规则在 JSON 和 Kotlin 两处维护。
 3. Runtime 根据 DocType 的 module、name 和命名约定自动发现主业务类；当前 create / update 生命周期使用 `beforeCreate`、`beforeUpdate`、`validate`、`beforeSave`。
-4. 普通 Kotlin 方法自由命名，Runtime 不会自动调用；自定义 HTTP API 必须显式使用 `@ZtxRoute` 声明。
-5. 跨模块扩展使用 `@ZtxExtend` 组合，完整替换使用 `@ZtxOverride` 继承；扩展顺序确定且在启动阶段完成发现。
+4. 普通 Kotlin 方法自由命名，Runtime 不会自动调用；自定义 HTTP API 必须显式使用 `@ZRoute` 声明。
+5. 跨模块扩展使用 `@ZExtend` 组合，完整替换使用 `@ZOverride` 继承；扩展顺序确定且在启动阶段完成发现。
 6. 当前原型先验证上述机制，不预先决定整个 ZTX 未来所有低代码业务是否永远不需要声明式规则配置。后续如有真实场景证据，可重新评估字段级配置、表单联动和受限规则表达式，但不得因此引入同一业务规则的双重维护。
