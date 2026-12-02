@@ -203,9 +203,8 @@ ztx-architecture-spike/
 │       └── purchase_order/
 │           ├── purchase_order.json
 │           ├── purchase_order_item.json
-│           ├── PurchaseOrder.kt
 │           ├── purchase_order.ts
-│           └── purchase_order.feature
+│           └── PurchaseOrderBusinessLogicTest.kt
 │
 ├── platform/
 │   ├── metadata/
@@ -241,14 +240,14 @@ ztx-architecture-spike/
 |---|---|---|
 | purchase_order.json | 必需 | 采购订单元数据和视图定义 |
 | purchase_order_item.json | 有子表时必需 | 独立子表元数据；与父订单放在同一 DocType 目录 |
-| purchase_order.feature | 必需 | BDD 业务验收场景 |
 | PurchaseOrder.kt | 可选 | 服务端特殊业务逻辑 |
 | purchase_order.ts | 可选 | 前端特殊交互 |
-| 测试源码（标准 test source set） | 按需 | 单元、集成、并发测试和测试数据；不放入业务 DocType 目录 |
+| `*Test.kt` | 按需 | 采购订单专属单元、集成和并发测试；与业务文件同目录，由 Gradle 仅加入测试源码集 |
+| `src/test/kotlin/` | 按需 | Runtime、数据库等平台通用测试和测试夹具 |
 
 不要求创建空文件和空目录。
 
-简单业务尽量只需要 JSON 和 Feature 文件。
+简单业务尽量只需要 JSON；只有需要验证业务行为时才增加同目录 Kotlin 测试文件。
 
 当前原型的采购订单服务端业务代码只保留一个 `PurchaseOrder.kt`。通过普通 Kotlin 函数和私有辅助函数按业务职责组织；只有后续出现明确的代码规模、复用或协作需求时，才另行评估拆分。
 
@@ -1154,44 +1153,29 @@ Server Runtime / UI Runtime
 | Playwright | 验证真实浏览器交互 |
 | 并发测试 | 验证数量和版本一致性 |
 
-### 19.2 BDD 示例
+### 19.2 Kotlin/JUnit 中的 BDD 风格测试
 
-文件：`purchase_order.feature`
+业务场景直接使用 Kotlin/JUnit 表达，采用 Given-When-Then 中文注释组织测试准备、执行和结果断言。不维护独立的 Gherkin 文件，也不引入重复的 Step Definitions。
 
-```gherkin
-Feature: 采购订单
+示例：
 
-  Scenario: 创建有效采购订单
-    Given 存在一个有效供应商
-    And 存在一个可采购物料
-    When 创建一张包含 100 件该物料的采购订单
-    Then 采购订单应创建成功
-    And 订单状态应为草稿
+```kotlin
+@Test
+fun `采购数量为零时拒绝保存`() {
+    // Given：采购订单包含数量为零的明细
+    val document = validPurchaseOrder().put("items", invalidItems())
 
-  Scenario: 不允许零数量采购
-    Given 存在一个有效供应商
-    When 创建采购订单并添加数量为 0 的明细
-    Then 保存应被拒绝
-    And 应提示 "采购数量必须大于零"
+    // When：执行采购订单保存校验
+    val failure = assertThrows<DocumentValidationException> {
+        runtime.save(document)
+    }
 
-  Scenario: 提交采购订单
-    Given 存在一张有效的草稿采购订单
-    When 提交采购订单
-    Then 订单状态应为已提交
-    And 应记录提交人和提交时间
-
-  Scenario: 已提交订单不能直接修改供应商
-    Given 存在一张已提交的采购订单
-    When 修改订单供应商
-    Then 修改应被拒绝
-    And 原供应商应保持不变
+    // Then：保存被拒绝，并定位到数量字段
+    assertEquals("items[0].quantity", failure.field)
+}
 ```
 
-BDD 的 Given、When、Then 必须连接到真实测试驱动。
-
-不能只把 Feature 文件当成文档。
-
-### 19.3 Playwright
+采购订单专属测试放在 `apps/purchase/purchase_order/`，与 `PurchaseOrder.kt` 和元数据同目录；平台通用测试仍放在 `src/test/kotlin/`。DocType 目录中的 `*Test.kt` 由 Gradle 作为测试源码编译，不进入生产构建。### 19.3 Playwright
 
 至少覆盖：
 
@@ -1254,7 +1238,7 @@ Playwright 不替代后端 BDD。
 - 建立最小 Server Runtime。
 - 建立元数据解析和验证。
 - 建立最小前端 App Shell。
-- 建立 BDD 测试入口。
+- 建立 Kotlin/JUnit 测试入口，使用 Given-When-Then 风格组织业务验收测试。
 
 验收：服务端和前端能够启动，元数据可以加载。
 
@@ -1378,10 +1362,10 @@ Frontend API
 purchase_order.json
 PurchaseOrder.kt
 purchase_order.ts
-purchase_order.feature
+PurchaseOrderBusinessLogicTest.kt
 ```
 
-当前原型将采购订单业务代码收敛在一个可选的 `PurchaseOrder.kt` 文件中；测试放在标准测试源码目录。只有在后续出现明确的规模或复用需求时，才评估拆分。
+当前原型将采购订单业务代码收敛在一个可选的 `PurchaseOrder.kt` 文件中。采购订单专属测试与业务文件放在同一 DocType 目录，不创建 `tests/` 子目录；平台通用测试仍放在 `src/test/kotlin/`。Gradle 仅将业务目录中匹配 `*Test.kt` 的文件加入测试源码集。
 
 真正的验收标准是：常规业务开发是否显著减少重复代码，同时不牺牲可维护性、可测试性和业务正确性。
 
@@ -1449,7 +1433,7 @@ purchase_order.feature
 2. 采购订单元数据定义。
 3. Kotlin 服务端扩展示例。
 4. TypeScript 前端扩展示例。
-5. BDD Feature 文件。
+5. Kotlin/JUnit 业务验收测试（采用 Given-When-Then 风格）。
 6. 数据库迁移脚本。
 7. Server Runtime 实现。
 8. UI Runtime 实现。
