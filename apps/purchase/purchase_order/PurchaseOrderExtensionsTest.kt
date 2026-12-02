@@ -10,6 +10,14 @@ import com.ztx.erp.runtime.ZOverride
 import com.ztx.erp.runtime.ZRoute
 import io.vertx.core.Future
 import io.vertx.core.json.JsonObject
+import com.ztx.erp.runtime.DocumentBehaviorRegistry
+import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.RequestContext
+import io.vertx.core.json.JsonArray
+import io.vertx.core.json.JsonObject
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 @ZOverride("Purchase Order")
 class PurchaseOrderTestOverride : PurchaseOrder() {
@@ -60,4 +68,25 @@ class PurchaseOrderApiFailureExtension : DocumentBehaviorExtension {
                 "API_BUSINESS_REJECTED",
             ),
         )
+}
+
+class PurchaseOrderExtensionsTest {
+    @Test
+    fun crossModuleExtensionsAndOverrideAreDiscoveredFromClasspath() {
+        val registry = DocumentBehaviorRegistry.discover(MetadataRegistry.loadAll())
+        val context = DocumentContext(RequestContext.prototype())
+        val document =
+            JsonObject().put(
+                "items",
+                JsonArray().add(JsonObject().put("quantity", 1).put("unit_price", 2)),
+            )
+
+        registry.validate("Purchase Order", document, context)
+        registry.beforeSave("Purchase Order", document, context)
+
+        assertTrue(context.attributes["purchaseOrderOverridden"] == true)
+        assertTrue(context.attributes["qualityExtensionValidated"] == true)
+        assertEquals(listOf("audit", "quality"), context.attributes["extensionOrder"])
+    }
+
 }
