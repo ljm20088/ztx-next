@@ -34,10 +34,9 @@ sourceSets {
         kotlin.exclude("**/*Test.kt")
     }
     test {
-        // 仅把业务目录中以 Test.kt 结尾的文件加入测试源码集。
-        kotlin.srcDir(fileTree("apps") {
-            include("**/*Test.kt")
-        })
+        // 业务目录与标准测试目录共用 test source set；只编译测试命名的 Kotlin 文件。
+        kotlin.srcDir("apps")
+        kotlin.include("**/*Test.kt")
     }
 }
 
