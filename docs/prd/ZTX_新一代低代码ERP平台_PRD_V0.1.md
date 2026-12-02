@@ -336,9 +336,7 @@ pur.purchase_receipt
 - 并发测试。
 - 可重复测试夹具。
 
-Feature 场景使用业务语言，不应描述内部类、SQL 或具体 UI 点击步骤。
-
-公共 Step Definitions 应集中复用。
+Kotlin/JUnit 业务验收测试采用 Given-When-Then 结构，使用业务语言描述前提、动作和可观察结果；测试直接调用真实业务函数、Runtime 或 HTTP API，不设置独立的 Step Definitions。
 
 ### FR-13：模块构建和发布
 
@@ -347,7 +345,7 @@ Feature 场景使用业务语言，不应描述内部类、SQL 或具体 UI 点�
 - JSON Schema 和语义校验。
 - Kotlin 编译。
 - TypeScript 类型检查和构建。
-- Feature BDD。
+- Kotlin/JUnit Given-When-Then 业务验收测试。
 - 单元和集成测试。
 - 元数据迁移计划。
 - 扩展和元数据版本兼容。
@@ -386,7 +384,7 @@ ztx publish purchase
 
 | 编号 | 验收标准 |
 |---|---|
-| AC-01 | 一个简单业务对象可以只通过 JSON 和 Feature 定义，不要求创建空扩展文件。 |
+| AC-01 | 一个简单业务对象可以只通过 JSON 定义，不要求创建空扩展或测试文件。 |
 | AC-02 | 非法字段类型、引用目标和视图引用能够在发布前被拒绝。 |
 | AC-03 | 常规业务对象可以使用平台提供的基础数据访问能力，不要求手写传统 CRUD 分层。 |
 | AC-04 | 平台能够基于元数据生成基本表单和列表。 |
@@ -402,7 +400,7 @@ ztx publish purchase
 | AC-14 | 单据映射支持来源追踪、部分转换和数量约束。 |
 | AC-15 | 并发业务操作不会造成超额转换或数量不一致。 |
 | AC-16 | 元数据发布后，Server Runtime 和 UI Runtime 使用一致的版本快照。 |
-| AC-17 | Feature 能够连接真实测试驱动并执行。 |
+| AC-17 | Kotlin/JUnit Given-When-Then 测试能够调用真实业务代码或 Runtime 并执行。 |
 | AC-18 | Playwright 验证真实浏览器操作，不替代服务端业务测试。 |
 | AC-19 | 发布过程能够发现不兼容扩展和破坏性元数据迁移。 |
 | AC-20 | 通过真实业务对比，证明常规业务开发减少了重复基础代码，同时保持可维护性。 |
@@ -411,7 +409,7 @@ ztx publish purchase
 
 ## 6. BDD Scenarios
 
-### Feature：元数据驱动的业务对象
+### 场景组：元数据驱动的业务对象
 
 **Scenario：发布有效业务定义**
 
@@ -427,7 +425,7 @@ ztx publish purchase
 - Then 发布被拒绝
 - And 错误能够定位到对应字段和引用目标
 
-### Feature：统一 Runtime 治理
+### 场景组：统一 Runtime 治理
 
 **Scenario：拒绝跨租户访问**
 
@@ -445,7 +443,7 @@ ztx publish purchase
 - Then 第二次保存被拒绝
 - And 系统提示版本冲突
 
-### Feature：业务扩展治理
+### 场景组：业务扩展治理
 
 **Scenario：Kotlin 扩展执行失败**
 
@@ -491,7 +489,7 @@ DSL 不是独立业务语言，也不是必须采用的架构前提。应与普�
 
 ### 7.7 测试方式
 
-Feature 是业务验收规格；Kotlin 测试负责实现层验证；Playwright 负责真实 UI 验收。
+Kotlin/JUnit Given-When-Then 测试负责业务验收与实现验证；Playwright 负责真实 UI 验收。
 
 ### 7.8 元数据版本
 
@@ -524,10 +522,10 @@ Feature 是业务验收规格；Kotlin 测试负责实现层验证；Playwright 
 
 ### 8.4 可测试性
 
-- Feature 场景应可重复执行。
+- Kotlin/JUnit 业务验收测试应可重复执行。
 - 测试数据应由测试夹具创建。
 - 并发测试应能复现。
-- 测试报告应定位到 Feature、Scenario、Step 和业务对象。
+- 测试报告应定位到测试类、测试方法、断言和业务对象。
 
 ### 8.5 可演进性
 
