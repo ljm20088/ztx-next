@@ -17,3 +17,5 @@ export {
 export { default as ZDataGrid } from './components/ZDataGrid.vue'
 
 export type { ColumnDef } from '@tanstack/vue-table'
+
+export { default as ZLinkSelect } from './components/ZLinkSelect.vue'

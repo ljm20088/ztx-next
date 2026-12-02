@@ -30,15 +30,16 @@ describe('ZTX UI 基础组件', () => {
     expect(wrapper.attributes('autocomplete')).toBe('current-password')
   })
 
-  // 场景：表单字段应统一提供标签和辅助说明。
-  it('表单字段关联标签并展示提示', () => {
+  // 场景：表单字段应统一提供标签、辅助说明和服务端错误。
+  it('表单字段关联标签并展示提示和错误', () => {
     // Given 使用带字段 ID 的表单字段
-    const wrapper = mount(ZFormField, { props: { label: '企业编码', fieldId: 'tenant-code', required: true, hint: '请输入企业编码' }, slots: { default: () => h('input', { id: 'tenant-code' }) } })
+    const wrapper = mount(ZFormField, { props: { label: '企业编码', fieldId: 'tenant-code', required: true, hint: '请输入企业编码', error: '编码已存在' }, slots: { default: () => h('input', { id: 'tenant-code' }) } })
     // When 组件完成渲染
     // Then 标签关联控件且提示文本可见
     expect(wrapper.find('label').attributes('for')).toBe('tenant-code')
     expect(wrapper.text()).toContain('企业编码')
     expect(wrapper.text()).toContain('请输入企业编码')
+    expect(wrapper.find('[role="alert"]').text()).toBe('编码已存在')
   })
 
   // 场景：反馈组件应按语义输出状态或错误提示。
