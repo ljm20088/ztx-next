@@ -4,9 +4,9 @@ import com.ztx.erp.runtime.ApiContext
 import com.ztx.erp.runtime.DocumentBehavior
 import com.ztx.erp.runtime.DocumentBehaviorExtension
 import com.ztx.erp.runtime.DocumentContext
-import com.ztx.erp.runtime.ZtxExtend
-import com.ztx.erp.runtime.ZtxOverride
-import com.ztx.erp.runtime.ZtxRoute
+import com.ztx.erp.runtime.ZExtend
+import com.ztx.erp.runtime.ZOverride
+import com.ztx.erp.runtime.ZRoute
 import io.vertx.core.Future
 import io.vertx.core.json.JsonObject
 
@@ -20,7 +20,7 @@ open class BehaviorProbe : DocumentBehavior {
     }
 }
 
-@ZtxOverride("Behavior Probe")
+@ZOverride("Behavior Probe")
 class ReplacementBehaviorProbe : BehaviorProbe() {
     override fun validate(document: JsonObject, context: DocumentContext) {
         context.attributes["replacementValidated"] = true
@@ -28,10 +28,10 @@ class ReplacementBehaviorProbe : BehaviorProbe() {
     }
 }
 
-@ZtxOverride("Behavior Probe")
+@ZOverride("Behavior Probe")
 class SecondReplacementBehaviorProbe : BehaviorProbe()
 
-@ZtxExtend("Behavior Probe", priority = 20)
+@ZExtend("Behavior Probe", priority = 20)
 class LateProbeExtension : DocumentBehaviorExtension {
     override fun beforeSave(document: JsonObject, context: DocumentContext) {
         val order = context.attributes.getOrPut("extensionOrder") { mutableListOf<String>() } as MutableList<String>
@@ -39,7 +39,7 @@ class LateProbeExtension : DocumentBehaviorExtension {
     }
 }
 
-@ZtxExtend("Behavior Probe", priority = 10)
+@ZExtend("Behavior Probe", priority = 10)
 class EarlyProbeExtension : DocumentBehaviorExtension {
     override fun beforeSave(document: JsonObject, context: DocumentContext) {
         val order = context.attributes.getOrPut("extensionOrder") { mutableListOf<String>() } as MutableList<String>
@@ -47,11 +47,11 @@ class EarlyProbeExtension : DocumentBehaviorExtension {
     }
 }
 
-@ZtxExtend("Invalid Route Probe")
+@ZExtend("Invalid Route Probe")
 class InvalidRouteProbeExtension : DocumentBehaviorExtension {
-    @ZtxRoute(method = "POST", path = "/api/test/invalid")
+    @ZRoute(method = "POST", path = "/api/test/invalid")
     fun invalidRoute(value: String): Future<JsonObject> = Future.succeededFuture(JsonObject())
 }
 
-@ZtxOverride("Behavior Probe")
+@ZOverride("Behavior Probe")
 class InvalidReplacementProbe
