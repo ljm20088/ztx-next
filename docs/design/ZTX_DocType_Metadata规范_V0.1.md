@@ -128,9 +128,9 @@ Link 的 `target` 指向目标 DocType 的业务名称（doctype）；外部引�
 apps/purchase/purchase_order/
 ├── purchase_order.json
 ├── purchase_order_item.json
-├── purchase_order.feature
 ├── PurchaseOrder.kt
-└── purchase_order.ts
+├── purchase_order.ts
+└── PurchaseOrderBusinessLogicTest.kt  # DocType 专属测试与业务文件同目录
 ```
 
 文件放在同一目录是组织约定，不作为父子关系的判断依据。Metadata 发现仍以 apps 下 JSON 文件为准。
