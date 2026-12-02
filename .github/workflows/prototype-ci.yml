@@ -58,9 +58,30 @@ jobs:
           ZTX_PROFILE: dev
         run: |
           docker compose up -d --wait postgres
+          # 本次 CI 临时增加一个从未写入 Flyway 的普通 DocType，仅通过 JSON Metadata 定义。
+          mkdir -p apps/custom
+          cat > apps/custom/ci_metadata_probe.json <<'EOF'
+          {
+            "doctype": "CI Metadata Probe",
+            "name": "ci_metadata_probe",
+            "version": 1,
+            "module": "custom",
+            "table": "ci.ci_metadata_probe",
+            "label": "CI 元数据探针",
+            "fields": [
+              {"name":"subject","label":"主题","type":"Text","required":true},
+              {"name":"description","label":"描述","type":"Text"}
+            ],
+            "views": {
+              "list": {"fields":["name","subject"]},
+              "form": {"sections":[{"label":"基本信息","fields":["subject","description"]}]}
+            }
+          }
+          EOF
           # 首次部署的 plan 必须可在空库上运行，且不能创建任何数据库对象。
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-initial-schema-plan.log
           grep -Fq 'CREATE TABLE IF NOT EXISTS "pur"."purchase_order"' /tmp/ztx-initial-schema-plan.log
+          grep -Fq 'CREATE TABLE IF NOT EXISTS "ci"."ci_metadata_probe"' /tmp/ztx-initial-schema-plan.log
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('platform.ztx_schema_state') IS NULL AND to_regclass('pur.purchase_order') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
           ./gradlew run > /tmp/ztx-server.log 2>&1 &
           echo $! > /tmp/ztx-server.pid
@@ -75,6 +96,15 @@ jobs:
             docker compose logs postgres || true
             exit 1
           fi
+          # 仅增加 JSON Metadata 后，Runtime 必须自动建表并提供 create/get/update/list/getValue。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -q '^t$'
+          probe=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"subject":"Metadata-only document","description":"No Kotlin class or Flyway migration"}')
+          probe_id=$(printf '%s' "$probe" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "Metadata-only document"; assert d["version"] == 1; print(d["id"])')
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["description"] == "No Kotlin class or Flyway migration"'
+          probe_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Updated metadata-only document","description":"Generic Runtime CRUD"}')
+          printf '%s' "$probe_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "Updated metadata-only document"'
+          curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["subject"] == "Updated metadata-only document"'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "Updated metadata-only document"'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE (table_schema, table_name, column_name, data_type, is_nullable) IN (('mfg','work_order','status','text','NO'), ('mfg','work_order','subject','text','NO'), ('mfg','work_order_task','operation','text','NO'), ('mfg','work_order_task','work_center','text','YES'));" | python -c 'import sys; assert sys.stdin.read().strip() == "4"'
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/live
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
