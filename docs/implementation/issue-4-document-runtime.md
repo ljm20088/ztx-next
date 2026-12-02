@@ -40,7 +40,7 @@ apps/purchase/purchase_order/
 - 采购订单默认值、数量和单价校验、金额计算及草稿状态限制由 PurchaseOrder.kt 统一维护。
 - Route 不持有数据库连接；查询直接返回 JSON，不强制 DTO / Entity / Repository 分层。
 
-规则解释器只处理通用规则类型，不允许任意 Kotlin、JavaScript 或 SQL 表达式执行。元数据规则覆盖常见情况；复杂规则由业务模块内普通 Kotlin 函数表达。
+DocType JSON 不配置通用 rules 数组，也不建设独立业务规则解释器。Metadata 负责字段级约束；采购订单业务默认值、数量/单价验证、金额计算和状态限制统一由 PurchaseOrder.kt 维护。
 
 ## 4. 普通 Kotlin 函数承接复杂业务
 
@@ -49,8 +49,8 @@ apps/purchase/purchase_order/
 - 采购订单复杂业务统一放在 `apps/purchase/purchase_order/PurchaseOrder.kt`。
 - 同一个文件内使用普通函数和私有辅助函数按业务职责组织。
 - 不创建 DSL 作用域类、Builder、Rule AST 或规则注册机制。
-- 不把常规字段校验、默认值和简单金额计算从 JSON Metadata 重复搬到 Kotlin。
-- 只有 JSON Metadata 不适合表达的跨字段、跨明细、跨单据业务才写入该 Kotlin 文件。
+- 不把字段类型、required、readOnly、options、Link/Table 关系等字段级约束重复写入 Kotlin。
+- 业务默认值、数量/单价校验、金额计算和状态限制由 Kotlin 生命周期方法负责；跨字段、跨明细、跨单据业务也由同一业务文件中的普通函数表达。
 - 测试代码放在标准 `src/test` 测试源码目录，不计入 DocType 业务代码文件数量。
 
 当前普通 Kotlin 样例覆盖：
