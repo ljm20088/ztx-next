@@ -1520,3 +1520,8 @@ DocType JSON 保留字段类型、required、readOnly、options、Link/Table 关
 ### 27.6 自定义 API 的安全边界
 
 普通 public Kotlin 方法不会自动暴露。自定义 API 只能通过显式路由声明注册，并且方法不能直接接收 Vert.x RoutingContext 或自行管理数据库连接。当前原型没有完整认证授权能力，不应将其视为生产级 API 安全边界。
+
+
+## UI Runtime 实施补充（Issue #5）
+
+采购订单列表、元数据表单、Document Client、Link 关联查询、服务端列表查询和真实 API 浏览器验收的实施契约见 [Issue #5 实施记录](../implementation/issue-5-purchase-order-ui-runtime.md)。本补充只记录 UI Runtime 的基础 CRUD，不扩展为 Submit / Cancel 工作流或最终权限安全边界。
