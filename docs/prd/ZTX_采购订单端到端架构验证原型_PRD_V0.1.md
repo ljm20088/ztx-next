@@ -94,9 +94,9 @@ ztx-architecture-spike/
 │   └── purchase/
 │       └── purchase_order/
 │           ├── purchase_order.json
-│           ├── purchase_order.feature
 │           ├── PurchaseOrder.kt       # 可选：唯一的服务端业务代码文件
-│           └── purchase_order.ts      # 可选：特殊前端交互
+│           ├── purchase_order.ts      # 可选：特殊前端交互
+│           └── PurchaseOrderBusinessLogicTest.kt  # 按需：业务专属测试
 ├── platform/
 │   ├── metadata/
 │   ├── document/
@@ -115,9 +115,12 @@ ztx-architecture-spike/
 ├── database/
 │   ├── platform/
 │   └── purchase/
-├── tests/
-│   ├── acceptance/
-│   └── playwright/
+├── src/
+│   └── test/
+│       └── kotlin/                    # 平台通用测试；DocType 专属测试放在业务目录
+└── frontend/
+    └── tests/
+        └── e2e/                       # Playwright 浏览器验收
 └── docs/
 ```
 
@@ -761,7 +764,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 
 ### 8.4 可测试性
 
-- BDD 场景必须连接真实测试驱动。
+- 业务验收测试采用 Kotlin/JUnit 的 Given-When-Then 风格，必须调用真实业务代码或 Runtime；不维护独立的 Gherkin 文件。
 - Playwright 必须验证真实浏览器流程。
 - 并发测试必须覆盖超额转换和版本冲突。
 - 测试数据必须能够重复创建和清理。
@@ -826,7 +829,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 - 建立最小 Server Runtime。
 - 建立元数据解析和验证。
 - 建立最小前端 App Shell。
-- 建立 BDD 测试入口。
+- 建立 Kotlin/JUnit 测试入口，采用 Given-When-Then 风格组织业务验收测试。
 
 验收：服务端和前端能够启动，元数据可以加载。
 
@@ -895,7 +898,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 2. 采购订单元数据定义。
 3. Kotlin 服务端扩展示例。
 4. TypeScript 前端扩展示例。
-5. BDD Feature 文件。
+5. Kotlin/JUnit 业务验收测试及其测试报告。
 6. 数据库迁移脚本。
 7. Server Runtime 实现。
 8. UI Runtime 实现。
