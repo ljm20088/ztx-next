@@ -2,6 +2,8 @@ package com.ztx.erp.runtime
 
 import io.vertx.core.Future
 import java.lang.reflect.Modifier
+import java.lang.reflect.ParameterizedType
+import io.vertx.core.json.JsonObject
 import java.net.JarURLConnection
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -128,10 +130,14 @@ class DocumentBehaviorRegistry private constructor(
                     require(httpMethod in setOf("GET", "POST", "PUT", "PATCH", "DELETE")) {
                         target.javaClass.name + "." + method.name + " 的 HTTP 方法无效：" + declaration.method
                     }
+                    val reservedPrefixes = listOf("/api/v1/documents", "/api/v1/metadata")
                     require(
                         declaration.path.startsWith("/api/") &&
+                            !declaration.path.contains("//") &&
+                            !declaration.path.endsWith("/") &&
                             !declaration.path.contains("?") &&
                             !declaration.path.contains("#") &&
+                            reservedPrefixes.none { declaration.path == it || declaration.path.startsWith(it + "/") } &&
                             declaration.path.split("/").all { segment ->
                                 !segment.startsWith(":") || segment.drop(1).matches(Regex("[A-Za-z][A-Za-z0-9_]*"))
                             },
@@ -143,6 +149,10 @@ class DocumentBehaviorRegistry private constructor(
                     }
                     require(Future::class.java.isAssignableFrom(method.returnType)) {
                         target.javaClass.name + "." + method.name + " 必须返回 Future<JsonObject>"
+                    }
+                    val genericReturn = method.genericReturnType as? ParameterizedType
+                    require(genericReturn?.actualTypeArguments?.singleOrNull() == JsonObject::class.java) {
+                        target.javaClass.name + "." + method.name + " 的返回类型必须精确为 Future<JsonObject>"
                     }
                     require(!Modifier.isStatic(method.modifiers)) {
                         target.javaClass.name + "." + method.name + " 不能是 static 方法"

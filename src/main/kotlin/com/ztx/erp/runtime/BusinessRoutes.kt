@@ -6,8 +6,10 @@ import io.vertx.ext.web.Router
 import io.vertx.ext.web.handler.BodyHandler
 
 fun registerBusinessRoutes(router: Router, registry: DocumentBehaviorRegistry) {
+    registry.routes.map { it.path }.distinct().forEach { path ->
+        router.route(path).handler(BodyHandler.create())
+    }
     registry.routes.forEach { route ->
-        router.route(route.path).handler(BodyHandler.create())
         router.route(route.path).method(HttpMethod.valueOf(route.method)).handler { routing ->
             val request = RequestContext.prototype()
             routing.put("ztx.requestId", request.requestId)
