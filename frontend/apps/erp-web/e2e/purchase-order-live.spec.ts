@@ -41,7 +41,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page).toHaveURL(/\/developer\/documents\/purchase_order\/[0-9a-f-]+/)
   const orderUrl = page.url()
-  const orderId = orderUrl.split('/').at(-1)!
+  const orderId = new URL(orderUrl).pathname.split('/').at(-1)!
   const saved = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
   expect(saved.supplier).toBe(supplier.id)
   expect(Number(saved.total_amount)).toBe(25)
