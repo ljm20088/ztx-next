@@ -38,8 +38,8 @@
 
 这些内容不应误报为死代码，但也不能宣称已完成生产级集成：
 
-- `PurchaseOrder.kt` 是采购订单复杂业务逻辑的普通 Kotlin 示例，当前由单元测试直接调用；尚未接入 Document Runtime 的保存生命周期，也没有真实查询、事务内校验或并发预留。
-- `purchase_order.feature` 是 Gherkin 风格的业务场景说明；当前 CI 没有 Cucumber/Gherkin Runner 执行它。实际 BDD 验证由 JUnit Given/When/Then 测试完成。
+- `PurchaseOrder.kt` 的 `beforeCreate`、`beforeUpdate`、`validate` 和 `beforeSave` 已接入 Document Runtime create/update 生命周期；供应商资质、来源申请累计数量和组合信用敞口等跨单据纯函数仍由单元测试直接调用，尚未接入受控 DB 查询、事务内校验或并发预留。
+- 不使用 `.feature` / Gherkin 文件。采购订单专属 Kotlin/JUnit 测试（业务规则、Runtime、元数据/API、扩展发现）放在 `apps/purchase/purchase_order/`；平台通用测试和共享夹具放在 `src/test/kotlin/`。
 - `MetadataRegistry.listFields` 用于视图定义验证；当前 PostgreSQL 列表查询仍返回记录数据，由前端根据 Metadata 选择显示列。
 - `DocumentStore.getValue` 的默认实现通过读取完整文档再取字段。它功能正确，但对于大字段按需加载不是最优实现，后续可在 PostgreSQL Store 中实现单字段查询。
 - 前端 Metadata Designer 已调整为只读入口，展示当前五个已接入 DocType 并跳转动态列表；创建、修改、发布 Metadata 的 API 尚未实现。\n- 租户/平台认证、租户组织管理、平台管理和报表页面已迁入，但当前原型后端没有对应的完整 API；这些页面目前不能视为已完成端到端功能。相关 API 驱动的 Playwright 场景保留在仓库中，并在配置中明确排除，待后端 API 落地后再启用。
@@ -58,7 +58,7 @@
 
 建议结构边界：
 
-- `apps/**`：业务 DocType JSON Metadata、BDD 场景说明，以及确有复杂规则时的单个可选 Kotlin 文件。
+- `apps/**`：业务 DocType JSON Metadata、可选 Kotlin 业务文件，以及与 DocType 同目录的 `*Test.kt` 专属测试；Gradle 只把这些测试文件编译进 test source set。
 - `src/main/kotlin/com/ztx/erp/runtime`：与具体业务无关的通用 Document Runtime、Metadata 解析、Schema Planner/Synchronizer、PostgreSQL Store。
 - `src/main/kotlin/com/ztx/erp`：应用启动、配置与依赖组装；保持为简洁的 Composition Root。
 - `frontend/apps/erp-web`：Web 应用、页面、路由和工作区交互。
