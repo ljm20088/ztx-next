@@ -9,7 +9,7 @@ import java.util.jar.JarFile
 
 class DocumentBehaviorRegistry private constructor(
     private val behaviors: Map<String, BehaviorChain>,
-    val routes: List<RegisteredBusinessRoute>,
+    internal val routes: List<RegisteredBusinessRoute>,
 ) {
     private data class BehaviorChain(
         val primary: DocumentBehavior?,

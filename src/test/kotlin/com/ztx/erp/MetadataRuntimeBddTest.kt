@@ -2,6 +2,7 @@ package com.ztx.erp
 
 import com.ztx.erp.runtime.MetadataRegistry
 import io.vertx.core.Vertx
+import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.client.WebClient
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -84,4 +85,43 @@ class MetadataRuntimeBddTest {
         assertTrue(exposedChild.getBoolean("isChild"))
         assertFalse(registry.all().any { it.doctype == "Purchase Order Item" })
     }
+
+    // 场景：通过显式路由声明自动注册自定义 API，并绑定路径参数和请求体
+    @Test
+    fun \`自定义 API 应由 Runtime 自动注册并调用\`() {
+        // Given：Server 启动时已发现 PurchaseOrder.summary 路由。
+        // When：通过 HTTP 请求自定义 API。
+        val response =
+            client
+                .post(port, "localhost", "/api/v1/purchase-orders/PO-2026-001/summary")
+                .sendJsonObject(JsonObject().put("note", "交期确认"))
+                .toCompletionStage()
+                .toCompletableFuture()
+                .join()
+
+        // Then：路由方法收到路径参数和请求体，并返回 JSON。
+        assertEquals(200, response.statusCode())
+        val body = requireNotNull(response.bodyAsJsonObject())
+        assertEquals("PO-2026-001", body.getString("purchaseOrderId"))
+        assertEquals("交期确认", body.getString("note"))
+        assertEquals("PurchaseOrder.summary", body.getString("handler"))
+    }
+
+    // 场景：普通 public Kotlin 方法不应自动暴露为 HTTP API
+    @Test
+    fun \`未声明 ZtxRoute 的普通方法不应成为 HTTP 路由\`() {
+        // Given：PurchaseOrder.calculateTotal 是普通 public 方法，没有 @ZtxRoute。
+        // When：尝试访问一个仿照方法名构造的 HTTP 路径。
+        val response =
+            client
+                .post(port, "localhost", "/api/v1/purchase-orders/PO-2026-001/calculateTotal")
+                .sendJsonObject(JsonObject())
+                .toCompletionStage()
+                .toCompletableFuture()
+                .join()
+
+        // Then：Router 不应注册该路径。
+        assertEquals(404, response.statusCode())
+    }
+
 }

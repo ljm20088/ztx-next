@@ -4,11 +4,12 @@
 
 本 Issue 通过采购订单端到端原型验证 ZTX 的元数据驱动开发模型与统一 Document Runtime。
 
-- JSON Metadata 是普通 DocType 的首选业务定义方式，负责字段、关系、子表、视图和常规声明式规则。
+- JSON Metadata 是普通 DocType 的首选业务定义方式，负责字段、关系、子表、视图和字段级约束；不使用通用 rules 数组维护业务行为。
 - Runtime 解释执行通用元数据，不写入采购订单等具体 DocType 的业务分支。
 - 元数据无法合理表达的复杂业务，允许使用受信任的 Kotlin 扩展；不要求每个 DocType 都创建 Kotlin 文件。
-- 当前已决定采用普通 Kotlin 函数，不使用自定义 Kotlin DSL、Builder、Rule AST 或专用规则注册机制。每个 DocType 初期只保留一个可选的服务端业务文件。
-- 不建设通用 Behavior Registry、ServiceLoader 或复杂插件注册平台。
+- Kotlin 业务类由 Runtime 按 DocType 约定自动发现；生命周期方法遵循固定契约，普通方法自由命名，自定义 API 使用 @ZtxRoute 显式声明。
+- 跨模块扩展采用组合，必要时通过 @ZtxOverride 继承替换；只建设最小化的 Behavior / Route 发现能力，不引入 ServiceLoader、DI 容器或插件市场。
+- 每个 DocType 初期最多一个可选的主服务端业务文件；采购订单仍只使用一个 PurchaseOrder.kt，不拆分。
 
 ## 2. DocType 文件组织
 
@@ -35,8 +36,8 @@ apps/purchase/purchase_order/
 
 - 字段类型、必填、只读、Link、Table。
 - 父子 DocType 发现和关系验证。
-- 有界声明式规则：`default`、`minRows`、`numberCompare`、`multiply`、`sumMultiply`、`currentValueEquals`。
-- 通用 Runtime 执行规则、字段校验、Link 存在性检查、乐观锁和 Store 调用。
+- 通用 Runtime 执行字段级校验、Link 存在性检查、乐观锁和 Store 调用；不解析通用 JSON rules 数组。
+- 采购订单默认值、数量和单价校验、金额计算及草稿状态限制由 PurchaseOrder.kt 统一维护。
 - Route 不持有数据库连接；查询直接返回 JSON，不强制 DTO / Entity / Repository 分层。
 
 规则解释器只处理通用规则类型，不允许任意 Kotlin、JavaScript 或 SQL 表达式执行。元数据规则覆盖常见情况；复杂规则由业务模块内普通 Kotlin 函数表达。
@@ -58,7 +59,7 @@ apps/purchase/purchase_order/
 2. 多个订单明细引用同一采购申请明细时，按来源明细聚合数量并检查剩余可转数量。
 3. 将未结采购订单、未付发票和当前订单金额组合后检查供应商信用额度。
 
-该样例使用预先准备的业务上下文快照，只验证普通 Kotlin 函数的业务表达与测试能力；不声称已经接入数据库查询、事务或并发数量预留。
+这些跨单据辅助函数仍使用独立单元测试验证；当前 Runtime 生命周期自动调用采购订单的字段级业务校验和数据准备。它们不声称已经接入数据库查询、事务或并发数量预留。
 
 ## 5. DocType 代码组织边界
 
@@ -86,7 +87,7 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 - 自动发现采购订单、采购订单明细及其他普通 DocType Metadata。
 - 父子 Metadata 在同一目录中被发现，子表被挂接到父单据。
 - 子表不支持独立 CRUD，父子数据在同一事务内保存。
-- 现有 JSON Metadata 继续负责采购订单常规默认值、数量校验和金额计算；不新增通用业务 Rule Engine 或自定义 DSL。
+- 采购订单 JSON 不再包含通用 rules 数组；字段级约束由 Metadata 负责，默认值、数量校验、金额计算和状态限制由 PurchaseOrder.kt 负责。
 - 普通 Kotlin 函数在单个 `PurchaseOrder.kt` 文件中表达供应商资格、跨明细来源数量聚合、组合信用敞口等复杂业务；对应单元测试覆盖有效与非法输入。
 - 通用 Runtime / Route / Store 不包含 DocType 专属分支。
 - 单元测试、BDD、PostgreSQL 集成测试和前端既有 CI 验证继续通过。
@@ -118,3 +119,46 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 - 子 DocType 不再配置 `parent`、`parentField`；这些关系由 Registry 从父 Table 字段推导。
 - 不再使用父 Metadata 内嵌 `children` 的第二种定义形式。
 - 子表独立定义不开放独立 CRUD，仍由父单据统一保存。
+
+
+## 11. Kotlin Behavior、跨模块扩展与自定义 API（本轮补充）
+
+本节覆盖并替代前文中“业务 Kotlin 仅作为独立函数样例、暂不接入 Runtime”的旧描述。
+
+### 11.1 主业务类自动发现
+
+- DocType 主业务类由 `module`、`name` 和 DocType 名称推导。
+- 约定包名：`com.ztx.erp.{module}.{name去掉下划线}.{PascalCase DocType}`。
+- 采购订单对应 `com.ztx.erp.purchase.purchaseorder.PurchaseOrder`。
+- 主业务类是无参构造的 Kotlin class，实现 `DocumentBehavior`；普通 DocType 没有 Kotlin 类时正常运行。
+- 发现和实例化只在启动阶段执行，请求期间不扫描 classpath。
+
+### 11.2 生命周期方法
+
+当前原型已实现的 create / update 生命周期入口：
+
+1. create：`beforeCreate` → `validate` → `beforeSave` → 字段/关联校验 → Store。
+2. update：`beforeUpdate` → `validate` → `beforeSave` → 字段/关联校验 → Store。
+
+生命周期方法由 `DocumentBehavior` 接口提供固定名称和签名；不需要的方法继承默认空实现。其他普通 Kotlin 方法不被 Runtime 自动调用。
+
+生命周期行为在 Store 写入之前执行；校验失败时不调用 Store。当前上下文不提供任意 DB 连接，也不承诺跨单据并发预留。
+
+### 11.3 自定义 HTTP API
+
+- 只有标记 `@ZtxRoute(method, path)` 的方法会被注册。
+- 方法签名固定为接收一个 `ApiContext`，返回 `Future<JsonObject>`。
+- 路由启动时完成签名与冲突验证。
+- API 方法不直接接收 Vert.x `RoutingContext`，使用平台创建的 `RequestContext`、路径参数、查询参数和 JSON 请求体。
+- 普通 public 方法不会自动成为 HTTP API。
+
+### 11.4 跨模块扩展与替换
+
+- `@ZtxExtend` 类实现 `DocumentBehaviorExtension`，扩展同一个 DocType 的生命周期；多个扩展按 priority 升序、类名升序稳定执行。
+- `@ZtxOverride` 类必须继承该 DocType 的默认业务类；同一个 DocType 只允许一个替换实现。
+- 扩展和替换类从 `com.ztx.erp.extensions` 资源包路径自动发现。
+- 当前原型只实现扩展机制和替换机制，不提供插件市场、热加载或任意租户 Kotlin 代码执行。
+
+### 11.5 文件组织约束
+
+采购订单所有主业务行为、普通辅助方法和自定义 API 继续放在一个 `PurchaseOrder.kt` 中。本轮不拆分该文件，不引入 Controller / Service / Repository 强制分层。

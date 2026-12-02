@@ -1,11 +1,13 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentRuntime
+import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.ExternalReferenceRegistry
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
 import com.ztx.erp.runtime.SchemaSynchronizer
+import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject

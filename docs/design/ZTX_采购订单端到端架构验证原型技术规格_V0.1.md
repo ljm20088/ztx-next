@@ -1483,3 +1483,41 @@ purchase_order.feature
 **文档结束**
 
 **版本说明：** V0.1 为原型实施前的技术规格。本文中的 API 和数据结构均为候选设计；当前原型已决定采用普通 Kotlin 函数，不引入 Kotlin DSL。
+
+
+## 27. Kotlin 业务行为、继承扩展与自定义 API（V0.1 补充）
+
+本节作为本轮原型实施的补充约定，优先于前文中尚未明确的 Kotlin 扩展描述。
+
+### 27.1 单 DocType 主业务文件
+
+采购订单保持单个 `PurchaseOrder.kt`，不拆分 Pricing、Approval、Api 等文件。普通 DocType 不需要创建空 Kotlin 文件。Runtime 根据 DocType 的 module、name 和名称约定发现主业务类。
+
+### 27.2 生命周期与普通方法
+
+主业务类实现 `DocumentBehavior`，生命周期方法名称和签名固定，当前 create / update 操作调用：
+
+- `beforeCreate(document, context)`
+- `beforeUpdate(document, current, context)`
+- `validate(document, context)`
+- `beforeSave(document, context)`
+
+缺少某个可选方法时继承默认空实现。普通 Kotlin 方法可以自由命名，Runtime 不会自动调用它们。submit / cancel 命令尚未实现，因此不宣称相应生命周期已接入。
+
+### 27.3 自定义 API
+
+自定义 HTTP 方法必须显式标记 `@ZtxRoute(method, path)`，签名接收一个 `ApiContext` 并返回 `Future<JsonObject>`。只有标记的方法会注册路由。Runtime 启动时验证签名和冲突；请求统一经过框架路由处理。
+
+### 27.4 跨模块扩展与替换
+
+- `@ZtxExtend`：跨模块组合扩展，多个扩展按 priority 和类名确定性排序。
+- `@ZtxOverride`：受控继承替换默认业务类；每个 DocType 最多一个替换类，且必须继承默认类。
+- 不引入 ServiceLoader、DI 容器或插件市场；扩展类在启动时发现，不支持热加载。
+
+### 27.5 Metadata 与业务规则的边界
+
+DocType JSON 保留字段类型、required、readOnly、options、Link/Table 关系和视图等字段级元数据。不再使用通用 `rules` 数组表达采购订单业务校验、默认值、计算和状态限制；这些行为统一放在 PurchaseOrder.kt，避免两边重复维护。
+
+### 27.6 自定义 API 的安全边界
+
+普通 public Kotlin 方法不会自动暴露。自定义 API 只能通过显式路由声明注册，并且方法不能直接接收 Vert.x RoutingContext 或自行管理数据库连接。当前原型没有完整认证授权能力，不应将其视为生产级 API 安全边界。
