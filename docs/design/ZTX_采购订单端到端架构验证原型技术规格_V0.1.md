@@ -1506,12 +1506,12 @@ purchase_order.feature
 
 ### 27.3 自定义 API
 
-自定义 HTTP 方法必须显式标记 `@ZtxRoute(method, path)`，签名接收一个 `ApiContext` 并返回 `Future<JsonObject>`。只有标记的方法会注册路由。Runtime 启动时验证签名和冲突；请求统一经过框架路由处理。
+自定义 HTTP 方法必须显式标记 `@ZRoute(method, path)`，签名接收一个 `ApiContext` 并返回 `Future<JsonObject>`。只有标记的方法会注册路由。Runtime 启动时验证签名和冲突；请求统一经过框架路由处理。
 
 ### 27.4 跨模块扩展与替换
 
-- `@ZtxExtend`：跨模块组合扩展，多个扩展按 priority 和类名确定性排序。
-- `@ZtxOverride`：受控继承替换默认业务类；每个 DocType 最多一个替换类，且必须继承默认类。
+- `@ZExtend`：跨模块组合扩展，多个扩展按 priority 和类名确定性排序。
+- `@ZOverride`：受控继承替换默认业务类；每个 DocType 最多一个替换类，且必须继承默认类。
 - 不引入 ServiceLoader、DI 容器或插件市场；扩展类在启动时发现，不支持热加载。
 
 ### 27.5 Metadata 与业务规则的边界
