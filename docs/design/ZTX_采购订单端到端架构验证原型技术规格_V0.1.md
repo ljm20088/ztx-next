@@ -1163,7 +1163,7 @@ Server Runtime / UI Runtime
 
 ```kotlin
 @Test
-fun `采购数量为零时拒绝保存`() {
+fun `同一采购申请明细累计采购数量不能超额`() {
     // Given：同一采购申请明细被两个订单行引用，合计数量超过剩余可转数量
     val context =
         validContext().copy(
