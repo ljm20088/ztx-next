@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'feat/issue-4-document-runtime']
+    branches: [main, 'feat/issue-4-document-runtime', 'feat/issue-5-purchase-order-ui-runtime']
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
   backend:
     name: 后端验证
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +27,18 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装真实 API 浏览器验收依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: 安装真实 API 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
       - name: 后端测试
         env:
           ZTX_PROFILE: dev
@@ -316,6 +328,10 @@ jobs:
           ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           test "$flyway_before" = "$flyway_final"
+      - name: 真实 API 采购订单浏览器验收
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web test:e2e:live
+
       - name: 输出失败日志
         if: failure()
         run: |

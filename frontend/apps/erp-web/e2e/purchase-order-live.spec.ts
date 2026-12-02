@@ -35,7 +35,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await cells.nth(2).fill('EA')
   await page.getByRole('option', { name: 'EA' }).click()
   await cells.nth(3).fill('12.5')
-  await expect(page.getByText('25.00')).toBeVisible()
+  await expect(page.getByText('25.00').first()).toBeVisible()
 
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
