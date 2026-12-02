@@ -2,7 +2,7 @@
 
 ## 状态
 
-实现中。本文记录 Issue #5 的 UI/API 契约、交互约定和可复现验证方式；最终验收状态以 PR 对应的 CI 和 Issue 勾选结果为准。
+已实现，自动化验收通过，待用户本地验收。本文记录 Issue #5 的 UI/API 契约、交互约定和可复现验证方式；最终验收状态以 PR 对应的 CI 和 Issue 勾选结果为准。
 
 ## 目标与边界
 
@@ -103,3 +103,10 @@ CI 的后端验证 Job 启动 PostgreSQL 和 Vert.x，再执行真实 API Playwr
 后端验证：
 
     ./gradlew test
+
+
+## 自动化验收结果
+
+2026-12-02，分支提交 95e8dc70a48344cba14da2b813b10fe9b64e3fb7 对应 CI Run #46830320155 全部通过。真实 API Playwright 1 个端到端场景通过；该场景覆盖关联选择、字段错误定位、金额预览、创建保存、重新打开、服务端搜索、版本冲突和冲突后重新保存。
+
+PR #14 保持 Draft / Open / Unmerged，等待用户本地验收。Submit / Cancel 仍按 Document Runtime 后续生命周期命令阶段实施。
