@@ -135,7 +135,7 @@ Kotlin。**
 
 ------------------------------------------------------------------------
 
-## 4. ZTX 的核心开发体验：四个约定入口文件
+## 4. ZTX 的业务文件与专属测试约定
 
 ### 4.1 文件职责
 
@@ -184,8 +184,6 @@ apps/
             ├── purchase_receipt.json
             └── PurchaseReceiptTest.kt
 ```
-
-目录规则：```
 
 目录规则：
 
@@ -867,7 +865,7 @@ API"误认为完整沙箱。
 -   JSON Schema 与语义校验通过。
 -   Kotlin 编译成功。
 -   TypeScript 类型检查和构建成功。
--   Feature BDD 通过。
+-   Kotlin/JUnit 业务验收测试通过。
 -   单元和集成测试通过。
 -   元数据迁移计划可执行。
 -   扩展与元数据版本兼容。
@@ -935,7 +933,7 @@ ztx publish purchase
   业务对象     DocType JSON                JSON 元数据
   服务端逻辑   Python Controller           可选 Kotlin 扩展
   前端逻辑     JavaScript                  可选 TypeScript
-  验收场景     测试代码/测试模块           同目录 Feature 规格
+  验收场景     测试代码/测试模块           同目录 Kotlin/JUnit Given-When-Then 测试
   子表         Child DocType               有稳定身份的 Child Record
   生命周期     Controller hooks            Runtime 统一管线 + 可选扩展
   通用 CRUD    框架提供                    Runtime 自动提供
@@ -1109,14 +1107,6 @@ ZTX 的竞争力不应来自"比 ERPNext
 4.  Frappe Framework --- Child / Table DocType\
     https://docs.frappe.io/framework/user/en/basics/doctypes/child-doctype\
     父子单据和 Child DocType 的关系模型。
-
-5.  Cucumber --- Gherkin Reference\
-    https://cucumber.io/docs/gherkin/reference/\
-    Feature、Rule、Scenario、Given/When/Then 的语法与用途。
-
-6.  Cucumber --- Introduction\
-    https://cucumber.io/docs/\
-    Gherkin 作为可执行规格、自动化测试和行为文档的定位。
 
 7.  Kotlin --- Data Classes\
     https://kotlinlang.org/docs/data-classes.html\
