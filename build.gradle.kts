@@ -30,13 +30,20 @@ application {
 sourceSets {
     main {
         kotlin.srcDir("apps")
+        // DocType 目录中的测试文件不得进入生产代码。
+        kotlin.exclude("**/*Test.kt")
+    }
+    test {
+        // 仅把业务目录中以 Test.kt 结尾的文件加入测试源码集。
+        kotlin.srcDir(fileTree("apps") {
+            include("**/*Test.kt")
+        })
     }
 }
 
 tasks.processResources {
     from("apps") {
         include("**/*.json")
-        include("**/*.feature")
         into("apps")
     }
 }
