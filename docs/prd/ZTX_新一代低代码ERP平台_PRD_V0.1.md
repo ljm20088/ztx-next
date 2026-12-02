@@ -46,7 +46,7 @@ ZTX 希望重新设计制造业 ERP 的业务开发方式，而不是简单地�
 ### 1.4 产品成功标准
 
 - 一个常规业务对象不需要手写传统 Controller、Service、Repository、DTO 和 CRUD API。
-- 常规功能主要由 JSON 元数据和 Feature 文件构成。
+- 常规功能主要由 JSON 元数据构成；业务专属自动化测试与 DocType 放在同一目录。
 - 复杂业务能够使用 Kotlin 实现，并获得 IDE 补全、静态检查和重构能力。
 - 前端能够基于相同元数据自动生成可用的业务界面。
 - 不同业务入口不能绕过统一 Runtime 的安全和一致性控制。
@@ -64,7 +64,7 @@ ZTX 希望重新设计制造业 ERP 的业务开发方式，而不是简单地�
 - JSON：定义业务对象、字段、关系、视图和能力声明。
 - Kotlin：实现必要的复杂服务端业务逻辑。
 - TypeScript：实现必要的前端特殊交互。
-- Feature：描述可执行的业务验收场景。
+- Kotlin/JUnit：使用 Given-When-Then 风格描述并验证业务行为。
 - Server Runtime：统一执行业务命令并提供通用治理能力。
 - UI Runtime：解释元数据并提供统一业务交互。
 - 业务能力平台：提供生命周期、子记录、单据映射、数量追踪等可复用能力。
@@ -76,23 +76,21 @@ ZTX 希望重新设计制造业 ERP 的业务开发方式，而不是简单地�
 
 ```text
 purchase_order/
-├── purchase_order.json       # 必需：业务对象和能力定义
-├── purchase_order.feature    # 必需：可执行验收场景
-├── purchase_order.kt         # 可选：服务端业务扩展
-├── purchase_order.ts         # 可选：前端交互扩展
-├── rules/                    # 可选：复杂业务规则
-├── services/                 # 可选：可复用业务能力
-└── tests/                    # 可选：单元、集成和辅助测试
+├── purchase_order.json                 # 业务对象和能力定义
+├── PurchaseOrder.kt                   # 可选：服务端业务扩展
+├── purchase_order.ts                  # 可选：前端交互扩展
+└── PurchaseOrderBusinessLogicTest.kt  # 按需：采购订单专属测试
 ```
 
 规则：
 
-- 简单功能只需要 JSON 和 Feature。
+- 简单功能只需要 JSON，不强制创建测试或扩展文件。
 - 不创建空 Kotlin、TypeScript 文件和空目录。
 - 简单规则不强制拆分文件。
 - 复杂规则根据可读性和变更边界拆分。
 - 只有存在明确复用价值时才建立业务 services。
-- Feature 与业务代码保持在同一功能目录中。
+- DocType 专属测试与业务代码、元数据放在同一目录，不创建 `tests/` 子目录。
+- 平台通用测试和共享测试夹具放在 `src/test/kotlin/`；Gradle 仅将业务目录中的 `*Test.kt` 编译到测试源码集。
 
 ### 2.3 核心设计原则
 
