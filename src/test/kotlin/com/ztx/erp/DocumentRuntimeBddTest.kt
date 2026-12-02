@@ -85,6 +85,31 @@ class DocumentRuntimeBddTest {
         assertEquals(0, store.createCalls)
     }
 
+
+    // 场景：跨模块扩展验证失败时，DocumentStore 不得执行写入
+    @Test
+    fun purchaseOrderExtensionFailurePreventsStoreWrite() {
+        // Given：采购订单通过主业务校验，但扩展声明拒绝本次保存。
+        val store = FakeDocumentStore()
+        val runtime =
+            DocumentRuntime(
+                MetadataRegistry.loadAll(),
+                store,
+                externalReferences = testExternalReferences(),
+            )
+        val rejected = validOrder().put("_test_fail_extension", true)
+
+        // When：执行创建操作。
+        val failure =
+            assertThrows(DocumentValidationException::class.java) {
+                runtime.create("purchase_order", rejected)
+            }
+
+        // Then：扩展错误被传播，Store 没有收到写入调用。
+        assertEquals("EXTENSION_REJECTED", failure.code)
+        assertEquals(0, store.createCalls)
+    }
+
     // 场景：元数据引用不存在的 DocType 时必须在加载阶段拒绝
     @Test
     fun `Link 字段引用未知目标时应报告元数据位置`() {
