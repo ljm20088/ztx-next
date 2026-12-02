@@ -35,6 +35,6 @@ describe('normalizeMetadata', () => {
     expect(result.fields[0]?.target).toBe('Supplier')
     expect(result.fields.map(field => field.type)).toEqual(['link', 'date', 'table'])
     expect(result.fields[0]?.required).toBe(true)
-    expect(result.fields[2]?.childFields?.map(field => field.type)).toEqual(['decimal', 'money'])
+    expect(result.fields[2]?.childFields?.map(field => field.type)).toEqual(['quantity', 'money'])
   })
 })
