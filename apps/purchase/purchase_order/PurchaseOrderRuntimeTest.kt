@@ -164,6 +164,21 @@ class PurchaseOrderRuntimeTest {
         assertEquals(0, store.createCalls)
     }
 
+    private fun testExternalReferences(): ExternalReferenceRegistry =
+        ExternalReferenceRegistry.of(
+            listOf(
+                object : ExternalReferenceProvider {
+                    override val targets = setOf("Currency", "Unit")
+
+                    override fun exists(
+                        target: String,
+                        id: UUID,
+                        context: com.ztx.erp.runtime.RequestContext,
+                    ): Future<Boolean> = Future.succeededFuture(true)
+                },
+            ),
+        )
+
     private fun validOrder(): JsonObject =
         JsonObject()
             .put("supplier", supplierId)
