@@ -65,9 +65,7 @@ class DocumentBehaviorRegistry private constructor(
 
             discoveredClasses.forEach { type ->
                 type.getAnnotation(ZtxExtend::class.java)?.let { declaration ->
-                    require(declaration.doctype in definitionsByDoctype) {
-                        type.name + " 扩展了不存在的 DocType：" + declaration.doctype
-                    }
+                    if (declaration.doctype !in definitionsByDoctype) return@let
                     require(DocumentBehaviorExtension::class.java.isAssignableFrom(type)) {
                         type.name + " 使用 @ZtxExtend 时必须实现 DocumentBehaviorExtension"
                     }
@@ -79,9 +77,7 @@ class DocumentBehaviorRegistry private constructor(
                         .add(declaration.priority to instance)
                 }
                 type.getAnnotation(ZtxOverride::class.java)?.let { declaration ->
-                    require(declaration.doctype in definitionsByDoctype) {
-                        type.name + " 替换了不存在的 DocType：" + declaration.doctype
-                    }
+                    if (declaration.doctype !in definitionsByDoctype) return@let
                     overridesByDoctype.getOrPut(declaration.doctype) { mutableListOf() }.add(type)
                 }
             }
