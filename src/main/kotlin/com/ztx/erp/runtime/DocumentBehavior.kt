@@ -24,15 +24,15 @@ interface DocumentBehaviorExtension {
 
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class ZtxExtend(val doctype: String, val priority: Int = 0)
+annotation class ZExtend(val doctype: String, val priority: Int = 0)
 
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class ZtxOverride(val doctype: String)
+annotation class ZOverride(val doctype: String)
 
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class ZtxRoute(val method: String, val path: String)
+annotation class ZRoute(val method: String, val path: String)
 
 data class ApiContext(
     val request: RequestContext,
