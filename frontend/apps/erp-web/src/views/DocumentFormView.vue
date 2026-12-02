@@ -138,7 +138,7 @@ async function load() {
   busy.value = true
   error.value = ''
   conflict.value = false
-  message.value = ''
+  message.value = route.query.saved === '1' ? '采购订单已保存' : ''
   try {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
@@ -150,9 +150,7 @@ async function load() {
       Object.assign(document, loaded)
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
-      workspace.updateTabTitle(identity.path, String(loaded.name ?? definition.value.label ?? definition.value.doctype))
     } else {
-      workspace.updateTabTitle(identity.path, '新建' + (definition.value.label ?? definition.value.doctype))
     }
     savedSnapshot.value = snapshot()
   } catch (cause) {
@@ -305,7 +303,6 @@ async function save() {
     if (!isCurrent(identity)) return
     savedSnapshot.value = snapshot()
     message.value = '采购订单已保存'
-    workspace.updateTabTitle(identity.path, String(saved.name ?? definition.value.label ?? '采购订单'))
     writePending.value = false
     if (!identity.id && saved.id) {
       const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
