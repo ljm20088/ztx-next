@@ -150,7 +150,6 @@ async function load() {
       Object.assign(document, loaded)
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
-    } else {
     }
     savedSnapshot.value = snapshot()
   } catch (cause) {
