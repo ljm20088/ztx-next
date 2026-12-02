@@ -36,10 +36,16 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('option', { name: itemName }).click()
   await unitCell.fill('EA')
   await page.getByRole('option', { name: 'EA' }).click()
-  await quantityCell.fill('2')
+  await quantityCell.fill('0')
   await priceCell.fill('12.5')
-  await expect(page.getByText('25.00').first()).toBeVisible()
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText('采购数量必须大于零').first()).toBeVisible()
+  await expect(quantityCell).toHaveAttribute('aria-invalid', 'true')
 
+  // Given 服务端返回明细字段错误，When 用户修正数量，Then 错误定位应清除且可继续保存。
+  await quantityCell.fill('2')
+  await expect(page.getByText('25.00').first()).toBeVisible()
+  await expect(quantityCell).not.toHaveAttribute('aria-invalid', 'true')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page).toHaveURL(/\/developer\/documents\/purchase_order\/[0-9a-f-]+/)
