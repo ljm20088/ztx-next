@@ -29,16 +29,13 @@ DocType、生命周期、单据映射和业务模块组织方式，再利用 Kot
 
 ``` text
 purchase_order/
-├── purchase_order.json       # 必需：业务对象和界面/能力声明
-├── PurchaseOrder.kt         # 可选：服务端特殊业务逻辑
-├── purchase_order.ts         # 可选：前端特殊交互
-└── purchase_order.feature    # 必需：可执行业务验收场景
+├── purchase_order.json                 # 业务对象和界面/能力声明
+├── PurchaseOrder.kt                   # 可选：服务端特殊业务逻辑
+├── purchase_order.ts                  # 可选：前端特殊交互
+└── PurchaseOrderBusinessLogicTest.kt  # 按需：采购订单专属测试
 ```
 
-这不是要求每个功能都创建全部文件。简单功能只需要 JSON 和
-Feature；出现复杂业务时增加一个可选 Kotlin 文件，通过普通函数和私有辅助函数组织；
-出现特殊交互时再增加 TypeScript。测试放在标准测试源码目录。只有代码规模、
-复用边界或团队协作确实需要时，才另行评估拆分。
+这不是要求每个功能都创建全部文件。简单功能只需要 JSON；出现复杂业务时增加一个可选 Kotlin 文件，通过普通函数和私有辅助函数组织；出现特殊交互时再增加 TypeScript。业务专属测试按需放在同一 DocType 目录，与业务实现和元数据共同维护；平台通用测试仍放在标准测试源码目录。
 
 建议采用四个核心设计原则：
 
@@ -46,8 +43,7 @@ Feature；出现复杂业务时增加一个可选 Kotlin 文件，通过普通�
 2.  **业务定义与业务执行分离**：JSON 描述"是什么"，Runtime
     决定"如何安全执行"。
 3.  **通用机制平台化，独特规则代码化**：权限、事务、审计、生命周期、单据映射、数量跟踪等常见能力不应在每张单据中重复实现。
-4.  **可执行规格先行**：Feature
-    文件表达业务行为，并成为持续回归的验收依据。
+4.  **可执行规格先行**：使用 Kotlin/JUnit 的 Given-When-Then 风格测试表达业务行为，并作为持续回归的验收依据。
 
 ------------------------------------------------------------------------
 
@@ -152,27 +148,23 @@ Kotlin。**
 
   `purchase_order.ts`        可选                    特殊前端交互、提示、快捷操作和局部体验
 
-  `purchase_order.feature`   必需                    业务场景、验收条件和可执行规格
+  `*Test.kt`                  按需                    当前 DocType 的单元、集成和并发测试
   ---------------------------------------------------------------------------------------------------
 
 文件名与功能名一致，减少开发者寻找入口的成本。平台可根据文件是否存在决定是否加载扩展；不应强制创建空
 Kotlin 或 TypeScript 文件。
 
-### 4.2 为什么 Feature 文件应成为标准入口
+### 4.2 为什么业务测试与 DocType 放在一起
 
-Feature 不只是测试代码。它描述业务人员期望系统表现出的行为：
+业务验收行为使用 Kotlin/JUnit 测试表达，并采用 Given-When-Then 结构：
 
--   Given：业务前提。
--   When：发生的业务动作。
--   Then：可观察的业务结果。
+- Given：业务前提和测试数据。
+- When：真实业务动作，例如调用业务函数、Runtime 或 HTTP API。
+- Then：可观察、可断言的业务结果。
 
-场景应尽量描述业务，不描述点击哪个按钮、调用哪个类或执行哪条 SQL。UI
-自动化测试可以另设 Playwright 测试，但不能把所有业务规则都写成脆弱的 UI
-点击脚本。
+测试代码与被测 DocType 放在同一目录，开发者查看业务实现时可以直接找到对应测试。这样避免同时维护 Gherkin 场景和 Kotlin 测试，也不需要额外的 Step Definitions。
 
-Gherkin 的官方定义将 Feature
-文件视为可执行规格、自动化测试和系统行为文档；Scenario 通常采用
-Given/When/Then 结构。Step Definition 负责把业务步骤连接到测试驱动代码。
+业务专属测试文件以 `*Test.kt` 结尾，由 Gradle 仅加入 test source set；平台通用测试和共享测试夹具仍放在 `src/test/kotlin/`。
 
 ### 4.3 目录结构：入口稳定，复杂度按需展开
 
@@ -186,19 +178,21 @@ apps/
         │   ├── purchase_order_item.json
         │   ├── PurchaseOrder.kt
         │   ├── purchase_order.ts
-        │   └── purchase_order.feature
+        │   └── PurchaseOrderBusinessLogicTest.kt
         │
         └── purchase_receipt/
             ├── purchase_receipt.json
-            └── purchase_receipt.feature
+            └── PurchaseReceiptTest.kt
 ```
+
+目录规则：```
 
 目录规则：
 
 -   服务端业务逻辑初期集中在单个可选 `.kt` 文件，通过普通 Kotlin 函数和私有辅助函数组织。
--   测试代码放在标准测试源码目录；主要验收场景仍放在同级 `.feature` 文件，方便开发者第一眼看到功能规格。
--   测试步骤定义可集中在模块级公共测试支持中，避免每个 Feature
-    重复写一套 Given/When/Then glue code。
+-   DocType 专属测试与业务实现、元数据放在同一目录，不创建 `tests/` 子目录。
+-   业务测试采用 Kotlin/JUnit 的 Given-When-Then 注释，不维护独立场景文件或 Step Definitions。
+-   平台通用测试和共享测试夹具放在 `src/test/kotlin/`；Gradle 将业务目录中的 `*Test.kt` 仅编译到测试源码集。
 -   目录均按需创建，不创建空壳。
 
 ### 4.4 为什么不把所有东西放进一个文件
@@ -440,46 +434,29 @@ form("PurchaseOrder", ({ doc, ui }) => {
 -   TypeScript API
     应限制可调用能力，避免把任意后端内部对象暴露给浏览器。
 
-### 5.6 `purchase_order.feature`：可执行业务规格
+### 5.6 Kotlin/JUnit：可执行的业务验收测试
 
-``` gherkin
-Feature: 采购订单
+采购订单业务场景直接使用 Kotlin/JUnit 测试表达。Given-When-Then 注释让测试过程保持业务可读，同时测试代码可以直接调用真实业务函数、Runtime 或 HTTP API。
 
-  Rule: 采购订单必须包含有效的供应商和采购明细
+```kotlin
+@Test
+fun `采购数量为零时拒绝保存`() {
+    // Given：采购订单包含数量为零的明细
+    val document = validPurchaseOrder().put("items", invalidItems())
 
-    Scenario: 创建有效采购订单
-      Given 存在一个有效供应商
-      And 存在一个可采购物料
-      When 创建一张包含 100 件该物料的采购订单
-      Then 采购订单应创建成功
-      And 订单状态应为草稿
+    // When：通过 Document Runtime 保存采购订单
+    val failure = assertThrows<DocumentValidationException> {
+        runtime.save(document)
+    }
 
-    Scenario: 不允许零数量采购
-      Given 存在一个有效供应商
-      When 创建采购订单并添加数量为 0 的明细
-      Then 保存应被拒绝
-      And 应提示 "采购数量必须大于零"
-
-  Rule: 采购订单提交后必须保留业务一致性
-
-    Scenario: 提交采购订单
-      Given 存在一张有效的草稿采购订单
-      When 提交采购订单
-      Then 订单状态应为已提交
-      And 应记录提交人和提交时间
-
-    Scenario: 已提交订单不能直接修改供应商
-      Given 存在一张已提交的采购订单
-      When 修改订单供应商
-      Then 修改应被拒绝
-      And 原供应商应保持不变
+    // Then：保存被拒绝，并定位到具体明细字段
+    assertEquals("items[0].quantity", failure.field)
+}
 ```
 
-Feature 的重点是业务行为，不是实现细节。真正运行时由共享的 step
-definitions 将步骤映射到测试驱动 API。不要为每个 Feature
-重复编写一套步骤绑定。
+测试应验证实际行为，不应只断言测试辅助函数自身。采购订单专属测试与 DocType 文件放在同一目录；平台通用测试留在 `src/test/kotlin/`。
 
-------------------------------------------------------------------------
+---
 
 ## 6. 平台自动完成什么：低代码的真正价值
 
@@ -504,7 +481,7 @@ definitions 将步骤映射到测试驱动 API。不要为每个 Feature
   来源单据数量跟踪       使用通用业务能力
   特殊业务规则           仅在必要时编写 Kotlin
   特殊前端交互           仅在必要时编写 TypeScript
-  验收测试               编写 Feature 场景
+  验收测试               编写 Kotlin/JUnit Given-When-Then 测试
 
 这张表是目标能力，不是声称所有能力在第一版就已经具备。必须通过分阶段实现和测试逐项兑现。
 
@@ -823,66 +800,53 @@ TypeScript 扩展是 UI 扩展，不是服务端业务层。
 
 ## 12. BDD、单元测试、集成测试和 UI 测试如何分工
 
-### 12.1 Feature 文件：业务验收规格
+### 12.1 Kotlin/JUnit：业务行为与实现测试
 
-`purchase_order.feature`
-记录业务人员能理解的行为。它应该覆盖成功路径、拒绝路径、边界条件、状态转换和重要并发场景。
+业务场景使用 Kotlin/JUnit 测试表达，按 Given-When-Then 组织：
 
-### 12.2 `tests/`：实现层测试
+- Given：准备业务前提、输入和测试数据。
+- When：调用业务函数、Runtime 或 HTTP API。
+- Then：断言状态、数据、错误代码和字段定位等可观察结果。
 
-``` text
-tests/
-├── purchase_order_unit_test.kt
-├── purchase_order_integration_test.kt
-├── purchase_order_concurrency_test.kt
-└── fixtures/
-    ├── suppliers.json
-    └── items.json
-```
+业务专属测试与对应 DocType 的元数据、业务代码放在同一目录，不创建 `tests/` 子目录。测试文件使用 `*Test.kt` 命名，由 Gradle 仅加入测试源码集。
 
--   Unit Test：单个规则和计算，不依赖真实数据库。
--   Integration Test：验证 Runtime、数据库、事务、权限和扩展协作。
--   Concurrency Test：验证并发提交、数量占用、乐观锁和幂等性。
--   Fixture：可重复创建测试数据，不能依赖开发者个人数据库状态。
+### 12.2 测试分层与归属
+
+- Unit Test：单个规则和计算，不依赖真实数据库；放在对应 DocType 目录。
+- Integration Test：验证 DocType 与 Runtime、数据库、事务和扩展协作；DocType 专属的放在对应目录，平台通用的放在 `src/test/kotlin/`。
+- Concurrency Test：验证并发提交、数量占用、乐观锁和幂等性；按被测业务归属放置。
+- Fixture：业务专属夹具与测试同目录；多个模块共享或平台级夹具放在 `src/test/kotlin/`。
 
 ### 12.3 Playwright：用户界面验收
 
-UI
-测试验证表单、列表、导航、交互和权限表现，不代替服务端业务测试。应避免用大量
-UI 点击测试验证所有底层业务规则。
+UI 测试验证表单、列表、导航、交互和权限表现，不代替服务端业务测试。应避免用大量 UI 点击测试验证所有底层业务规则。
 
 ### 12.4 测试命令
 
-``` bash
+```bash
 ztx test purchase_order
 ztx test purchase_order --unit
 ztx test purchase_order --integration
-ztx test purchase_order --bdd
 ztx test purchase_order --ui
 ```
 
-以上命令是目标 CLI
-设计。统一测试入口应负责准备隔离测试数据库、运行迁移、加载测试扩展、执行场景、清理数据和输出报告。
+以上命令是目标 CLI 设计。统一测试入口应负责准备隔离测试数据库、运行迁移、加载测试扩展、执行对应测试、清理数据和输出报告。
 
 ### 12.5 BDD 的质量要求
 
--   Scenario 使用业务语言，不泄露内部实现。
--   每个场景聚焦一个业务规则。
--   避免把一个 Scenario 写成几十步的脚本。
--   Given/When/Then 应有可观察、可断言的结果。
--   公共步骤定义集中复用，避免步骤重复和歧义。
--   Feature 与代码在同一版本控制提交中演进。
--   失败报告应定位到 Feature、Scenario、Step 和相关业务对象。
+- Given/When/Then 使用业务语言描述前提、动作和可观察结果。
+- 每个测试聚焦一个业务规则。
+- 测试可以直接调用真实代码，不需要重复的步骤绑定层。
+- 断言应覆盖成功、拒绝、边界、状态和重要并发行为。
+- 测试失败应定位到具体测试方法、业务对象和断言。
 
-------------------------------------------------------------------------
+---
 
 ## 13. 模块与扩展的构建、发布和安全
 
 ### 13.1 标准模块
 
-标准模块可以包含元数据、Kotlin 扩展、TypeScript 扩展、Feature
-和测试。构建产物应包含模块版本、元数据版本、扩展
-ABI/契约版本和依赖信息。
+标准模块可以包含元数据、Kotlin 扩展、TypeScript 扩展和测试。DocType 专属测试与业务文件同目录，并由测试源码集单独编译；构建产物应包含模块版本、元数据版本、扩展 ABI/契约版本和依赖信息。
 
 ### 13.2 Kotlin 扩展不是任意租户脚本
 
@@ -924,8 +888,7 @@ ztx new doctype PurchaseOrder --module purchase
 
 ``` text
 purchase_order/
-├── purchase_order.json
-└── purchase_order.feature
+└── purchase_order.json
 ```
 
 默认不生成空 `.kt`、`.ts`
@@ -942,7 +905,7 @@ ztx dev
 -   JSON 变更：校验 Schema、语义、关系和迁移计划。
 -   Kotlin 变更：增量编译并执行相关测试。
 -   TypeScript 变更：类型检查和前端热更新。
--   Feature 变更：重新执行对应业务场景。
+-   DocType 测试变更：重新执行对应 Kotlin/JUnit 测试。
 
 如果元数据存在破坏性迁移或 Kotlin
 与元数据版本不兼容，应阻止发布，不应静默加载。
@@ -1112,9 +1075,9 @@ ztx publish purchase
 定义业务：purchase_order.json
 实现特殊规则：PurchaseOrder.kt       # 可选
 实现特殊交互：purchase_order.ts       # 可选
-描述验收行为：purchase_order.feature
+验证业务行为：PurchaseOrder*Test.kt  # 按需，与 DocType 同目录
 
-测试代码放在标准 test source set；业务实现先保持一个 Kotlin 文件。
+平台通用测试放在 src/test/kotlin；DocType 测试由 Gradle 仅加入 test source set。
 
 平台负责：
 数据库、API、UI、权限、租户、事务、生命周期、
