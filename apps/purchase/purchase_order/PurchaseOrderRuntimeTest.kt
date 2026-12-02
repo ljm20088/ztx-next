@@ -228,5 +228,3 @@ class PurchaseOrderRuntimeTest {
             )
     }
 }
-
-}
