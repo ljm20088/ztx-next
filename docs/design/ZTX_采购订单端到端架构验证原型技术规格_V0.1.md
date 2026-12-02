@@ -215,14 +215,15 @@ ztx-architecture-spike/
 │   ├── lifecycle/
 │   ├── audit/
 │   ├── events/
-│   ├── testing/
 │   └── ui/
 │
 ├── frontend/
 │   ├── app-shell/
 │   ├── runtime/
 │   ├── components/
-│   └── extensions/
+│   ├── extensions/
+│   └── tests/
+│       └── e2e/                       # Playwright 浏览器验收
 │
 ├── database/
 │   ├── platform/
@@ -230,10 +231,7 @@ ztx-architecture-spike/
 │
 ├── src/
 │   └── test/
-│       └── kotlin/                    # 平台通用测试；DocType 专属测试放在业务目录
-└── frontend/
-    └── tests/
-        └── e2e/                       # Playwright 浏览器验收
+│       └── kotlin/                    # 平台通用测试和共享测试夹具
 │
 └── docs/
 ```
@@ -1166,16 +1164,24 @@ Server Runtime / UI Runtime
 ```kotlin
 @Test
 fun `采购数量为零时拒绝保存`() {
-    // Given：采购订单包含数量为零的明细
-    val document = validPurchaseOrder().put("items", invalidItems())
+    // Given：同一采购申请明细被两个订单行引用，合计数量超过剩余可转数量
+    val context =
+        validContext().copy(
+            items =
+                listOf(
+                    PurchaseOrderBusinessItem("ELECTRICAL", BigDecimal("6"), "source-1"),
+                    PurchaseOrderBusinessItem("MECHANICAL", BigDecimal("5"), "source-1"),
+                ),
+        )
 
-    // When：执行采购订单保存校验
-    val failure = assertThrows<DocumentValidationException> {
-        runtime.save(document)
-    }
+    // When：执行采购订单跨单据业务校验
+    val failure =
+        assertThrows<PurchaseOrderBusinessViolation> {
+            PurchaseOrderBusiness.validate(context)
+        }
 
-    // Then：保存被拒绝，并定位到数量字段
-    assertEquals("items[0].quantity", failure.field)
+    // Then：按来源明细聚合数量后拒绝订单
+    assertEquals("SOURCE_QUANTITY_EXCEEDED", failure.code)
 }
 ```
 
