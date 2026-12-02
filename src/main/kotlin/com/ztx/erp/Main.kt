@@ -109,7 +109,15 @@ internal fun createRouter(
                 PgDocumentStore(it, metadataRegistry),
                 externalReferences =
                     ExternalReferenceRegistry.of(
-                        listOf(PgExternalReferenceProvider(it, mapOf("Currency" to "md.currency", "Unit" to "md.unit"))),
+                        listOf(PgExternalReferenceProvider(
+                            it,
+                            mapOf("Currency" to "md.currency", "Unit" to "md.unit"),
+                            displayFields = mapOf("Currency" to "currency_code", "Unit" to "unit_code"),
+                            searchFields = mapOf(
+                                "Currency" to listOf("currency_code", "currency_name"),
+                                "Unit" to listOf("unit_code", "unit_name"),
+                            ),
+                        )),
                     ),
                 behaviors = behaviorRegistry,
             )

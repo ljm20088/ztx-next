@@ -7,6 +7,15 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
+data class DocumentListQuery(
+    val search: String? = null,
+    val filterField: String? = null,
+    val filterValue: String? = null,
+    val sortField: String? = null,
+    val sortDirection: String = "desc",
+    val searchFields: List<String> = emptyList(),
+)
+
 interface DocumentStore {
     fun exists(
         doctype: String,
@@ -45,6 +54,15 @@ interface DocumentStore {
         pageSize: Int,
         context: RequestContext,
     ): Future<JsonObject>
+
+    fun list(
+        doctype: String,
+        definition: DocumentDefinition,
+        page: Int,
+        pageSize: Int,
+        query: DocumentListQuery,
+        context: RequestContext,
+    ): Future<JsonObject> = list(doctype, definition, page, pageSize, context)
 
     fun getValue(
         doctype: String,
@@ -158,11 +176,74 @@ class DocumentRuntime(
         page: Int,
         pageSize: Int,
         context: RequestContext = RequestContext.prototype(),
+        query: DocumentListQuery = DocumentListQuery(),
     ): Future<JsonObject> {
         require(page >= 1) { "page 必须大于或等于 1" }
         require(pageSize in 1..100) { "pageSize 必须在 1 到 100 之间" }
+        require(query.search == null || query.search.length <= 100) { "search 最多允许 100 个字符" }
+        require(query.filterValue == null || query.filterValue.length <= 100) { "filterValue 最多允许 100 个字符" }
+        require(query.sortDirection.equals("asc", ignoreCase = true) || query.sortDirection.equals("desc", ignoreCase = true)) {
+            "sortDirection 只能是 asc 或 desc"
+        }
         val definition = metadata.get(doctype)
-        return store.list(definition.doctype, definition, page, pageSize, context)
+        val allowedFields = definition.listFields.toSet() + "name"
+        query.filterField?.let { require(it in allowedFields) { "不允许筛选字段：$it" } }
+        query.sortField?.let { require(it in allowedFields) { "不允许排序字段：$it" } }
+        query.searchFields.forEach { require(it in allowedFields) { "不允许搜索字段：$it" } }
+        return store.list(definition.doctype, definition, page, pageSize, query, context)
+    }
+
+    fun searchReferences(
+        target: String,
+        search: String,
+        limit: Int,
+        context: RequestContext = RequestContext.prototype(),
+    ): Future<JsonArray> {
+        require(search.length <= 100) { "关联搜索最多允许 100 个字符" }
+        require(limit in 1..50) { "关联查询 limit 必须在 1 到 50 之间" }
+        val definition = metadata.find(target)
+        if (definition == null) return externalReferences.search(target, search, limit, context)
+        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "name"
+        val searchFields = (listOf(displayField) + definition.listFields).distinct()
+            .filter { it in definition.listFields || it == "name" }
+        return list(
+            target,
+            1,
+            limit,
+            context,
+            DocumentListQuery(search = search, searchFields = searchFields),
+        ).map { result ->
+            val options = JsonArray()
+            result.getJsonArray("items").forEach { value ->
+                val document = value as JsonObject
+                val id = document.getString("id") ?: return@forEach
+                options.add(
+                    JsonObject()
+                        .put("id", id)
+                        .put("label", document.getValue(displayField)?.toString() ?: document.getString("name") ?: id)
+                        .put("description", document.getString("name")),
+                )
+            }
+            options
+        }
+    }
+
+    fun getReference(
+        target: String,
+        id: String,
+        context: RequestContext = RequestContext.prototype(),
+    ): Future<JsonObject?> {
+        val definition = metadata.find(target)
+        if (definition == null) return externalReferences.getOption(target, parseId(id), context)
+        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "name"
+        return store.get(target, definition, parseId(id), context).map { document ->
+            document?.let {
+                JsonObject()
+                    .put("id", id)
+                    .put("label", it.getValue(displayField)?.toString() ?: it.getString("name") ?: id)
+                    .put("description", it.getString("name"))
+            }
+        }
     }
 
     private fun validateDocument(
