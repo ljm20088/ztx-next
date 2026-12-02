@@ -96,7 +96,10 @@ ztx-architecture-spike/
 │           ├── purchase_order.json
 │           ├── PurchaseOrder.kt       # 可选：唯一的服务端业务代码文件
 │           ├── purchase_order.ts      # 可选：特殊前端交互
-│           └── PurchaseOrderBusinessLogicTest.kt  # 按需：业务专属测试
+│           ├── PurchaseOrderBusinessLogicTest.kt  # 业务规则测试
+│           ├── PurchaseOrderRuntimeTest.kt         # Runtime 集成测试
+│           ├── PurchaseOrderApiTest.kt             # 元数据和自定义 API 测试
+│           └── PurchaseOrderExtensionsTest.kt      # 测试扩展夹具和注册验收
 ├── platform/
 │   ├── metadata/
 │   ├── document/
