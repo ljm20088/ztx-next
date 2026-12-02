@@ -124,4 +124,23 @@ class MetadataRuntimeBddTest {
         assertEquals(404, response.statusCode())
     }
 
+
+    @Test
+    fun customApiPropagatesStructuredBusinessErrors() {
+        val response =
+            client
+                .post(port, "localhost", "/api/v1/test/purchase-orders/PO-2026-001/reject")
+                .sendJsonObject(JsonObject())
+                .toCompletionStage()
+                .toCompletableFuture()
+                .join()
+
+        assertEquals(400, response.statusCode())
+        val body = requireNotNull(response.bodyAsJsonObject())
+        assertEquals("API_BUSINESS_REJECTED", body.getString("code"))
+        assertEquals("items", body.getJsonArray("fieldErrors").getJsonObject(0).getString("field"))
+        assertTrue(body.getString("traceId").isNotBlank())
+    }
+
+
 }

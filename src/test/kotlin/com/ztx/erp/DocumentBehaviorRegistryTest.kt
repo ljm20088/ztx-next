@@ -6,6 +6,7 @@ import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.RequestContext
 import com.ztx.erp.test.behaviorprobe.EarlyProbeExtension
 import com.ztx.erp.test.behaviorprobe.InvalidRouteProbeExtension
+import com.ztx.erp.test.behaviorprobe.InvalidReplacementProbe
 import com.ztx.erp.test.behaviorprobe.LateProbeExtension
 import com.ztx.erp.test.behaviorprobe.ReplacementBehaviorProbe
 import com.ztx.erp.test.behaviorprobe.SecondReplacementBehaviorProbe
@@ -56,6 +57,17 @@ class DocumentBehaviorRegistryTest {
                     ReplacementBehaviorProbe::class.java,
                     SecondReplacementBehaviorProbe::class.java,
                 ),
+            )
+        }
+    }
+
+
+    @Test
+    fun overrideMustInheritTheDefaultBehaviorClass() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentBehaviorRegistry.discover(
+                metadata("Behavior Probe"),
+                additionalClasses = listOf(InvalidReplacementProbe::class.java),
             )
         }
     }

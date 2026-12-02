@@ -2,10 +2,13 @@ package com.ztx.erp.extensions.quality
 
 import com.ztx.erp.purchase.purchaseorder.PurchaseOrder
 import com.ztx.erp.runtime.DocumentBehaviorExtension
+import com.ztx.erp.runtime.ApiContext
 import com.ztx.erp.runtime.DocumentContext
 import com.ztx.erp.runtime.DocumentValidationException
 import com.ztx.erp.runtime.ZtxExtend
 import com.ztx.erp.runtime.ZtxOverride
+import com.ztx.erp.runtime.ZtxRoute
+import io.vertx.core.Future
 import io.vertx.core.json.JsonObject
 
 @ZtxOverride("Purchase Order")
@@ -44,3 +47,13 @@ class PurchaseOrderFailureProbeExtension : DocumentBehaviorExtension {
         }
     }
 }
+
+    @ZtxRoute(method = "POST", path = "/api/v1/test/purchase-orders/:id/reject")
+    fun reject(context: ApiContext): Future<JsonObject> =
+        Future.failedFuture(
+            DocumentValidationException(
+                "测试自定义 API 返回业务校验错误",
+                "items",
+                "API_BUSINESS_REJECTED",
+            ),
+        )

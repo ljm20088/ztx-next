@@ -52,3 +52,6 @@ class InvalidRouteProbeExtension : DocumentBehaviorExtension {
     @ZtxRoute(method = "POST", path = "/api/test/invalid")
     fun invalidRoute(value: String): Future<JsonObject> = Future.succeededFuture(JsonObject())
 }
+
+@ZtxOverride("Behavior Probe")
+class InvalidReplacementProbe
