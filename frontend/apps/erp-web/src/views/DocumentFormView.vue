@@ -5,10 +5,10 @@ import { ZAlert, ZButton, ZFormField, ZInput, ZLinkSelect, type ZLinkOption } fr
 import { ApiRequestError, formatApiError } from '../api'
 import { useWorkspaceStore } from '../stores/workspace'
 import { documentClient, type DocumentRecord } from '../runtime/document-client'
-import { normalizeMetadata, type RuntimeDefinition, type RuntimeField, type RuntimeSection } from '../runtime/metadata'
+import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../runtime/metadata'
 
 type DocumentData = Record<string, unknown>
-type FormSection = RuntimeSection & { fields: RuntimeField[] }
+type FormSection = { label: string; fields: RuntimeField[] }
 const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()

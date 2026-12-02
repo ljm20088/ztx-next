@@ -52,6 +52,12 @@ describe('ZTX UI 基础组件', () => {
     expect(wrapper.attributes('role')).toBe('alert')
   })
 
+  it('冲突提示支持警告语义', () => {
+    const wrapper = mount(ZAlert, { props: { tone: 'warning', role: 'alert' }, slots: { default: '数据已被其他用户修改' } })
+    expect(wrapper.classes()).toContain('is-warning')
+    expect(wrapper.attributes('role')).toBe('alert')
+  })
+
   // 场景：表格组件应提供统一的滚动容器和表格样式。
   it('表格组件统一包裹数据表格', () => {
     // Given 使用 ZTable 包裹表格内容
