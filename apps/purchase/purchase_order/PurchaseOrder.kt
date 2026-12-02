@@ -25,18 +25,19 @@ open class PurchaseOrder : DocumentBehavior {
     }
 
     override fun validate(document: JsonObject, context: DocumentContext) {
-        val items = document.getJsonArray("items") ?: JsonArray()
-        if (items.size() < 1) {
-            throw DocumentValidationException("采购订单至少需要一条明细", "items", "REQUIRED")
-        }
+        val items = document.getJsonArray("items") ?: return
         items.forEachIndexed { index, value ->
             val row = value as JsonObject
-            val quantity = decimal(row.getValue("quantity"), "items[" + index + "].quantity")
-            val unitPrice = decimal(row.getValue("unit_price"), "items[" + index + "].unit_price")
-            if (quantity <= BigDecimal.ZERO) {
+            val quantity = row.getValue("quantity")?.let {
+                decimal(it, "items[" + index + "].quantity")
+            }
+            val unitPrice = row.getValue("unit_price")?.let {
+                decimal(it, "items[" + index + "].unit_price")
+            }
+            if (quantity != null && quantity <= BigDecimal.ZERO) {
                 throw DocumentValidationException("采购数量必须大于零", "items[" + index + "].quantity", "INVALID_QUANTITY")
             }
-            if (unitPrice < BigDecimal.ZERO) {
+            if (unitPrice != null && unitPrice < BigDecimal.ZERO) {
                 throw DocumentValidationException("单价不能小于零", "items[" + index + "].unit_price", "INVALID_AMOUNT")
             }
         }
@@ -47,11 +48,19 @@ open class PurchaseOrder : DocumentBehavior {
         var total = BigDecimal.ZERO
         items.forEachIndexed { index, value ->
             val row = value as JsonObject
-            val quantity = decimal(row.getValue("quantity"), "items[" + index + "].quantity")
-            val unitPrice = decimal(row.getValue("unit_price"), "items[" + index + "].unit_price")
+            val quantityValue = row.getValue("quantity")
+            val unitPriceValue = row.getValue("unit_price")
             val taxRate = row.getValue("tax_rate")?.let { decimal(it, "items[" + index + "].tax_rate") } ?: BigDecimal.ZERO
             row.put("tax_rate", taxRate)
             row.put("received_quantity", row.getValue("received_quantity") ?: BigDecimal.ZERO)
+            if (quantityValue == null || unitPriceValue == null) {
+                if (quantityValue != null) {
+                    row.put("remaining_quantity", decimal(quantityValue, "items[" + index + "].quantity"))
+                }
+                return@forEachIndexed
+            }
+            val quantity = decimal(quantityValue, "items[" + index + "].quantity")
+            val unitPrice = decimal(unitPriceValue, "items[" + index + "].unit_price")
             row.put("remaining_quantity", row.getValue("remaining_quantity") ?: quantity)
             val amount = quantity.multiply(unitPrice).setScale(6, RoundingMode.HALF_UP)
             row.put("amount", amount)
@@ -126,8 +135,8 @@ class PurchaseOrderBusinessViolation(
 /**
  * 采购订单专属复杂业务校验。
  *
- * 常规字段校验和金额计算由 purchase_order.json 声明；
- * 这里只保留需要跨字段、跨明细或跨单据组合判断的业务逻辑。
+ * 字段级约束由 purchase_order.json 声明；
+ * 这里保留需要跨字段、跨明细或跨单据组合判断的业务逻辑。
  */
 object PurchaseOrderBusiness {
     fun validate(context: PurchaseOrderBusinessContext) {

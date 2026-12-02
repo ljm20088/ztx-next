@@ -50,6 +50,62 @@ class DocumentRuntimeBddTest {
         assertEquals(1, created.getJsonArray("items").size())
     }
 
+
+    // 场景：Table 字段的 required 元数据负责至少一条明细，不在 Kotlin 中重复维护
+    @Test
+    fun requiredTableMetadataRejectsEmptyPurchaseOrderItems() {
+        // Given：采购订单的 items Table 字段声明 required=true。
+        val store = FakeDocumentStore()
+        val runtime =
+            DocumentRuntime(
+                MetadataRegistry.loadAll(),
+                store,
+                externalReferences = testExternalReferences(),
+            )
+
+        // When：提交空明细数组。
+        val failure =
+            assertThrows(DocumentValidationException::class.java) {
+                runtime.create("purchase_order", validOrder().put("items", JsonArray()))
+            }
+
+        // Then：由字段级 Metadata 返回 REQUIRED，且 Store 未被调用。
+        assertEquals("items", failure.field)
+        assertEquals("REQUIRED", failure.code)
+        assertEquals(0, store.createCalls)
+    }
+
+    // 场景：缺少数量时应由字段级 required 元数据报错，而不是 Kotlin 数值校验重复报错
+    @Test
+    fun missingPurchaseOrderQuantityIsReportedByFieldMetadata() {
+        val store = FakeDocumentStore()
+        val runtime =
+            DocumentRuntime(
+                MetadataRegistry.loadAll(),
+                store,
+                externalReferences = testExternalReferences(),
+            )
+        val invalid =
+            validOrder().put(
+                "items",
+                JsonArray().add(
+                    JsonObject()
+                        .put("item", itemId)
+                        .put("unit", unitId)
+                        .put("unit_price", 12.5),
+                ),
+            )
+
+        val failure =
+            assertThrows(DocumentValidationException::class.java) {
+                runtime.create("purchase_order", invalid)
+            }
+
+        assertEquals("items[0].quantity", failure.field)
+        assertEquals("REQUIRED", failure.code)
+        assertEquals(0, store.createCalls)
+    }
+
     // 场景：采购订单明细数量不合法时必须在访问数据库前拒绝
     @Test
     fun `采购数量为零时应定位明细字段并拒绝保存`() {
