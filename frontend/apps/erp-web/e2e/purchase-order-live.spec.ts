@@ -60,11 +60,36 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('row').filter({ hasText: supplierName }).dblclick()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
 
-  // Given 重新打开的草稿单据，When 修改并保存，Then 服务端应返回递增版本且持久化新值。
+  // Given 重新打开的草稿单据，When 另一个请求先更新版本，Then 当前表单保存必须提示乐观锁冲突。
+  const beforeConflict = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
+  const originalLine = (beforeConflict.items as Record<string, unknown>[])[0]!
+  const concurrent = await request.put(api + '/api/v1/documents/purchase_order/' + orderId, {
+    data: {
+      version: 1,
+      supplier: supplier.id,
+      currency: '00000000-0000-0000-0000-000000000102',
+      order_date: '2026-12-04',
+      items: [{
+        id: originalLine.id,
+        item: item.id,
+        unit: '00000000-0000-0000-0000-000000000104',
+        quantity: 2,
+        unit_price: 12.5,
+      }],
+    },
+  })
+  expect(concurrent.ok()).toBeTruthy()
   await page.getByLabel('采购日期').fill('2026-12-03')
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText('这张采购订单已被其他用户修改。请重新加载最新版本后再继续。')).toBeVisible()
+  await page.getByRole('button', { name: '重新加载最新版本' }).click()
+  await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-04')
+
+  // Given 已重新加载服务端最新版本，When 再次修改并保存，Then 新版本应成功持久化。
+  await page.getByLabel('采购日期').fill('2026-12-05')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   const updated = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
-  expect(updated.version).toBe(2)
-  expect(updated.order_date).toBe('2026-12-03')
+  expect(updated.version).toBe(3)
+  expect(updated.order_date).toBe('2026-12-05')
 })

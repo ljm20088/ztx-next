@@ -12,7 +12,6 @@ type FormSection = { label: string; fields: RuntimeField[] }
 const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
-const instancePath = route.path
 const definition = ref<RuntimeDefinition | null>(null)
 const document = reactive<DocumentData>({})
 const linkOptions = reactive<Record<string, ZLinkOption[]>>({})
@@ -26,6 +25,7 @@ const message = ref('')
 const conflict = ref(false)
 const savedSnapshot = ref('')
 let loadGeneration = 0
+let skipNextRouteLoad = false
 const linkRequestGeneration: Record<string, number> = {}
 const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels }))
 const isDirty = computed(() => savedSnapshot.value !== '' && savedSnapshot.value !== currentSnapshot.value)
@@ -47,7 +47,7 @@ const formSections = computed<FormSection[]>(() => {
 const items = computed<DocumentData[]>(() => Array.isArray(document.items) ? document.items as DocumentData[] : [])
 const totalPreview = computed(() => items.value.reduce((total, row) =>
   total + (Number(row.quantity) || 0) * (Number(row.unit_price) || 0), 0).toFixed(2))
-watch(isDirty, dirty => workspace.setDirty(instancePath, dirty), { immediate: true })
+watch([isDirty, () => route.path], ([dirty, path]) => workspace.setDirty(path, dirty), { immediate: true })
 
 function detailRows(field: RuntimeField): DocumentData[] {
   const value = document[field.name]
@@ -73,7 +73,7 @@ function protectFormNavigation() {
   if (!isDirty.value) return true
   if (!window.confirm('当前单据有未保存的修改，确定放弃这些修改吗？')) return false
   restoreSnapshot()
-  workspace.setDirty(instancePath, false)
+  workspace.setDirty(route.path, false)
   return true
 }
 onBeforeRouteLeave(protectFormNavigation)
@@ -148,9 +148,9 @@ async function load() {
       Object.assign(document, loaded)
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
-      workspace.updateTabTitle(instancePath, String(loaded.name ?? definition.value.label ?? definition.value.doctype))
+      workspace.updateTabTitle(identity.path, String(loaded.name ?? definition.value.label ?? definition.value.doctype))
     } else {
-      workspace.updateTabTitle(instancePath, '新建' + (definition.value.label ?? definition.value.doctype))
+      workspace.updateTabTitle(identity.path, '新建' + (definition.value.label ?? definition.value.doctype))
     }
     savedSnapshot.value = snapshot()
   } catch (cause) {
@@ -288,14 +288,16 @@ async function save() {
     writePending.value = false
     if (!identity.id && saved.id) {
       const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
+      skipNextRouteLoad = true
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
-      if (!failure && route.path === targetPath) workspace.replaceTabPath(identity.path, targetPath)
+      if (failure) skipNextRouteLoad = false
+      else if (route.path === targetPath) workspace.replaceTabPath(identity.path, targetPath)
     }
   } catch (cause) {
     if (isCurrent(identity)) handleSaveError(cause)
   } finally {
     writePending.value = false
-    if (isCurrent(identity)) busy.value = false
+    if (identity.generation === loadGeneration) busy.value = false
   }
 }
 async function reloadLatest() {
@@ -317,11 +319,13 @@ function lineAmount(row: DocumentData) {
   return amount.toFixed(2)
 }
 watch([doctype, documentId], () => {
-  if (route.path === instancePath) void load()
+  if (skipNextRouteLoad) {
+    skipNextRouteLoad = false
+    return
+  }
+  void load()
 })
-onActivated(() => {
-  if (route.path === instancePath) void load()
-})
+onActivated(() => { void load() })
 </script>
 
 <template>
