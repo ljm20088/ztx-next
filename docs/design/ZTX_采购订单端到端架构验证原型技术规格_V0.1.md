@@ -205,7 +205,10 @@ ztx-architecture-spike/
 │           ├── purchase_order_item.json
 │           ├── PurchaseOrder.kt
 │           ├── purchase_order.ts
-│           └── PurchaseOrderBusinessLogicTest.kt
+│           ├── PurchaseOrderBusinessLogicTest.kt
+│           ├── PurchaseOrderRuntimeTest.kt
+│           ├── PurchaseOrderApiTest.kt
+│           └── PurchaseOrderExtensionsTest.kt  # 测试扩展夹具与注册验收
 │
 ├── platform/
 │   ├── metadata/
@@ -1151,7 +1154,7 @@ Server Runtime / UI Runtime
 |---|---|
 | Kotlin 单元测试 | 验证独立业务规则 |
 | Runtime 集成测试 | 验证权限、事务和生命周期 |
-| BDD | 验证完整业务行为 |
+| Kotlin/JUnit BDD 风格测试 | 验证完整业务行为 |
 | Playwright | 验证真实浏览器交互 |
 | 并发测试 | 验证数量和版本一致性 |
 
@@ -1206,7 +1209,7 @@ fun `同一采购申请明细累计采购数量不能超额`() {
 13. 显示乐观锁冲突。
 14. 验证不同用户的操作权限。
 
-Playwright 不替代后端 BDD。
+Playwright 不替代后端 Kotlin/JUnit 业务测试。
 
 ## 20. 验收标准
 
