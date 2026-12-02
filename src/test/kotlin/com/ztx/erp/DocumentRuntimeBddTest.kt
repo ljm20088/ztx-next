@@ -23,9 +23,9 @@ class DocumentRuntimeBddTest {
         // Given：采购订单元数据声明了不存在的 Link 目标。
         val invalid =
             JsonObject()
-                .put("doctype", "Purchase Order")
-                .put("name", "purchase_order")
-                .put("table", "pur.purchase_order")
+                .put("doctype", "Sample Document")
+                .put("name", "sample_document")
+                .put("table", "test.sample_document")
                 .put(
                     "fields",
                     JsonArray().add(
@@ -49,9 +49,9 @@ class DocumentRuntimeBddTest {
         // Given：采购订单元数据列表视图引用了未定义字段。
         val invalid =
             JsonObject()
-                .put("doctype", "Purchase Order")
-                .put("name", "purchase_order")
-                .put("table", "pur.purchase_order")
+                .put("doctype", "Sample Document")
+                .put("name", "sample_document")
+                .put("table", "test.sample_document")
                 .put("fields", JsonArray().add(JsonObject().put("name", "supplier").put("type", "Text")))
                 .put(
                     "views",
@@ -74,9 +74,9 @@ class DocumentRuntimeBddTest {
         // Given：元数据字段名包含非法字符。
         val invalid =
             JsonObject()
-                .put("doctype", "Purchase Order")
-                .put("name", "purchase_order")
-                .put("table", "pur.purchase_order")
+                .put("doctype", "Sample Document")
+                .put("name", "sample_document")
+                .put("table", "test.sample_document")
                 .put("fields", JsonArray().add(JsonObject().put("name", "bad-name").put("type", "Text")))
 
         // When：执行元数据验证。
