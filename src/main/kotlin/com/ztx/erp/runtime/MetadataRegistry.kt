@@ -22,12 +22,6 @@ data class ChildDefinition(
     val fields: List<FieldDefinition>,
 )
 
-data class DocumentRuleDefinition(
-    val event: String,
-    val type: String,
-    val config: JsonObject,
-)
-
 data class DocumentDefinition(
     val doctype: String,
     val name: String,
@@ -38,7 +32,6 @@ data class DocumentDefinition(
     val listFields: List<String>,
     val displayField: String? = null,
     val module: String = "",
-    val rules: List<DocumentRuleDefinition> = emptyList(),
     val isChild: Boolean = false,
 ) {
     private val fieldsByName by lazy(LazyThreadSafetyMode.PUBLICATION) { fields.associateBy { it.name } }
@@ -212,24 +205,9 @@ class MetadataRegistry private constructor(
                 listFields = (listFields + formFields).distinct(),
                 displayField = json.getString("displayField"),
                 module = json.getString("module") ?: "",
-                rules = parseRules(json.getJsonArray("rules")),
                 isChild = json.getBoolean("isChild") ?: false,
             )
         }
-
-        private fun parseRules(array: JsonArray?): List<DocumentRuleDefinition> =
-            array?.mapIndexed { index, value ->
-                val rule =
-                    value as? JsonObject
-                        ?: throw MetadataException("规则定义必须是对象", "rules[$index]")
-                DocumentRuleDefinition(
-                    event = rule.getString("event") ?: "beforeSave",
-                    type =
-                        rule.getString("type")
-                            ?: throw MetadataException("缺少规则类型", "rules[$index].type"),
-                    config = rule.copy(),
-                )
-            } ?: emptyList()
 
         private fun parseFields(
             array: JsonArray?,

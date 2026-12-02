@@ -102,7 +102,7 @@ private fun withRuntime(
     }
 }
 
-private fun writeFailure(
+internal fun writeFailure(
     context: RoutingContext,
     failure: Throwable,
 ) {

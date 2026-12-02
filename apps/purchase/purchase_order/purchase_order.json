@@ -11,18 +11,6 @@
     "Item",
     "Unit"
   ],
-  "rules": [
-    {"event":"beforeSave","type":"minRows","field":"items","minimum":1,"message":"采购订单至少需要一条明细","code":"REQUIRED"},
-    {"event":"beforeSave","type":"numberCompare","field":"items[].quantity","operator":"gt","value":0,"message":"采购数量必须大于零","code":"INVALID_QUANTITY"},
-    {"event":"beforeSave","type":"numberCompare","field":"items[].unit_price","operator":"gte","value":0,"message":"单价不能小于零","code":"INVALID_AMOUNT"},
-    {"event":"beforeSave","type":"multiply","collection":"items","left":"quantity","right":"unit_price","target":"amount"},
-    {"event":"beforeSave","type":"sumMultiply","collection":"items","left":"quantity","right":"unit_price","target":"total_amount"},
-    {"event":"beforeCreate","type":"default","field":"status","value":"Draft"},
-    {"event":"beforeSave","type":"default","field":"items[].tax_rate","value":0},
-    {"event":"beforeSave","type":"default","field":"items[].received_quantity","value":0},
-    {"event":"beforeSave","type":"default","field":"items[].remaining_quantity","source":"quantity"},
-    {"event":"beforeUpdate","type":"currentValueEquals","field":"status","value":"Draft","message":"只有草稿采购订单允许编辑","code":"DOCUMENT_NOT_EDITABLE"}
-  ],
   "fields": [
     {
       "name": "supplier",
@@ -71,6 +59,7 @@
       "name": "items",
       "label": "采购明细",
       "type": "Table",
+      "required": true,
       "target": "purchase_order_item"
     }
   ],

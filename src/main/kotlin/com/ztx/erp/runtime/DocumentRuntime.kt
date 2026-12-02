@@ -61,11 +61,10 @@ interface DocumentStore {
 class DocumentRuntime(
     private val metadata: MetadataRegistry,
     private val store: DocumentStore,
-    private val ruleEngine: DocumentRuleEngine = DocumentRuleEngine(),
     private val externalReferences: ExternalReferenceRegistry = ExternalReferenceRegistry.empty(),
+    private val behaviors: DocumentBehaviorRegistry = DocumentBehaviorRegistry.discover(metadata),
 ) {
     init {
-        ruleEngine.validate(metadata.all())
         val missingProviders = metadata.externalReferenceTargets() - externalReferences.targets()
         require(missingProviders.isEmpty()) {
             "缺少外部 Link 提供者：" + missingProviders.sorted().joinToString()
@@ -80,10 +79,13 @@ class DocumentRuntime(
         val definition = metadata.get(doctype)
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
-        val prepared = ruleEngine.beforeCreate(definition, data)
-        validateDocument(definition, prepared, creating = true, submittedData = submittedData)
-        return validateReferences(definition, prepared, context).compose {
-            store.create(definition.doctype, definition, prepared, context)
+        val behaviorContext = DocumentContext(context)
+        behaviors.beforeCreate(definition.doctype, data, behaviorContext)
+        behaviors.validate(definition.doctype, data, behaviorContext)
+        behaviors.beforeSave(definition.doctype, data, behaviorContext)
+        validateDocument(definition, data, creating = true, submittedData = submittedData)
+        return validateReferences(definition, data, context).compose {
+            store.create(definition.doctype, definition, data, context)
         }
     }
 
@@ -130,10 +132,13 @@ class DocumentRuntime(
                         DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
                     )
                 else -> {
-                    val prepared = ruleEngine.beforeUpdate(definition, data, current)
-                    validateDocument(definition, prepared, creating = false, submittedData = submittedData)
-                    validateReferences(definition, prepared, context).compose {
-                        store.update(definition.doctype, definition, documentId, version, prepared, context).compose { updated ->
+                    val behaviorContext = DocumentContext(context)
+                    behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
+                    behaviors.validate(definition.doctype, data, behaviorContext)
+                    behaviors.beforeSave(definition.doctype, data, behaviorContext)
+                    validateDocument(definition, data, creating = false, submittedData = submittedData)
+                    validateReferences(definition, data, context).compose {
+                        store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
                             if (updated == null) {
                                 Future.failedFuture(
                                     DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),

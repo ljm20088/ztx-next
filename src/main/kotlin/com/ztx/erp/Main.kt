@@ -1,6 +1,5 @@
 package com.ztx.erp
 
-import com.ztx.erp.runtime.DocumentRuleEngine
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.ExternalReferenceRegistry
 import com.ztx.erp.runtime.MetadataRegistry
@@ -49,7 +48,6 @@ fun main(args: Array<String>) {
     }
 
     val metadataRegistry = MetadataRegistry.loadAll()
-    DocumentRuleEngine().validate(metadataRegistry.all())
     val schemaSynchronizer = SchemaSynchronizer(
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
         config.databaseUser,
@@ -101,6 +99,7 @@ internal fun createRouter(
     metadataRegistry: MetadataRegistry = MetadataRegistry.loadAll(),
 ): Router {
     val router = Router.router(vertx)
+    val behaviorRegistry = DocumentBehaviorRegistry.discover(metadataRegistry)
     val documentRuntime =
         database?.let {
             DocumentRuntime(
@@ -110,6 +109,7 @@ internal fun createRouter(
                     ExternalReferenceRegistry.of(
                         listOf(PgExternalReferenceProvider(it, mapOf("Currency" to "md.currency", "Unit" to "md.unit"))),
                     ),
+                behaviors = behaviorRegistry,
             )
         }
 
@@ -153,5 +153,6 @@ internal fun createRouter(
         )
     }
     registerDocumentRoutes(router, documentRuntime)
+    registerBusinessRoutes(router, behaviorRegistry)
     return router
 }
