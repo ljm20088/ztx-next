@@ -270,9 +270,13 @@ Kotlin 是受信任业务扩展的主要语言。当前原型统一采用普通 
 
 - 每个 DocType 最多先保留一个可选的服务端业务文件，例如 `PurchaseOrder.kt`。
 - 复杂业务通过普通函数和私有辅助函数组织，不强制创建 Rules、Services 等分层目录。
-- 常规字段校验、默认值和简单计算优先由 JSON Metadata 表达。
-- 只有元数据不适合表达的复杂业务才写入 Kotlin 文件。
-- 业务扩展通过受控上下文访问数据库、用户、租户、当前文档和事务能力。
+- JSON Metadata 负责字段类型、必填、只读、选项和 Link/Table 关系等字段级约束；不使用通用 `rules` 数组重复维护业务逻辑。
+- 单据默认值、业务校验、计算和状态限制统一由 Kotlin 生命周期方法负责；复杂业务使用同一个 DocType 文件中的普通 Kotlin 函数。
+- 主业务类按 DocType 约定自动发现；生命周期方法有固定契约，普通方法自由命名。
+- 自定义 HTTP API 必须通过 `@ZtxRoute` 显式声明；普通 public 方法不会自动暴露。
+- 跨模块扩展通过 `@ZtxExtend` 组合，完整替换通过继承和 `@ZtxOverride` 实现；多个扩展具有确定的执行顺序。
+- 采购订单本轮只保留一个 `PurchaseOrder.kt`，不拆分 Pricing / Approval / Api 等业务文件。
+- 业务扩展通过受控上下文访问数据库、用户、租户、当前文档和事务能力；当前原型尚未实现完整 DB Facade / 权限上下文。
 
 Kotlin 代码必须保留静态类型检查、IDE 支持、可测试性和可调试性。不得自行开启不受控数据库连接、绕过租户隔离和权限验证、静默覆盖乐观锁冲突、直接写入审计表，或在事务内直接执行不可回滚的外部副作用。
 
@@ -937,3 +941,17 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 `docs/design/ZTX_采购订单端到端架构验证原型技术规格_V0.1.md`
 
 原文中的候选 API、JSON 字段和数据结构仍需经过原型验证，不视为正式平台 API 或最终架构承诺。当前原型采用普通 Kotlin 函数，不使用自定义 Kotlin DSL。
+
+
+## 27. 当前原型已确认的 Kotlin Behavior 约定
+
+本节细化 FR-06，优先于此前“常规业务校验、默认值和简单计算优先放在 JSON Metadata”的候选方案。
+
+- Metadata 只维护字段级定义和约束，不再为采购订单维护通用 JSON `rules` 数组。
+- PurchaseOrder.kt 是采购订单唯一主业务文件；Runtime 按 DocType 命名约定自动发现它。
+- 当前 create / update 生命周期调用 `beforeCreate`、`beforeUpdate`、`validate`、`beforeSave`。
+- 生命周期方法通过固定接口约束；普通 Kotlin 方法不自动执行。
+- `@ZtxRoute` 是自定义 HTTP API 的唯一显式发布方式。
+- `@ZtxExtend` 提供跨模块组合扩展；`@ZtxOverride` 提供受控继承替换。
+- 扩展类在应用启动时发现；多个扩展按优先级和类名稳定排序。
+- submit / cancel 等命令及其生命周期不属于当前原型已实现范围。

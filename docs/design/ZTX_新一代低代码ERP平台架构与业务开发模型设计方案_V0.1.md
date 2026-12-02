@@ -1184,3 +1184,14 @@ Kotlin Controller。
 
 **ZTX 的目标是让开发人员只需要描述业务本身，而不必反复搭建 ERP
 的基础设施。**
+
+## 采购订单原型补充决策：Metadata 与 Kotlin 的规则边界
+
+本节记录采购订单端到端原型阶段已确认的具体决策；若本文前面的候选描述与本节冲突，以本节对当前原型的约束为准。
+
+1. 不为采购订单维护通用 JSON `rules` 数组，也不建设通用业务 Rule Engine。字段类型、required、readOnly、options、Link/Table 关系仍由 Metadata 表达。
+2. 采购订单默认值、数量/单价验证、金额计算和草稿状态限制统一放在唯一的 `PurchaseOrder.kt` 中，避免同一业务规则在 JSON 和 Kotlin 两处维护。
+3. Runtime 根据 DocType 的 module、name 和命名约定自动发现主业务类；当前 create / update 生命周期使用 `beforeCreate`、`beforeUpdate`、`validate`、`beforeSave`。
+4. 普通 Kotlin 方法自由命名，Runtime 不会自动调用；自定义 HTTP API 必须显式使用 `@ZtxRoute` 声明。
+5. 跨模块扩展使用 `@ZtxExtend` 组合，完整替换使用 `@ZtxOverride` 继承；扩展顺序确定且在启动阶段完成发现。
+6. 当前原型先验证上述机制，不预先决定整个 ZTX 未来所有低代码业务是否永远不需要声明式规则配置。后续如有真实场景证据，可重新评估字段级配置、表单联动和受限规则表达式，但不得因此引入同一业务规则的双重维护。
