@@ -7,8 +7,8 @@
 - JSON Metadata 是普通 DocType 的首选业务定义方式，负责字段、关系、子表、视图和字段级约束；不使用通用 rules 数组维护业务行为。
 - Runtime 解释执行通用元数据，不写入采购订单等具体 DocType 的业务分支。
 - 元数据无法合理表达的复杂业务，允许使用受信任的 Kotlin 扩展；不要求每个 DocType 都创建 Kotlin 文件。
-- Kotlin 业务类由 Runtime 按 DocType 约定自动发现；生命周期方法遵循固定契约，普通方法自由命名，自定义 API 使用 @ZtxRoute 显式声明。
-- 跨模块扩展采用组合，必要时通过 @ZtxOverride 继承替换；只建设最小化的 Behavior / Route 发现能力，不引入 ServiceLoader、DI 容器或插件市场。
+- Kotlin 业务类由 Runtime 按 DocType 约定自动发现；生命周期方法遵循固定契约，普通方法自由命名，自定义 API 使用 @ZRoute 显式声明。
+- 跨模块扩展采用组合，必要时通过 @ZOverride 继承替换；只建设最小化的 Behavior / Route 发现能力，不引入 ServiceLoader、DI 容器或插件市场。
 - 每个 DocType 初期最多一个可选的主服务端业务文件；采购订单仍只使用一个 PurchaseOrder.kt，不拆分。
 
 ## 2. DocType 文件组织
@@ -146,7 +146,7 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 
 ### 11.3 自定义 HTTP API
 
-- 只有标记 `@ZtxRoute(method, path)` 的方法会被注册。
+- 只有标记 `@ZRoute(method, path)` 的方法会被注册。
 - 方法签名固定为接收一个 `ApiContext`，返回 `Future<JsonObject>`。
 - 路由启动时完成签名与冲突验证。
 - API 方法不直接接收 Vert.x `RoutingContext`，使用平台创建的 `RequestContext`、路径参数、查询参数和 JSON 请求体。
@@ -154,8 +154,8 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 
 ### 11.4 跨模块扩展与替换
 
-- `@ZtxExtend` 类实现 `DocumentBehaviorExtension`，扩展同一个 DocType 的生命周期；多个扩展按 priority 升序、类名升序稳定执行。
-- `@ZtxOverride` 类必须继承该 DocType 的默认业务类；同一个 DocType 只允许一个替换实现。
+- `@ZExtend` 类实现 `DocumentBehaviorExtension`，扩展同一个 DocType 的生命周期；多个扩展按 priority 升序、类名升序稳定执行。
+- `@ZOverride` 类必须继承该 DocType 的默认业务类；同一个 DocType 只允许一个替换实现。
 - 扩展和替换类从 `com.ztx.erp.extensions` 资源包路径自动发现。
 - 当前原型只实现扩展机制和替换机制，不提供插件市场、热加载或任意租户 Kotlin 代码执行。
 
