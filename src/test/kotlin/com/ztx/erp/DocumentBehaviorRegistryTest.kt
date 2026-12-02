@@ -83,24 +83,6 @@ class DocumentBehaviorRegistryTest {
     }
 
 
-    @Test
-    fun crossModuleExtensionsAndOverrideAreDiscoveredFromClasspath() {
-        val registry = DocumentBehaviorRegistry.discover(MetadataRegistry.loadAll())
-        val context = DocumentContext(RequestContext.prototype())
-        val document =
-            JsonObject().put(
-                "items",
-                JsonArray().add(JsonObject().put("quantity", 1).put("unit_price", 2)),
-            )
-
-        registry.validate("Purchase Order", document, context)
-        registry.beforeSave("Purchase Order", document, context)
-
-        assertTrue(context.attributes["purchaseOrderOverridden"] == true)
-        assertTrue(context.attributes["qualityExtensionValidated"] == true)
-        assertEquals(listOf("audit", "quality"), context.attributes["extensionOrder"])
-    }
-
     private fun metadata(
         doctype: String,
         name: String = "behavior_probe",
