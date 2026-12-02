@@ -187,9 +187,10 @@ class DocumentRuntime(
         }
         val definition = metadata.get(doctype)
         val allowedFields = definition.listFields.toSet() + "name"
+        val allowedSearchFields = definition.fields.map { it.name }.toSet() + "name"
         query.filterField?.let { require(it in allowedFields) { "不允许筛选字段：$it" } }
         query.sortField?.let { require(it in allowedFields) { "不允许排序字段：$it" } }
-        query.searchFields.forEach { require(it in allowedFields) { "不允许搜索字段：$it" } }
+        query.searchFields.forEach { require(it in allowedSearchFields) { "不允许搜索字段：$it" } }
         return store.list(definition.doctype, definition, page, pageSize, query, context)
     }
 
@@ -205,7 +206,7 @@ class DocumentRuntime(
         if (definition == null) return externalReferences.search(target, search, limit, context)
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "name"
         val searchFields = (listOf(displayField) + definition.listFields).distinct()
-            .filter { it in definition.listFields || it == "name" }
+            .filter { it == "name" || definition.field(it) != null }
         return list(
             target,
             1,
