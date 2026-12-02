@@ -191,10 +191,6 @@ class MetadataRegistry private constructor(
             val views = json.getJsonObject("views")
             val listFields =
                 views?.getJsonObject("list")?.getJsonArray("fields")?.map { it.toString() } ?: emptyList()
-            val formFields =
-                views?.getJsonObject("form")?.getJsonArray("sections")?.flatMap { section ->
-                    (section as JsonObject).getJsonArray("fields")?.map { it.toString() } ?: emptyList()
-                } ?: emptyList()
             return DocumentDefinition(
                 doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype"),
                 name = json.getString("name") ?: throw MetadataException("缺少元数据名称", "name"),
@@ -202,7 +198,7 @@ class MetadataRegistry private constructor(
                 table = json.getString("table") ?: throw MetadataException("缺少主表映射", "table"),
                 fields = fields,
                 children = children,
-                listFields = (listFields + formFields).distinct(),
+                listFields = listFields.distinct(),
                 displayField = json.getString("displayField"),
                 module = json.getString("module") ?: "",
                 isChild = json.getBoolean("isChild") ?: false,

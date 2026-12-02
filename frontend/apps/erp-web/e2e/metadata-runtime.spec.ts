@@ -44,6 +44,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   }))
 
   await page.route(url => url.pathname.startsWith('/api/v1/references/'), async route => {
+    const url = new URL(route.request().url())
     const target = url.pathname.split('/').at(-1)
     const options: Record<string, { id: string; label: string; description?: string }[]> = {
       Supplier: [{ id: 'supplier-id', label: '供应商甲', description: 'SUP-001' }],
@@ -125,7 +126,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await detailInputs.nth(3).fill('12.5')
 
   await page.locator('footer.sticky').getByRole('button', { name: '保存' }).click()
-  await expect(page.getByText('单据已保存')).toBeVisible()
+  await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page).toHaveURL(new RegExp('/developer/documents/purchase_order/' + documentId))
   expect(saved?.supplier).toBe('supplier-id')
   expect(saved?.version).toBe(1)
