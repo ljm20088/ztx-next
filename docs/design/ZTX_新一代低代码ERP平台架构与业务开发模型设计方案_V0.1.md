@@ -958,8 +958,7 @@ ztx publish purchase
     的数据类、密封类型、值类和代码生成机制，可以支持强类型业务绑定。
 -   PostgreSQL 支持关系型事务、约束、索引和
     JSONB，足以支持混合存储模型。
--   Gherkin/Cucumber 提供跨语言的可执行业务规格；Kotlin
-    可以作为步骤定义实现语言。
+-   Kotlin/JUnit 提供成熟的单元和集成测试能力；Given-When-Then 注释可用业务语言组织验收测试。
 -   TypeScript 适合浏览器交互，但不能成为安全或数据一致性的边界。
 
 ### 16.2 主要风险
@@ -981,7 +980,7 @@ ztx publish purchase
   子表语义不清            后续收货/退货难追踪      明确 Child Record
                                                    身份、引用和删除策略
 
-  BDD 场景太多太慢        开发反馈变慢             分层测试、并行执行、共享测试上下文
+  业务测试过多或过慢      开发反馈变慢             分层测试、并行执行、共享测试上下文
 
   租户脚本安全            越权或资源耗尽           不允许默认执行任意租户 Kotlin/JS
 
@@ -1012,9 +1011,9 @@ ztx publish purchase
 -   自动表单和列表。
 -   基础 CRUD。
 -   权限和租户隔离。
--   Feature 执行入口。
+-   Kotlin/JUnit 业务验收测试入口。
 
-验收：一个简单基础档案只需 JSON + Feature 就能创建、查询、编辑和测试。
+验收：一个简单基础档案只需 JSON 元数据就能创建、查询和编辑；业务行为通过同目录 Kotlin/JUnit 测试验收。
 
 ### 阶段 B：Kotlin 扩展原型
 
@@ -1129,8 +1128,8 @@ Kotlin Controller。
 -   JSON 定义业务对象和可声明的能力。
 -   Kotlin 只承担确实需要代码的服务端业务。
 -   TypeScript 只承担特殊客户端交互。
--   Feature 成为业务行为的可执行验收规格。
--   每个 DocType 初期保持一个可选 Kotlin 业务文件；测试放在标准测试源码目录，避免提前引入分层目录。
+-   Kotlin/JUnit Given-When-Then 测试成为业务行为的可执行验收依据。
+-   每个 DocType 初期保持一个可选 Kotlin 业务文件；DocType 专属测试与业务文件同目录，平台通用测试放在标准测试源码目录。
 -   Runtime 统一处理安全、事务、权限、并发、生命周期和审计。
 -   业务能力平台沉淀单据映射、数量跟踪、审批和状态转换等跨单据机制。
 -   元数据编译与 Kotlin 类型绑定兼顾动态扩展和静态可靠性。
