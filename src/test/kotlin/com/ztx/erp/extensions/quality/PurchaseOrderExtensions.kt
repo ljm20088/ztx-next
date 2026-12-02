@@ -48,6 +48,9 @@ class PurchaseOrderFailureProbeExtension : DocumentBehaviorExtension {
     }
 }
 
+
+@ZtxExtend("Purchase Order", priority = 40)
+class PurchaseOrderApiFailureExtension : DocumentBehaviorExtension {
     @ZtxRoute(method = "POST", path = "/api/v1/test/purchase-orders/:id/reject")
     fun reject(context: ApiContext): Future<JsonObject> =
         Future.failedFuture(
@@ -57,3 +60,4 @@ class PurchaseOrderFailureProbeExtension : DocumentBehaviorExtension {
                 "API_BUSINESS_REJECTED",
             ),
         )
+}
