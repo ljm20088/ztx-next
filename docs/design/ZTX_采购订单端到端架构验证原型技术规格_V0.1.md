@@ -203,6 +203,7 @@ ztx-architecture-spike/
 │       └── purchase_order/
 │           ├── purchase_order.json
 │           ├── purchase_order_item.json
+│           ├── PurchaseOrder.kt
 │           ├── purchase_order.ts
 │           └── PurchaseOrderBusinessLogicTest.kt
 │
@@ -227,9 +228,12 @@ ztx-architecture-spike/
 │   ├── platform/
 │   └── purchase/
 │
-├── tests/
-│   ├── acceptance/
-│   └── playwright/
+├── src/
+│   └── test/
+│       └── kotlin/                    # 平台通用测试；DocType 专属测试放在业务目录
+└── frontend/
+    └── tests/
+        └── e2e/                       # Playwright 浏览器验收
 │
 └── docs/
 ```
@@ -1175,7 +1179,9 @@ fun `采购数量为零时拒绝保存`() {
 }
 ```
 
-采购订单专属测试放在 `apps/purchase/purchase_order/`，与 `PurchaseOrder.kt` 和元数据同目录；平台通用测试仍放在 `src/test/kotlin/`。DocType 目录中的 `*Test.kt` 由 Gradle 作为测试源码编译，不进入生产构建。### 19.3 Playwright
+采购订单专属测试放在 `apps/purchase/purchase_order/`，与 `PurchaseOrder.kt` 和元数据同目录；平台通用测试仍放在 `src/test/kotlin/`。DocType 目录中的 `*Test.kt` 由 Gradle 作为测试源码编译，不进入生产构建。
+
+### 19.3 Playwright
 
 至少覆盖：
 
