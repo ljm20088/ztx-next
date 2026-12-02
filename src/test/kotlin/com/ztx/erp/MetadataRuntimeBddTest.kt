@@ -88,7 +88,7 @@ class MetadataRuntimeBddTest {
 
     // 场景：通过显式路由声明自动注册自定义 API，并绑定路径参数和请求体
     @Test
-    fun \`自定义 API 应由 Runtime 自动注册并调用\`() {
+    fun customApiIsDiscoveredAndInvokedOverHttp() {
         // Given：Server 启动时已发现 PurchaseOrder.summary 路由。
         // When：通过 HTTP 请求自定义 API。
         val response =
@@ -109,7 +109,7 @@ class MetadataRuntimeBddTest {
 
     // 场景：普通 public Kotlin 方法不应自动暴露为 HTTP API
     @Test
-    fun \`未声明 ZtxRoute 的普通方法不应成为 HTTP 路由\`() {
+    fun ordinaryPublicMethodIsNotExposedAsHttpRoute() {
         // Given：PurchaseOrder.calculateTotal 是普通 public 方法，没有 @ZtxRoute。
         // When：尝试访问一个仿照方法名构造的 HTTP 路径。
         val response =

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
 
 class DocumentBehaviorRegistryTest {
     @Test
-    fun \`主业务类可被继承替换并组合多个跨模块扩展\`() {
+    fun primaryBehaviorCanBeOverriddenAndExtensionsAreComposed() {
         val registry =
             DocumentBehaviorRegistry.discover(
                 metadata("Behavior Probe"),
@@ -41,14 +41,14 @@ class DocumentBehaviorRegistryTest {
     }
 
     @Test
-    fun \`普通 DocType 缺少 Kotlin 业务类时仍可正常运行\`() {
+    fun missingOptionalBehaviorDoesNotPreventRuntimeStartup() {
         val registry = DocumentBehaviorRegistry.discover(metadata("Plain Document", "plain_document", "custom"))
 
         registry.validate("Plain Document", JsonObject(), DocumentContext(RequestContext.prototype()))
     }
 
     @Test
-    fun \`同一个 DocType 不允许存在多个替换类\`() {
+    fun duplicateOverridesAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             DocumentBehaviorRegistry.discover(
                 metadata("Behavior Probe"),
@@ -61,7 +61,7 @@ class DocumentBehaviorRegistryTest {
     }
 
     @Test
-    fun \`自定义 API 方法签名不符合契约时启动发现失败\`() {
+    fun invalidCustomApiSignatureFailsDiscovery() {
         assertThrows(IllegalArgumentException::class.java) {
             DocumentBehaviorRegistry.discover(
                 metadata("Invalid Route Probe", "invalid_route_probe"),
