@@ -94,12 +94,12 @@ ztx-architecture-spike/
 │   └── purchase/
 │       └── purchase_order/
 │           ├── purchase_order.json
-│           ├── purchase_order.feature
-│           ├── purchase_order.kt       # 可选
-│           ├── purchase_order.ts       # 可选
-│           ├── rules/
-│           ├── services/
-│           └── tests/
+│           ├── PurchaseOrder.kt       # 可选：唯一的服务端业务代码文件
+│           ├── purchase_order.ts      # 可选：特殊前端交互
+│           ├── PurchaseOrderBusinessLogicTest.kt  # 业务规则测试
+│           ├── PurchaseOrderRuntimeTest.kt         # Runtime 集成测试
+│           ├── PurchaseOrderApiTest.kt             # 元数据和自定义 API 测试
+│           └── PurchaseOrderExtensionsTest.kt      # 测试扩展夹具和注册验收
 ├── platform/
 │   ├── metadata/
 │   ├── document/
@@ -114,13 +114,15 @@ ztx-architecture-spike/
 │   ├── app-shell/
 │   ├── runtime/
 │   ├── components/
-│   └── extensions/
+│   ├── extensions/
+│   └── tests/
+│       └── e2e/                       # Playwright 浏览器验收
 ├── database/
 │   ├── platform/
 │   └── purchase/
-├── tests/
-│   ├── acceptance/
-│   └── playwright/
+├── src/
+│   └── test/
+│       └── kotlin/                    # 平台通用测试；DocType 专属测试放在业务目录
 └── docs/
 ```
 
@@ -269,32 +271,19 @@ Submitted
 
 ### FR-06：Kotlin 服务端扩展
 
-Kotlin 是受信任业务扩展的主要语言。
+Kotlin 是受信任业务扩展的主要语言。当前原型统一采用普通 Kotlin 函数，不使用自定义 Kotlin DSL、Builder、Rule AST 或专用规则注册机制。
 
-必须验证以下实现方式：
+- 每个 DocType 最多先保留一个可选的服务端业务文件，例如 `PurchaseOrder.kt`。
+- 复杂业务通过普通函数和私有辅助函数组织，不强制创建 Rules、Services 等分层目录。
+- JSON Metadata 负责字段类型、必填、只读、选项和 Link/Table 关系等字段级约束；不使用通用 `rules` 数组重复维护业务逻辑。
+- 单据默认值、业务校验、计算和状态限制统一由 Kotlin 生命周期方法负责；复杂业务使用同一个 DocType 文件中的普通 Kotlin 函数。
+- 主业务类按 DocType 约定自动发现；生命周期方法有固定契约，普通方法自由命名。
+- 自定义 HTTP API 必须通过 `@ZRoute` 显式声明；普通 public 方法不会自动暴露。
+- 跨模块扩展通过 `@ZExtend` 组合，完整替换通过继承和 `@ZOverride` 实现；多个扩展具有确定的执行顺序。
+- 采购订单本轮只保留一个 `PurchaseOrder.kt`，不拆分 Pricing / Approval / Api 等业务文件。
+- 业务扩展通过受控上下文访问数据库、用户、租户、当前文档和事务能力；当前原型尚未实现完整 DB Facade / 权限上下文。
 
-1. Kotlin DSL。
-2. 普通 Kotlin 函数。
-3. 直接使用 Runtime Context。
-
-通过真实业务规则比较可读性、类型安全、IDE 支持、调试成本和实现复杂度。
-
-不能预设 DSL 一定被采用。
-
-扩展只能通过受控上下文访问：
-
-- 数据库能力。
-- 用户上下文。
-- 租户上下文。
-- 当前文档和业务执行上下文。
-
-扩展不得：
-
-- 自行开启不受控数据库连接。
-- 绕过租户隔离和权限验证。
-- 静默覆盖乐观锁冲突。
-- 直接写入审计表。
-- 在事务内直接执行不可回滚的外部副作用。
+Kotlin 代码必须保留静态类型检查、IDE 支持、可测试性和可调试性。不得自行开启不受控数据库连接、绕过租户隔离和权限验证、静默覆盖乐观锁冲突、直接写入审计表，或在事务内直接执行不可回滚的外部副作用。
 
 ### FR-07：UI Runtime
 
@@ -578,7 +567,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 原型完成后必须评估：
 
 - 元数据是否足够简单。
-- Kotlin DSL 是否优于普通 Kotlin。
+- 普通 Kotlin 函数是否足够清晰、易测和易维护。
 - Runtime 是否过度集中职责。
 - DB API 是否足够简单。
 - Route、Runtime 和 DB 职责是否清楚。
@@ -625,7 +614,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 
 ## 6. BDD Scenarios
 
-### Feature：采购订单
+### 业务场景组：采购订单
 
 **Scenario：创建有效采购订单**
 
@@ -656,7 +645,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 - Then 修改被拒绝
 - And 原供应商保持不变
 
-### Feature：乐观锁
+### 业务场景组：乐观锁
 
 **Scenario：拒绝旧版本保存**
 
@@ -667,7 +656,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 - And 系统提示数据已被其他用户修改
 - And 用户 A 的修改保持不变
 
-### Feature：采购申请转采购订单
+### 业务场景组：采购申请转采购订单
 
 **Scenario：部分转换采购申请**
 
@@ -686,7 +675,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 - Then 最终有效转换数量不得超过 100
 - And 失败请求得到明确结果
 
-### Feature：采购收货
+### 业务场景组：采购收货
 
 **Scenario：部分收货**
 
@@ -733,7 +722,7 @@ BDD 验证业务行为，Playwright 验证真实浏览器交互，不能相互�
 
 ### 7.6 Kotlin 方案
 
-Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context 使用方式比较。
+采用普通 Kotlin 函数表达元数据无法合理承载的复杂业务逻辑。不引入自定义 Kotlin DSL；每个 DocType 初期只保留一个可选的服务端业务文件，按函数组织逻辑。
 
 ### 7.7 UI 技术
 
@@ -747,7 +736,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 ### 7.9 API 契约
 
-本文中的 DB API、Document Client、DSL、JSON Schema 和错误结构均为候选设计，必须通过原型验证，不视为正式平台 API。
+本文中的 DB API、Document Client、JSON Schema 和错误结构均为候选设计，必须通过原型验证，不视为正式平台 API。
 
 ---
 
@@ -777,7 +766,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 ### 8.4 可测试性
 
-- BDD 场景必须连接真实测试驱动。
+- 业务验收测试采用 Kotlin/JUnit 的 Given-When-Then 风格，必须调用真实业务代码或 Runtime；不维护独立的 Gherkin 文件。
 - Playwright 必须验证真实浏览器流程。
 - 并发测试必须覆盖超额转换和版本冲突。
 - 测试数据必须能够重复创建和清理。
@@ -803,7 +792,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 - 多数据库适配。
 - 任意租户上传 Kotlin 字节码。
 - 一开始实现 JVM 字节码生成。
-- 复杂 DSL 编译器。
+- 自定义 Kotlin DSL 编译器。
 - 一开始建设庞大的通用平台基础设施。
 
 原型只实现足以验证架构的最小能力。
@@ -814,7 +803,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 以下问题需要在原型实现或架构评审中形成结论：
 
-1. Kotlin DSL、普通 Kotlin 函数和 Runtime Context 三种方式，哪一种最简单、可维护？
+1. 普通 Kotlin 函数通过受控 Runtime Context 执行业务逻辑时，边界和可维护性是否清晰？
 2. 元数据 Schema 应采用怎样的字段和关系表达方式？
 3. Document Client 的正式接口应如何组织？
 4. 通用文档 API、生命周期命令 API、列表查询 API 和关联选择 API 如何划分？
@@ -842,7 +831,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 - 建立最小 Server Runtime。
 - 建立元数据解析和验证。
 - 建立最小前端 App Shell。
-- 建立 BDD 测试入口。
+- 建立 Kotlin/JUnit 测试入口，采用 Given-When-Then 风格组织业务验收测试。
 
 验收：服务端和前端能够启动，元数据可以加载。
 
@@ -890,7 +879,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 ### S4：架构评审
 
-- 比较 DSL 和普通 Kotlin API。
+- 评估普通 Kotlin 函数的可读性、类型安全和维护成本。
 - 评估元数据复杂度。
 - 评估前端自动渲染能力。
 - 评估业务代码量。
@@ -911,7 +900,7 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 2. 采购订单元数据定义。
 3. Kotlin 服务端扩展示例。
 4. TypeScript 前端扩展示例。
-5. BDD Feature 文件。
+5. Kotlin/JUnit 业务验收测试及其测试报告。
 6. 数据库迁移脚本。
 7. Server Runtime 实现。
 8. UI Runtime 实现。
@@ -956,4 +945,18 @@ Kotlin DSL 只是候选方案。必须与普通 Kotlin 函数和 Runtime Context
 
 `docs/design/ZTX_采购订单端到端架构验证原型技术规格_V0.1.md`
 
-原文中的候选 API、DSL、JSON 字段和数据结构仍需经过原型验证，不视为正式平台 API 或最终架构承诺。
+原文中的候选 API、JSON 字段和数据结构仍需经过原型验证，不视为正式平台 API 或最终架构承诺。当前原型采用普通 Kotlin 函数，不使用自定义 Kotlin DSL。
+
+
+## 27. 当前原型已确认的 Kotlin Behavior 约定
+
+本节细化 FR-06，优先于此前“常规业务校验、默认值和简单计算优先放在 JSON Metadata”的候选方案。
+
+- Metadata 只维护字段级定义和约束，不再为采购订单维护通用 JSON `rules` 数组。
+- PurchaseOrder.kt 是采购订单唯一主业务文件；Runtime 按 DocType 命名约定自动发现它。
+- 当前 create / update 生命周期调用 `beforeCreate`、`beforeUpdate`、`validate`、`beforeSave`。
+- 生命周期方法通过固定接口约束；普通 Kotlin 方法不自动执行。
+- `@ZRoute` 是自定义 HTTP API 的唯一显式发布方式。
+- `@ZExtend` 提供跨模块组合扩展；`@ZOverride` 提供受控继承替换。
+- 扩展类在应用启动时发现；多个扩展按优先级和类名稳定排序。
+- submit / cancel 等命令及其生命周期不属于当前原型已实现范围。

@@ -1,28 +1,28 @@
-import globals from 'globals'
-import pluginVue from 'eslint-plugin-vue'
-import vueParser from 'vue-eslint-parser'
+import js from '@eslint/js'
+import vue from 'eslint-plugin-vue'
 import tseslint from 'typescript-eslint'
+import globals from 'globals'
 
-export default tseslint.config(
-  {
-    ignores: ['dist/**', 'node_modules/**', 'test-results/**', 'playwright-report/**']
-  },
-  ...pluginVue.configs['flat/essential'],
+export default [
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/playwright-report/**', '**/test-results/**', '**/artifacts/**'] },
+  js.configs.recommended,
   ...tseslint.configs.recommended,
+  ...vue.configs['flat/recommended'],
   {
     files: ['**/*.vue'],
     languageOptions: {
-      parser: vueParser,
-      parserOptions: { parser: tseslint.parser }
-    }
+      parserOptions: {
+        parser: tseslint.parser,
+        extraFileExtensions: ['.vue'],
+      },
+    },
   },
   {
-    files: ['**/*.{ts,vue}'],
-    languageOptions: {
-      globals: {
-        ...globals.browser,
-        ...globals.node
-      }
-    }
-  }
-)
+    files: ['**/*.{ts,tsx,vue}'],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    rules: {
+      'vue/multi-word-component-names': 'off',
+      '@typescript-eslint/no-explicit-any': 'error',
+    },
+  },
+]

@@ -1,7 +1,6 @@
 plugins {
     kotlin("jvm") version "2.4.21"
     application
-    id("org.jlleitschuh.gradle.ktlint") version "13.1.0"
 }
 
 group = "com.ztx"
@@ -28,14 +27,27 @@ application {
     mainClass.set("com.ztx.erp.MainKt")
 }
 
+sourceSets {
+    main {
+        kotlin.srcDir("apps")
+        // DocType 目录中的测试文件不得进入生产代码。
+        kotlin.exclude("**/*Test.kt")
+    }
+    test {
+        // 业务目录与标准测试目录共用 test source set；只编译测试命名的 Kotlin 文件。
+        kotlin.srcDir("apps")
+        kotlin.include("**/*Test.kt")
+    }
+}
+
 tasks.processResources {
-    from("apps") { into("apps") }
+    from("apps") {
+        include("**/*.json")
+        into("apps")
+    }
 }
 
 tasks.test {
     useJUnitPlatform()
 }
 
-ktlint {
-    version.set("1.5.0")
-}

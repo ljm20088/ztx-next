@@ -33,4 +33,44 @@ class AppConfigTest {
         assertEquals(8181, config.httpPort)
         assertEquals("ztx_erp", config.databaseName)
     }
+    // 生产环境默认只校验，不自动修改数据库结构
+    @Test
+    fun `生产环境默认使用只读数据库结构模式`() {
+        // Given：提供生产环境必需的数据库连接参数。
+        val environment = mapOf(
+            "ZTX_PROFILE" to "prod",
+            "POSTGRES_DB" to "ztx_erp",
+            "POSTGRES_USER" to "ztx",
+            "POSTGRES_PASSWORD" to "secret",
+        )
+
+        // When：加载生产配置。
+        val config = AppConfig.load(environment)
+
+        // Then：Flyway 和 Metadata Schema Synchronizer 都只执行校验。
+        assertEquals("validate", config.flywayMode)
+        assertEquals("validate", config.schemaSyncMode)
+    }
+
+    // 部署任务可以显式启用迁移和结构同步
+    @Test
+    fun `生产部署任务可显式启用数据库迁移和结构同步`() {
+        // Given：部署任务明确授权执行迁移和结构同步。
+        val environment = mapOf(
+            "ZTX_PROFILE" to "prod",
+            "POSTGRES_DB" to "ztx_erp",
+            "POSTGRES_USER" to "ztx",
+            "POSTGRES_PASSWORD" to "secret",
+            "ZTX_FLYWAY_MODE" to "migrate",
+            "ZTX_SCHEMA_SYNC_MODE" to "apply",
+        )
+
+        // When：加载部署配置。
+        val config = AppConfig.load(environment)
+
+        // Then：仅显式指定时才启用写入模式。
+        assertEquals("migrate", config.flywayMode)
+        assertEquals("apply", config.schemaSyncMode)
+    }
+
 }

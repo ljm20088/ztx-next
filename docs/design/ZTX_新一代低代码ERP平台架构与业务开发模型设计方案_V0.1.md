@@ -23,26 +23,19 @@ Runtime 保证业务一致性的制造业低代码 ERP 平台。**
 Kotlin，也不是建设一个通用表单工具，而是借鉴成熟 ERP 已验证的
 DocType、Controller、Child
 DocType、生命周期、单据映射和业务模块组织方式，再利用 Kotlin/JVM
-的静态类型、编译工具链、DSL、测试生态和运行时能力重新组织平台。
+的静态类型、编译工具链、测试生态和运行时能力重新组织平台。
 
 建议采用"约定文件 + 可选扩展目录"的业务功能结构：
 
 ``` text
 purchase_order/
-├── purchase_order.json       # 必需：业务对象和界面/能力声明
-├── purchase_order.kt         # 可选：服务端特殊业务逻辑
-├── purchase_order.ts         # 可选：前端特殊交互
-├── purchase_order.feature    # 必需：可执行业务验收场景
-│
-├── rules/                    # 可选：拆分后的业务规则
-├── services/                 # 可选：可复用的采购业务能力
-└── tests/                    # 可选：单元、集成、契约及辅助测试
+├── purchase_order.json                 # 业务对象和界面/能力声明
+├── PurchaseOrder.kt                   # 可选：服务端特殊业务逻辑
+├── purchase_order.ts                  # 可选：前端特殊交互
+└── PurchaseOrderBusinessLogicTest.kt  # 按需：采购订单专属测试
 ```
 
-这不是要求每个功能都创建全部文件和目录。简单功能只需要 JSON 和
-Feature；出现特殊规则时增加 Kotlin；出现特殊交互时增加
-TypeScript；规则复杂后再拆分 `rules/`；多个功能需要共享业务能力时再增加
-`services/`；复杂测试需要辅助代码时再建立 `tests/`。
+这不是要求每个功能都创建全部文件。简单功能只需要 JSON；出现复杂业务时增加一个可选 Kotlin 文件，通过普通函数和私有辅助函数组织；出现特殊交互时再增加 TypeScript。业务专属测试按需放在同一 DocType 目录，与业务实现和元数据共同维护；平台通用测试仍放在标准测试源码目录。
 
 建议采用四个核心设计原则：
 
@@ -50,8 +43,7 @@ TypeScript；规则复杂后再拆分 `rules/`；多个功能需要共享业务�
 2.  **业务定义与业务执行分离**：JSON 描述"是什么"，Runtime
     决定"如何安全执行"。
 3.  **通用机制平台化，独特规则代码化**：权限、事务、审计、生命周期、单据映射、数量跟踪等常见能力不应在每张单据中重复实现。
-4.  **可执行规格先行**：Feature
-    文件表达业务行为，并成为持续回归的验收依据。
+4.  **可执行规格先行**：使用 Kotlin/JUnit 的 Given-When-Then 风格测试表达业务行为，并作为持续回归的验收依据。
 
 ------------------------------------------------------------------------
 
@@ -132,7 +124,7 @@ Kotlin 的优势不只是语法简洁。它可以用于：
 -   用 data class 表达不可变的数据快照和命令/结果模型。
 -   用 sealed class/interface 表达有限状态和动作结果，配合穷尽式 `when`
     检查。
--   用 DSL 将复杂规则组织成贴近业务的代码。
+-   用普通 Kotlin 函数、集合操作和类型系统表达复杂业务逻辑。
 -   用编译器插件或构建期代码生成，为标准元数据生成类型安全绑定。
 -   用 JVM 工具链、成熟测试框架和静态分析工具支持长期维护。
 -   在明确的异步边界内采用 Kotlin Coroutines，或继续使用统一的 Vert.x
@@ -143,7 +135,7 @@ Kotlin。**
 
 ------------------------------------------------------------------------
 
-## 4. ZTX 的核心开发体验：四个约定入口文件
+## 4. ZTX 的业务文件与专属测试约定
 
 ### 4.1 文件职责
 
@@ -152,31 +144,27 @@ Kotlin。**
   -------------------------- ----------------------- ------------------------------------------------
   `purchase_order.json`      必需                    业务对象、字段、关系、界面、权限声明、能力声明
 
-  `purchase_order.kt`        可选                    特殊服务端业务规则、复杂计算、跨单据处理
+  `PurchaseOrder.kt`        可选                    特殊服务端业务规则、复杂计算、跨单据处理
 
   `purchase_order.ts`        可选                    特殊前端交互、提示、快捷操作和局部体验
 
-  `purchase_order.feature`   必需                    业务场景、验收条件和可执行规格
+  `*Test.kt`                  按需                    当前 DocType 的单元、集成和并发测试
   ---------------------------------------------------------------------------------------------------
 
 文件名与功能名一致，减少开发者寻找入口的成本。平台可根据文件是否存在决定是否加载扩展；不应强制创建空
 Kotlin 或 TypeScript 文件。
 
-### 4.2 为什么 Feature 文件应成为标准入口
+### 4.2 为什么业务测试与 DocType 放在一起
 
-Feature 不只是测试代码。它描述业务人员期望系统表现出的行为：
+业务验收行为使用 Kotlin/JUnit 测试表达，并采用 Given-When-Then 结构：
 
--   Given：业务前提。
--   When：发生的业务动作。
--   Then：可观察的业务结果。
+- Given：业务前提和测试数据。
+- When：真实业务动作，例如调用业务函数、Runtime 或 HTTP API。
+- Then：可观察、可断言的业务结果。
 
-场景应尽量描述业务，不描述点击哪个按钮、调用哪个类或执行哪条 SQL。UI
-自动化测试可以另设 Playwright 测试，但不能把所有业务规则都写成脆弱的 UI
-点击脚本。
+测试代码与被测 DocType 放在同一目录，开发者查看业务实现时可以直接找到对应测试。这样避免同时维护 Gherkin 场景和 Kotlin 测试，也不需要额外的 Step Definitions。
 
-Gherkin 的官方定义将 Feature
-文件视为可执行规格、自动化测试和系统行为文档；Scenario 通常采用
-Given/When/Then 结构。Step Definition 负责把业务步骤连接到测试驱动代码。
+业务专属测试文件以 `*Test.kt` 结尾，由 Gradle 仅加入 test source set；平台通用测试和共享测试夹具仍放在 `src/test/kotlin/`。
 
 ### 4.3 目录结构：入口稳定，复杂度按需展开
 
@@ -187,39 +175,22 @@ apps/
     └── doctype/
         ├── purchase_order/
         │   ├── purchase_order.json
-        │   ├── purchase_order.kt
+        │   ├── purchase_order_item.json
+        │   ├── PurchaseOrder.kt
         │   ├── purchase_order.ts
-        │   ├── purchase_order.feature
-        │   ├── rules/
-        │   │   ├── supplier_qualification.kt
-        │   │   ├── quantity_policy.kt
-        │   │   └── source_quantity.kt
-        │   ├── services/
-        │   │   ├── purchase_order_submission.kt
-        │   │   └── source_document_link.kt
-        │   └── tests/
-        │       ├── purchase_order_unit_test.kt
-        │       ├── purchase_order_integration_test.kt
-        │       └── fixtures/
+        │   └── PurchaseOrderBusinessLogicTest.kt
         │
-        ├── purchase_order_line/
-        │   └── purchase_order_line.json
         └── purchase_receipt/
             ├── purchase_receipt.json
-            └── purchase_receipt.feature
+            └── PurchaseReceiptTest.kt
 ```
 
 目录规则：
 
--   `rules/`：放置仅属于当前业务功能、但值得拆分命名的规则策略。简单规则留在主
-    `.kt` 文件，不要为了形式拆文件。
--   `services/`：放置有明确业务语义、可被多个业务入口复用的能力。不是传统意义上每个
-    DocType 必须有一个 Service。
--   `tests/`：放置 Kotlin
-    单元测试、集成测试、测试夹具和复杂测试辅助代码。主要验收场景仍放在同级
-    `.feature` 文件，方便开发者第一眼看到功能规格。
--   测试步骤定义可集中在模块级公共测试支持中，避免每个 Feature
-    重复写一套 Given/When/Then glue code。
+-   服务端业务逻辑初期集中在单个可选 `.kt` 文件，通过普通 Kotlin 函数和私有辅助函数组织。
+-   DocType 专属测试与业务实现、元数据放在同一目录，不创建 `tests/` 子目录。
+-   业务测试采用 Kotlin/JUnit 的 Given-When-Then 注释，不维护独立场景文件或 Step Definitions。
+-   平台通用测试和共享测试夹具放在 `src/test/kotlin/`；Gradle 将业务目录中的 `*Test.kt` 仅编译到测试源码集。
 -   目录均按需创建，不创建空壳。
 
 ### 4.4 为什么不把所有东西放进一个文件
@@ -238,10 +209,10 @@ apps/
 
 ## 5. 贯穿案例：采购订单
 
-下面示例用于说明目标开发体验。所有 JSON 字段、Kotlin DSL、TypeScript API
+下面示例用于说明目标开发体验。所有 JSON 字段、Kotlin 示例、TypeScript API
 均为**拟议设计**，不是现有 ZTX
 API，也不是可直接编译运行的现成代码。真正实现时必须先定义并验证正式
-Schema、DSL 和测试契约。
+Schema 和测试契约。
 
 ### 5.1 `purchase_order.json`：描述业务对象
 
@@ -278,7 +249,7 @@ Schema、DSL 和测试契约。
     {
       "name": "lines",
       "type": "children",
-      "target": "PurchaseOrderLine",
+      "target": "PurchaseOrderItem",
       "required": true
     },
     {
@@ -350,7 +321,7 @@ Schema、DSL 和测试契约。
 
 ``` json
 {
-  "doctype": "PurchaseOrderLine",
+  "doctype": "PurchaseOrderItem",
   "kind": "child",
   "parent": "PurchaseOrder",
   "fields": [
@@ -379,56 +350,31 @@ Schema、DSL 和测试契约。
 }
 ```
 
-物理存储可采用关系型明细表，例如 `pur.purchase_order_line`，至少具有行
+物理存储可采用关系型明细表，例如 `pur.purchase_order_item`，至少具有行
 ID、父单据
 ID、行序号、版本/审计字段和必要业务字段。平台需要统一处理父子保存、删除规则、行级权限、并发、引用完整性和事务。
 
 是否所有 Child Record 都必须拥有独立全局 DocType
 能力，需要按业务语义设计；但采购订单行这类会被其他单据引用的明细，必须有稳定身份。
 
-### 5.3 `purchase_order.kt`：只写特殊业务逻辑
+### 5.3 `PurchaseOrder.kt`：只写特殊业务逻辑
 
-``` kotlin
-document<PurchaseOrder>("PurchaseOrder") {
+```kotlin
+fun validatePurchaseOrder(context: PurchaseOrderContext) {
+    validateSupplierQualification(context)
+    validateSourceQuantities(context)
+    validatePurchaseLimits(context)
+}
 
-    validate {
-        require(supplier.isActive) {
-            "供应商已停用"
-        }
-
-        require(lines.isNotEmpty()) {
-            "采购订单至少需要一条明细"
-        }
-
-        lines.forEach { line ->
-            require(line.quantity > Quantity.zero) {
-                "采购数量必须大于零"
-            }
-        }
-    }
-
-    beforeSubmit {
-        supplier.requirePurchaseQualified()
-        purchaseLimits.check(this)
-        sourceQuantities.checkAvailable(this)
-    }
-
-    afterSubmit {
-        sourceDocumentLinks.reserveOrderedQuantities(this)
-    }
+fun beforeSubmit(context: PurchaseOrderContext) {
+    validatePurchaseOrder(context)
+    reserveSourceQuantities(context)
 }
 ```
 
-这里的 DSL 是设计方向，不是已存在 API。它希望表达：
+以上为普通 Kotlin 函数的概念示例，不代表已经存在同名平台 API。业务代码使用 Kotlin 原生函数、条件判断、集合操作和数据类型表达逻辑；通过受控 Runtime Context 访问平台能力，不自行管理数据库连接、事务或权限边界。
 
--   `document<PurchaseOrder>` 将 Kotlin 业务扩展绑定到元数据定义。
--   `validate` 是服务端权威校验。
--   `beforeSubmit` 在提交事务中执行前置检查。
--   `afterSubmit`
-    表示提交业务动作完成后的事务内逻辑；若失败，整个事务应回滚。
--   `sourceDocumentLinks` 是可复用业务能力，而不是采购订单自己拼 SQL
-    更新来源单据。
--   扩展不直接获取连接、不自行开启事务、不绕过租户/权限/审计机制。
+复杂业务优先在一个 `PurchaseOrder.kt` 文件中按业务职责拆分函数。当前不引入自定义 Kotlin DSL、Builder、Rule AST 或专用规则注册机制。只有当代码规模、复用或协作需求有充分证据时，才考虑拆分文件。
 
 ### 5.4 Kotlin 类型：避免金额、数量和 ID 混用
 
@@ -486,46 +432,29 @@ form("PurchaseOrder", ({ doc, ui }) => {
 -   TypeScript API
     应限制可调用能力，避免把任意后端内部对象暴露给浏览器。
 
-### 5.6 `purchase_order.feature`：可执行业务规格
+### 5.6 Kotlin/JUnit：可执行的业务验收测试
 
-``` gherkin
-Feature: 采购订单
+采购订单业务场景直接使用 Kotlin/JUnit 测试表达。Given-When-Then 注释让测试过程保持业务可读，同时测试代码可以直接调用真实业务函数、Runtime 或 HTTP API。
 
-  Rule: 采购订单必须包含有效的供应商和采购明细
+```kotlin
+@Test
+fun `采购数量为零时拒绝保存`() {
+    // Given：采购订单包含数量为零的明细
+    val document = validPurchaseOrder().put("items", invalidItems())
 
-    Scenario: 创建有效采购订单
-      Given 存在一个有效供应商
-      And 存在一个可采购物料
-      When 创建一张包含 100 件该物料的采购订单
-      Then 采购订单应创建成功
-      And 订单状态应为草稿
+    // When：通过 Document Runtime 保存采购订单
+    val failure = assertThrows<DocumentValidationException> {
+        runtime.save(document)
+    }
 
-    Scenario: 不允许零数量采购
-      Given 存在一个有效供应商
-      When 创建采购订单并添加数量为 0 的明细
-      Then 保存应被拒绝
-      And 应提示 "采购数量必须大于零"
-
-  Rule: 采购订单提交后必须保留业务一致性
-
-    Scenario: 提交采购订单
-      Given 存在一张有效的草稿采购订单
-      When 提交采购订单
-      Then 订单状态应为已提交
-      And 应记录提交人和提交时间
-
-    Scenario: 已提交订单不能直接修改供应商
-      Given 存在一张已提交的采购订单
-      When 修改订单供应商
-      Then 修改应被拒绝
-      And 原供应商应保持不变
+    // Then：保存被拒绝，并定位到具体明细字段
+    assertEquals("items[0].quantity", failure.field)
+}
 ```
 
-Feature 的重点是业务行为，不是实现细节。真正运行时由共享的 step
-definitions 将步骤映射到测试驱动 API。不要为每个 Feature
-重复编写一套步骤绑定。
+测试应验证实际行为，不应只断言测试辅助函数自身。采购订单专属测试与 DocType 文件放在同一目录；平台通用测试留在 `src/test/kotlin/`。
 
-------------------------------------------------------------------------
+---
 
 ## 6. 平台自动完成什么：低代码的真正价值
 
@@ -550,7 +479,7 @@ definitions 将步骤映射到测试驱动 API。不要为每个 Feature
   来源单据数量跟踪       使用通用业务能力
   特殊业务规则           仅在必要时编写 Kotlin
   特殊前端交互           仅在必要时编写 TypeScript
-  验收测试               编写 Feature 场景
+  验收测试               编写 Kotlin/JUnit Given-When-Then 测试
 
 这张表是目标能力，不是声称所有能力在第一版就已经具备。必须通过分阶段实现和测试逐项兑现。
 
@@ -825,7 +754,7 @@ Record，因为后续采购收货、退货和发票匹配需要准确引用订�
 
 ``` sql
 CREATE TABLE pur.purchase_order (...);
-CREATE TABLE pur.purchase_order_line (...);
+CREATE TABLE pur.purchase_order_item (...);
 CREATE TABLE pur.purchase_receipt (...);
 ```
 
@@ -869,66 +798,53 @@ TypeScript 扩展是 UI 扩展，不是服务端业务层。
 
 ## 12. BDD、单元测试、集成测试和 UI 测试如何分工
 
-### 12.1 Feature 文件：业务验收规格
+### 12.1 Kotlin/JUnit：业务行为与实现测试
 
-`purchase_order.feature`
-记录业务人员能理解的行为。它应该覆盖成功路径、拒绝路径、边界条件、状态转换和重要并发场景。
+业务场景使用 Kotlin/JUnit 测试表达，按 Given-When-Then 组织：
 
-### 12.2 `tests/`：实现层测试
+- Given：准备业务前提、输入和测试数据。
+- When：调用业务函数、Runtime 或 HTTP API。
+- Then：断言状态、数据、错误代码和字段定位等可观察结果。
 
-``` text
-tests/
-├── purchase_order_unit_test.kt
-├── purchase_order_integration_test.kt
-├── purchase_order_concurrency_test.kt
-└── fixtures/
-    ├── suppliers.json
-    └── items.json
-```
+业务专属测试与对应 DocType 的元数据、业务代码放在同一目录，不创建 `tests/` 子目录。测试文件使用 `*Test.kt` 命名，由 Gradle 仅加入测试源码集。
 
--   Unit Test：单个规则和计算，不依赖真实数据库。
--   Integration Test：验证 Runtime、数据库、事务、权限和扩展协作。
--   Concurrency Test：验证并发提交、数量占用、乐观锁和幂等性。
--   Fixture：可重复创建测试数据，不能依赖开发者个人数据库状态。
+### 12.2 测试分层与归属
+
+- Unit Test：单个规则和计算，不依赖真实数据库；放在对应 DocType 目录。
+- Integration Test：验证 DocType 与 Runtime、数据库、事务和扩展协作；DocType 专属的放在对应目录，平台通用的放在 `src/test/kotlin/`。
+- Concurrency Test：验证并发提交、数量占用、乐观锁和幂等性；按被测业务归属放置。
+- Fixture：业务专属夹具与测试同目录；多个模块共享或平台级夹具放在 `src/test/kotlin/`。
 
 ### 12.3 Playwright：用户界面验收
 
-UI
-测试验证表单、列表、导航、交互和权限表现，不代替服务端业务测试。应避免用大量
-UI 点击测试验证所有底层业务规则。
+UI 测试验证表单、列表、导航、交互和权限表现，不代替服务端业务测试。应避免用大量 UI 点击测试验证所有底层业务规则。
 
 ### 12.4 测试命令
 
-``` bash
+```bash
 ztx test purchase_order
 ztx test purchase_order --unit
 ztx test purchase_order --integration
-ztx test purchase_order --bdd
 ztx test purchase_order --ui
 ```
 
-以上命令是目标 CLI
-设计。统一测试入口应负责准备隔离测试数据库、运行迁移、加载测试扩展、执行场景、清理数据和输出报告。
+以上命令是目标 CLI 设计。统一测试入口应负责准备隔离测试数据库、运行迁移、加载测试扩展、执行对应测试、清理数据和输出报告。
 
 ### 12.5 BDD 的质量要求
 
--   Scenario 使用业务语言，不泄露内部实现。
--   每个场景聚焦一个业务规则。
--   避免把一个 Scenario 写成几十步的脚本。
--   Given/When/Then 应有可观察、可断言的结果。
--   公共步骤定义集中复用，避免步骤重复和歧义。
--   Feature 与代码在同一版本控制提交中演进。
--   失败报告应定位到 Feature、Scenario、Step 和相关业务对象。
+- Given/When/Then 使用业务语言描述前提、动作和可观察结果。
+- 每个测试聚焦一个业务规则。
+- 测试可以直接调用真实代码，不需要重复的步骤绑定层。
+- 断言应覆盖成功、拒绝、边界、状态和重要并发行为。
+- 测试失败应定位到具体测试方法、业务对象和断言。
 
-------------------------------------------------------------------------
+---
 
 ## 13. 模块与扩展的构建、发布和安全
 
 ### 13.1 标准模块
 
-标准模块可以包含元数据、Kotlin 扩展、TypeScript 扩展、Feature
-和测试。构建产物应包含模块版本、元数据版本、扩展
-ABI/契约版本和依赖信息。
+标准模块可以包含元数据、Kotlin 扩展、TypeScript 扩展和测试。DocType 专属测试与业务文件同目录，并由测试源码集单独编译；构建产物应包含模块版本、元数据版本、扩展 ABI/契约版本和依赖信息。
 
 ### 13.2 Kotlin 扩展不是任意租户脚本
 
@@ -949,7 +865,7 @@ API"误认为完整沙箱。
 -   JSON Schema 与语义校验通过。
 -   Kotlin 编译成功。
 -   TypeScript 类型检查和构建成功。
--   Feature BDD 通过。
+-   Kotlin/JUnit 业务验收测试通过。
 -   单元和集成测试通过。
 -   元数据迁移计划可执行。
 -   扩展与元数据版本兼容。
@@ -970,8 +886,7 @@ ztx new doctype PurchaseOrder --module purchase
 
 ``` text
 purchase_order/
-├── purchase_order.json
-└── purchase_order.feature
+└── purchase_order.json
 ```
 
 默认不生成空 `.kt`、`.ts`
@@ -988,7 +903,7 @@ ztx dev
 -   JSON 变更：校验 Schema、语义、关系和迁移计划。
 -   Kotlin 变更：增量编译并执行相关测试。
 -   TypeScript 变更：类型检查和前端热更新。
--   Feature 变更：重新执行对应业务场景。
+-   DocType 测试变更：重新执行对应 Kotlin/JUnit 测试。
 
 如果元数据存在破坏性迁移或 Kotlin
 与元数据版本不兼容，应阻止发布，不应静默加载。
@@ -1018,7 +933,7 @@ ztx publish purchase
   业务对象     DocType JSON                JSON 元数据
   服务端逻辑   Python Controller           可选 Kotlin 扩展
   前端逻辑     JavaScript                  可选 TypeScript
-  验收场景     测试代码/测试模块           同目录 Feature 规格
+  验收场景     测试代码/测试模块           同目录 Kotlin/JUnit Given-When-Then 测试
   子表         Child DocType               有稳定身份的 Child Record
   生命周期     Controller hooks            Runtime 统一管线 + 可选扩展
   通用 CRUD    框架提供                    Runtime 自动提供
@@ -1043,8 +958,7 @@ ztx publish purchase
     的数据类、密封类型、值类和代码生成机制，可以支持强类型业务绑定。
 -   PostgreSQL 支持关系型事务、约束、索引和
     JSONB，足以支持混合存储模型。
--   Gherkin/Cucumber 提供跨语言的可执行业务规格；Kotlin
-    可以作为步骤定义实现语言。
+-   Kotlin/JUnit 提供成熟的单元和集成测试能力；Given-When-Then 注释可用业务语言组织验收测试。
 -   TypeScript 适合浏览器交互，但不能成为安全或数据一致性的边界。
 
 ### 16.2 主要风险
@@ -1066,7 +980,7 @@ ztx publish purchase
   子表语义不清            后续收货/退货难追踪      明确 Child Record
                                                    身份、引用和删除策略
 
-  BDD 场景太多太慢        开发反馈变慢             分层测试、并行执行、共享测试上下文
+  业务测试过多或过慢      开发反馈变慢             分层测试、并行执行、共享测试上下文
 
   租户脚本安全            越权或资源耗尽           不允许默认执行任意租户 Kotlin/JS
 
@@ -1078,8 +992,7 @@ ztx publish purchase
 ### 16.3 不应过早承诺的事情
 
 -   不能承诺"绝大多数 ERP 功能都零代码"，必须通过标准业务模块统计验证。
--   不能承诺 Kotlin DSL 一定比普通 Kotlin
-    更简单，必须用真实采购、库存和生产规则做可用性比较。
+-   不引入自定义 Kotlin DSL；复杂业务优先使用普通 Kotlin 函数，避免为语法形式增加维护成本。
 -   不能承诺所有元数据都应该生成 Kotlin 类。
 -   不能承诺所有子表都必须独立成为完整业务 DocType。
 -   不能承诺一套通用 Workflow 能解决所有业务状态问题。
@@ -1098,15 +1011,15 @@ ztx publish purchase
 -   自动表单和列表。
 -   基础 CRUD。
 -   权限和租户隔离。
--   Feature 执行入口。
+-   Kotlin/JUnit 业务验收测试入口。
 
-验收：一个简单基础档案只需 JSON + Feature 就能创建、查询、编辑和测试。
+验收：一个简单基础档案只需 JSON 元数据就能创建、查询和编辑；业务行为通过同目录 Kotlin/JUnit 测试验收。
 
 ### 阶段 B：Kotlin 扩展原型
 
 实现采购订单：
 
--   Kotlin DSL。
+-   普通 Kotlin 函数。
 -   服务端校验。
 -   生命周期 Hook。
 -   统一事务。
@@ -1157,14 +1070,11 @@ ztx publish purchase
 
 ``` text
 定义业务：purchase_order.json
-实现特殊规则：purchase_order.kt       # 可选
+实现特殊规则：PurchaseOrder.kt       # 可选
 实现特殊交互：purchase_order.ts       # 可选
-描述验收行为：purchase_order.feature
+验证业务行为：PurchaseOrder*Test.kt  # 按需，与 DocType 同目录
 
-需要拆分时：
-rules/
-services/
-tests/
+平台通用测试放在 src/test/kotlin；DocType 测试由 Gradle 仅加入 test source set。
 
 平台负责：
 数据库、API、UI、权限、租户、事务、生命周期、
@@ -1197,19 +1107,11 @@ ZTX 的竞争力不应来自"比 ERPNext
     https://docs.frappe.io/framework/user/en/basics/doctypes/child-doctype\
     父子单据和 Child DocType 的关系模型。
 
-5.  Cucumber --- Gherkin Reference\
-    https://cucumber.io/docs/gherkin/reference/\
-    Feature、Rule、Scenario、Given/When/Then 的语法与用途。
-
-6.  Cucumber --- Introduction\
-    https://cucumber.io/docs/\
-    Gherkin 作为可执行规格、自动化测试和行为文档的定位。
-
-7.  Kotlin --- Data Classes\
+5.  Kotlin --- Data Classes\
     https://kotlinlang.org/docs/data-classes.html\
     Kotlin 数据类及编译器生成能力。
 
-8.  Kotlin --- Sealed Classes and Interfaces\
+6.  Kotlin --- Sealed Classes and Interfaces\
     https://kotlinlang.org/docs/sealed-classes.html\
     使用受控类型层次表达有限状态和穷尽式分支的能力。
 
@@ -1226,11 +1128,22 @@ Kotlin Controller。
 -   JSON 定义业务对象和可声明的能力。
 -   Kotlin 只承担确实需要代码的服务端业务。
 -   TypeScript 只承担特殊客户端交互。
--   Feature 成为业务行为的可执行验收规格。
--   `rules/`、`services/`、`tests/` 为复杂功能提供自然的组织空间。
+-   Kotlin/JUnit Given-When-Then 测试成为业务行为的可执行验收依据。
+-   每个 DocType 初期保持一个可选 Kotlin 业务文件；DocType 专属测试与业务文件同目录，平台通用测试放在标准测试源码目录。
 -   Runtime 统一处理安全、事务、权限、并发、生命周期和审计。
 -   业务能力平台沉淀单据映射、数量跟踪、审批和状态转换等跨单据机制。
 -   元数据编译与 Kotlin 类型绑定兼顾动态扩展和静态可靠性。
 
 **ZTX 的目标是让开发人员只需要描述业务本身，而不必反复搭建 ERP
 的基础设施。**
+
+## 采购订单原型补充决策：Metadata 与 Kotlin 的规则边界
+
+本节记录采购订单端到端原型阶段已确认的具体决策；若本文前面的候选描述与本节冲突，以本节对当前原型的约束为准。
+
+1. 不为采购订单维护通用 JSON `rules` 数组，也不建设通用业务 Rule Engine。字段类型、required、readOnly、options、Link/Table 关系仍由 Metadata 表达。
+2. 采购订单默认值、数量/单价验证、金额计算和草稿状态限制统一放在唯一的 `PurchaseOrder.kt` 中，避免同一业务规则在 JSON 和 Kotlin 两处维护。
+3. Runtime 根据 DocType 的 module、name 和命名约定自动发现主业务类；当前 create / update 生命周期使用 `beforeCreate`、`beforeUpdate`、`validate`、`beforeSave`。
+4. 普通 Kotlin 方法自由命名，Runtime 不会自动调用；自定义 HTTP API 必须显式使用 `@ZRoute` 声明。
+5. 跨模块扩展使用 `@ZExtend` 组合，完整替换使用 `@ZOverride` 继承；扩展顺序确定且在启动阶段完成发现。
+6. 当前原型先验证上述机制，不预先决定整个 ZTX 未来所有低代码业务是否永远不需要声明式规则配置。后续如有真实场景证据，可重新评估字段级配置、表单联动和受限规则表达式，但不得因此引入同一业务规则的双重维护。

@@ -1,0 +1,21 @@
+{
+  "doctype": "Purchase Order Item",
+  "name": "purchase_order_item",
+  "version": 1,
+  "module": "purchase",
+  "isChild": true,
+  "table": "pur.purchase_order_line",
+  "label": "采购订单明细",
+  "fields": [
+    {"name":"item","label":"物料","type":"Link","required":true,"target":"Item"},
+    {"name":"description","label":"物料描述快照","type":"Text"},
+    {"name":"unit","label":"采购单位","type":"Link","required":true,"target":"Unit"},
+    {"name":"quantity","label":"采购数量","type":"Quantity","required":true},
+    {"name":"unit_price","label":"单价","type":"Money","required":true},
+    {"name":"tax_rate","label":"税率","type":"Decimal"},
+    {"name":"amount","label":"含税金额","type":"Money","required":true,"readOnly":true},
+    {"name":"delivery_date","label":"交货日期","type":"Date"},
+    {"name":"received_quantity","label":"已收数量","type":"Quantity","readOnly":true},
+    {"name":"remaining_quantity","label":"剩余待收数量","type":"Quantity","required":true,"readOnly":true}
+  ]
+}

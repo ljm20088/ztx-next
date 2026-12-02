@@ -46,7 +46,7 @@ ZTX 希望重新设计制造业 ERP 的业务开发方式，而不是简单地�
 ### 1.4 产品成功标准
 
 - 一个常规业务对象不需要手写传统 Controller、Service、Repository、DTO 和 CRUD API。
-- 常规功能主要由 JSON 元数据和 Feature 文件构成。
+- 常规功能主要由 JSON 元数据构成；业务专属自动化测试与 DocType 放在同一目录。
 - 复杂业务能够使用 Kotlin 实现，并获得 IDE 补全、静态检查和重构能力。
 - 前端能够基于相同元数据自动生成可用的业务界面。
 - 不同业务入口不能绕过统一 Runtime 的安全和一致性控制。
@@ -64,7 +64,7 @@ ZTX 希望重新设计制造业 ERP 的业务开发方式，而不是简单地�
 - JSON：定义业务对象、字段、关系、视图和能力声明。
 - Kotlin：实现必要的复杂服务端业务逻辑。
 - TypeScript：实现必要的前端特殊交互。
-- Feature：描述可执行的业务验收场景。
+- Kotlin/JUnit：使用 Given-When-Then 风格描述并验证业务行为。
 - Server Runtime：统一执行业务命令并提供通用治理能力。
 - UI Runtime：解释元数据并提供统一业务交互。
 - 业务能力平台：提供生命周期、子记录、单据映射、数量追踪等可复用能力。
@@ -76,23 +76,21 @@ ZTX 希望重新设计制造业 ERP 的业务开发方式，而不是简单地�
 
 ```text
 purchase_order/
-├── purchase_order.json       # 必需：业务对象和能力定义
-├── purchase_order.feature    # 必需：可执行验收场景
-├── purchase_order.kt         # 可选：服务端业务扩展
-├── purchase_order.ts         # 可选：前端交互扩展
-├── rules/                    # 可选：复杂业务规则
-├── services/                 # 可选：可复用业务能力
-└── tests/                    # 可选：单元、集成和辅助测试
+├── purchase_order.json                 # 业务对象和能力定义
+├── PurchaseOrder.kt                   # 可选：服务端业务扩展
+├── purchase_order.ts                  # 可选：前端交互扩展
+└── PurchaseOrderBusinessLogicTest.kt  # 按需：采购订单专属测试
 ```
 
 规则：
 
-- 简单功能只需要 JSON 和 Feature。
+- 简单功能只需要 JSON，不强制创建测试或扩展文件。
 - 不创建空 Kotlin、TypeScript 文件和空目录。
 - 简单规则不强制拆分文件。
 - 复杂规则根据可读性和变更边界拆分。
 - 只有存在明确复用价值时才建立业务 services。
-- Feature 与业务代码保持在同一功能目录中。
+- DocType 专属测试与业务代码、元数据放在同一目录，不创建 `tests/` 子目录。
+- 平台通用测试和共享测试夹具放在 `src/test/kotlin/`；Gradle 仅将业务目录中的 `*Test.kt` 编译到测试源码集。
 
 ### 2.3 核心设计原则
 
@@ -338,9 +336,7 @@ pur.purchase_receipt
 - 并发测试。
 - 可重复测试夹具。
 
-Feature 场景使用业务语言，不应描述内部类、SQL 或具体 UI 点击步骤。
-
-公共 Step Definitions 应集中复用。
+Kotlin/JUnit 业务验收测试采用 Given-When-Then 结构，使用业务语言描述前提、动作和可观察结果；测试直接调用真实业务函数、Runtime 或 HTTP API，不设置独立的 Step Definitions。
 
 ### FR-13：模块构建和发布
 
@@ -349,7 +345,7 @@ Feature 场景使用业务语言，不应描述内部类、SQL 或具体 UI 点�
 - JSON Schema 和语义校验。
 - Kotlin 编译。
 - TypeScript 类型检查和构建。
-- Feature BDD。
+- Kotlin/JUnit Given-When-Then 业务验收测试。
 - 单元和集成测试。
 - 元数据迁移计划。
 - 扩展和元数据版本兼容。
@@ -388,7 +384,7 @@ ztx publish purchase
 
 | 编号 | 验收标准 |
 |---|---|
-| AC-01 | 一个简单业务对象可以只通过 JSON 和 Feature 定义，不要求创建空扩展文件。 |
+| AC-01 | 一个简单业务对象可以只通过 JSON 定义，不要求创建空扩展或测试文件。 |
 | AC-02 | 非法字段类型、引用目标和视图引用能够在发布前被拒绝。 |
 | AC-03 | 常规业务对象可以使用平台提供的基础数据访问能力，不要求手写传统 CRUD 分层。 |
 | AC-04 | 平台能够基于元数据生成基本表单和列表。 |
@@ -404,7 +400,7 @@ ztx publish purchase
 | AC-14 | 单据映射支持来源追踪、部分转换和数量约束。 |
 | AC-15 | 并发业务操作不会造成超额转换或数量不一致。 |
 | AC-16 | 元数据发布后，Server Runtime 和 UI Runtime 使用一致的版本快照。 |
-| AC-17 | Feature 能够连接真实测试驱动并执行。 |
+| AC-17 | Kotlin/JUnit Given-When-Then 测试能够调用真实业务代码或 Runtime 并执行。 |
 | AC-18 | Playwright 验证真实浏览器操作，不替代服务端业务测试。 |
 | AC-19 | 发布过程能够发现不兼容扩展和破坏性元数据迁移。 |
 | AC-20 | 通过真实业务对比，证明常规业务开发减少了重复基础代码，同时保持可维护性。 |
@@ -413,7 +409,7 @@ ztx publish purchase
 
 ## 6. BDD Scenarios
 
-### Feature：元数据驱动的业务对象
+### 场景组：元数据驱动的业务对象
 
 **Scenario：发布有效业务定义**
 
@@ -429,7 +425,7 @@ ztx publish purchase
 - Then 发布被拒绝
 - And 错误能够定位到对应字段和引用目标
 
-### Feature：统一 Runtime 治理
+### 场景组：统一 Runtime 治理
 
 **Scenario：拒绝跨租户访问**
 
@@ -447,7 +443,7 @@ ztx publish purchase
 - Then 第二次保存被拒绝
 - And 系统提示版本冲突
 
-### Feature：业务扩展治理
+### 场景组：业务扩展治理
 
 **Scenario：Kotlin 扩展执行失败**
 
@@ -493,7 +489,7 @@ DSL 不是独立业务语言，也不是必须采用的架构前提。应与普�
 
 ### 7.7 测试方式
 
-Feature 是业务验收规格；Kotlin 测试负责实现层验证；Playwright 负责真实 UI 验收。
+Kotlin/JUnit Given-When-Then 测试负责业务验收与实现验证；Playwright 负责真实 UI 验收。
 
 ### 7.8 元数据版本
 
@@ -526,10 +522,10 @@ Feature 是业务验收规格；Kotlin 测试负责实现层验证；Playwright 
 
 ### 8.4 可测试性
 
-- Feature 场景应可重复执行。
+- Kotlin/JUnit 业务验收测试应可重复执行。
 - 测试数据应由测试夹具创建。
 - 并发测试应能复现。
-- 测试报告应定位到 Feature、Scenario、Step 和业务对象。
+- 测试报告应定位到测试类、测试方法、断言和业务对象。
 
 ### 8.5 可演进性
 

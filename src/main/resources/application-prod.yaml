@@ -4,3 +4,7 @@ server:
 database:
   host: 127.0.0.1
   port: 5432
+
+schema:
+  flyway-mode: validate
+  sync-mode: validate

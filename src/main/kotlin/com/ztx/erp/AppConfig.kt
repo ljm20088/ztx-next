@@ -12,6 +12,8 @@ data class AppConfig(
     val databaseName: String,
     val databaseUser: String,
     val databasePassword: String,
+    val flywayMode: String,
+    val schemaSyncMode: String,
 ) {
     companion object {
         fun load(): AppConfig = load(System.getenv())
@@ -28,6 +30,7 @@ data class AppConfig(
             val application = mergeSections(section(defaults, "application"), section(profileConfig, "application"))
             val server = mergeSections(section(defaults, "server"), section(profileConfig, "server"))
             val database = mergeSections(section(defaults, "database"), section(profileConfig, "database"))
+            val schema = mergeSections(section(defaults, "schema"), section(profileConfig, "schema"))
 
             // 环境变量覆盖集中在配置入口，业务代码不直接读取进程环境。
             fun configured(
@@ -45,7 +48,12 @@ data class AppConfig(
                 databaseName = configured("POSTGRES_DB", database["name"]),
                 databaseUser = configured("POSTGRES_USER", database["user"]),
                 databasePassword = configured("POSTGRES_PASSWORD", database["password"]),
-            )
+                flywayMode = configured("ZTX_FLYWAY_MODE", schema["flyway-mode"] ?: if (profile == "prod") "validate" else "migrate"),
+                schemaSyncMode = configured("ZTX_SCHEMA_SYNC_MODE", schema["sync-mode"] ?: if (profile == "prod") "validate" else "apply"),
+            ).also { config ->
+                require(config.flywayMode in setOf("migrate", "validate")) { "ZTX_FLYWAY_MODE 只能是 migrate 或 validate" }
+                require(config.schemaSyncMode in setOf("apply", "validate", "plan")) { "ZTX_SCHEMA_SYNC_MODE 只能是 apply、validate 或 plan" }
+            }
         }
 
         private fun readYaml(path: String): Map<String, Any> {

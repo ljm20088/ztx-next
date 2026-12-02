@@ -2,15 +2,96 @@
   "doctype": "Purchase Order",
   "name": "purchase_order",
   "version": 1,
+  "module": "purchase",
+  "table": "pur.purchase_order",
   "label": "采购订单",
-  "fields": [
-    { "name": "supplier", "label": "供应商", "type": "Link", "required": true, "target": "Supplier" },
-    { "name": "order_date", "label": "采购日期", "type": "Date", "required": true },
-    { "name": "delivery_date", "label": "要求交货日期", "type": "Date" },
-    { "name": "currency", "label": "币种", "type": "Link", "required": true, "target": "Currency" },
-    { "name": "status", "label": "状态", "type": "Select", "options": ["Draft", "Submitted", "Closed", "Cancelled"] }
+  "referenceTargets": [
+    "Supplier",
+    "Currency",
+    "Item",
+    "Unit"
   ],
-  "children": [
-    { "name": "items", "label": "采购明细", "type": "Table", "target": "Purchase Order Line" }
-  ]
+  "fields": [
+    {
+      "name": "supplier",
+      "label": "供应商",
+      "type": "Link",
+      "required": true,
+      "target": "Supplier"
+    },
+    {
+      "name": "order_date",
+      "label": "采购日期",
+      "type": "Date",
+      "required": true
+    },
+    {
+      "name": "delivery_date",
+      "label": "要求交货日期",
+      "type": "Date"
+    },
+    {
+      "name": "currency",
+      "label": "币种",
+      "type": "Link",
+      "required": true,
+      "target": "Currency"
+    },
+    {
+      "name": "status",
+      "label": "状态",
+      "type": "Select",
+      "readOnly": true,
+      "options": [
+        "Draft",
+        "Submitted",
+        "Closed",
+        "Cancelled"
+      ]
+    },
+    {
+      "name": "total_amount",
+      "label": "订单总金额",
+      "type": "Money",
+      "readOnly": true
+    },
+    {
+      "name": "items",
+      "label": "采购明细",
+      "type": "Table",
+      "required": true,
+      "target": "purchase_order_item"
+    }
+  ],
+  "views": {
+    "list": {
+      "fields": [
+        "name",
+        "supplier",
+        "order_date",
+        "delivery_date",
+        "status",
+        "total_amount"
+      ]
+    },
+    "form": {
+      "sections": [
+        {
+          "label": "基本信息",
+          "fields": [
+            "supplier",
+            "order_date",
+            "delivery_date",
+            "currency"
+          ]
+        },
+        {
+          "label": "采购明细",
+          "fields": [
+            "items"
+          ]
+        }
+      ]
+    }
+  }
 }
