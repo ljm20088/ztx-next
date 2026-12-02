@@ -125,14 +125,14 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.getByRole('option', { name: 'EA' }).click()
   await detailInputs.nth(3).fill('12.5')
 
-  await page.locator('footer.sticky').getByRole('button', { name: '保存' }).click()
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page).toHaveURL(new RegExp('/developer/documents/purchase_order/' + documentId))
   expect(saved?.supplier).toBe('supplier-id')
   expect(saved?.version).toBe(1)
 
   await page.getByLabel('采购日期').fill('2026-12-02')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存', exact: true }).click()
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   expect(saved?.version).toBe(2)
   expect(saved?.order_date).toBe('2026-12-02')
