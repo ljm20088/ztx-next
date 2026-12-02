@@ -198,7 +198,7 @@ class MetadataRegistry private constructor(
                 table = json.getString("table") ?: throw MetadataException("缺少主表映射", "table"),
                 fields = fields,
                 children = children,
-                listFields = listFields.distinct(),
+                listFields = (listFields.ifEmpty { fields.map { it.name } }).distinct(),
                 displayField = json.getString("displayField"),
                 module = json.getString("module") ?: "",
                 isChild = json.getBoolean("isChild") ?: false,

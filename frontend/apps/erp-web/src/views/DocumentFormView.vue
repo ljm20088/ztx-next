@@ -237,10 +237,15 @@ function fieldError(path: string) {
 }
 function cleanRows(field: RuntimeField, value: unknown) {
   if (!Array.isArray(value)) return []
-  const allowed = new Set(['id', 'line_no', ...(field.childFields ?? []).filter(child => !child.readOnly).map(child => child.name)])
+  const childFields = (field.childFields ?? []).filter(child => !child.readOnly)
+  const allowed = new Set(['id', 'line_no', ...childFields.map(child => child.name)])
   return value.map(rowValue => {
     const row = rowValue as DocumentData
-    return Object.fromEntries(Object.entries(row).filter(([key]) => allowed.has(key)))
+    const payload = Object.fromEntries(Object.entries(row).filter(([key]) => allowed.has(key)))
+    for (const child of childFields) {
+      if (payload[child.name] === '' && !child.required) payload[child.name] = null
+    }
+    return payload
   })
 }
 function preparePayload() {
@@ -248,7 +253,10 @@ function preparePayload() {
   for (const field of definition.value?.fields ?? []) {
     if (field.readOnly) continue
     if (field.type === 'table') payload[field.name] = cleanRows(field, document[field.name])
-    else payload[field.name] = document[field.name]
+    else {
+      const value = document[field.name]
+      payload[field.name] = value === '' && !field.required ? null : value
+    }
   }
   if (documentId.value && Number.isInteger(document.version)) payload.version = document.version
   return payload
@@ -318,6 +326,12 @@ function lineAmount(row: DocumentData) {
   const amount = (Number(row.quantity) || 0) * (Number(row.unit_price) || 0)
   return amount.toFixed(2)
 }
+function detailFieldValue(row: DocumentData, field: RuntimeField) {
+  if (field.name === 'amount') return lineAmount(row)
+  if (field.name === 'received_quantity') return row[field.name] ?? '0'
+  if (field.name === 'remaining_quantity') return row[field.name] ?? row.quantity ?? ''
+  return row[field.name] ?? ''
+}
 watch([doctype, documentId], () => {
   if (skipNextRouteLoad) {
     skipNextRouteLoad = false
@@ -384,7 +398,6 @@ onActivated(() => { void load() })
                   <tr class="border-b border-ztx-border">
                     <th class="w-10 px-2 py-2">#</th>
                     <th v-for="child in field.childFields ?? []" :key="child.name" class="px-2 py-2">{{ child.label || child.name }}</th>
-                    <th class="w-20 px-2 py-2 text-right">金额</th>
                     <th class="w-14 px-2 py-2" />
                   </tr>
                 </thead>
@@ -394,7 +407,7 @@ onActivated(() => { void load() })
                     <td v-for="(child, childIndex) in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-1.5 align-top">
                       <ZLinkSelect v-if="child.type === 'link' && child.target"
                         :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
-                        :model-value="String(row[child.name] ?? '')"
+                        :model-value="String(detailFieldValue(row, child))"
                         :display-value="childLinkDisplay(field.name, row, Number(rowIndex), child)"
                         :options="linkOptions[childLinkKey(field.name, Number(rowIndex), child.name)] ?? []"
                         :loading="linkLoading[childLinkKey(field.name, Number(rowIndex), child.name)]"
@@ -422,19 +435,18 @@ onActivated(() => { void load() })
                         {{ fieldError(field.name + '[' + rowIndex + '].' + child.name) }}
                       </small>
                     </td>
-                    <td class="px-2 py-2 text-right tabular-nums">{{ lineAmount(row) }}</td>
                     <td class="px-2 py-2 text-right">
                       <button type="button" class="text-ztx-danger disabled:opacity-40" :disabled="busy || field.readOnly || !editable"
                         @click="removeDetailRow(field, Number(rowIndex))">删除</button>
                     </td>
                   </tr>
                   <tr v-if="detailRows(field).length === 0">
-                    <td :colspan="(field.childFields?.length ?? 0) + 3" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加采购明细</td>
+                    <td :colspan="(field.childFields?.length ?? 0) + 2" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加采购明细</td>
                   </tr>
                 </tbody>
                 <tfoot>
                   <tr class="bg-ztx-surface-soft font-semibold">
-                    <td :colspan="(field.childFields?.length ?? 0) + 2" class="px-3 py-2 text-right">明细合计</td>
+                    <td :colspan="field.childFields?.length ?? 0" class="px-3 py-2 text-right">明细合计</td>
                     <td class="px-2 py-2 text-right tabular-nums">{{ totalPreview }}</td>
                     <td />
                   </tr>
