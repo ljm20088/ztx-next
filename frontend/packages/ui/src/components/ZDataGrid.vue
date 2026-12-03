@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type CSSProperties } from 'vue'
 import {
   FlexRender,
   functionalUpdate,
@@ -97,7 +97,7 @@ function toggleRow(rowId: string, event: Event) {
 function togglePage(event: Event) {
   table.toggleAllPageRowsSelected((event.target as HTMLInputElement).checked)
 }
-function pinnedStyle(columnId: string, header: boolean) {
+function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefined {
   const index = props.pinnedColumns.indexOf(columnId)
   if (index < 0) return undefined
   const left = 36 + props.pinnedColumns.slice(0, index)
@@ -106,7 +106,7 @@ function pinnedStyle(columnId: string, header: boolean) {
     position: 'sticky',
     left: left + 'px',
     zIndex: header ? 20 : 10,
-    background: header ? 'var(--ztx-surface-soft)' : 'var(--ztx-surface)',
+    background: header ? 'var(--ztx-surface-soft)' : 'inherit',
   }
 }
 </script>
@@ -179,7 +179,7 @@ function pinnedStyle(columnId: string, header: boolean) {
             :key="row.id"
             class="h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 hover:bg-ztx-surface-warm"
           >
-            <td class="sticky left-0 z-10 bg-ztx-surface px-ztx-grid-cell-x py-ztx-grid-cell-y">
+            <td class="sticky left-0 z-10 bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
               <input
                 type="checkbox"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"

@@ -87,7 +87,6 @@ describe('ZTX 数据表格', () => {
     expect(wrapper.text()).toContain('共 1 条')
   })
 
-  // 场景：列表表格应通过 TanStack Table 提供排序、分页和行选择。
   // 场景：普通数据行只提供悬停反馈，不因单击或双击整行而跳转。
   it('普通单元格行不触发行级导航', async () => {
     // Given 数据表格显示普通记录
@@ -111,6 +110,7 @@ describe('ZTX 数据表格', () => {
     expect(wrapper.find('th[data-column-id="supplier"]').attributes('style')).toContain('position: sticky')
   })
 
+  // 场景：列表表格应通过 TanStack Table 提供排序、分页和行选择。
   it('使用表格模型处理排序、分页与选择计数', async () => {
     // Given 列表有两条记录且每页只显示一条
     const wrapper = mount(ZDataGrid, {
