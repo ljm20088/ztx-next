@@ -15,11 +15,27 @@ export interface RuntimeSection {
   fields: string[]
 }
 
+export interface RuntimeListColumn {
+  field: string
+  width?: number
+  minWidth?: number
+  maxWidth?: number
+  pinned?: boolean
+}
+
 export interface RuntimeDefinition {
   doctype: string
   label?: string
   fields: RuntimeField[]
-  list: { columns: string[]; filters: string[]; sort: string[]; search: string[] }
+  list: {
+    columns: string[]
+    primaryField?: string
+    pinnedColumns: string[]
+    columnOptions: Record<string, RuntimeListColumn>
+    filters: string[]
+    sort: string[]
+    search: string[]
+  }
   form: { fields: string[]; sections: RuntimeSection[] }
 }
 
@@ -75,7 +91,23 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const list = views.list && typeof views.list === 'object' ? views.list as Record<string, unknown> : {}
   const form = views.form && typeof views.form === 'object' ? views.form as Record<string, unknown> : {}
   const rawSections = Array.isArray(form.sections) ? form.sections as Record<string, unknown>[] : []
-  const listColumns = fieldNames(list.fields, fields.map(field => field.name))
+  const rawListFields = Array.isArray(list.fields) ? list.fields : []
+  const listColumns = fieldNames(rawListFields, fields.map(field => field.name))
+  const columnOptions: Record<string, RuntimeListColumn> = {}
+  for (const item of rawListFields) {
+    if (!item || typeof item !== 'object' || !('field' in item)) continue
+    const option = item as Record<string, unknown>
+    const field = String(option.field)
+    columnOptions[field] = {
+      field,
+      width: typeof option.width === 'number' ? option.width : undefined,
+      minWidth: typeof option.minWidth === 'number' ? option.minWidth : undefined,
+      maxWidth: typeof option.maxWidth === 'number' ? option.maxWidth : undefined,
+      pinned: option.pinned === true,
+    }
+  }
+  const pinnedColumns = fieldNames(list.pinnedColumns,
+    rawListFields.filter(item => !!item && typeof item === 'object' && (item as Record<string, unknown>).pinned === true))
   if (listColumns.includes('name') && !fields.some(field => field.name === 'name')) {
     fields.unshift({ name: 'name', label: '单据编号', type: 'input', readOnly: true })
   }
@@ -90,6 +122,9 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
     fields,
     list: {
       columns: listColumns,
+      primaryField: typeof list.primaryField === 'string' ? list.primaryField : undefined,
+      pinnedColumns,
+      columnOptions,
       filters: fieldNames(list.filters, listColumns),
       sort: fieldNames(list.sort, listColumns),
       search: fieldNames(list.search, listColumns),
