@@ -1,3 +1,11 @@
+export interface RuntimeCalculation {
+  operation: 'multiply' | 'sum'
+  fields?: string[]
+  table?: string
+  field?: string
+  precision?: number
+}
+
 export interface RuntimeField {
   name: string
   label?: string
@@ -8,6 +16,7 @@ export interface RuntimeField {
   defaultValue?: unknown
   options?: string[]
   childFields?: RuntimeField[]
+  calculation?: RuntimeCalculation
 }
 
 export interface RuntimeSection {
@@ -53,6 +62,28 @@ function runtimeFieldType(value: unknown): string {
   }
 }
 
+function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as Record<string, unknown>
+  if (raw.operation === 'multiply' && Array.isArray(raw.fields) && raw.fields.length >= 2 &&
+      raw.fields.every(field => typeof field === 'string')) {
+    return {
+      operation: 'multiply',
+      fields: raw.fields as string[],
+      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(8, raw.precision)) : 2,
+    }
+  }
+  if (raw.operation === 'sum' && typeof raw.table === 'string' && typeof raw.field === 'string') {
+    return {
+      operation: 'sum',
+      table: raw.table,
+      field: raw.field,
+      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(8, raw.precision)) : 2,
+    }
+  }
+  return undefined
+}
+
 function normalizeField(value: Record<string, unknown>, childFields?: unknown[]): RuntimeField {
   return {
     name: String(value.name ?? ''),
@@ -64,6 +95,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
     childFields: childFields?.map(child => normalizeField(child as Record<string, unknown>)),
+    calculation: normalizeCalculation(value.calculation),
   }
 }
 
