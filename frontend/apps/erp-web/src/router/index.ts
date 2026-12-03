@@ -1,18 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import WorkspaceHome from '../../features/workspace/WorkspaceHome.vue'
-import PlaceholderView from '../../features/system/PlaceholderView.vue'
-import PlatformLogin from '../../features/platform/PlatformLogin.vue'
-import PlatformAdmin from '../../features/platform/PlatformAdmin.vue'
-import TenantManagement from '../../features/platform/TenantManagement.vue'
-import TenantLogin from '../../features/tenant/TenantLogin.vue'
-import PlatformOperations from '../../features/platform/PlatformOperations.vue'
-import PlatformAudit from '../../features/platform/PlatformAudit.vue'
-import TenantAccount from '../../features/tenant/TenantAccount.vue'
-import TenantOrganization from '../../features/tenant/TenantOrganization.vue'
-import MetadataDesigner from '../../features/metadata/MetadataDesigner.vue'
-import ListView from '../../runtime/document/views/ListView.vue'
-import FormView from '../../runtime/document/views/FormView.vue'
-import ReportView from '../../features/reports/ReportView.vue'
+import WorkspaceHome from '../features/workspace/WorkspaceHome.vue'
+import PlaceholderView from '../features/system/PlaceholderView.vue'
+import PlatformLogin from '../features/platform/PlatformLogin.vue'
+import PlatformAdmin from '../features/platform/PlatformAdmin.vue'
+import TenantManagement from '../features/platform/TenantManagement.vue'
+import TenantLogin from '../features/tenant/TenantLogin.vue'
+import PlatformOperations from '../features/platform/PlatformOperations.vue'
+import PlatformAudit from '../features/platform/PlatformAudit.vue'
+import TenantAccount from '../features/tenant/TenantAccount.vue'
+import TenantOrganization from '../features/tenant/TenantOrganization.vue'
+import MetadataDesigner from '../features/metadata/MetadataDesigner.vue'
+import ListView from '../runtime/document/views/ListView.vue'
+import FormView from '../runtime/document/views/FormView.vue'
+import ReportView from '../features/reports/ReportView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -38,4 +38,3 @@ export const router = createRouter({
     { path: '/:pathMatch(.*)*', redirect: '/workspace' },
   ],
 })
-
