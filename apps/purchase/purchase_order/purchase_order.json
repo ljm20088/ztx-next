@@ -81,6 +81,9 @@
       ]
     },
     "form": {
+      "statusField": "status",
+      "editableValues": ["Draft"],
+      "statusLabels": { "Draft": "草稿", "Submitted": "已提交", "Closed": "已关闭", "Cancelled": "已取消" },
       "sections": [
         {
           "label": "基本信息",
