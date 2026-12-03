@@ -2,9 +2,9 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import { router } from './router'
-import { reportUnexpectedError } from './feedback'
+import { reportUnexpectedError } from '../shared/feedback'
 import '@ztx/design-tokens/theme.css'
-import './styles.css'
+import '../styles/styles.css'
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)

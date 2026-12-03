@@ -3,10 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ZBell, ZChevronRight, ZCommand, ZMaximize2, ZUserRound, ZX, ZIconButton } from '@ztx/ui'
 import { menuModules, platformMenuModules, findFeature } from './navigation/menu'
-import { useWorkspaceStore } from './stores/workspace'
-import { dismissErrorNotice, useErrorFeedback } from './feedback'
+import { useWorkspaceStore } from './workspace/workspace'
+import { dismissErrorNotice, useErrorFeedback } from '../shared/feedback'
 const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore(),errorFeedback=useErrorFeedback()
-const isAuthRoute=computed(()=>route.path==='/'||route.path==='/tenant/login'||route.path==='/platform/login')
 const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&route.path!='/platform/login')
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
@@ -156,7 +155,7 @@ onMounted(()=>{isTouch.value=window.matchMedia('(pointer: coarse)').matches;wind
 onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEventListener('keydown',onGlobalKeydown)})
 </script>
 <template>
-  <div v-if="!isAuthRoute" class="ztx-shell h-screen overflow-hidden bg-ztx-page font-sans text-ztx-text">
+  <div class="ztx-shell h-screen overflow-hidden bg-ztx-page font-sans text-ztx-text">
     <header class="workspace-header sticky top-0 z-30 flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3.5">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0 max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <div class="brand-mark grid size-[26px] place-items-center rounded-[6px] bg-ztx-primary text-ztx-on-primary">
@@ -344,7 +343,6 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
       </main>
     </div>
   </div>
-  <RouterView v-else />
   <div v-if="errorFeedback.notice" class="fixed bottom-4 right-4 z-[100] w-[min(440px,calc(100vw-2rem))] rounded-ztx-md border border-ztx-danger/30 bg-ztx-surface p-3 shadow-[var(--ztx-shadow-popover)]" role="alert" aria-live="assertive">
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1">

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, h, onActivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useWorkspaceStore } from '../stores/workspace'
+import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { ZButton, ZDataGrid, ZIconButton } from '@ztx/ui'
 import { ArrowUpDown, Download, Filter, MoreHorizontal, Plus, RefreshCw } from 'lucide-vue-next'
-import { formatApiError } from '../api'
-import { documentClient, type DocumentRecord } from '../runtime/document-client'
-import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../runtime/metadata'
+import { formatApiError } from '../../../shared/api'
+import { documentClient, type DocumentRecord } from '../document-client'
+import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 
 const route = useRoute()
 const router = useRouter()

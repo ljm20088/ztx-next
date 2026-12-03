@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZFormField, ZInput, ZTable } from '@ztx/ui'
-import { ApiRequestError, formatApiError, requestJson } from '../api'
+import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
 
 type Tenant = { id: string; code: string; name: string; status: 'PENDING'|'PROVISIONING'|'ACTIVE'|'INACTIVE'|'FAILED'; databaseName: string; lastError: string|null }
 const router=useRouter()

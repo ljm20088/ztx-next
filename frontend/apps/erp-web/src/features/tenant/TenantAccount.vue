@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZFormField, ZInput } from '@ztx/ui'
-import { ApiRequestError, formatApiError, requestJson } from '../api'
+import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
 const router=useRouter()
 const oldPassword=ref(''),newPassword=ref(''),confirmPassword=ref(''),message=ref(''),error=ref(''),busy=ref(false)
 async function updatePassword(){

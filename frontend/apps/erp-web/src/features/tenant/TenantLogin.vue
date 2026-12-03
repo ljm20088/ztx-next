@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZFormField, ZInput } from '@ztx/ui'
-import { requestJson, formatApiError } from '../api'
+import { requestJson, formatApiError } from '../../shared/api'
 
 const route=useRoute(),router=useRouter()
 const mode=ref<'login'|'setup'>('login')

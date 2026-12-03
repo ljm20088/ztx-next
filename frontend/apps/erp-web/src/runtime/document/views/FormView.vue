@@ -2,11 +2,11 @@
 import { computed, nextTick, onActivated, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZFormField, ZInput, ZLinkSelect, type ZLinkOption } from '@ztx/ui'
-import { ApiRequestError, formatApiError } from '../api'
-import { useWorkspaceStore } from '../stores/workspace'
-import { documentClient, type DocumentRecord } from '../runtime/document-client'
-import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../runtime/metadata'
-import { calculatedFieldValue } from '../runtime/field-calculation'
+import { ApiRequestError, formatApiError } from '../../../shared/api'
+import { useWorkspaceStore } from '../../../shell/workspace/workspace'
+import { documentClient, type DocumentRecord } from '../document-client'
+import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { calculatedFieldValue } from '../field-calculation'
 
 type DocumentData = Record<string, unknown>
 type FormSection = { label: string; fields: RuntimeField[] }
