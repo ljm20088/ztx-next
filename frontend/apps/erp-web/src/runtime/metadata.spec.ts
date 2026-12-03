@@ -47,7 +47,7 @@ describe('normalizeMetadata', () => {
     expect(result.form.sections.map(section => section.label)).toEqual(['基本信息', '采购明细'])
     expect(result.form.sections[1]?.fields).toEqual(['items'])
     expect(result.fields[0]?.target).toBe('Supplier')
-    expect(result.fields.map(field => field.type)).toEqual(['link', 'date', 'table'])
+    expect(result.fields.map(field => field.type)).toEqual(['link', 'date', 'table', 'money'])
     expect(result.fields[0]?.required).toBe(true)
     expect(result.fields[2]?.childFields?.map(field => field.type)).toEqual(['quantity', 'money', 'money'])
     expect(result.fields[2]?.childFields?.[2]?.calculation).toEqual({ operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 })
