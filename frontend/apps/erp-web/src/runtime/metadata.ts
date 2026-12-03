@@ -45,7 +45,7 @@ export interface RuntimeDefinition {
     sort: string[]
     search: string[]
   }
-  form: { fields: string[]; sections: RuntimeSection[] }
+  form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[]; statusLabels: Record<string, string> }
 }
 
 function runtimeFieldType(value: unknown): string {
@@ -163,6 +163,12 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
       sort: fieldNames(list.sort, listColumns),
       search: fieldNames(list.search, listColumns),
     },
-    form: { fields: formFields, sections },
+    form: {
+      fields: formFields,
+      sections,
+      statusField: typeof form.statusField === 'string' ? form.statusField : undefined,
+      editableValues: fieldNames(form.editableValues),
+      statusLabels: form.statusLabels && typeof form.statusLabels === 'object' ? form.statusLabels as Record<string, string> : {},
+    },
   }
 }
