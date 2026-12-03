@@ -37,27 +37,47 @@ const visibleFields = computed(() => {
   const names = definition.value?.list.columns ?? []
   return names.map(name => all.find(field => field.name === name)).filter((field): field is RuntimeField => !!field)
 })
-const columns = computed(() => visibleFields.value.map(field => ({
-  id: field.name,
-  accessorFn: (row: DocumentRecord) => row[field.name + '_display'] ?? row[field.name] ?? '',
-  header: field.label || field.name,
-  size: field.name === 'name' ? 190 : field.name === 'supplier' ? 240 : field.name.includes('date') ? 140 : field.name === 'status' ? 120 : field.name === 'total_amount' ? 160 : 180,
-  minSize: field.name === 'name' ? 150 : field.name === 'supplier' ? 180 : 100,
-  maxSize: 520,
-  enableSorting: false,
-  cell: field.name === 'name' ? ({ row }: { row: { original: DocumentRecord } }) => {
-    const value = String(row.original[field.name + '_display'] ?? row.original[field.name] ?? '')
-    return row.original.id
-      ? h('button', { type: 'button', class: 'font-medium text-ztx-primary-strong hover:underline', onClick: () => openDocument(row.original) }, value)
-      : value
-  } : field.name === 'supplier' ? ({ row }: { row: { original: DocumentRecord } }) => {
-    const supplierId = row.original.supplier
-    const value = String(row.original.supplier_display ?? supplierId ?? '')
-    return supplierId
-      ? h('button', { type: 'button', class: 'text-ztx-primary-strong hover:underline', onClick: () => openSupplier(row.original) }, value)
-      : value
-  } : undefined,
-})))
+function defaultColumnWidth(field: RuntimeField) {
+  const widths: Record<string, number> = {
+    date: 140,
+    select: 128,
+    money: 160,
+    quantity: 132,
+    decimal: 132,
+    link: 220,
+    table: 200,
+    input: 180,
+  }
+  return widths[field.type] ?? 180
+}
+
+const columns = computed(() => visibleFields.value.map(field => {
+  const option = definition.value?.list.columnOptions[field.name]
+  const isPrimary = definition.value?.list.primaryField === field.name
+  const canNavigate = isPrimary || (field.type === 'link' && !!field.target)
+  return {
+    id: field.name,
+    accessorFn: (row: DocumentRecord) => row[field.name + '_display'] ?? row[field.name] ?? '',
+    header: field.label || field.name,
+    size: option?.width ?? defaultColumnWidth(field),
+    minSize: option?.minWidth ?? (field.type === 'link' ? 160 : 100),
+    maxSize: option?.maxWidth ?? 520,
+    enableSorting: false,
+    cell: canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
+      const record = row.original
+      const targetDoctype = isPrimary ? doctype.value : field.target
+      const targetId = isPrimary ? record.id : record[field.name]
+      const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
+      return targetDoctype && typeof targetId === 'string' && targetId
+        ? h('button', {
+            type: 'button',
+            class: 'text-ztx-primary-strong hover:underline',
+            onClick: () => openDocument(targetDoctype, targetId),
+          }, value)
+        : value
+    } : undefined,
+  }
+}))
 
 async function load() {
   const generation = ++loadGeneration
@@ -111,13 +131,8 @@ function nextPage() {
     void load()
   }
 }
-function openDocument(row: DocumentRecord) {
-  if (!row.id) return
-  void router.push('/developer/documents/' + encodeURIComponent(doctype.value) + '/' + encodeURIComponent(row.id))
-}
-function openSupplier(row: DocumentRecord) {
-  if (typeof row.supplier !== 'string' || !row.supplier) return
-  void router.push('/developer/documents/supplier/' + encodeURIComponent(row.supplier))
+function openDocument(targetDoctype: string, id: string) {
+  void router.push('/developer/documents/' + encodeURIComponent(targetDoctype) + '/' + encodeURIComponent(id))
 }
 
 function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
@@ -245,7 +260,7 @@ onActivated(() => { void load() })
     </div>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
-      :storage-key="gridStorageKey" :pinned-columns="doctype === 'purchase_order' ? ['name', 'supplier'] : []"
+      :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []"
       @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
 
     <footer class="flex flex-wrap items-center justify-between gap-3 text-ztx-caption text-ztx-muted">
