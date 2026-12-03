@@ -7,6 +7,7 @@ export function evaluateFieldCalculation(
   calculation: RuntimeCalculation,
   document: DocumentData,
   row?: DocumentData,
+  tableFields: RuntimeField[] = [],
 ): string {
   const precision = calculation.precision ?? 2
   if (calculation.operation === 'multiply') {
@@ -19,8 +20,13 @@ export function evaluateFieldCalculation(
   if (calculation.operation === 'sum') {
     const rows = document[calculation.table ?? '']
     const value = Array.isArray(rows)
-      ? rows.reduce((total, item) => {
-          const operand = Number((item as DocumentData)[calculation.field ?? ''])
+      ? rows.reduce((total, itemValue) => {
+          const item = itemValue as DocumentData
+          const childField = tableFields.find(field => field.name === calculation.field)
+          const rawValue = childField?.calculation
+            ? evaluateFieldCalculation(childField.calculation, document, item, childField.childFields ?? [])
+            : item[calculation.field ?? '']
+          const operand = Number(rawValue)
           return total + (Number.isFinite(operand) ? operand : 0)
         }, 0)
       : 0
@@ -29,6 +35,13 @@ export function evaluateFieldCalculation(
   return ''
 }
 
-export function calculatedFieldValue(field: RuntimeField, document: DocumentData, row?: DocumentData): unknown {
-  return field.calculation ? evaluateFieldCalculation(field.calculation, document, row) : row?.[field.name] ?? document[field.name] ?? ''
+export function calculatedFieldValue(
+  field: RuntimeField,
+  document: DocumentData,
+  row?: DocumentData,
+  fields: RuntimeField[] = [],
+): unknown {
+  if (!field.calculation) return row?.[field.name] ?? document[field.name] ?? ''
+  const tableFields = fields.find(candidate => candidate.name === field.calculation?.table)?.childFields ?? []
+  return evaluateFieldCalculation(field.calculation, document, row, tableFields)
 }
