@@ -4,6 +4,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   const metadata = {
     doctype: 'Purchase Order',
     name: 'purchase_order',
+    label: '采购订单',
     version: 1,
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier' },
@@ -11,7 +12,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       { name: 'delivery_date', label: '要求交货日期', type: 'Date' },
       { name: 'currency', label: '币种', type: 'Link', required: true, target: 'Currency' },
       { name: 'status', label: '状态', type: 'Select', readOnly: true, options: ['Draft', 'Submitted'] },
-      { name: 'total_amount', label: '订单总金额', type: 'Money', readOnly: true },
+      { name: 'total_amount', label: '订单总金额', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'amount', precision: 2 } },
       { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
     ],
     children: [{
@@ -22,7 +23,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
         { name: 'quantity', label: '数量', type: 'Quantity', required: true },
         { name: 'unit', label: '单位', type: 'Link', target: 'Unit' },
         { name: 'unit_price', label: '单价', type: 'Money', required: true },
-        { name: 'amount', label: '金额', type: 'Money', readOnly: true },
+        { name: 'amount', label: '金额', type: 'Money', readOnly: true, calculation: { operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 } },
       ],
     }],
     views: {
