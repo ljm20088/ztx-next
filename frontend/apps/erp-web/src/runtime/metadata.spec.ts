@@ -29,7 +29,7 @@ describe('normalizeMetadata', () => {
           primaryField: 'supplier',
           pinnedColumns: ['supplier'],
         },
-        form: { sections: [
+        form: { statusField: 'document_state', editableValues: ['Open'], statusLabels: { Open: '进行中' }, sections: [
           { label: '基本信息', fields: ['supplier', 'order_date'] },
           { label: '采购明细', fields: ['items'] },
         ] },
@@ -46,6 +46,9 @@ describe('normalizeMetadata', () => {
     expect(result.form.fields).toEqual(['supplier', 'order_date', 'items'])
     expect(result.form.sections.map(section => section.label)).toEqual(['基本信息', '采购明细'])
     expect(result.form.sections[1]?.fields).toEqual(['items'])
+    expect(result.form.statusField).toBe('document_state')
+    expect(result.form.editableValues).toEqual(['Open'])
+    expect(result.form.statusLabels.Open).toBe('进行中')
     expect(result.fields[0]?.target).toBe('Supplier')
     expect(result.fields.map(field => field.type)).toEqual(['link', 'date', 'table', 'money'])
     expect(result.fields[0]?.required).toBe(true)
