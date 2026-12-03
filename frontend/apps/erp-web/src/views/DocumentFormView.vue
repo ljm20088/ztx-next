@@ -138,7 +138,7 @@ async function load() {
   busy.value = true
   error.value = ''
   conflict.value = false
-  message.value = route.query.saved === '1' ? `${definition.value.label || identity.doctype}已保存` : ''
+  message.value = route.query.saved === '1' ? `${definition.value?.label || identity.doctype}已保存` : ''
   try {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
