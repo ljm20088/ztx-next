@@ -9,6 +9,7 @@ describe('normalizeMetadata', () => {
         { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier' },
         { name: 'order_date', label: '采购日期', type: 'Date' },
         { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
+        { name: 'grand_total', label: '合计', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'line_total', precision: 2 } },
       ],
       children: [{
         doctype: 'Purchase Order Item',
@@ -16,6 +17,7 @@ describe('normalizeMetadata', () => {
         fields: [
           { name: 'quantity', label: '数量', type: 'Quantity', required: true },
           { name: 'unit_price', label: '单价', type: 'Money' },
+          { name: 'line_total', label: '行金额', type: 'Money', readOnly: true, calculation: { operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 } },
         ],
       }],
       views: {
@@ -47,6 +49,8 @@ describe('normalizeMetadata', () => {
     expect(result.fields[0]?.target).toBe('Supplier')
     expect(result.fields.map(field => field.type)).toEqual(['link', 'date', 'table'])
     expect(result.fields[0]?.required).toBe(true)
-    expect(result.fields[2]?.childFields?.map(field => field.type)).toEqual(['quantity', 'money'])
+    expect(result.fields[2]?.childFields?.map(field => field.type)).toEqual(['quantity', 'money', 'money'])
+    expect(result.fields[2]?.childFields?.[2]?.calculation).toEqual({ operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 })
+    expect(result.fields[3]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2 })
   })
 })
