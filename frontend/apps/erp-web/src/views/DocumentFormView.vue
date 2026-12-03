@@ -32,8 +32,15 @@ const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels }))
 const isDirty = computed(() => savedSnapshot.value !== '' && savedSnapshot.value !== currentSnapshot.value)
 const doctype = computed(() => String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
-const status = computed(() => String(document.status ?? 'Draft'))
-const editable = computed(() => !documentId.value || status.value === 'Draft')
+const status = computed(() => {
+  const field = definition.value?.form.statusField
+  return field ? String(document[field] ?? '') : ''
+})
+const statusLabel = computed(() => definition.value?.form.statusLabels[status.value] ?? status.value)
+const editable = computed(() =>
+  !documentId.value || !definition.value?.form.statusField ||
+  definition.value.form.editableValues.includes(status.value),
+)
 const formSections = computed<FormSection[]>(() => {
   if (!definition.value) return []
   const sections = definition.value.form.sections.length
@@ -359,7 +366,7 @@ onActivated(() => { void load() })
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
-        <span class="rounded-ztx-sm bg-ztx-surface-raised px-2 py-1 text-ztx-caption text-ztx-muted">{{ status === 'Draft' ? '草稿' : status }}</span>
+        <span class="rounded-ztx-sm bg-ztx-surface-raised px-2 py-1 text-ztx-caption text-ztx-muted">{{ statusLabel }}</span>
       </div>
       <span v-if="document.name" class="text-ztx-caption tabular-nums text-ztx-muted">{{ document.name }}</span>
     </div>
