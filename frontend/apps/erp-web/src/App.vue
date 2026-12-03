@@ -19,6 +19,8 @@ let openedByHover=false
 const activeMenuModules=computed(()=>isPlatformWorkspace.value?platformMenuModules:menuModules)
 const activeModule=computed(()=>activeMenuModules.value.find(item=>item.id===activeModuleId.value)??activeMenuModules.value[0]!)
 const activeCategory=computed(()=>activeModule.value.categories.find(item=>item.id===openCategoryId.value))
+const doctypeLabels:Record<string,string>={purchase_order:'采购订单',supplier:'供应商',item:'物料'}
+function businessDocLabel(value:unknown){const key=String(value??'');return doctypeLabels[key]??key.replaceAll('_',' ')}
 watch(navCollapsed,value=>localStorage.setItem('ztx-nav-collapsed',String(value)))
 watch(()=>route.fullPath,()=>{
  const path=route.path
@@ -30,9 +32,12 @@ watch(()=>route.fullPath,()=>{
  openCategoryId.value=modules[0]?.categories[0]?.id??null
  const feature=findFeature(path)
  // Tab 标题由路由壳层同步决定；异步表单请求不再修改工作区标签元数据。
+ const doctypeLabel=businessDocLabel(route.params.doctype)
  const title=route.name==='metadata-document'
-  ? `元数据单据 · ${String(route.params.doctype??'')} · ${route.params.id?String(route.params.id).slice(0,8):'新建'}`
-  : feature?.label??String(route.meta.title??'功能页面')
+  ? `${doctypeLabel} · ${route.params.id?String(route.params.id).slice(0,8):'新建'}`
+  : route.name==='metadata-list'
+    ? doctypeLabel
+    : feature?.label??String(route.meta.title??'功能页面')
  workspace.openTab({
   path,
   title,
@@ -151,7 +156,7 @@ onMounted(()=>{isTouch.value=window.matchMedia('(pointer: coarse)').matches;wind
 onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEventListener('keydown',onGlobalKeydown)})
 </script>
 <template>
-  <div v-if="!isAuthRoute" class="ztx-shell min-h-screen bg-ztx-page font-sans text-ztx-text">
+  <div v-if="!isAuthRoute" class="ztx-shell h-screen overflow-hidden bg-ztx-page font-sans text-ztx-text">
     <header class="workspace-header sticky top-0 z-30 flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3.5">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0 max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <div class="brand-mark grid size-[26px] place-items-center rounded-[6px] bg-ztx-primary text-ztx-on-primary">
@@ -212,10 +217,10 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
         </div>
       </div>
     </header>
-    <div class="workspace-body flex min-h-[calc(100vh-var(--ztx-topbar-height))]" :class="{ 'is-nav-collapsed': navCollapsed }">
+    <div class="workspace-body flex h-[calc(100vh-var(--ztx-topbar-height))] min-h-0 overflow-hidden" :class="{ 'is-nav-collapsed': navCollapsed }">
       <aside
         ref="navRoot"
-        class="ztx-sidebar relative z-20 flex min-h-[calc(100vh-var(--ztx-topbar-height))] w-ztx-sidebar shrink-0 flex-col border-r border-ztx-border bg-ztx-surface transition-[width,flex-basis] duration-200 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile"
+        class="ztx-sidebar relative z-20 flex h-full min-h-0 w-ztx-sidebar shrink-0 flex-col border-r border-ztx-border bg-ztx-surface transition-[width,flex-basis] duration-200 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile"
         :class="{ 'is-collapsed': navCollapsed, 'has-collapsed-menu': collapsedMenuOpen, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed': navCollapsed, 'max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }"
         aria-label="一级菜单"
         @pointerenter="clearCloseTimer"
@@ -330,7 +335,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
           </div>
         </Transition>
       </aside>
-      <main class="workspace-main flex min-w-0 flex-1 flex-col px-[26px] pt-4 max-[1050px]:px-[18px] max-[720px]:px-3 max-[720px]:pt-3">
+      <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[26px] pt-4 max-[1050px]:px-[18px] max-[720px]:px-3 max-[720px]:pt-3">
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
         <footer class="workspace-footer mt-auto flex justify-between gap-3 py-[15px] pb-3 text-ztx-caption text-ztx-muted max-[720px]:flex-col max-[720px]:items-start">
           <span>© 2026 ZTX · 制造业低代码 ERP 平台</span>

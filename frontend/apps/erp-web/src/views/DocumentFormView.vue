@@ -143,11 +143,14 @@ async function load() {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
+    const documentLabel = definition.value.label || identity.doctype
+    workspace.updateTabTitle(identity.path, identity.id ? `${documentLabel} · ${identity.id.slice(0, 8)}` : `${documentLabel} · 新建`)
     initializeDefaults()
     if (identity.id) {
       const loaded = await documentClient.get(identity.doctype, identity.id)
       if (!isCurrent(identity)) return
       Object.assign(document, loaded)
+      workspace.updateTabTitle(identity.path, `${documentLabel} · ${String(loaded.name ?? identity.id).slice(0, 24)}`)
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
     }

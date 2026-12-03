@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onActivated, ref, watch } from 'vue'
+import { computed, h, onActivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useWorkspaceStore } from '../stores/workspace'
 import { ZButton, ZDataGrid, ZIconButton } from '@ztx/ui'
 import { ArrowUpDown, Download, Filter, MoreHorizontal, Plus, RefreshCw } from 'lucide-vue-next'
 import { formatApiError } from '../api'
@@ -9,6 +10,7 @@ import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '..
 
 const route = useRoute()
 const router = useRouter()
+const workspace = useWorkspaceStore()
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
 const page = ref(1)
@@ -28,6 +30,7 @@ const sortOpen = ref(false)
 const moreOpen = ref(false)
 let loadGeneration = 0
 const doctype = computed(() => String(route.params.doctype ?? ''))
+const gridStorageKey = computed(() => `ztx:list-layout:${localStorage.getItem('ztx-current-user-id') ?? 'local'}:${doctype.value}`)
 
 const visibleFields = computed(() => {
   const all = definition.value?.fields ?? []
@@ -38,7 +41,22 @@ const columns = computed(() => visibleFields.value.map(field => ({
   id: field.name,
   accessorFn: (row: DocumentRecord) => row[field.name + '_display'] ?? row[field.name] ?? '',
   header: field.label || field.name,
+  size: field.name === 'name' ? 190 : field.name === 'supplier' ? 240 : field.name.includes('date') ? 140 : field.name === 'status' ? 120 : field.name === 'total_amount' ? 160 : 180,
+  minSize: field.name === 'name' ? 150 : field.name === 'supplier' ? 180 : 100,
+  maxSize: 520,
   enableSorting: false,
+  cell: field.name === 'name' ? ({ row }: { row: { original: DocumentRecord } }) => {
+    const value = String(row.original[field.name + '_display'] ?? row.original[field.name] ?? '')
+    return row.original.id
+      ? h('button', { type: 'button', class: 'font-medium text-ztx-primary-strong hover:underline', onClick: () => openDocument(row.original) }, value)
+      : value
+  } : field.name === 'supplier' ? ({ row }: { row: { original: DocumentRecord } }) => {
+    const supplierId = row.original.supplier
+    const value = String(row.original.supplier_display ?? supplierId ?? '')
+    return supplierId
+      ? h('button', { type: 'button', class: 'text-ztx-primary-strong hover:underline', onClick: () => openSupplier(row.original) }, value)
+      : value
+  } : undefined,
 })))
 
 async function load() {
@@ -54,6 +72,7 @@ async function load() {
       const meta = await documentClient.getMetadata(requestedDoctype)
       if (!isCurrentRequest()) return
       definition.value = normalizeMetadata(meta.metadata)
+      workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
       if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
       if (filterField.value && !definition.value.list.filters.includes(filterField.value)) filterField.value = ''
     }
@@ -95,6 +114,10 @@ function nextPage() {
 function openDocument(row: DocumentRecord) {
   if (!row.id) return
   void router.push('/developer/documents/' + encodeURIComponent(doctype.value) + '/' + encodeURIComponent(row.id))
+}
+function openSupplier(row: DocumentRecord) {
+  if (typeof row.supplier !== 'string' || !row.supplier) return
+  void router.push('/developer/documents/supplier/' + encodeURIComponent(row.supplier))
 }
 
 function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
@@ -138,7 +161,7 @@ onActivated(() => { void load() })
 </script>
 
 <template>
-  <section class="mx-auto flex w-full max-w-[1440px] flex-col gap-3 text-ztx-text">
+  <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex flex-wrap items-center gap-2">
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <label class="min-w-48 max-w-72 flex-1">
@@ -158,10 +181,9 @@ onActivated(() => { void load() })
         <ZIconButton label="排序" :disabled="busy" :expanded="sortOpen" @click="sortOpen = !sortOpen">
           <ArrowUpDown :size="16" />
         </ZIconButton>
-        <ZIconButton label="新建" button-class="bg-ztx-primary text-white hover:bg-ztx-primary-hover hover:text-white"
-          @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
-          <Plus :size="17" />
-        </ZIconButton>
+        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
+          <Plus :size="16" /> 新建
+        </ZButton>
         <ZIconButton v-if="selectedRows.length" :label="'批量导出 (' + selectedRows.length + ')'" :disabled="busy" @click="exportRows(selectedRows, 'selected')">
           <Download :size="16" />
         </ZIconButton>
@@ -222,8 +244,9 @@ onActivated(() => { void load() })
       <ZButton size="sm" :disabled="busy" @click="searchNow">应用排序</ZButton>
     </div>
 
-    <ZDataGrid :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
-      @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" @row-activate="openDocument" />
+    <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
+      :storage-key="gridStorageKey" :pinned-columns="doctype === 'purchase_order' ? ['name', 'supplier'] : []"
+      @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
 
     <footer class="flex flex-wrap items-center justify-between gap-3 text-ztx-caption text-ztx-muted">
       <span aria-live="polite">共 {{ total }} 条 · 当前页 {{ rows.length }} 条 · 已选 {{ selectedCount }} 条</span>

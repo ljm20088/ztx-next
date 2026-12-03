@@ -88,6 +88,29 @@ describe('ZTX 数据表格', () => {
   })
 
   // 场景：列表表格应通过 TanStack Table 提供排序、分页和行选择。
+  // 场景：普通数据行只提供悬停反馈，不因单击或双击整行而跳转。
+  it('普通单元格行不触发行级导航', async () => {
+    // Given 数据表格显示普通记录
+    const wrapper = mount(ZDataGrid, { props: { data: [{ name: '采购订单' }], columns: [{ accessorKey: 'name', header: '名称' }] } })
+    // When 用户单击并双击普通单元格
+    await wrapper.find('tbody tr').trigger('click')
+    await wrapper.find('tbody tr').trigger('dblclick')
+    // Then 表格不发出行导航事件，行仅保留悬停样式
+    expect(wrapper.emitted('row-activate')).toBeUndefined()
+    expect(wrapper.find('tbody tr').classes()).toContain('hover:bg-ztx-surface-warm')
+  })
+
+  // 场景：列表列宽可拖动调整，并按列表键保存到本地设置。
+  it('支持可调整列宽并提供持久化键', () => {
+    // Given 一个带列表设置键的数据表格
+    const wrapper = mount(ZDataGrid, { props: { storageKey: 'ztx:list-layout:local:purchase_order', pinnedColumns: ['name', 'supplier'], data: [{ name: 'PO-1', supplier: 'S-1' }], columns: [{ accessorKey: 'name', header: '订单号' }, { accessorKey: 'supplier', header: '供应商' }] } })
+    // When 表格渲染
+    // Then 列标题提供拖动手柄，指定冻结列保持 sticky
+    expect(wrapper.findAll('.column-resize-handle')).toHaveLength(2)
+    expect(wrapper.find('th[data-column-id="name"]').attributes('style')).toContain('position: sticky')
+    expect(wrapper.find('th[data-column-id="supplier"]').attributes('style')).toContain('position: sticky')
+  })
+
   it('使用表格模型处理排序、分页与选择计数', async () => {
     // Given 列表有两条记录且每页只显示一条
     const wrapper = mount(ZDataGrid, {

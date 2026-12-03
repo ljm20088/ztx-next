@@ -9,6 +9,7 @@ import {
   getSortedRowModel,
   useVueTable,
   type ColumnDef,
+  type ColumnSizingState,
   type RowSelectionState,
   type SortingState,
 } from '@tanstack/vue-table'
@@ -21,18 +22,31 @@ const props = withDefaults(defineProps<{
   searchPlaceholder?: string
   showPagination?: boolean
   showSummary?: boolean
+  storageKey?: string
+  pinnedColumns?: string[]
 }>(), {
   pageSize: 20,
   searchable: true,
   searchPlaceholder: '搜索当前列表',
   showPagination: true,
   showSummary: true,
+  pinnedColumns: () => [],
 })
 
-const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'row-activate': [row: TData] }>()
+const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]] }>()
 const sorting = ref<SortingState>([])
 const globalFilter = ref('')
 const rowSelection = ref<RowSelectionState>({})
+function readColumnSizing(): ColumnSizingState {
+  if (!props.storageKey) return {}
+  try {
+    const value = localStorage.getItem(props.storageKey)
+    return value ? JSON.parse(value) as ColumnSizingState : {}
+  } catch {
+    return {}
+  }
+}
+const columnSizing = ref<ColumnSizingState>(readColumnSizing())
 const table = useVueTable({
   get data() { return props.data },
   get columns() { return props.columns },
@@ -40,15 +54,20 @@ const table = useVueTable({
     get sorting() { return sorting.value },
     get globalFilter() { return globalFilter.value },
     get rowSelection() { return rowSelection.value },
+    get columnSizing() { return columnSizing.value },
   },
   onSortingChange: updater => { sorting.value = functionalUpdate(updater, sorting.value) },
   onGlobalFilterChange: updater => { globalFilter.value = String(functionalUpdate(updater, globalFilter.value) ?? '') },
+  onColumnSizingChange: updater => { columnSizing.value = functionalUpdate(updater, columnSizing.value) },
   onRowSelectionChange: updater => {
     rowSelection.value = functionalUpdate(updater, rowSelection.value)
     const selectedRows = table.getSelectedRowModel().rows.map(row => row.original)
     emit('selection-change', selectedRows.length)
     emit('selection-rows', selectedRows)
   },
+  defaultColumn: { minSize: 80, size: 160, maxSize: 600 },
+  enableColumnResizing: true,
+  columnResizeMode: 'onChange',
   enableRowSelection: true,
   sortDescFirst: false,
   getCoreRowModel: getCoreRowModel(),
@@ -61,6 +80,11 @@ const table = useVueTable({
 const filteredCount = computed(() => table.getFilteredRowModel().rows.length)
 const selectedCount = computed(() => table.getSelectedRowModel().rows.length)
 
+watch(() => props.storageKey, () => { columnSizing.value = readColumnSizing() })
+watch(columnSizing, value => {
+  if (!props.storageKey) return
+  try { localStorage.setItem(props.storageKey, JSON.stringify(value)) } catch { /* 浏览器存储不可用时不影响表格操作 */ }
+}, { deep: true })
 watch(() => props.data, () => {
   rowSelection.value = {}
   emit('selection-change', 0)
@@ -73,10 +97,22 @@ function toggleRow(rowId: string, event: Event) {
 function togglePage(event: Event) {
   table.toggleAllPageRowsSelected((event.target as HTMLInputElement).checked)
 }
+function pinnedStyle(columnId: string, header: boolean) {
+  const index = props.pinnedColumns.indexOf(columnId)
+  if (index < 0) return undefined
+  const left = 36 + props.pinnedColumns.slice(0, index)
+    .reduce((width, id) => width + (table.getColumn(id)?.getSize() ?? 0), 0)
+  return {
+    position: 'sticky',
+    left: left + 'px',
+    zIndex: header ? 20 : 10,
+    background: header ? 'var(--ztx-surface-soft)' : 'var(--ztx-surface)',
+  }
+}
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3 text-ztx-body text-ztx-text">
+  <section class="flex min-h-0 min-w-0 flex-col gap-3 text-ztx-body text-ztx-text">
     <div v-if="searchable || showSummary" class="flex flex-wrap items-center justify-between gap-2">
       <label v-if="searchable" class="flex min-w-48 items-center gap-2 rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 py-1.5 text-ztx-muted focus-within:border-ztx-primary">
         <span class="sr-only">搜索列表</span>
@@ -93,11 +129,11 @@ function togglePage(event: Event) {
       </div>
     </div>
 
-    <div class="min-w-0 overflow-x-auto rounded-ztx-md border border-ztx-border bg-ztx-surface">
-      <table class="w-full border-collapse text-left text-ztx-body">
-        <thead class="bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
+    <div class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface">
+      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36) + 'px)' }">
+        <thead class="sticky top-0 z-20 bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th class="w-9 px-3">
+            <th class="sticky left-0 z-30 w-9 bg-ztx-surface-soft px-3">
               <input
                 type="checkbox"
                 aria-label="选择当前页全部行"
@@ -106,17 +142,34 @@ function togglePage(event: Event) {
                 @change="togglePage"
               >
             </th>
-            <th v-for="header in headerGroup.headers" :key="header.id" class="whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y">
-              <button
-                v-if="header.column.getCanSort()"
-                type="button"
-                class="inline-flex items-center gap-1 hover:text-ztx-primary"
-                @click="header.column.toggleSorting()"
-              >
-                <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
-                <span aria-hidden="true">{{ header.column.getIsSorted() === 'asc' ? '↑' : header.column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
-              </button>
-              <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
+            <th
+              v-for="header in headerGroup.headers"
+              :key="header.id"
+              :data-column-id="header.column.id"
+              class="relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y"
+              :style="{ width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
+            >
+              <div class="relative flex min-w-0 items-center pr-2">
+                <button
+                  v-if="header.column.getCanSort()"
+                  type="button"
+                  class="inline-flex items-center gap-1 hover:text-ztx-primary"
+                  @click="header.column.toggleSorting()"
+                >
+                  <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
+                  <span aria-hidden="true">{{ header.column.getIsSorted() === 'asc' ? '↑' : header.column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
+                </button>
+                <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
+                <span
+                  v-if="header.column.getCanResize()"
+                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-2 cursor-col-resize touch-none select-none"
+                  role="separator"
+                  aria-orientation="vertical"
+                  :aria-label="'调整' + String(header.column.columnDef.header) + '列宽'"
+                  @mousedown="header.getResizeHandler()($event)"
+                  @touchstart="header.getResizeHandler()($event)"
+                />
+              </div>
             </th>
           </tr>
         </thead>
@@ -124,13 +177,9 @@ function togglePage(event: Event) {
           <tr
             v-for="row in table.getRowModel().rows"
             :key="row.id"
-            class="h-ztx-table-row-compact cursor-pointer border-b border-ztx-border last:border-b-0 hover:bg-ztx-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ztx-primary"
-            tabindex="0"
-            :aria-label="'打开第 ' + (row.index + 1) + ' 行'"
-            @dblclick="emit('row-activate', row.original)"
-            @keydown.enter.prevent="emit('row-activate', row.original)"
+            class="h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 hover:bg-ztx-surface-warm"
           >
-            <td class="px-ztx-grid-cell-x py-ztx-grid-cell-y">
+            <td class="sticky left-0 z-10 bg-ztx-surface px-ztx-grid-cell-x py-ztx-grid-cell-y">
               <input
                 type="checkbox"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
@@ -138,7 +187,13 @@ function togglePage(event: Event) {
                 @change="toggleRow(row.id, $event)"
               >
             </td>
-            <td v-for="cell in row.getVisibleCells()" :key="cell.id" class="px-3 py-1.5">
+            <td
+              v-for="cell in row.getVisibleCells()"
+              :key="cell.id"
+              :data-column-id="cell.column.id"
+              class="px-3 py-1.5"
+              :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
+            >
               <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
             </td>
           </tr>
