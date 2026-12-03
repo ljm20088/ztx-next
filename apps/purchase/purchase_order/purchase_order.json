@@ -53,7 +53,8 @@
       "name": "total_amount",
       "label": "订单总金额",
       "type": "Money",
-      "readOnly": true
+      "readOnly": true,
+      "calculation": { "operation": "sum", "table": "items", "field": "amount", "precision": 2 }
     },
     {
       "name": "items",
