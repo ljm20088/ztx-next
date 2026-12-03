@@ -49,6 +49,19 @@ describe('工作区标签', () => {
     expect(store.tabs.filter(tab => tab.title === '元数据单据')).toHaveLength(1)
   })
 
+  it('在单据标签上维护脏状态，并在新建单据转为已保存单据时保留状态', () => {
+    const store = useWorkspaceStore()
+    store.openTab({ path: '/developer/documents/purchase_order', title: '采购订单 · 新建', closable: true })
+    store.setDirty('/developer/documents/purchase_order', true)
+    expect(store.tabs.find(tab => tab.path === '/developer/documents/purchase_order')?.dirty).toBe(true)
+
+    store.replaceTabPath('/developer/documents/purchase_order', '/developer/documents/purchase_order/order-1')
+    expect(store.tabs.find(tab => tab.path === '/developer/documents/purchase_order/order-1')?.dirty).toBe(true)
+
+    store.setDirty('/developer/documents/purchase_order/order-1', false)
+    expect(store.tabs.find(tab => tab.path === '/developer/documents/purchase_order/order-1')?.dirty).toBe(false)
+  })
+
   it('规范化路径匹配已有标签时只合并临时单据标签并保留列表等其他标签', () => {
     const store = useWorkspaceStore()
     store.openTab({ path: '/developer/lists/PurchaseOrder', title: '元数据列表', closable: true })

@@ -4,6 +4,7 @@ withDefaults(defineProps<{
   fieldId?: string
   required?: boolean
   hint?: string
+  error?: string
   orientation?: 'vertical' | 'horizontal'
 }>(), {
   required: false,
@@ -26,6 +27,7 @@ withDefaults(defineProps<{
     <div class="min-w-0 flex-1">
       <slot />
       <small v-if="hint" class="ztx-form-field__hint mt-1 block text-ztx-caption text-ztx-muted">{{ hint }}</small>
+      <small v-if="error" class="ztx-form-field__error mt-1 block text-ztx-caption text-ztx-danger" role="alert">{{ error }}</small>
     </div>
   </div>
 </template>

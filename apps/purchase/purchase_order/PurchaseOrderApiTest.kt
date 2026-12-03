@@ -75,6 +75,7 @@ class PurchaseOrderApiTest {
         // When：读取采购订单定义及其子表关系。
         val purchaseOrder = registry.get("purchase_order")
         val itemsField = purchaseOrder.field("items")
+        assertTrue(purchaseOrder.listFields.contains("order_date"))
         val child = purchaseOrder.children.single()
 
         // Then：子表有独立 DocType 身份，但不作为可独立 CRUD 的根 DocType 暴露。

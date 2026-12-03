@@ -11,6 +11,24 @@ fun registerDocumentRoutes(
     runtime: DocumentRuntime?,
 ) {
     router.route("/api/v1/documents/*").handler(BodyHandler.create())
+    router.get("/api/v1/references/:target").handler { context ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
+            val target = context.pathParam("target") ?: ""
+            val id = context.queryParam("id").firstOrNull()
+            if (id != null) {
+                documentRuntime.getReference(target, id, requestContext)
+                    .onSuccess { option ->
+                        if (option == null) context.response().setStatusCode(404).end() else context.json(option)
+                    }.onFailure { writeFailure(context, it) }
+            } else {
+                val search = context.queryParam("q").firstOrNull().orEmpty()
+                val limit = context.queryParam("limit").firstOrNull()?.toIntOrNull() ?: 20
+                documentRuntime.searchReferences(target, search, limit, requestContext)
+                    .onSuccess { context.json(JsonObject().put("items", it)) }
+                    .onFailure { writeFailure(context, it) }
+            }
+        }
+    }
     router.post("/api/v1/documents/:doctype").handler { context ->
         withRuntime(context, runtime) { documentRuntime, requestContext ->
             val body =
@@ -27,8 +45,15 @@ fun registerDocumentRoutes(
         withRuntime(context, runtime) { documentRuntime, requestContext ->
             val page = context.queryParam("page").firstOrNull()?.toIntOrNull() ?: 1
             val pageSize = context.queryParam("pageSize").firstOrNull()?.toIntOrNull() ?: 20
+            val query = DocumentListQuery(
+                search = context.queryParam("search").firstOrNull(),
+                filterField = context.queryParam("filterField").firstOrNull(),
+                filterValue = context.queryParam("filterValue").firstOrNull(),
+                sortField = context.queryParam("sortField").firstOrNull(),
+                sortDirection = context.queryParam("sortDirection").firstOrNull() ?: "desc",
+            )
             documentRuntime
-                .list(context.pathParam("doctype") ?: "", page, pageSize, requestContext)
+                .list(context.pathParam("doctype") ?: "", page, pageSize, requestContext, query)
                 .onSuccess { context.json(it) }
                 .onFailure { writeFailure(context, it) }
         }

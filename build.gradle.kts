@@ -51,3 +51,11 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// Windows Git Bash 下确保 JavaExec 子进程的标准输出和错误输出使用 UTF-8。
+tasks.named<JavaExec>("run") {
+    jvmArgs(
+        "-Dfile.encoding=UTF-8",
+        "-Dsun.stdout.encoding=UTF-8",
+        "-Dsun.stderr.encoding=UTF-8"
+    )
+}

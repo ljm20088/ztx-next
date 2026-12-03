@@ -1,0 +1,493 @@
+<script setup lang="ts">
+import { computed, nextTick, onActivated, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { ZAlert, ZButton, ZFormField, ZInput, ZLinkSelect, type ZLinkOption } from '@ztx/ui'
+import { ApiRequestError, formatApiError } from '../../../shared/api'
+import { useWorkspaceStore } from '../../../shell/workspace/workspace'
+import { documentClient, type DocumentRecord } from '../document-client'
+import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { calculatedFieldValue } from '../field-calculation'
+
+type DocumentData = Record<string, unknown>
+type FormSection = { label: string; fields: RuntimeField[] }
+const route = useRoute()
+const router = useRouter()
+const workspace = useWorkspaceStore()
+const definition = ref<RuntimeDefinition | null>(null)
+const document = reactive<DocumentData>({})
+const linkOptions = reactive<Record<string, ZLinkOption[]>>({})
+const linkLabels = reactive<Record<string, string>>({})
+const linkLoading = reactive<Record<string, boolean>>({})
+const fieldErrors = reactive<Record<string, string>>({})
+const busy = ref(false)
+const writePending = ref(false)
+const error = ref('')
+const message = ref('')
+const conflict = ref(false)
+const savedSnapshot = ref('')
+let loadGeneration = 0
+let skipNextRouteLoad = false
+const linkRequestGeneration: Record<string, number> = {}
+const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels }))
+const isDirty = computed(() => savedSnapshot.value !== '' && savedSnapshot.value !== currentSnapshot.value)
+const doctype = computed(() => String(route.params.doctype ?? ''))
+const documentId = computed(() => route.params.id ? String(route.params.id) : '')
+const status = computed(() => {
+  const field = definition.value?.form.statusField
+  return field ? String(document[field] ?? '') : ''
+})
+const statusLabel = computed(() => definition.value?.form.statusLabels[status.value] ?? status.value)
+const editable = computed(() =>
+  !documentId.value || !definition.value?.form.statusField ||
+  definition.value.form.editableValues.includes(status.value),
+)
+const formSections = computed<FormSection[]>(() => {
+  if (!definition.value) return []
+  const sections = definition.value.form.sections.length
+    ? definition.value.form.sections
+    : [{ label: '基本信息', fields: definition.value.form.fields }]
+  return sections.map(section => ({
+    label: section.label,
+    fields: section.fields.map(name => definition.value?.fields.find(field => field.name === name))
+      .filter((field): field is RuntimeField => !!field),
+  }))
+})
+const calculatedDocumentFields = computed(() =>
+  (definition.value?.fields ?? []).filter(field => field.calculation?.operation === 'sum'),
+)
+watch([isDirty, () => route.path], ([dirty, path]) => workspace.setDirty(path, dirty), { immediate: true })
+
+function detailRows(field: RuntimeField): DocumentData[] {
+  const value = document[field.name]
+  return Array.isArray(value) ? value as DocumentData[] : []
+}
+function snapshot() {
+  return JSON.stringify({ document, linkLabels })
+}
+function restoreSnapshot() {
+  if (!savedSnapshot.value) return
+  const saved = JSON.parse(savedSnapshot.value) as { document: DocumentData; linkLabels: Record<string, string> }
+  Object.keys(document).forEach(key => { if (!(key in saved.document)) delete document[key] })
+  Object.assign(document, saved.document)
+  Object.keys(linkLabels).forEach(key => { if (!(key in saved.linkLabels)) delete linkLabels[key] })
+  Object.assign(linkLabels, saved.linkLabels)
+}
+function protectFormNavigation() {
+  if (writePending.value) {
+    window.alert('单据操作正在提交，请等待操作完成后再切换页面。')
+    return false
+  }
+  // Given 用户修改了单据但尚未保存，When 离开当前表单，Then 必须确认是否放弃修改。
+  if (!isDirty.value) return true
+  if (!window.confirm('当前单据有未保存的修改，确定放弃这些修改吗？')) return false
+  restoreSnapshot()
+  workspace.setDirty(route.path, false)
+  return true
+}
+onBeforeRouteLeave(protectFormNavigation)
+onBeforeRouteUpdate(protectFormNavigation)
+
+function initializeDefaults() {
+  Object.keys(document).forEach(key => delete document[key])
+  Object.keys(linkLabels).forEach(key => delete linkLabels[key])
+  Object.keys(linkOptions).forEach(key => delete linkOptions[key])
+  Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  Object.keys(linkRequestGeneration).forEach(key => { linkRequestGeneration[key]++ })
+  Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
+  for (const field of definition.value?.fields ?? []) {
+    document[field.name] = field.defaultValue ?? (field.type === 'table' ? [] : '')
+  }
+}
+
+function isCurrent(identity: { generation: number; path: string; doctype: string; id: string }) {
+  return identity.generation === loadGeneration &&
+    route.path === identity.path &&
+    doctype.value === identity.doctype &&
+    documentId.value === identity.id
+}
+
+async function hydrateLinkLabels(identity: { generation: number; path: string; doctype: string; id: string }) {
+  const tasks: Promise<void>[] = []
+  const add = (field: RuntimeField, value: unknown, key: string, display: unknown) => {
+    if (field.type !== 'link' || typeof value !== 'string' || !value) return
+    if (typeof display === 'string' && display) {
+      linkLabels[key] = display
+      return
+    }
+    if (!field.target) return
+    tasks.push(documentClient.getReference(field.target, value).then(option => {
+      if (isCurrent(identity) && option?.label) linkLabels[key] = option.label
+    }).catch(() => undefined))
+  }
+  for (const field of definition.value?.fields ?? []) {
+    if (field.type === 'link') add(field, document[field.name], field.name, document[field.name + '_display'])
+    if (field.type === 'table' && Array.isArray(document[field.name])) {
+      const childRows = document[field.name] as DocumentData[]
+      childRows.forEach((row, index) => {
+        for (const child of field.childFields ?? []) {
+          if (child.type === 'link') {
+            add(child, row[child.name], field.name + '.' + index + '.' + child.name, row[child.name + '_display'])
+          }
+        }
+      })
+    }
+  }
+  await Promise.all(tasks)
+}
+
+async function load() {
+  const identity = {
+    generation: ++loadGeneration,
+    path: route.path,
+    doctype: doctype.value,
+    id: documentId.value,
+  }
+  if (!identity.doctype) return
+  busy.value = true
+  error.value = ''
+  conflict.value = false
+  message.value = ''
+  try {
+    const meta = await documentClient.getMetadata(identity.doctype)
+    if (!isCurrent(identity)) return
+    definition.value = normalizeMetadata(meta.metadata)
+    const documentLabel = definition.value.label || identity.doctype
+    message.value = route.query.saved === '1' ? `${documentLabel}已保存` : ''
+    workspace.updateTabTitle(identity.path, identity.id ? `${documentLabel} · ${identity.id.slice(0, 8)}` : `${documentLabel} · 新建`)
+    initializeDefaults()
+    if (identity.id) {
+      const loaded = await documentClient.get(identity.doctype, identity.id)
+      if (!isCurrent(identity)) return
+      Object.assign(document, loaded)
+      workspace.updateTabTitle(identity.path, `${documentLabel} · ${String(loaded.name ?? identity.id).slice(0, 24)}`)
+      await hydrateLinkLabels(identity)
+      if (!isCurrent(identity)) return
+    }
+    savedSnapshot.value = snapshot()
+  } catch (cause) {
+    if (isCurrent(identity)) error.value = formatApiError(cause)
+  } finally {
+    if (isCurrent(identity)) busy.value = false
+  }
+}
+
+function clearFieldError(path: string) {
+  delete fieldErrors[path]
+  error.value = ''
+  conflict.value = false
+}
+function setFieldValue(name: string, value: string) {
+  document[name] = value
+  if (!value) delete linkLabels[name]
+  clearFieldError(name)
+}
+function setChildValue(tableName: string, rowIndex: number, name: string, value: string) {
+  const rows = document[tableName]
+  if (!Array.isArray(rows)) return
+  const row = rows[rowIndex] as DocumentData
+  row[name] = value
+  if (!value) delete linkLabels[childLinkKey(tableName, rowIndex, name)]
+  clearFieldError(tableName + '[' + rowIndex + '].' + name)
+}
+function setLinkLabel(key: string, option: ZLinkOption) {
+  linkLabels[key] = option.label
+}
+async function searchLink(target: string, key: string, query: string) {
+  if (!target) return
+  const generation = (linkRequestGeneration[key] ?? 0) + 1
+  linkRequestGeneration[key] = generation
+  linkLoading[key] = true
+  try {
+    const result = await documentClient.searchReferences(target, query)
+    if (linkRequestGeneration[key] === generation) linkOptions[key] = result.items
+  } catch (cause) {
+    if (linkRequestGeneration[key] === generation) error.value = formatApiError(cause)
+  } finally {
+    if (linkRequestGeneration[key] === generation) linkLoading[key] = false
+  }
+}
+function addDetailRow(field: RuntimeField) {
+  const row: DocumentData = {}
+  for (const child of field.childFields ?? []) row[child.name] = child.defaultValue ?? ''
+  if (!Array.isArray(document[field.name])) document[field.name] = []
+  ;(document[field.name] as DocumentData[]).push(row)
+}
+function removeDetailRow(field: RuntimeField, rowIndex: number) {
+  const rows = document[field.name]
+  if (!Array.isArray(rows)) return
+  rows.splice(rowIndex, 1)
+  Object.keys(linkLabels).filter(key => key.startsWith(field.name + '.')).forEach(key => delete linkLabels[key])
+  rows.forEach((row, index) => {
+    for (const child of field.childFields ?? []) {
+      const display = row[child.name + '_display']
+      if (child.type === 'link' && typeof display === 'string') linkLabels[field.name + '.' + index + '.' + child.name] = display
+    }
+  })
+  Object.keys(fieldErrors).filter(key => key.startsWith(field.name + '[')).forEach(key => delete fieldErrors[key])
+}
+function detailCellId(tableName: string, rowIndex: number, columnIndex: number) {
+  return tableName + '-' + rowIndex + '-' + columnIndex
+}
+async function onDetailKeydown(event: KeyboardEvent, tableName: string, rowIndex: number, columnIndex: number) {
+  if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return
+  const source = event.target as HTMLElement
+  if (source.getAttribute('aria-expanded') === 'true') return
+  const tableField = definition.value?.fields.find(field => field.name === tableName)
+  const children = tableField?.childFields ?? []
+  if (!children.length) return
+  let nextRow = rowIndex
+  let nextColumn = columnIndex
+  if (event.key === 'ArrowDown') nextRow++
+  else if (event.key === 'ArrowUp') nextRow--
+  else {
+    nextColumn++
+    while (nextRow < detailRows(tableField!).length && nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
+    while (nextColumn >= children.length) {
+      nextRow++
+      nextColumn = 0
+      while (nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
+    }
+  }
+  if (nextRow < 0 || nextRow >= detailRows(tableField!).length || nextColumn >= children.length) return
+  event.preventDefault()
+  await nextTick()
+  const target = window.document.querySelector<HTMLElement>('[data-grid-cell="' + detailCellId(tableName, nextRow, nextColumn) + '"]')
+  target?.focus()
+}
+function fieldError(path: string) {
+  return fieldErrors[path] ?? ''
+}
+function cleanRows(field: RuntimeField, value: unknown) {
+  if (!Array.isArray(value)) return []
+  const childFields = (field.childFields ?? []).filter(child => !child.readOnly)
+  const allowed = new Set(['id', 'line_no', ...childFields.map(child => child.name)])
+  return value.map(rowValue => {
+    const row = rowValue as DocumentData
+    const payload = Object.fromEntries(Object.entries(row).filter(([key]) => allowed.has(key)))
+    for (const child of childFields) {
+      if (payload[child.name] === '' && !child.required) payload[child.name] = null
+    }
+    return payload
+  })
+}
+function preparePayload() {
+  const payload: DocumentData = {}
+  for (const field of definition.value?.fields ?? []) {
+    if (field.readOnly) continue
+    if (field.type === 'table') payload[field.name] = cleanRows(field, document[field.name])
+    else {
+      const value = document[field.name]
+      payload[field.name] = value === '' && !field.required ? null : value
+    }
+  }
+  if (documentId.value && Number.isInteger(document.version)) payload.version = document.version
+  return payload
+}
+function handleSaveError(cause: unknown) {
+  if (cause instanceof ApiRequestError) {
+    for (const item of cause.detail.fieldErrors ?? []) fieldErrors[item.field] = item.message
+    conflict.value = cause.detail.code === 'VERSION_CONFLICT' || cause.status === 409
+    error.value = conflict.value
+      ? `这张${definition.value?.label || doctype.value}已被其他用户修改。请重新加载最新版本后再继续。`
+      : formatApiError(cause)
+    return
+  }
+  error.value = formatApiError(cause)
+}
+async function save() {
+  if (busy.value || !definition.value) return
+  const identity = { generation: loadGeneration, path: route.path, doctype: doctype.value, id: documentId.value }
+  busy.value = true
+  writePending.value = true
+  error.value = ''
+  message.value = ''
+  conflict.value = false
+  Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  try {
+    const payload = preparePayload()
+    const saved: DocumentRecord = identity.id
+      ? await documentClient.update(identity.doctype, identity.id, payload)
+      : await documentClient.create(identity.doctype, payload)
+    if (!isCurrent(identity)) return
+    Object.assign(document, saved)
+    await hydrateLinkLabels(identity)
+    if (!isCurrent(identity)) return
+    savedSnapshot.value = snapshot()
+    message.value = `${definition.value.label || identity.doctype}已保存`
+    writePending.value = false
+    if (!identity.id && saved.id) {
+      const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
+      skipNextRouteLoad = true
+      const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
+      if (failure) skipNextRouteLoad = false
+      else if (route.path === targetPath) workspace.replaceTabPath(identity.path, targetPath)
+    }
+  } catch (cause) {
+    if (isCurrent(identity)) handleSaveError(cause)
+  } finally {
+    writePending.value = false
+    if (identity.generation === loadGeneration) busy.value = false
+  }
+}
+async function reloadLatest() {
+  message.value = ''
+  await load()
+  message.value = '已重新加载服务端最新版本，未保存的修改已放弃。'
+}
+function linkDisplay(field: RuntimeField) {
+  return linkLabels[field.name] || String(document[field.name + '_display'] ?? '')
+}
+function childLinkKey(tableName: string, rowIndex: number, childName: string) {
+  return tableName + '.' + rowIndex + '.' + childName
+}
+function childLinkDisplay(tableName: string, row: DocumentData, rowIndex: number, child: RuntimeField) {
+  return linkLabels[childLinkKey(tableName, rowIndex, child.name)] || String(row[child.name + '_display'] ?? '')
+}
+function detailFieldValue(row: DocumentData, field: RuntimeField) {
+  return calculatedFieldValue(field, document, row, definition.value?.fields ?? [])
+}
+function fieldValue(field: RuntimeField) {
+  return calculatedFieldValue(field, document, undefined, definition.value?.fields ?? [])
+}
+function summaryField(table: RuntimeField) {
+  return calculatedDocumentFields.value.find(field => field.calculation?.table === table.name)
+}
+watch([doctype, documentId], () => {
+  if (skipNextRouteLoad) {
+    skipNextRouteLoad = false
+    return
+  }
+  void load()
+})
+onActivated(() => { void load() })
+</script>
+
+<template>
+  <section class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto pb-20 text-ztx-text">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
+        <span class="rounded-ztx-sm bg-ztx-surface-raised px-2 py-1 text-ztx-caption text-ztx-muted">{{ statusLabel }}</span>
+      </div>
+      <span v-if="document.name" class="text-ztx-caption tabular-nums text-ztx-muted">{{ document.name }}</span>
+    </div>
+
+    <ZAlert v-if="error" :tone="conflict ? 'warning' : 'error'" role="alert">{{ error }}</ZAlert>
+    <div v-if="conflict" class="flex justify-end">
+      <ZButton variant="secondary" size="sm" :disabled="busy" @click="reloadLatest">重新加载最新版本</ZButton>
+    </div>
+    <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
+
+    <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+      <h2 class="mb-3 mt-0 border-b border-ztx-border pb-2 text-ztx-section-title font-semibold">{{ section.label }}</h2>
+      <div class="grid grid-cols-2 gap-x-5 gap-y-3 max-[760px]:grid-cols-1">
+        <template v-for="field in section.fields" :key="field.name">
+          <ZFormField v-if="field.type !== 'table'" :label="field.label || field.name" :field-id="'doc-' + field.name"
+            :required="field.required" :error="fieldError(field.name)">
+            <ZLinkSelect v-if="field.type === 'link' && field.target" :id="'doc-' + field.name"
+              :model-value="String(document[field.name] ?? '')" :display-value="linkDisplay(field)"
+              :options="linkOptions[field.name] ?? []" :loading="linkLoading[field.name]"
+              :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)"
+              @update:model-value="setFieldValue(field.name, $event)"
+              @search="searchLink(field.target, field.name, $event)" @select="setLinkLabel(field.name, $event)" />
+            <select v-else-if="field.type === 'select'" :id="'doc-' + field.name"
+              :value="String(document[field.name] ?? '')" :disabled="busy || field.readOnly || !editable"
+              class="h-ztx-control w-full rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body"
+              @change="setFieldValue(field.name, ($event.target as HTMLSelectElement).value)">
+              <option value="">请选择</option>
+              <option v-for="option in field.options ?? []" :key="option" :value="option">{{ option }}</option>
+            </select>
+            <ZInput v-else :id="'doc-' + field.name" :model-value="String(fieldValue(field) ?? '')"
+              :type="field.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(field.type) ? 'number' : 'text'"
+              :step="['money', 'quantity', 'decimal'].includes(field.type) ? 'any' : undefined"
+              :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)"
+              @update:model-value="setFieldValue(field.name, $event)" />
+          </ZFormField>
+
+          <div v-else class="col-span-2 min-w-0 max-[760px]:col-span-1">
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="m-0 text-ztx-body font-semibold">{{ field.label || field.name }}</h3>
+                <small v-if="fieldError(field.name)" class="text-ztx-caption text-ztx-danger" role="alert">{{ fieldError(field.name) }}</small>
+              </div>
+              <ZButton variant="secondary" size="sm" :disabled="busy || field.readOnly || !editable" @click="addDetailRow(field)">添加明细</ZButton>
+            </div>
+            <div class="overflow-x-auto rounded-ztx-sm border border-ztx-border">
+              <table class="w-full min-w-[850px] border-collapse text-left text-ztx-body">
+                <thead class="bg-ztx-surface-soft text-ztx-caption text-ztx-muted">
+                  <tr class="border-b border-ztx-border">
+                    <th class="w-10 px-2 py-2">#</th>
+                    <th v-for="child in field.childFields ?? []" :key="child.name" class="px-2 py-2">{{ child.label || child.name }}</th>
+                    <th class="w-14 px-2 py-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(row, rowIndex) in detailRows(field)" :key="String(row.id ?? rowIndex)" class="border-b border-ztx-border last:border-0">
+                    <td class="px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
+                    <td v-for="(child, childIndex) in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-1.5 align-top">
+                      <ZLinkSelect v-if="child.type === 'link' && child.target"
+                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :model-value="String(detailFieldValue(row, child))"
+                        :display-value="childLinkDisplay(field.name, row, Number(rowIndex), child)"
+                        :options="linkOptions[childLinkKey(field.name, Number(rowIndex), child.name)] ?? []"
+                        :loading="linkLoading[childLinkKey(field.name, Number(rowIndex), child.name)]"
+                        :disabled="busy || child.readOnly || field.readOnly || !editable"
+                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
+                        @search="searchLink(child.target, childLinkKey(field.name, Number(rowIndex), child.name), $event)"
+                        @select="setLinkLabel(childLinkKey(field.name, Number(rowIndex), child.name), $event)"
+                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)" />
+                      <select v-else-if="child.type === 'select'" :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :value="String(row[child.name] ?? '')" :disabled="busy || child.readOnly || field.readOnly || !editable"
+                        class="h-ztx-control w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2 text-ztx-body"
+                        @change="setChildValue(field.name, Number(rowIndex), child.name, ($event.target as HTMLSelectElement).value)"
+                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)">
+                        <option value="">请选择</option><option v-for="option in child.options ?? []" :key="option" :value="option">{{ option }}</option>
+                      </select>
+                      <ZInput v-else :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :model-value="String(detailFieldValue(row, child) ?? '')"
+                        :type="child.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(child.type) ? 'number' : 'text'"
+                        :step="['money', 'quantity', 'decimal'].includes(child.type) ? 'any' : undefined"
+                        :disabled="busy || child.readOnly || field.readOnly || !editable"
+                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
+                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
+                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)" />
+                      <small v-if="fieldError(field.name + '[' + rowIndex + '].' + child.name)" class="mt-1 block text-ztx-caption text-ztx-danger" role="alert">
+                        {{ fieldError(field.name + '[' + rowIndex + '].' + child.name) }}
+                      </small>
+                    </td>
+                    <td class="px-2 py-2 text-right">
+                      <button type="button" class="text-ztx-danger disabled:opacity-40" :disabled="busy || field.readOnly || !editable"
+                        @click="removeDetailRow(field, Number(rowIndex))">删除</button>
+                    </td>
+                  </tr>
+                  <tr v-if="detailRows(field).length === 0">
+                    <td :colspan="(field.childFields?.length ?? 0) + 2" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加数据</td>
+                  </tr>
+                </tbody>
+                <tfoot v-if="summaryField(field)">
+                  <tr class="bg-ztx-surface-soft font-semibold">
+                    <td :colspan="field.childFields?.length ?? 0" class="px-3 py-2 text-right">{{ summaryField(field)?.label || '合计' }}</td>
+                    <td class="px-2 py-2 text-right tabular-nums">{{ summaryField(field) ? fieldValue(summaryField(field)!) : '' }}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 py-3 backdrop-blur">
+      <span class="text-ztx-caption text-ztx-muted">
+        {{ documentId ? '单据 ' + (document.name || documentId) : '新建' + (definition?.label || doctype) }}
+        <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
+      </span>
+      <div class="flex items-center gap-2">
+        <span v-for="field in calculatedDocumentFields" :key="field.name" class="mr-2 text-ztx-body font-semibold tabular-nums">{{ field.label || field.name }}：{{ fieldValue(field) }}</span>
+        <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
+      </div>
+    </footer>
+  </section>
+</template>

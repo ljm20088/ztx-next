@@ -34,6 +34,17 @@ describe('shared API error handling', () => {
       expect(formatApiError(cause)).not.toContain('secret')
     }
   })
+  it('保留服务端字段校验错误以便定位表单控件', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      code: 'INVALID_QUANTITY',
+      message: '采购数量必须大于零',
+      fieldErrors: [{ field: 'items[0].quantity', code: 'INVALID_QUANTITY', message: '采购数量必须大于零' }],
+      traceId: 'field-trace',
+    }), { status: 400, headers: { 'content-type': 'application/json' } })))
+    await expect(requestJson('/api/test')).rejects.toMatchObject({
+      detail: { fieldErrors: [{ field: 'items[0].quantity', code: 'INVALID_QUANTITY' }] },
+    })
+  })
   it('formats the user message and trace reference for inline errors', () => {
     const error = new ApiRequestError(500, {
       code: 'INTERNAL', message: 'detail', userMessage: '操作失败', traceId: 'abc', retryable: true,

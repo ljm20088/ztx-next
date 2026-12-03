@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZFormField, ZInput, ZDataGrid, type ColumnDef } from '@ztx/ui'
-import { ApiRequestError, formatApiError, requestJson } from '../api'
+import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
 
 type Field = { key:string; label:string; hint?:string }
 type RecordRow = Record<string,unknown>
