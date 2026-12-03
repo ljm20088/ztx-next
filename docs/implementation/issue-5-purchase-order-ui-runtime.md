@@ -110,3 +110,15 @@ CI 的后端验证 Job 启动 PostgreSQL 和 Vert.x，再执行真实 API Playwr
 2026-12-02，分支提交 95e8dc70a48344cba14da2b813b10fe9b64e3fb7 对应 CI Run #46830320155 全部通过。真实 API Playwright 1 个端到端场景通过；该场景覆盖关联选择、字段错误定位、金额预览、创建保存、重新打开、服务端搜索、版本冲突和冲突后重新保存。
 
 PR #14 保持 Draft / Open / Unmerged，等待用户本地验收。Submit / Cancel 仍按 Document Runtime 后续生命周期命令阶段实施。
+
+## 通用列表交互约定
+
+列表交互由 UI Runtime 提供，不在通用页面或表格组件中识别具体 DocType：
+
+- `views.list.primaryField` 声明当前单据列表的主记录链接字段；点击后打开当前 DocType 的记录。
+- `Link` 字段根据字段元数据中的 `target` 打开关联 DocType 记录；普通字段不产生导航。
+- `views.list.pinnedColumns` 声明需要冻结的列；通用表格只消费列 ID，不判断采购订单或供应商。
+- `views.list.fields` 支持字符串字段名，也支持包含 `field`、`width`、`minWidth`、`maxWidth` 的列配置。未配置宽度时按字段类型使用通用默认值。
+- 列宽设置键按当前用户标识和 DocType 列表隔离；同一列表下次打开恢复，不影响其他列表。
+
+采购订单仅在自己的 Metadata 中声明主链接字段和冻结列，通用 `MetadataListView`、`ZDataGrid` 不包含采购订单或供应商特例。当前原型尚未接入真实登录身份，因此用户标识仍使用浏览器现有本地标识；身份认证接入后应替换为会话中的用户 ID。
