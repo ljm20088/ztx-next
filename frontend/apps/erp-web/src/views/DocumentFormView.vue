@@ -138,7 +138,7 @@ async function load() {
   busy.value = true
   error.value = ''
   conflict.value = false
-  message.value = route.query.saved === '1' ? '采购订单已保存' : ''
+  message.value = route.query.saved === '1' ? `${definition.value.label || identity.doctype}已保存` : ''
   try {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
@@ -279,7 +279,7 @@ function handleSaveError(cause: unknown) {
     for (const item of cause.detail.fieldErrors ?? []) fieldErrors[item.field] = item.message
     conflict.value = cause.detail.code === 'VERSION_CONFLICT' || cause.status === 409
     error.value = conflict.value
-      ? '这张采购订单已被其他用户修改。请重新加载最新版本后再继续。'
+      ? `这张${definition.value?.label || doctype.value}已被其他用户修改。请重新加载最新版本后再继续。`
       : formatApiError(cause)
     return
   }
@@ -304,7 +304,7 @@ async function save() {
     await hydrateLinkLabels(identity)
     if (!isCurrent(identity)) return
     savedSnapshot.value = snapshot()
-    message.value = '采购订单已保存'
+    message.value = `${definition.value.label || identity.doctype}已保存`
     writePending.value = false
     if (!identity.id && saved.id) {
       const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
@@ -358,7 +358,7 @@ onActivated(() => { void load() })
   <section class="mx-auto flex w-full max-w-[1180px] flex-col gap-3 pb-20 text-ztx-text">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || '采购订单' }}</h1>
+        <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
         <span class="rounded-ztx-sm bg-ztx-surface-raised px-2 py-1 text-ztx-caption text-ztx-muted">{{ status === 'Draft' ? '草稿' : status }}</span>
       </div>
       <span v-if="document.name" class="text-ztx-caption tabular-nums text-ztx-muted">{{ document.name }}</span>
@@ -453,7 +453,7 @@ onActivated(() => { void load() })
                     </td>
                   </tr>
                   <tr v-if="detailRows(field).length === 0">
-                    <td :colspan="(field.childFields?.length ?? 0) + 2" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加采购明细</td>
+                    <td :colspan="(field.childFields?.length ?? 0) + 2" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加数据</td>
                   </tr>
                 </tbody>
                 <tfoot>
@@ -473,11 +473,11 @@ onActivated(() => { void load() })
 
     <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 py-3 backdrop-blur">
       <span class="text-ztx-caption text-ztx-muted">
-        {{ documentId ? '单据 ' + (document.name || documentId) : '新建采购订单' }}
+        {{ documentId ? '单据 ' + (document.name || documentId) : '新建' + (definition?.label || doctype) }}
         <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
       </span>
       <div class="flex items-center gap-2">
-        <span v-if="document.total_amount != null" class="mr-2 text-ztx-body font-semibold tabular-nums">订单金额：{{ Number(document.total_amount).toFixed(2) }}</span>
+        <span v-if="document.total_amount != null" class="mr-2 text-ztx-body font-semibold tabular-nums">{{ definition?.fields.find(field => field.name === 'total_amount')?.label || '合计' }}：{{ Number(document.total_amount).toFixed(2) }}</span>
         <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
