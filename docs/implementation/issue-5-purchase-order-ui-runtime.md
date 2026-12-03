@@ -2,7 +2,7 @@
 
 ## 状态
 
-已实现，自动化验收通过，待用户本地验收。本文记录 Issue #5 的 UI/API 契约、交互约定和可复现验证方式；最终验收状态以 PR 对应的 CI 和 Issue 勾选结果为准。
+已实现，通用化调整与自动化回归进行中，待用户本地验收。本文记录 Issue #5 的 UI/API 契约、交互约定和可复现验证方式；最终验收状态以 PR 对应的 CI 和 Issue 勾选结果为准。
 
 ## 目标与边界
 
@@ -68,7 +68,7 @@ normalizeMetadata 将原始 DocType Metadata 映射为 UI Runtime 视图模型�
 - 保留 required、readOnly、options、target 和子表字段元数据。
 - Link 控件显示标签，提交时只提交关联 ID。
 - 子表支持新增、删除、单元格编辑、Tab 导航、Enter/方向键导航。
-- 数量 × 单价在前端显示金额预览；保存时由服务端重新计算精确金额。
+- 受限的字段计算由 Metadata 声明，当前支持明细字段乘积和子表字段汇总；前端用于即时预览，保存时由服务端重新计算并校验。
 - 只读字段不进入请求 payload；展示字段（如 supplier_display、item_display）不会回传给服务端。
 
 ## 错误与并发
@@ -111,7 +111,7 @@ CI 的后端验证 Job 启动 PostgreSQL 和 Vert.x，再执行真实 API Playwr
 
 PR #14 保持 Draft / Open / Unmerged，等待用户本地验收。Submit / Cancel 仍按 Document Runtime 后续生命周期命令阶段实施。
 
-## 通用列表交互约定
+## 通用 UI Runtime 契约
 
 列表交互由 UI Runtime 提供，不在通用页面或表格组件中识别具体 DocType：
 
@@ -121,4 +121,4 @@ PR #14 保持 Draft / Open / Unmerged，等待用户本地验收。Submit / Canc
 - `views.list.fields` 支持字符串字段名，也支持包含 `field`、`width`、`minWidth`、`maxWidth` 的列配置。未配置宽度时按字段类型使用通用默认值。
 - 列宽设置键按当前用户标识和 DocType 列表隔离；同一列表下次打开恢复，不影响其他列表。
 
-采购订单仅在自己的 Metadata 中声明主链接字段和冻结列，通用 `MetadataListView`、`ZDataGrid` 不包含采购订单或供应商特例。当前原型尚未接入真实登录身份，因此用户标识仍使用浏览器现有本地标识；身份认证接入后应替换为会话中的用户 ID。
+采购订单仅在自己的 Metadata 中声明主链接字段、冻结列和金额计算；通用 `MetadataListView`、`ZDataGrid`、`DocumentFormView` 不包含采购订单或供应商字段特例。表单计算只执行白名单操作，不执行任意表达式或脚本。当前原型尚未接入真实登录身份，因此用户标识仍使用浏览器现有本地标识；身份认证接入后应替换为会话中的用户 ID。
