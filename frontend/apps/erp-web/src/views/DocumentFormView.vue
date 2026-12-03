@@ -6,6 +6,7 @@ import { ApiRequestError, formatApiError } from '../api'
 import { useWorkspaceStore } from '../stores/workspace'
 import { documentClient, type DocumentRecord } from '../runtime/document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../runtime/metadata'
+import { calculatedFieldValue } from '../runtime/field-calculation'
 
 type DocumentData = Record<string, unknown>
 type FormSection = { label: string; fields: RuntimeField[] }
@@ -44,9 +45,9 @@ const formSections = computed<FormSection[]>(() => {
       .filter((field): field is RuntimeField => !!field),
   }))
 })
-const items = computed<DocumentData[]>(() => Array.isArray(document.items) ? document.items as DocumentData[] : [])
-const totalPreview = computed(() => items.value.reduce((total, row) =>
-  total + (Number(row.quantity) || 0) * (Number(row.unit_price) || 0), 0).toFixed(2))
+const calculatedDocumentFields = computed(() =>
+  (definition.value?.fields ?? []).filter(field => field.calculation?.operation === 'sum'),
+)
 watch([isDirty, () => route.path], ([dirty, path]) => workspace.setDirty(path, dirty), { immediate: true })
 
 function detailRows(field: RuntimeField): DocumentData[] {
@@ -232,14 +233,14 @@ async function onDetailKeydown(event: KeyboardEvent, tableName: string, rowIndex
   else if (event.key === 'ArrowUp') nextRow--
   else {
     nextColumn++
-    while (nextRow < items.value.length && nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
+    while (nextRow < detailRows(tableField!).length && nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
     while (nextColumn >= children.length) {
       nextRow++
       nextColumn = 0
       while (nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
     }
   }
-  if (nextRow < 0 || nextRow >= items.value.length || nextColumn >= children.length) return
+  if (nextRow < 0 || nextRow >= detailRows(tableField!).length || nextColumn >= children.length) return
   event.preventDefault()
   await nextTick()
   const target = window.document.querySelector<HTMLElement>('[data-grid-cell="' + detailCellId(tableName, nextRow, nextColumn) + '"]')
@@ -334,15 +335,14 @@ function childLinkKey(tableName: string, rowIndex: number, childName: string) {
 function childLinkDisplay(tableName: string, row: DocumentData, rowIndex: number, child: RuntimeField) {
   return linkLabels[childLinkKey(tableName, rowIndex, child.name)] || String(row[child.name + '_display'] ?? '')
 }
-function lineAmount(row: DocumentData) {
-  const amount = (Number(row.quantity) || 0) * (Number(row.unit_price) || 0)
-  return amount.toFixed(2)
-}
 function detailFieldValue(row: DocumentData, field: RuntimeField) {
-  if (field.name === 'amount') return lineAmount(row)
-  if (field.name === 'received_quantity') return row[field.name] ?? '0'
-  if (field.name === 'remaining_quantity') return row[field.name] ?? row.quantity ?? ''
-  return row[field.name] ?? ''
+  return calculatedFieldValue(field, document, row)
+}
+function fieldValue(field: RuntimeField) {
+  return calculatedFieldValue(field, document)
+}
+function summaryField(table: RuntimeField) {
+  return calculatedDocumentFields.value.find(field => field.calculation?.table === table.name)
 }
 watch([doctype, documentId], () => {
   if (skipNextRouteLoad) {
@@ -355,7 +355,7 @@ onActivated(() => { void load() })
 </script>
 
 <template>
-  <section class="mx-auto flex w-full max-w-[1180px] flex-col gap-3 pb-20 text-ztx-text">
+  <section class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto pb-20 text-ztx-text">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
@@ -389,7 +389,7 @@ onActivated(() => { void load() })
               <option value="">请选择</option>
               <option v-for="option in field.options ?? []" :key="option" :value="option">{{ option }}</option>
             </select>
-            <ZInput v-else :id="'doc-' + field.name" :model-value="String(document[field.name] ?? '')"
+            <ZInput v-else :id="'doc-' + field.name" :model-value="String(fieldValue(field) ?? '')"
               :type="field.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(field.type) ? 'number' : 'text'"
               :step="['money', 'quantity', 'decimal'].includes(field.type) ? 'any' : undefined"
               :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)"
@@ -436,7 +436,7 @@ onActivated(() => { void load() })
                         <option value="">请选择</option><option v-for="option in child.options ?? []" :key="option" :value="option">{{ option }}</option>
                       </select>
                       <ZInput v-else :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
-                        :model-value="String(row[child.name] ?? '')"
+                        :model-value="String(detailFieldValue(row, child) ?? '')"
                         :type="child.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(child.type) ? 'number' : 'text'"
                         :step="['money', 'quantity', 'decimal'].includes(child.type) ? 'any' : undefined"
                         :disabled="busy || child.readOnly || field.readOnly || !editable"
@@ -456,16 +456,16 @@ onActivated(() => { void load() })
                     <td :colspan="(field.childFields?.length ?? 0) + 2" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加数据</td>
                   </tr>
                 </tbody>
-                <tfoot>
+                <tfoot v-if="summaryField(field)">
                   <tr class="bg-ztx-surface-soft font-semibold">
-                    <td :colspan="field.childFields?.length ?? 0" class="px-3 py-2 text-right">明细合计</td>
-                    <td class="px-2 py-2 text-right tabular-nums">{{ totalPreview }}</td>
+                    <td :colspan="field.childFields?.length ?? 0" class="px-3 py-2 text-right">{{ summaryField(field)?.label || '合计' }}</td>
+                    <td class="px-2 py-2 text-right tabular-nums">{{ summaryField(field) ? fieldValue(summaryField(field)!) : '' }}</td>
                     <td />
                   </tr>
                 </tfoot>
               </table>
             </div>
-            <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；金额由服务端按精确数值重新计算。</p>
+            <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
           </div>
         </template>
       </div>
@@ -477,7 +477,7 @@ onActivated(() => { void load() })
         <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
       </span>
       <div class="flex items-center gap-2">
-        <span v-if="document.total_amount != null" class="mr-2 text-ztx-body font-semibold tabular-nums">{{ definition?.fields.find(field => field.name === 'total_amount')?.label || '合计' }}：{{ Number(document.total_amount).toFixed(2) }}</span>
+        <span v-for="field in calculatedDocumentFields" :key="field.name" class="mr-2 text-ztx-body font-semibold tabular-nums">{{ field.label || field.name }}：{{ fieldValue(field) }}</span>
         <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
