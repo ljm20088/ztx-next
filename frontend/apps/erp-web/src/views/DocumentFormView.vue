@@ -343,10 +343,10 @@ function childLinkDisplay(tableName: string, row: DocumentData, rowIndex: number
   return linkLabels[childLinkKey(tableName, rowIndex, child.name)] || String(row[child.name + '_display'] ?? '')
 }
 function detailFieldValue(row: DocumentData, field: RuntimeField) {
-  return calculatedFieldValue(field, document, row)
+  return calculatedFieldValue(field, document, row, definition.value?.fields ?? [])
 }
 function fieldValue(field: RuntimeField) {
-  return calculatedFieldValue(field, document)
+  return calculatedFieldValue(field, document, undefined, definition.value?.fields ?? [])
 }
 function summaryField(table: RuntimeField) {
   return calculatedDocumentFields.value.find(field => field.calculation?.table === table.name)
