@@ -22,6 +22,25 @@ describe('元数据字段计算', () => {
     }, document)).toBe('25.00')
   })
 
+  it('汇总字段缺少持久化值时，按子字段计算定义即时计算行金额', () => {
+    const document = { rows: [{ units: 2, rate: 12.5 }] }
+    const fields: RuntimeField[] = [{
+      name: 'rows',
+      type: 'table',
+      childFields: [{
+        name: 'line_total',
+        type: 'money',
+        calculation: { operation: 'multiply', fields: ['units', 'rate'], precision: 2 },
+      }],
+    }]
+    expect(evaluateFieldCalculation({
+      operation: 'sum',
+      table: 'rows',
+      field: 'line_total',
+      precision: 2,
+    }, document, undefined, fields[0]?.childFields)).toBe('25.00')
+  })
+
   it('普通字段保持原值，不触发计算', () => {
     const field: RuntimeField = { name: 'description', type: 'input' }
     expect(calculatedFieldValue(field, {}, { description: '样例' })).toBe('样例')
