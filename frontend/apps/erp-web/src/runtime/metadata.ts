@@ -106,8 +106,10 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
       pinned: option.pinned === true,
     }
   }
-  const pinnedColumns = fieldNames(list.pinnedColumns,
-    rawListFields.filter(item => !!item && typeof item === 'object' && (item as Record<string, unknown>).pinned === true))
+  const inferredPinnedColumns = rawListFields
+    .filter(item => !!item && typeof item === 'object' && (item as Record<string, unknown>).pinned === true)
+    .map(item => String((item as Record<string, unknown>).field))
+  const pinnedColumns = fieldNames(list.pinnedColumns, inferredPinnedColumns)
   if (listColumns.includes('name') && !fields.some(field => field.name === 'name')) {
     fields.unshift({ name: 'name', label: '单据编号', type: 'input', readOnly: true })
   }
