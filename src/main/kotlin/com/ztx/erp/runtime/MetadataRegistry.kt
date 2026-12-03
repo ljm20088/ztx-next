@@ -190,7 +190,14 @@ class MetadataRegistry private constructor(
             val children = emptyList<ChildDefinition>()
             val views = json.getJsonObject("views")
             val listFields =
-                views?.getJsonObject("list")?.getJsonArray("fields")?.map { it.toString() } ?: emptyList()
+                views?.getJsonObject("list")?.getJsonArray("fields")?.mapIndexed { index, value ->
+                    when (value) {
+                        is String -> value
+                        is JsonObject -> value.getString("field")
+                            ?: throw MetadataException("列表列配置缺少 field", "views.list.fields[$index].field")
+                        else -> throw MetadataException("列表列必须是字段名或对象配置", "views.list.fields[$index]")
+                    }
+                } ?: emptyList()
             return DocumentDefinition(
                 doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype"),
                 name = json.getString("name") ?: throw MetadataException("缺少元数据名称", "name"),
