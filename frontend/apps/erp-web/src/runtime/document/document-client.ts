@@ -1,4 +1,4 @@
-import { requestJson } from '../api'
+import { requestJson } from '../../shared/api'
 
 export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number; name?: string }
 export type LinkOption = { id: string; label: string; description?: string }
