@@ -19,8 +19,8 @@ let openedByHover=false
 const activeMenuModules=computed(()=>isPlatformWorkspace.value?platformMenuModules:menuModules)
 const activeModule=computed(()=>activeMenuModules.value.find(item=>item.id===activeModuleId.value)??activeMenuModules.value[0]!)
 const activeCategory=computed(()=>activeModule.value.categories.find(item=>item.id===openCategoryId.value))
-const doctypeLabels:Record<string,string>={purchase_order:'采购订单',supplier:'供应商',item:'物料'}
-function businessDocLabel(value:unknown){const key=String(value??'');return doctypeLabels[key]??key.replaceAll('_',' ')}
+// 路由壳层只提供加载期间的通用占位标题；最终业务名称由 DocType Metadata 同步到工作区标签。
+function businessDocLabel(value:unknown){return String(value??'').replaceAll('_',' ')}
 watch(navCollapsed,value=>localStorage.setItem('ztx-nav-collapsed',String(value)))
 watch(()=>route.fullPath,()=>{
  const path=route.path
