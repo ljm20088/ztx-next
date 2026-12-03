@@ -68,7 +68,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('搜索列表字段').fill(supplierName)
   await page.getByLabel('搜索列表字段').press('Enter')
   await expect(page.getByText('共 1 条')).toBeVisible()
-  await page.getByRole('row').filter({ hasText: supplierName }).dblclick()
+  await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
 
   // Given 重新打开的草稿单据，When 另一个请求先更新版本，Then 当前表单保存必须提示乐观锁冲突。
