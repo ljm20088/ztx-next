@@ -65,6 +65,11 @@
   ],
   "views": {
     "list": {
+      "primaryField": "name",
+      "pinnedColumns": [
+        "name",
+        "supplier"
+      ],
       "fields": [
         "name",
         "supplier",
