@@ -146,12 +146,13 @@ async function load() {
   busy.value = true
   error.value = ''
   conflict.value = false
-  message.value = route.query.saved === '1' ? `${definition.value?.label || identity.doctype}已保存` : ''
+  message.value = ''
   try {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
     const documentLabel = definition.value.label || identity.doctype
+    message.value = route.query.saved === '1' ? `${documentLabel}已保存` : ''
     workspace.updateTabTitle(identity.path, identity.id ? `${documentLabel} · ${identity.id.slice(0, 8)}` : `${documentLabel} · 新建`)
     initializeDefaults()
     if (identity.id) {
