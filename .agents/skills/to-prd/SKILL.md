@@ -52,4 +52,4 @@ description: 将用户需求、讨论结果和代码库信息整理为清晰、�
 - PRD 描述需求和关键设计决策，不负责拆分开发任务或创建 GitHub Issues。
 - 后续任务拆分交给 `prd-to-issues`，开发实施交给 `do-work`。
 
-工程阶段之间的追溯和反馈遵循 [工程工作流约定](../../../docs/engineering/ENGINEERING_WORKFLOW.md)。
+工程阶段之间的追溯和反馈遵循 [工程工作流约定](../ENGINEERING_WORKFLOW.md)。
