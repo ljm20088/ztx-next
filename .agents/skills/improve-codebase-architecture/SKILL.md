@@ -76,4 +76,4 @@ description: 探索代码库中的架构改进机会，重点识别并加深浅�
 
 创建完成后，将 GitHub Issue 链接提供给用户。
 
-架构调整如涉及用户可见行为，需关联相应 PRD、Issue 和测试；不得通过重构擅自改变已确认需求。工程阶段之间的追溯遵循 [工程工作流约定](../../../docs/engineering/ENGINEERING_WORKFLOW.md)。
+架构调整如涉及用户可见行为，需关联相应 PRD、Issue 和测试；不得通过重构擅自改变已确认需求。工程阶段之间的追溯遵循 [工程工作流约定](../ENGINEERING_WORKFLOW.md)。
