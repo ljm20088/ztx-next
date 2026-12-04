@@ -134,4 +134,4 @@ description: 将产品需求文档（PRD）拆分为粒度合理、依赖清晰�
 - 不把多个独立业务能力塞入同一个 Issue。
 - 所有 Issue 必须有明确的交付目标和可验证的验收标准。
 
-工程阶段之间的追溯和反馈遵循 [工程工作流约定](../../../docs/engineering/ENGINEERING_WORKFLOW.md)。
+工程阶段之间的追溯和反馈遵循 [工程工作流约定](../ENGINEERING_WORKFLOW.md)。
