@@ -33,4 +33,4 @@ description: 当用户希望深入审查、压力测试计划或设计时使用�
 
 如后续进入 `to-prd`，将决策记录作为输入，避免重复讨论。
 
-工程阶段之间的追溯和反馈遵循 [工程工作流约定](../../../docs/engineering/ENGINEERING_WORKFLOW.md)。
+工程阶段之间的追溯和反馈遵循 [工程工作流约定](../ENGINEERING_WORKFLOW.md)。
