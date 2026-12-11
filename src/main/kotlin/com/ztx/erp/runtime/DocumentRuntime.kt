@@ -193,7 +193,13 @@ class DocumentRuntime(
         query.sortField?.let { require(it in (definition.sortFields.toSet() + "modified_at" + "created_at")) { "不允许排序字段：$it" } }
         query.searchFields.forEach { require(it in allowedSearchFields) { "不允许搜索字段：$it" } }
         query.filters?.let { validateFilterNode(it, definition, 0, intArrayOf(0)) }
-        return store.list(definition.doctype, definition, page, pageSize, query, context)
+        val effectiveQuery =
+            if (query.searchFields.isEmpty() && definition.searchFields.isNotEmpty()) {
+                query.copy(searchFields = definition.searchFields)
+            } else {
+                query
+            }
+        return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context)
     }
 
     private fun validateFilterNode(

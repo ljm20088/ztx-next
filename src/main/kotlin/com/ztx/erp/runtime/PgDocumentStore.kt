@@ -205,7 +205,7 @@ class PgDocumentStore(
 
         val conditions = mutableListOf("t.tenant_id = $1")
         if (!query.search.isNullOrBlank()) {
-            val fields = query.searchFields.ifEmpty { definition.listFields }
+            val fields = query.searchFields.ifEmpty { definition.searchFields.ifEmpty { definition.listFields } }
                 .filter { it == "name" || definition.field(it) != null }
             if (fields.isNotEmpty()) {
                 val parameter = bind("%" + query.search.trim() + "%")

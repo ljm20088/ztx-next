@@ -39,7 +39,7 @@ function fieldFor(node: FilterCondition) {
 }
 function operators(field?: RuntimeField) {
   switch (field?.type) {
-    case 'select': return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'in', label: '属于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
+    case 'select': return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
     case 'date': case 'money': case 'quantity': case 'decimal':
       return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'gt', label: '大于' }, { value: 'gte', label: '大于等于' }, { value: 'lt', label: '小于' }, { value: 'lte', label: '小于等于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
     default:
@@ -65,9 +65,10 @@ function updateValue(index: number, value: string) {
   <div class="min-w-0 rounded-ztx-sm border border-ztx-border bg-ztx-surface p-2" :class="depth ? 'ml-3' : ''" role="group" :aria-label="depth ? '嵌套筛选条件组' : '筛选条件组'">
     <div class="mb-2 flex flex-wrap items-center gap-2">
       <span class="text-ztx-caption text-ztx-muted">{{ isRoot ? '条件组之间' : '组内条件' }}</span>
-      <select :value="modelValue.logic" class="rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2 py-1 text-ztx-caption" aria-label="条件组逻辑" @change="updateGroup({ logic: ($event.target as HTMLSelectElement).value as 'and' | 'or' })">
+      <select v-if="!isRoot" :value="modelValue.logic" class="rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2 py-1 text-ztx-caption" aria-label="条件组逻辑" @change="updateGroup({ logic: ($event.target as HTMLSelectElement).value as 'and' | 'or' })">
         <option value="and">且（AND）</option><option value="or">或（OR）</option>
       </select>
+      <span v-else class="rounded-ztx-sm bg-ztx-surface-raised px-2 py-1 text-ztx-caption">或（OR）</span>
       <span class="text-ztx-caption text-ztx-muted">{{ isRoot ? '不同组之间默认 OR' : '' }}</span>
     </div>
     <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 flex-wrap items-start gap-2">

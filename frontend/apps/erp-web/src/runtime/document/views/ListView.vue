@@ -214,9 +214,6 @@ onActivated(() => { void load() })
         </label>
       </div>
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <ZIconButton label="筛选" :disabled="busy" :expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
-          <Filter :size="16" />
-        </ZIconButton>
         <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
           <Plus :size="16" /> 新建
         </ZButton>

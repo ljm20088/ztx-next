@@ -35,6 +35,7 @@ data class DocumentDefinition(
     val isChild: Boolean = false,
     val filterFields: List<String> = listFields,
     val sortFields: List<String> = listFields,
+    val searchFields: List<String> = listFields,
     val defaultSortField: String = "modified_at",
     val defaultSortDirection: String = "desc",
 ) {
@@ -226,6 +227,7 @@ class MetadataRegistry private constructor(
                 isChild = json.getBoolean("isChild") ?: false,
                 filterFields = configuredFields("filters").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
                 sortFields = configuredFields("sort").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
+                searchFields = configuredFields("search").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
             )
@@ -297,12 +299,28 @@ class MetadataRegistry private constructor(
                     throw MetadataException("视图引用了未知字段：$field", "views.list.fields")
                 }
             }
-            (definition.filterFields + definition.sortFields).distinct().forEach { field ->
+            definition.filterFields.distinct().forEach { field ->
                 if (field != "name" && definition.field(field) == null) {
-                    throw MetadataException("筛选或排序配置引用了未知字段：$field", "views.list")
+                    throw MetadataException("筛选配置引用了未知字段：$field", "views.list.filters")
                 }
                 if (field != "name" && definition.field(field)?.type == "Table") {
-                    throw MetadataException("Table 字段不能用于筛选或排序：$field", "views.list")
+                    throw MetadataException("Table 字段不能用于筛选：$field", "views.list.filters")
+                }
+            }
+            definition.sortFields.distinct().forEach { field ->
+                if (field !in setOf("name", "modified_at", "created_at") && definition.field(field) == null) {
+                    throw MetadataException("排序配置引用了未知字段：$field", "views.list.sort")
+                }
+                if (definition.field(field)?.type == "Table") {
+                    throw MetadataException("Table 字段不能用于排序：$field", "views.list.sort")
+                }
+            }
+            definition.searchFields.distinct().forEach { field ->
+                if (field != "name" && definition.field(field) == null) {
+                    throw MetadataException("搜索配置引用了未知字段：$field", "views.list.search")
+                }
+                if (definition.field(field)?.type == "Table") {
+                    throw MetadataException("Table 字段不能用于搜索：$field", "views.list.search")
                 }
             }
             if (definition.defaultSortField !in (definition.sortFields + "modified_at" + "created_at")) {
