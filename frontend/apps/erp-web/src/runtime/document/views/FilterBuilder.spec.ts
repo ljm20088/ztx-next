@@ -16,9 +16,12 @@ describe('FilterBuilder', () => {
       },
     })
     // When 创建一个条件组，再向组内添加条件
-    await wrapper.get('button').trigger('click')
+    const addGroup = wrapper.findAll('button').find(button => button.text().trim() === '+ 添加条件组')
+    expect(addGroup).toBeDefined()
+    await addGroup!.trigger('click')
     await wrapper.setProps({ modelValue: wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup })
-    const addCondition = wrapper.findAll('button').find(button => button.text().includes('添加条件'))
+    const nestedGroup = wrapper.find('[aria-label="嵌套筛选条件组"]')
+    const addCondition = nestedGroup.findAll('button').find(button => button.text().trim() === '+ 添加条件')
     expect(addCondition).toBeDefined()
     await addCondition!.trigger('click')
     await wrapper.setProps({ modelValue: wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup })
@@ -28,6 +31,26 @@ describe('FilterBuilder', () => {
     expect(wrapper.text()).toContain('或（OR）')
     expect(wrapper.emitted('update:modelValue')).toBeDefined()
   })
+
+  // 场景：根 OR 条件组应允许直接添加单条条件，不强制用户先创建嵌套组。
+  it('允许根条件组直接添加单条筛选条件', async () => {
+    // Given 一个可筛选的状态字段和空根条件组。
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: { type: 'group', logic: 'or', children: [] },
+        fields: [{ name: 'status', label: '状态', type: 'select', options: ['Draft', 'Submitted'] }],
+      },
+    })
+    // When 用户直接添加一条条件。
+    const addCondition = wrapper.findAll('button').find(button => button.text().trim() === '+ 添加条件')
+    expect(addCondition).toBeDefined()
+    await addCondition!.trigger('click')
+    // Then 根组新增状态条件，逻辑仍保持 OR。
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
+    expect(emitted.logic).toBe('or')
+    expect(emitted.children[0]).toMatchObject({ type: 'condition', field: 'status', operator: 'eq', value: '' })
+  })
+
   // 场景：Link 类型条件必须通过关联选择器提交目标记录 ID，而不是提交显示文本。
   it('使用关联选择器选择 Link 筛选值', async () => {
     // Given 一个可筛选的供应商 Link 字段。

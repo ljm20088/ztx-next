@@ -94,8 +94,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 列表已有超过一页的记录，When 进入第二页，Then 页码和数据均由服务端分页返回。
   await page.goto('/developer/lists/purchase_order')
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
+  const pageTwoResponse = page.waitForResponse(response =>
+    response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
   await page.getByRole('button', { name: '2', exact: true }).click()
+  await pageTwoResponse
   await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('row')).toHaveCount(2)
 
   // Given 列表有快速搜索与筛选入口，When 查看工具栏，Then 两者保持同一行且筛选按钮位于最右侧。
   const searchBounds = await page.getByLabel('搜索列表字段').boundingBox()
@@ -109,9 +113,30 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
 
   // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
+  const searchResponse = page.waitForResponse(response =>
+    response.url().includes('/api/v1/documents/purchase_order?') &&
+    response.url().includes('page=1') && response.url().includes('search='))
   await page.getByLabel('搜索列表字段').fill(supplierName)
   await page.getByLabel('搜索列表字段').press('Enter')
+  await searchResponse
+  await expect(page.getByRole('button', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('共 1 条')).toBeVisible()
+
+  // Given 快速搜索已定位目标供应商，When 再创建同一供应商的另一张日期不同的订单，Then 复杂条件可以区分 AND 与 OR。
+  const secondOrderResponse = await request.post(api + '/api/v1/documents/purchase_order', {
+    data: {
+      supplier: supplier.id,
+      currency: '00000000-0000-0000-0000-000000000102',
+      order_date: '2026-12-03',
+      items: [{
+        item: item.id,
+        unit: '00000000-0000-0000-0000-000000000104',
+        quantity: 1,
+        unit_price: 10,
+      }],
+    },
+  })
+  expect(secondOrderResponse.ok()).toBeTruthy()
 
   // Given 搜索结果唯一，When 构建 AND 条件组，Then Link 与 Select 字段使用类型化控件。
   await page.getByRole('button', { name: '筛选' }).click()
@@ -122,7 +147,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('筛选字段').nth(0).selectOption('status')
   await page.getByLabel('筛选操作符').nth(0).selectOption('eq')
   await page.getByLabel('筛选值').nth(0).selectOption('Closed')
-  await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件' }).click()
+  await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await page.getByLabel('筛选字段').nth(1).selectOption('supplier')
   await page.getByLabel('筛选操作符').nth(1).selectOption('eq')
   await page.getByLabel('筛选值').nth(1).fill(supplierName)
@@ -134,7 +159,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('筛选字段').nth(2).selectOption('order_date')
   await page.getByLabel('筛选操作符').nth(2).selectOption('eq')
   await page.getByLabel('筛选值').nth(2).fill('2026-12-02')
-  await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件' }).click()
+  await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await page.getByLabel('筛选字段').nth(3).selectOption('status')
   await page.getByLabel('筛选操作符').nth(3).selectOption('eq')
   await page.getByLabel('筛选值').nth(3).selectOption('Draft')
@@ -191,4 +216,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const updated = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
   expect(updated.version).toBe(3)
   expect(updated.order_date).toBe('2026-12-05')
+
+  // Given 列表仍保留快速搜索与已应用筛选，When 清除筛选，Then 只清空筛选条件而保留快速搜索。
+  await page.goBack()
+  await expect(page.getByLabel('搜索列表字段')).toHaveValue(supplierName)
+  await page.getByRole('button', { name: '筛选' }).click()
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page.getByLabel('搜索列表字段')).toHaveValue(supplierName)
+  await expect(page.getByText('共 2 条')).toBeVisible()
 })

@@ -171,6 +171,11 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
   URL.revokeObjectURL(url)
 }
 function clearFilters() {
+  filters.value = { type: 'group', logic: 'or', children: [] }
+  filtersOpen.value = false
+  searchNow()
+}
+function clearQuery() {
   search.value = ''
   filters.value = { type: 'group', logic: 'or', children: [] }
   sortField.value = ''
@@ -238,7 +243,7 @@ onActivated(() => { void load() })
             <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="moreOpen = false; load()">
               <RefreshCw :size="14" /> 刷新列表
             </ZButton>
-            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="moreOpen = false; clearFilters()">
+            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="moreOpen = false; clearQuery()">
               清除查询条件
             </ZButton>
           </div>

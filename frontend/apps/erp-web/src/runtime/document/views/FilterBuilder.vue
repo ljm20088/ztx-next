@@ -181,7 +181,7 @@ watch(
       <ZButton variant="ghost" size="sm" aria-label="删除条件" @click="removeNode(index)">删除</ZButton>
     </div>
     <div class="flex flex-wrap gap-2">
-      <ZButton v-if="!isRoot" variant="secondary" size="sm" @click="addCondition">+ 添加条件</ZButton>
+      <ZButton variant="secondary" size="sm" @click="addCondition">+ 添加条件</ZButton>
       <ZButton v-if="depth < 4" variant="secondary" size="sm" @click="addGroup">+ 添加条件组</ZButton>
     </div>
   </div>
