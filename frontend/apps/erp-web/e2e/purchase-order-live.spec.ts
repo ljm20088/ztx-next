@@ -99,7 +99,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '2', exact: true }).click()
   await pageTwoResponse
   await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('row')).toHaveCount(2)
+  await expect(page.getByRole('row')).toHaveCount(3)
 
   // Given 列表有快速搜索与筛选入口，When 查看工具栏，Then 两者保持同一行且筛选按钮位于最右侧。
   const searchBounds = await page.getByLabel('搜索列表字段').boundingBox()
@@ -138,7 +138,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   })
   expect(secondOrderResponse.ok()).toBeTruthy()
 
-  // Given 搜索结果唯一，When 构建 AND 条件组，Then Link 与 Select 字段使用类型化控件。
+  // Given 同一供应商有两张日期不同的订单，When 构建嵌套 AND/OR 条件，Then 只命中满足两个 AND 条件的目标订单。
   await page.getByRole('button', { name: '筛选' }).click()
   const rootFilterGroup = page.getByRole('group', { name: '筛选条件组' })
   await rootFilterGroup.getByRole('button', { name: '+ 添加条件组' }).click()
