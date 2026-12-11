@@ -38,7 +38,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'sort-change': [sorting: SortingState] }>()
-const sorting = ref<SortingState>([])
+const localSorting = ref<SortingState>([])
 const globalFilter = ref('')
 const rowSelection = ref<RowSelectionState>({})
 function readColumnSizing(): ColumnSizingState {
@@ -55,15 +55,15 @@ const table = useVueTable({
   get data() { return props.data },
   get columns() { return props.columns },
   state: {
-    get sorting() { return props.sorting ?? sorting.value },
+    get sorting() { return props.sorting ?? localSorting.value },
     get globalFilter() { return globalFilter.value },
     get rowSelection() { return rowSelection.value },
     get columnSizing() { return columnSizing.value },
   },
   onSortingChange: updater => {
-    const next = functionalUpdate(updater, props.sorting ?? sorting.value)
+    const next = functionalUpdate(updater, props.sorting ?? localSorting.value)
     if (props.manualSorting) emit('sort-change', next)
-    else sorting.value = next
+    else localSorting.value = next
   },
   onGlobalFilterChange: updater => { globalFilter.value = String(functionalUpdate(updater, globalFilter.value) ?? '') },
   onColumnSizingChange: updater => { columnSizing.value = functionalUpdate(updater, columnSizing.value) },

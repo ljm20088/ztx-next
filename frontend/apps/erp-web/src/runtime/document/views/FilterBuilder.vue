@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { RuntimeField } from '../metadata'
-import type { FilterCondition, FilterGroup, FilterNode } from './filter-query'
+import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
 
 defineOptions({ name: 'FilterBuilder' })
 const props = withDefaults(defineProps<{
