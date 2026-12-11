@@ -9,7 +9,6 @@ import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import type { FilterGroup } from '../filter-query'
-import type { SortingState } from '@tanstack/vue-table'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,6 +22,7 @@ const search = ref('')
 const filters = ref<FilterGroup>({ type: 'group', logic: 'or', children: [] })
 const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
+type SortingState = Array<{ id: string; desc: boolean }>
 const sorting = computed<SortingState>(() => sortField.value ? [{ id: sortField.value, desc: sortDirection.value === 'desc' }] : [])
 const busy = ref(false)
 const error = ref('')
