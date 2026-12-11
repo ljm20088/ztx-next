@@ -242,7 +242,7 @@ class DocumentRuntime(
                     when (operator) {
                         "in" -> {
                             val values = value as? JsonArray ?: throw IllegalArgumentException("in 操作符的值必须是数组")
-                            require(values.isNotEmpty() && values.size() <= 50) { "in 操作符需要 1 到 50 个值" }
+                            require(values.size() in 1..50) { "in 操作符需要 1 到 50 个值" }
                         }
                         "gt", "gte", "lt", "lte" -> {
                             if (type == "Date") LocalDate.parse(value.toString()) else BigDecimal(value.toString())
