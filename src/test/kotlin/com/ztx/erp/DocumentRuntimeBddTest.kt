@@ -366,6 +366,36 @@ class DocumentRuntimeBddTest {
         }
     }
 
+    // 场景：结构化筛选必须按 Metadata 白名单校验字段和字段类型对应的操作符
+    @Test
+    fun `列表筛选应拒绝未声明字段和不匹配的操作符`() {
+        // Given：加载采购订单元数据并创建通用 Runtime。
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+        // When：分别使用未声明字段和 Date 字段不支持的 contains 操作符查询。
+        val unknownField = JsonObject()
+            .put("type", "condition")
+            .put("field", "unsafe_field")
+            .put("operator", "eq")
+            .put("value", "x")
+        val invalidOperator = JsonObject()
+            .put("type", "condition")
+            .put("field", "order_date")
+            .put("operator", "contains")
+            .put("value", "2026")
+
+        // Then：Runtime 在调用 Store 前拒绝两种不合法筛选。
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = unknownField))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidOperator))
+        }
+    }
+
     private fun workOrderMetadata(): MetadataRegistry =
         MetadataRegistry.fromAll(
             listOf(

@@ -78,6 +78,7 @@ const table = useVueTable({
   columnResizeMode: 'onChange',
   enableRowSelection: true,
   sortDescFirst: false,
+  manualSorting: props.manualSorting,
   getCoreRowModel: getCoreRowModel(),
   getFilteredRowModel: getFilteredRowModel(),
   getSortedRowModel: getSortedRowModel(),
