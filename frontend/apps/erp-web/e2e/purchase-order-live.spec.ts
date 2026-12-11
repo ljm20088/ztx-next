@@ -102,7 +102,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const filterBounds = await page.getByRole('button', { name: '筛选' }).boundingBox()
   expect(searchBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
-  expect(Math.abs(searchBounds!.y - filterBounds!.y)).toBeLessThan(4)
+  // 工具栏使用 items-center 对齐；按钮和输入框高度不同，比较垂直中心而不是顶部坐标。
+  expect(Math.abs(
+    (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
+  )).toBeLessThan(2)
   expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
 
   // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
