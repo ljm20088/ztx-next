@@ -187,11 +187,13 @@ class DocumentRuntime(
             "sortDirection 只能是 asc 或 desc"
         }
         val definition = metadata.get(doctype)
-        val allowedFields = definition.listFields.toSet() + "name"
-        val allowedSearchFields = definition.fields.map { it.name }.toSet() + "name"
-        query.filterField?.let { require(it in allowedFields) { "不允许筛选字段：$it" } }
-        query.sortField?.let { require(it in (definition.sortFields.toSet() + "modified_at" + "created_at")) { "不允许排序字段：$it" } }
+        val allowedFilterFields = definition.filterFields.toSet()
+        val allowedSearchFields = definition.searchFields.toSet()
+        val allowedSortFields = definition.sortFields.toSet()
+        query.filterField?.let { require(it in allowedFilterFields) { "不允许筛选字段：$it" } }
+        query.sortField?.let { require(it in allowedSortFields) { "不允许排序字段：$it" } }
         query.searchFields.forEach { require(it in allowedSearchFields) { "不允许搜索字段：$it" } }
+        require((query.filters?.encode()?.length ?: 0) <= 8_000) { "筛选条件 JSON 不能超过 8000 个字符" }
         query.filters?.let { validateFilterNode(it, definition, 0, intArrayOf(0)) }
         val effectiveQuery =
             if (query.searchFields.isEmpty() && definition.searchFields.isNotEmpty()) {
@@ -224,13 +226,14 @@ class DocumentRuntime(
             }
             "condition" -> {
                 val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
-                val allowed = definition.filterFields.toSet() + "name"
+                val allowed = definition.filterFields.toSet()
                 require(fieldName in allowed) { "不允许筛选字段：$fieldName" }
                 val field = definition.field(fieldName)
                 val type = field?.type ?: "Text"
                 val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
                 val allowedOperators = when (type) {
-                    "Text", "Link" -> setOf("eq", "ne", "contains", "starts_with", "ends_with", "is_set", "is_not_set")
+                    "Text" -> setOf("eq", "ne", "contains", "starts_with", "ends_with", "is_set", "is_not_set")
+                    "Link" -> setOf("eq", "ne", "is_set", "is_not_set")
                     "Select" -> setOf("eq", "ne", "in", "is_set", "is_not_set")
                     "Date", "Money", "Quantity", "Decimal" -> setOf("eq", "ne", "gt", "gte", "lt", "lte", "is_set", "is_not_set")
                     else -> emptySet()

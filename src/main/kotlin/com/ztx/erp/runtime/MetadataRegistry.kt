@@ -229,7 +229,7 @@ class MetadataRegistry private constructor(
                 module = json.getString("module") ?: "",
                 isChild = json.getBoolean("isChild") ?: false,
                 filterFields = configuredFields("filters").ifEmpty { fallbackListFields },
-                sortFields = configuredFields("sort").ifEmpty { fallbackListFields },
+                sortFields = configuredFields("sort").ifEmpty { (fallbackListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
                 searchFields = configuredFields("search").ifEmpty { fallbackListFields },
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
@@ -326,7 +326,7 @@ class MetadataRegistry private constructor(
                     throw MetadataException("Table 字段不能用于搜索：$field", "views.list.search")
                 }
             }
-            if (definition.defaultSortField !in (definition.sortFields + "modified_at" + "created_at")) {
+            if (definition.defaultSortField !in definition.sortFields) {
                 throw MetadataException("默认排序字段未在排序白名单中声明", "views.list.defaultSort.field")
             }
             if (definition.defaultSortDirection !in setOf("asc", "desc")) {

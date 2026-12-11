@@ -227,8 +227,6 @@ class PgDocumentStore(
                     val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
                     val field = definition.field(fieldName)
                     val expression = if (fieldName == "name") "t.${quoteIdentifier("name")}"
-                        else if (field?.type == "Link") referenceExpression(field)
-                            ?: throw IllegalArgumentException("Link 字段缺少可用展示字段：$fieldName")
                         else "t.${quoteIdentifier(columnName(field!!))}"
                     val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
                     return when (operator) {
@@ -241,6 +239,7 @@ class PgDocumentStore(
                             val raw = node.getValue("value")
                             val value = when (field?.type) {
                                 "Date" -> LocalDate.parse(raw.toString())
+                                "Link" -> UUID.fromString(raw.toString())
                                 "Money", "Quantity", "Decimal" -> BigDecimal(raw.toString())
                                 else -> raw.toString()
                             }
