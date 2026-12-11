@@ -1,5 +1,6 @@
 package com.ztx.erp.purchase.purchaseorder
 
+import com.ztx.erp.runtime.DocumentListQuery
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
@@ -164,6 +165,29 @@ class PurchaseOrderRuntimeTest {
         assertEquals(0, store.createCalls)
     }
 
+    // 场景：列表查询只能使用 Metadata 声明的列表字段，不能把 Table 表单字段拼进 SQL。
+    @Test
+    fun listQueryRejectsFieldsOutsideListMetadata() {
+        // Given：采购订单 items 是表单明细 Table，不是列表列。
+        val store = FakeDocumentStore()
+        val runtime =
+            DocumentRuntime(
+                MetadataRegistry.loadAll(),
+                store,
+                externalReferences = testExternalReferences(),
+            )
+
+        // When：客户端尝试按 items 字段筛选。
+        val failure =
+            assertThrows(IllegalArgumentException::class.java) {
+                runtime.list("purchase_order", 1, 20, query = DocumentListQuery(filterField = "items"))
+            }
+
+        // Then：请求在访问 Store 前被拒绝。
+        assertEquals("不允许筛选字段：items", failure.message)
+        assertEquals(0, store.listCalls)
+    }
+
     private fun testExternalReferences(): ExternalReferenceRegistry =
         ExternalReferenceRegistry.of(
             listOf(
@@ -197,6 +221,7 @@ class PurchaseOrderRuntimeTest {
 
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
+        var listCalls = 0
 
         override fun exists(
             doctype: String,
@@ -237,9 +262,11 @@ class PurchaseOrderRuntimeTest {
             page: Int,
             pageSize: Int,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject> =
-            Future.succeededFuture(
+        ): Future<JsonObject> {
+            listCalls++
+            return Future.succeededFuture(
                 JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
             )
+        }
     }
 }

@@ -53,7 +53,8 @@
       "name": "total_amount",
       "label": "订单总金额",
       "type": "Money",
-      "readOnly": true
+      "readOnly": true,
+      "calculation": { "operation": "sum", "table": "items", "field": "amount", "precision": 2 }
     },
     {
       "name": "items",
@@ -65,16 +66,24 @@
   ],
   "views": {
     "list": {
+      "primaryField": "name",
+      "pinnedColumns": [
+        "name",
+        "supplier"
+      ],
       "fields": [
         "name",
         "supplier",
-        "order_date",
+        { "field": "order_date", "width": 140, "minWidth": 120, "maxWidth": 180 },
         "delivery_date",
         "status",
         "total_amount"
       ]
     },
     "form": {
+      "statusField": "status",
+      "editableValues": ["Draft"],
+      "statusLabels": { "Draft": "草稿", "Submitted": "已提交", "Closed": "已关闭", "Cancelled": "已取消" },
       "sections": [
         {
           "label": "基本信息",

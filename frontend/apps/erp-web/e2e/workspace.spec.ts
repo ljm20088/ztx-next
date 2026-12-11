@@ -405,6 +405,7 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   const metadata = {
     doctype: 'Purchase Order',
     name: 'purchase_order',
+    label: '元数据单据',
     version: 1,
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link' },

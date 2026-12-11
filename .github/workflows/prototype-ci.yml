@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'feat/issue-4-document-runtime']
+    branches: [main, 'feat/issue-4-document-runtime', 'feat/issue-5-purchase-order-ui-runtime']
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
   backend:
     name: 后端验证
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +27,18 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装真实 API 浏览器验收依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: 安装真实 API 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
       - name: 后端测试
         env:
           ZTX_PROFILE: dev
@@ -135,6 +147,13 @@ jobs:
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 2; assert d["items"][0]["quantity"] == 2'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["page"] == 1; assert d["pageSize"] == 20; assert d["total"] >= 1'
+          # 列表搜索、筛选和排序必须在 PostgreSQL 查询中执行，且 Link 字段按关联单据显示值搜索。
+          filtered_orders=$(curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20&search=CI%20Updated%20Supplier&filterField=status&filterValue=Draft&sortField=order_date&sortDirection=desc')
+          printf '%s' "$filtered_orders" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Supplier?q=CI%20Updated%20Supplier' | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 1; assert d["items"][0]["label"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Item?q=CI%20Updated%20Item' | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 1; assert d["items"][0]["label"] == "CI Updated Item"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Currency?q=USD' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["label"] == "USD"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Unit?q=EA' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["label"] == "EA"'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id/values/total_amount" | python -c 'import json,sys; assert round(json.load(sys.stdin)["value"], 2) == 30.00'
           line_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')
           second_line_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["items"][1]["id"])')
@@ -316,6 +335,10 @@ jobs:
           ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           test "$flyway_before" = "$flyway_final"
+      - name: 真实 API 采购订单浏览器验收
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web test:e2e:live
+
       - name: 输出失败日志
         if: failure()
         run: |

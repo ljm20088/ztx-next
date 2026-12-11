@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
+export type ZLinkOption = { id: string; label: string; description?: string }
+
+const props = withDefaults(defineProps<{
+  modelValue?: string
+  displayValue?: string
+  options?: ZLinkOption[]
+  loading?: boolean
+  disabled?: boolean
+  invalid?: boolean
+  placeholder?: string
+}>(), {
+  modelValue: '',
+  displayValue: '',
+  options: () => [],
+  loading: false,
+  disabled: false,
+  invalid: false,
+  placeholder: '搜索并选择',
+})
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  search: [query: string]
+  select: [option: ZLinkOption]
+}>()
+
+defineOptions({ inheritAttrs: false })
+const query = ref(props.displayValue)
+const open = ref(false)
+const activeIndex = ref(-1)
+const listId = 'ztx-link-options-' + Math.random().toString(36).slice(2)
+
+watch(() => props.displayValue, value => {
+  if (!open.value) query.value = value || ''
+})
+watch(() => props.modelValue, value => {
+  if (!value && !open.value) query.value = ''
+})
+
+const activeOption = computed(() => props.options[activeIndex.value])
+
+function onInput(event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  query.value = value
+  open.value = true
+  activeIndex.value = -1
+  if (props.modelValue) emit('update:modelValue', '')
+  emit('search', value)
+}
+
+function onFocus() {
+  if (props.disabled) return
+  open.value = true
+  emit('search', query.value)
+}
+
+function choose(option: ZLinkOption) {
+  query.value = option.label
+  open.value = false
+  activeIndex.value = -1
+  emit('update:modelValue', option.id)
+  emit('select', option)
+}
+
+function clear() {
+  query.value = ''
+  open.value = false
+  emit('update:modelValue', '')
+  emit('search', '')
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown' && open.value) {
+    event.preventDefault()
+    activeIndex.value = Math.min(activeIndex.value + 1, props.options.length - 1)
+  } else if (event.key === 'ArrowUp' && open.value) {
+    event.preventDefault()
+    activeIndex.value = Math.max(activeIndex.value - 1, 0)
+  } else if (event.key === 'Enter' && open.value && activeOption.value) {
+    event.preventDefault()
+    choose(activeOption.value)
+  } else if (event.key === 'Escape') {
+    open.value = false
+    activeIndex.value = -1
+  }
+}
+</script>
+
+<template>
+  <div class="relative min-w-0">
+    <input
+      v-bind="$attrs"
+      :value="query"
+      type="text"
+      role="combobox"
+      aria-autocomplete="list"
+      :aria-expanded="open"
+      :aria-controls="listId"
+      :aria-activedescendant="activeIndex >= 0 ? listId + '-' + activeIndex : undefined"
+      :aria-invalid="invalid || undefined"
+      :disabled="disabled"
+      :placeholder="placeholder"
+      class="h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:bg-ztx-surface-soft"
+      :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
+      @input="onInput"
+      @focus="onFocus"
+      @blur="open = false"
+      @keydown="onKeydown"
+    >
+    <button
+      v-if="modelValue || query"
+      type="button"
+      class="absolute right-2 top-1/2 -translate-y-1/2 px-1 text-ztx-muted hover:text-ztx-text"
+      aria-label="清除关联"
+      :disabled="disabled"
+      @mousedown.prevent
+      @click="clear"
+    >×</button>
+    <div
+      v-if="open"
+      :id="listId"
+      class="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
+      role="listbox"
+      aria-label="关联选项"
+    >
+      <p v-if="loading" class="px-3 py-2 text-ztx-caption text-ztx-muted" role="status">正在搜索…</p>
+      <p v-else-if="options.length === 0" class="px-3 py-2 text-ztx-caption text-ztx-muted">没有匹配的记录</p>
+      <button
+        v-for="(option, index) in options"
+        :id="listId + '-' + index"
+        :key="option.id"
+        type="button"
+        class="flex w-full flex-col rounded-ztx-sm px-3 py-2 text-left hover:bg-ztx-surface-warm"
+        :class="{ 'bg-ztx-surface-warm': index === activeIndex }"
+        role="option"
+        :aria-selected="index === activeIndex"
+        @mousedown.prevent
+        @click="choose(option)"
+      >
+        <span class="text-ztx-body text-ztx-text">{{ option.label }}</span>
+        <span v-if="option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
+      </button>
+    </div>
+  </div>
+</template>

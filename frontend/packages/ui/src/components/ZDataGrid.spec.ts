@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { ZDataGrid } from '@ztx/ui'
+
+describe('ZDataGrid', () => {
+  // 场景：列表搜索应由 TanStack Table 过滤行模型并同步记录数。
+  it('使用全局筛选过滤数据并更新记录数', async () => {
+    // Given 列表中有 Alpha 与 Beta 两条记录
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'Alpha' }, { name: 'Beta' }],
+        columns: [{ accessorKey: 'name', header: '企业名称' }],
+      },
+    })
+    // When 用户搜索 Beta
+    await wrapper.find('input[placeholder="搜索当前列表"]').setValue('Beta')
+    // Then 仅显示匹配记录，计数同步为一条
+    expect(wrapper.find('tbody').text()).toContain('Beta')
+    expect(wrapper.find('tbody').text()).not.toContain('Alpha')
+    expect(wrapper.text()).toContain('共 1 条')
+  })
+
+  // 场景：普通数据行只提供悬停反馈，不因单击或双击整行而跳转。
+  it('普通单元格行不触发行级导航', async () => {
+    // Given 数据表格显示普通记录
+    const wrapper = mount(ZDataGrid, { props: { data: [{ name: '采购订单' }], columns: [{ accessorKey: 'name', header: '名称' }] } })
+    // When 用户单击并双击普通单元格
+    await wrapper.find('tbody tr').trigger('click')
+    await wrapper.find('tbody tr').trigger('dblclick')
+    // Then 表格不发出行导航事件，行仅保留悬停样式
+    expect(wrapper.emitted('row-activate')).toBeUndefined()
+    expect(wrapper.find('tbody tr').classes()).toContain('hover:bg-ztx-surface-warm')
+  })
+
+  // 场景：列表列宽可拖动调整，并按列表键保存到本地设置。
+  it('支持可调整列宽并提供持久化键', () => {
+    // Given 一个带列表设置键的数据表格
+    const wrapper = mount(ZDataGrid, { props: { storageKey: 'ztx:list-layout:local:purchase_order', pinnedColumns: ['name', 'supplier'], data: [{ name: 'PO-1', supplier: 'S-1' }], columns: [{ accessorKey: 'name', header: '订单号' }, { accessorKey: 'supplier', header: '供应商' }] } })
+    // When 表格渲染
+    // Then 列标题提供拖动手柄，指定冻结列保持 sticky
+    expect(wrapper.findAll('.column-resize-handle')).toHaveLength(2)
+    expect(wrapper.find('th[data-column-id="name"]').attributes('style')).toContain('position: sticky')
+    expect(wrapper.find('th[data-column-id="supplier"]').attributes('style')).toContain('position: sticky')
+  })
+
+  // 场景：表格组件应提供统一的滚动容器和表格样式。
+  it('使用表格模型处理排序、分页与选择计数', async () => {
+    // Given 列表有两条记录且每页只显示一条
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        pageSize: 1,
+        data: [{ name: 'Zeta' }, { name: 'Alpha' }],
+        columns: [{ accessorKey: 'name', header: '企业名称', enableSorting: true }],
+      },
+    })
+    // When 按名称排序并选择当前行
+    await wrapper.find('thead button').trigger('click')
+    await wrapper.find('tbody input[type="checkbox"]').setValue(true)
+    // Then 第一条为排序后的Alpha，已选数量为一条
+    expect(wrapper.find('tbody').text()).toContain('Alpha')
+    expect(wrapper.text()).toContain('已选 1 条')
+    // When 切换到下一页
+    const nextPage = wrapper.findAll('button').find(button => button.text().includes('下一页'))
+    expect(nextPage).toBeDefined()
+    await nextPage!.trigger('click')
+    // Then 下一页显示Zeta
+    expect(wrapper.find('tbody').text()).toContain('Zeta')
+  })
+})

@@ -169,14 +169,69 @@ class PgDocumentStore(
         page: Int,
         pageSize: Int,
         context: RequestContext,
+    ): Future<JsonObject> = list(doctype, definition, page, pageSize, DocumentListQuery(), context)
+
+    override fun list(
+        doctype: String,
+        definition: DocumentDefinition,
+        page: Int,
+        pageSize: Int,
+        query: DocumentListQuery,
+        context: RequestContext,
     ): Future<JsonObject> {
-        val offset = (page - 1) * pageSize
-        val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} WHERE tenant_id = $1"
+        val parameters = mutableListOf<Any?>(context.tenantId)
+        fun bind(value: Any?): String {
+            parameters.add(value)
+            return "$" + parameters.size
+        }
+        fun referenceExpression(field: FieldDefinition): String? {
+            if (field.type != "Link") return null
+            val target = metadata.find(field.target.orEmpty()) ?: return null
+            val displayField = target.displayField ?: return null
+            return "(SELECT link_target.${quoteIdentifier(displayField)} FROM ${tableName(target.table)} link_target " +
+                "WHERE link_target.id = t.${quoteIdentifier(columnName(field))} AND link_target.tenant_id = t.tenant_id)"
+        }
+        fun textExpression(fieldName: String): String {
+            if (fieldName == "name") return "t.${quoteIdentifier("name")}"
+            val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
+            return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}::text"
+        }
+        fun sortExpression(fieldName: String): String {
+            if (fieldName == "name") return "t.${quoteIdentifier("name")}"
+            val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
+            return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}"
+        }
+
+        val conditions = mutableListOf("t.tenant_id = $1")
+        if (!query.search.isNullOrBlank()) {
+            val fields = query.searchFields.ifEmpty { definition.listFields }
+                .filter { it == "name" || definition.field(it) != null }
+            if (fields.isNotEmpty()) {
+                val parameter = bind("%" + query.search.trim() + "%")
+                conditions += fields.joinToString(" OR ", prefix = "(", postfix = ")") { field ->
+                    textExpression(field) + " ILIKE " + parameter
+                }
+            }
+        }
+        if (!query.filterField.isNullOrBlank() && !query.filterValue.isNullOrBlank()) {
+            conditions += textExpression(query.filterField) + " ILIKE " + bind("%" + query.filterValue.trim() + "%")
+        }
+        val where = conditions.joinToString(" AND ")
+        val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} t WHERE $where"
+        val countParameters = parameters.toList()
+        val sort = query.sortField?.takeIf { it.isNotBlank() }?.let(::sortExpression) ?: "t.created_at"
+        val direction = if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
+        val limit = bind(pageSize)
+        val offset = bind((page - 1) * pageSize)
         val recordsSql =
-            "SELECT * FROM ${tableName(definition.table)} " +
-                "WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3"
-        val count = pool.preparedQuery(countSql).execute(Tuple.of(context.tenantId))
-        val records = pool.preparedQuery(recordsSql).execute(Tuple.of(context.tenantId, pageSize, offset))
+            "SELECT t.* FROM ${tableName(definition.table)} t WHERE $where " +
+                "ORDER BY $sort $direction, t.created_at DESC, t.id DESC LIMIT $limit OFFSET $offset"
+        val countValues = Tuple.tuple()
+        val recordsValues = Tuple.tuple()
+        countParameters.forEach(countValues::addValue)
+        parameters.forEach(recordsValues::addValue)
+        val count = pool.preparedQuery(countSql).execute(countValues)
+        val records = pool.preparedQuery(recordsSql).execute(recordsValues)
         return count.compose { totals ->
             records.compose { rows ->
                 loadListDocuments(definition, rows, context).map { items ->

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ZAlert, ZButton } from '@ztx/ui'
 import { useRouter } from 'vue-router'
-import { ApiRequestError, formatApiError, requestJson } from '../api'
+import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
 
 type LiveStatus = { status: string; service: string; version: string; startedAt: string }
 type ReadyStatus = { status: string; components: { database: string } }

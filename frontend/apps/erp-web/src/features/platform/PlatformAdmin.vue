@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZFormField, ZInput } from '@ztx/ui'
-import { ApiRequestError, formatApiError, requestJson } from '../api'
+import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
 
 const router = useRouter()
 const admin = ref<{ id: string; username: string; mfaEnabled: boolean } | null>(null)
