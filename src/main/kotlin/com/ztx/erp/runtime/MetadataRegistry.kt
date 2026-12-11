@@ -214,6 +214,9 @@ class MetadataRegistry private constructor(
                     }
                 } ?: emptyList()
             val defaultSort = list?.getJsonObject("defaultSort")
+            val fallbackListFields = (listFields.ifEmpty { fields.map { it.name } })
+                .filter { fieldName -> fields.firstOrNull { it.name == fieldName }?.type != "Table" }
+                .distinct()
             return DocumentDefinition(
                 doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype"),
                 name = json.getString("name") ?: throw MetadataException("缺少元数据名称", "name"),
@@ -225,9 +228,9 @@ class MetadataRegistry private constructor(
                 displayField = json.getString("displayField"),
                 module = json.getString("module") ?: "",
                 isChild = json.getBoolean("isChild") ?: false,
-                filterFields = configuredFields("filters").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
-                sortFields = configuredFields("sort").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
-                searchFields = configuredFields("search").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
+                filterFields = configuredFields("filters").ifEmpty { fallbackListFields },
+                sortFields = configuredFields("sort").ifEmpty { fallbackListFields },
+                searchFields = configuredFields("search").ifEmpty { fallbackListFields },
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
             )

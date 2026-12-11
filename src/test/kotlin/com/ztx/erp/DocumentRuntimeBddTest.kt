@@ -65,7 +65,7 @@ class DocumentRuntimeBddTest {
             }
 
         // Then：错误指出视图字段引用问题。
-        assertTrue(failure.message!!.contains("views.fields"))
+        assertTrue(failure.message!!.contains("views.list.fields"))
     }
 
     // 场景：元数据字段名称不符合约定时必须拒绝
