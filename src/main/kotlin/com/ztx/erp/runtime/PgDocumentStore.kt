@@ -197,6 +197,7 @@ class PgDocumentStore(
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}::text"
         }
         fun sortExpression(fieldName: String): String {
+            if (fieldName == "modified_at" || fieldName == "created_at") return "t.${quoteIdentifier(fieldName)}"
             if (fieldName == "name") return "t.${quoteIdentifier("name")}"
             val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}"
@@ -213,14 +214,72 @@ class PgDocumentStore(
                 }
             }
         }
+        fun compileFilter(node: JsonObject): String? {
+            when (node.getString("type")) {
+                "group" -> {
+                    val logic = if (node.getString("logic")?.equals("or", true) == true) " OR " else " AND "
+                    val children = node.getJsonArray("children") ?: JsonArray()
+                    val expressions = children.mapNotNull { child -> compileFilter(child as JsonObject) }
+                    if (expressions.isEmpty()) return null
+                    return expressions.joinToString(logic, prefix = "(", postfix = ")")
+                }
+                "condition" -> {
+                    val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
+                    val field = definition.field(fieldName)
+                    val expression = if (fieldName == "name") "t.${quoteIdentifier("name")}"
+                        else if (field?.type == "Link") referenceExpression(field)
+                            ?: throw IllegalArgumentException("Link 字段缺少可用展示字段：$fieldName")
+                        else "t.${quoteIdentifier(columnName(field!!))}"
+                    val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                    return when (operator) {
+                        "is_set" -> "$expression IS NOT NULL"
+                        "is_not_set" -> "$expression IS NULL"
+                        "eq", "ne", "gt", "gte", "lt", "lte" -> {
+                            val symbol = when (operator) {
+                                "eq" -> "="; "ne" -> "<>"; "gt" -> ">"; "gte" -> ">="; "lt" -> "<"; else -> "<="
+                            }
+                            val raw = node.getValue("value")
+                            val value = when (field?.type) {
+                                "Date" -> LocalDate.parse(raw.toString())
+                                "Money", "Quantity", "Decimal" -> BigDecimal(raw.toString())
+                                else -> raw.toString()
+                            }
+                            "$expression $symbol ${bind(value)}"
+                        }
+                        "contains", "starts_with", "ends_with" -> {
+                            val raw = node.getValue("value").toString()
+                            val pattern = when (operator) {
+                                "starts_with" -> raw + "%"
+                                "ends_with" -> "%" + raw
+                                else -> "%" + raw + "%"
+                            }
+                            "$expression ILIKE ${bind(pattern)}"
+                        }
+                        "in" -> {
+                            val values = node.getJsonArray("value") ?: throw IllegalArgumentException("in 操作符的值必须是数组")
+                            val placeholders = values.map { value -> bind(value.toString()) }
+                            "$expression IN (${placeholders.joinToString(", ")})"
+                        }
+                        else -> throw IllegalArgumentException("不支持的筛选操作符：$operator")
+                    }
+                }
+                else -> throw IllegalArgumentException("未知筛选条件节点类型")
+            }
+        }
+        query.filters?.let { filter ->
+            compileFilter(filter)?.let { conditions += it }
+        }
         if (!query.filterField.isNullOrBlank() && !query.filterValue.isNullOrBlank()) {
             conditions += textExpression(query.filterField) + " ILIKE " + bind("%" + query.filterValue.trim() + "%")
         }
         val where = conditions.joinToString(" AND ")
         val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} t WHERE $where"
         val countParameters = parameters.toList()
-        val sort = query.sortField?.takeIf { it.isNotBlank() }?.let(::sortExpression) ?: "t.created_at"
-        val direction = if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
+        val sortField = query.sortField?.takeIf { it.isNotBlank() } ?: definition.defaultSortField
+        val sort = sortExpression(sortField)
+        val direction = if (query.sortField == null) {
+            if (definition.defaultSortDirection == "asc") "ASC" else "DESC"
+        } else if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
         val limit = bind(pageSize)
         val offset = bind((page - 1) * pageSize)
         val recordsSql =

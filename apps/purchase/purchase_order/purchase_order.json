@@ -54,7 +54,12 @@
       "label": "订单总金额",
       "type": "Money",
       "readOnly": true,
-      "calculation": { "operation": "sum", "table": "items", "field": "amount", "precision": 2 }
+      "calculation": {
+        "operation": "sum",
+        "table": "items",
+        "field": "amount",
+        "precision": 2
+      }
     },
     {
       "name": "items",
@@ -74,16 +79,53 @@
       "fields": [
         "name",
         "supplier",
-        { "field": "order_date", "width": 140, "minWidth": 120, "maxWidth": 180 },
+        {
+          "field": "order_date",
+          "width": 140,
+          "minWidth": 120,
+          "maxWidth": 180
+        },
         "delivery_date",
         "status",
         "total_amount"
-      ]
+      ],
+      "filters": [
+        "supplier",
+        "order_date",
+        "delivery_date",
+        "status",
+        "total_amount"
+      ],
+      "sort": [
+        "name",
+        "supplier",
+        "order_date",
+        "delivery_date",
+        "status",
+        "total_amount",
+        "modified_at"
+      ],
+      "search": [
+        "name",
+        "supplier",
+        "status"
+      ],
+      "defaultSort": {
+        "field": "modified_at",
+        "direction": "desc"
+      }
     },
     "form": {
       "statusField": "status",
-      "editableValues": ["Draft"],
-      "statusLabels": { "Draft": "草稿", "Submitted": "已提交", "Closed": "已关闭", "Cancelled": "已取消" },
+      "editableValues": [
+        "Draft"
+      ],
+      "statusLabels": {
+        "Draft": "草稿",
+        "Submitted": "已提交",
+        "Closed": "已关闭",
+        "Cancelled": "已取消"
+      },
       "sections": [
         {
           "label": "基本信息",

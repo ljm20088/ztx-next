@@ -33,6 +33,10 @@ data class DocumentDefinition(
     val displayField: String? = null,
     val module: String = "",
     val isChild: Boolean = false,
+    val filterFields: List<String> = listFields,
+    val sortFields: List<String> = listFields,
+    val defaultSortField: String = "modified_at",
+    val defaultSortDirection: String = "desc",
 ) {
     private val fieldsByName by lazy(LazyThreadSafetyMode.PUBLICATION) { fields.associateBy { it.name } }
     private val childrenByTarget by lazy(LazyThreadSafetyMode.PUBLICATION) { children.associateBy { it.targetName } }
@@ -189,8 +193,9 @@ class MetadataRegistry private constructor(
             val fields = parseFields(json.getJsonArray("fields"), "fields")
             val children = emptyList<ChildDefinition>()
             val views = json.getJsonObject("views")
+            val list = views?.getJsonObject("list")
             val listFields =
-                views?.getJsonObject("list")?.getJsonArray("fields")?.mapIndexed { index, value ->
+                list?.getJsonArray("fields")?.mapIndexed { index, value ->
                     when (value) {
                         is String -> value
                         is JsonObject -> value.getString("field")
@@ -198,6 +203,16 @@ class MetadataRegistry private constructor(
                         else -> throw MetadataException("列表列必须是字段名或对象配置", "views.list.fields[$index]")
                     }
                 } ?: emptyList()
+            fun configuredFields(key: String): List<String> =
+                list?.getJsonArray(key)?.mapIndexed { index, value ->
+                    when (value) {
+                        is String -> value
+                        is JsonObject -> value.getString("field")
+                            ?: throw MetadataException("$key 配置缺少 field", "views.list.$key[$index].field")
+                        else -> throw MetadataException("$key 配置必须是字段名或对象配置", "views.list.$key[$index]")
+                    }
+                } ?: emptyList()
+            val defaultSort = list?.getJsonObject("defaultSort")
             return DocumentDefinition(
                 doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype"),
                 name = json.getString("name") ?: throw MetadataException("缺少元数据名称", "name"),
@@ -209,6 +224,10 @@ class MetadataRegistry private constructor(
                 displayField = json.getString("displayField"),
                 module = json.getString("module") ?: "",
                 isChild = json.getBoolean("isChild") ?: false,
+                filterFields = configuredFields("filters").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
+                sortFields = configuredFields("sort").ifEmpty { (listFields.ifEmpty { fields.map { it.name } }).distinct() },
+                defaultSortField = defaultSort?.getString("field") ?: "modified_at",
+                defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
             )
         }
 
@@ -275,8 +294,22 @@ class MetadataRegistry private constructor(
             validateLinks(definition.fields, "fields")
             definition.listFields.forEach { field ->
                 if (field != "name" && definition.field(field) == null) {
-                    throw MetadataException("视图引用了未知字段：$field", "views.fields")
+                    throw MetadataException("视图引用了未知字段：$field", "views.list.fields")
                 }
+            }
+            (definition.filterFields + definition.sortFields).distinct().forEach { field ->
+                if (field != "name" && definition.field(field) == null) {
+                    throw MetadataException("筛选或排序配置引用了未知字段：$field", "views.list")
+                }
+                if (field != "name" && definition.field(field)?.type == "Table") {
+                    throw MetadataException("Table 字段不能用于筛选或排序：$field", "views.list")
+                }
+            }
+            if (definition.defaultSortField !in (definition.sortFields + "modified_at" + "created_at")) {
+                throw MetadataException("默认排序字段未在排序白名单中声明", "views.list.defaultSort.field")
+            }
+            if (definition.defaultSortDirection !in setOf("asc", "desc")) {
+                throw MetadataException("默认排序方向只能是 asc 或 desc", "views.list.defaultSort.direction")
             }
         }
     }
