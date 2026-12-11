@@ -1,0 +1,18 @@
+{
+  "doctype": "Maintenance Request",
+  "name": "maintenance_request",
+  "version": 1,
+  "module": "maintenance",
+  "table": "mtn.maintenance_request",
+  "label": "维修申请",
+  "fields": [
+    {"name": "subject", "label": "主题", "type": "Text", "required": true},
+    {"name": "needed_date", "label": "要求日期", "type": "Date"},
+    {"name": "status", "label": "状态", "type": "Select", "options": ["Open", "Completed", "Cancelled"]},
+    {"name": "tasks", "label": "维修任务", "type": "Table", "target": "maintenance_request_task"}
+  ],
+  "views": {
+    "list": {"fields": ["name", "subject", "needed_date", "status"]},
+    "form": {"sections": [{"label": "基本信息", "fields": ["subject", "needed_date", "status"]}, {"label": "维修任务", "fields": ["tasks"]}]}
+  }
+}

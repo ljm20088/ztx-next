@@ -8,7 +8,7 @@ import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
-import type { FilterGroup } from '../filter-query'
+import type { FilterGroup } from './filter-query'
 import type { SortingState } from '@tanstack/vue-table'
 
 const route = useRoute()

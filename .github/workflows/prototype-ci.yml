@@ -1,0 +1,386 @@
+name: ZTX 原型持续集成
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'feat/issue-4-document-runtime', 'feat/issue-5-purchase-order-ui-runtime']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ztx-prototype-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: 后端验证
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装真实 API 浏览器验收依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: 安装真实 API 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 后端测试
+        env:
+          ZTX_PROFILE: dev
+        run: ./gradlew test
+
+      - name: 检查 Document Runtime 不依赖具体 DocType
+        run: |
+          core_files=(
+            src/main/kotlin/com/ztx/erp/runtime/DocumentRuntime.kt
+            src/main/kotlin/com/ztx/erp/runtime/MetadataRegistry.kt
+            src/main/kotlin/com/ztx/erp/runtime/DocumentRoutes.kt
+            src/main/kotlin/com/ztx/erp/runtime/PgDocumentStore.kt
+          )
+          if grep -Eiq 'Purchase Order|\\bSupplier\\b|\\bItem\\b|Work Order|purchase_order|\\bsupplier\\b|work_order' "${core_files[@]}"; then
+            echo "Document Runtime 核心不得包含具体 DocType 或业务字段判断"
+            exit 1
+          fi
+          if grep -Eiq 'metadataResources|/apps/(purchase|master_data)/' src/main/kotlin/com/ztx/erp/Main.kt; then
+            echo "Main 不得维护固定 DocType 元数据资源清单"
+            exit 1
+          fi
+          if grep -Eq 'defaultDefinition|fun (create|get|update|list)\(data: JsonObject|Future.succeededFuture\(true\)' src/main/kotlin/com/ztx/erp/runtime/PgDocumentStore.kt src/main/kotlin/com/ztx/erp/runtime/DocumentRuntime.kt; then
+            echo "DocumentStore 不得提供默认 DocType 或默认成功的存在性检查"
+            exit 1
+          fi
+
+      - name: 启动 PostgreSQL 并验证服务端 CRUD
+        env:
+          ZTX_PROFILE: dev
+        run: |
+          docker compose up -d --wait postgres
+          # 本次 CI 临时增加一个从未写入 Flyway 的普通 DocType，仅通过 JSON Metadata 定义。
+          mkdir -p apps/custom
+          cat > apps/custom/ci_metadata_probe.json <<'EOF'
+          {
+            "doctype": "CI Metadata Probe",
+            "name": "ci_metadata_probe",
+            "version": 1,
+            "module": "custom",
+            "table": "ci.ci_metadata_probe",
+            "label": "CI 元数据探针",
+            "fields": [
+              {"name":"subject","label":"主题","type":"Text","required":true},
+              {"name":"description","label":"描述","type":"Text"}
+            ],
+            "views": {
+              "list": {"fields":["name","subject"]},
+              "form": {"sections":[{"label":"基本信息","fields":["subject","description"]}]}
+            }
+          }
+          EOF
+          # 首次部署的 plan 必须可在空库上运行，且不能创建任何数据库对象。
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-initial-schema-plan.log
+          grep -Fq 'CREATE TABLE IF NOT EXISTS "pur"."purchase_order"' /tmp/ztx-initial-schema-plan.log
+          grep -Fq 'CREATE TABLE IF NOT EXISTS "ci"."ci_metadata_probe"' /tmp/ztx-initial-schema-plan.log
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('platform.ztx_schema_state') IS NULL AND to_regclass('pur.purchase_order') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
+          ./gradlew run > /tmp/ztx-server.log 2>&1 &
+          echo $! > /tmp/ztx-server.pid
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health/live >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if ! curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/ready; then
+            cat /tmp/ztx-server.log || true
+            docker compose logs postgres || true
+            exit 1
+          fi
+          # 仅增加 JSON Metadata 后，Runtime 必须自动建表并提供 create/get/update/list/getValue。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -q '^t$'
+          probe=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"subject":"Metadata-only document","description":"No Kotlin class or Flyway migration"}')
+          probe_id=$(printf '%s' "$probe" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "Metadata-only document"; assert d["version"] == 1; print(d["id"])')
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["description"] == "No Kotlin class or Flyway migration"'
+          probe_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Updated metadata-only document","description":"Generic Runtime CRUD"}')
+          printf '%s' "$probe_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "Updated metadata-only document"'
+          curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["subject"] == "Updated metadata-only document"'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "Updated metadata-only document"'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE (table_schema, table_name, column_name, data_type, is_nullable) IN (('mfg','work_order','status','text','NO'), ('mfg','work_order','subject','text','NO'), ('mfg','work_order_task','operation','text','NO'), ('mfg','work_order_task','work_center','text','YES'));" | python -c 'import sys; assert sys.stdin.read().strip() == "4"'
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/live
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
+          supplier=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-SUP-001","supplier_name":"CI Test Supplier","status":"Active"}')
+          supplier_id=$(printf '%s' "$supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          item=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/item -H 'content-type: application/json' -d '{"item_code":"CI-ITEM-001","item_name":"CI Test Item","item_type":"Raw Material","description":"CI master data"}')
+          item_id=$(printf '%s' "$item" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          printf '%s' "$supplier" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["supplier_code"] == "CI-SUP-001"; assert d["version"] == 1'
+          printf '%s' "$item" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["item_code"] == "CI-ITEM-001"; assert d["version"] == 1'
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id | python -c 'import json,sys; assert json.load(sys.stdin)["supplier_name"] == "CI Test Supplier"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/supplier?page=1&pageSize=10' | python -c 'import json,sys; assert json.load(sys.stdin)["total"] == 1'
+          supplier_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"supplier_code":"CI-SUP-001","supplier_name":"CI Updated Supplier","status":"Active"}')
+          printf '%s' "$supplier_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id/values/supplier_name" | python -c 'import json,sys; assert json.load(sys.stdin)["value"] == "CI Updated Supplier"'
+          supplier_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-supplier-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"supplier_code":"CI-SUP-001","supplier_name":"Stale Supplier","status":"Active"}')
+          test "$supplier_conflict_status" = "409"
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/documents/item/$item_id | python -c 'import json,sys; assert json.load(sys.stdin)["item_name"] == "CI Test Item"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/item?page=1&pageSize=10' | python -c 'import json,sys; assert json.load(sys.stdin)["total"] == 1'
+          item_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"item_code":"CI-ITEM-001","item_name":"CI Updated Item","item_type":"Raw Material","description":"CI master data"}')
+          printf '%s' "$item_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["item_name"] == "CI Updated Item"'
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/item/$item_id/values/item_name" | python -c 'import json,sys; assert json.load(sys.stdin)["value"] == "CI Updated Item"'
+          item_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-item-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"item_code":"CI-ITEM-001","item_name":"Stale Item","item_type":"Raw Material","description":"CI master data"}')
+          test "$item_conflict_status" = "409"
+          payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":2,"unit_price":12.5},{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":5}]}' "$supplier_id" "$item_id" "$item_id")
+          created=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$payload")
+          order_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          printf '%s' "$created" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"] == "Draft"; assert d["version"] == 1; assert round(d["total_amount"], 2) == 30.00; assert len(d["items"]) == 2; assert d["supplier_display"] == "CI Updated Supplier"; assert d["items"][0]["item_display"] == "CI Updated Item"; assert d["items"][0]["id"]'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 2; assert d["items"][0]["quantity"] == 2'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["page"] == 1; assert d["pageSize"] == 20; assert d["total"] >= 1'
+          # 列表搜索、筛选和排序必须在 PostgreSQL 查询中执行，且 Link 字段按关联单据显示值搜索。
+          filtered_orders=$(curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20&search=CI%20Updated%20Supplier&filterField=status&filterValue=Draft&sortField=order_date&sortDirection=desc')
+          printf '%s' "$filtered_orders" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Supplier?q=CI%20Updated%20Supplier' | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 1; assert d["items"][0]["label"] == "CI Updated Supplier"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Item?q=CI%20Updated%20Item' | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 1; assert d["items"][0]["label"] == "CI Updated Item"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Currency?q=USD' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["label"] == "USD"'
+          curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Unit?q=EA' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["label"] == "EA"'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id/values/total_amount" | python -c 'import json,sys; assert round(json.load(sys.stdin)["value"], 2) == 30.00'
+          line_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')
+          second_line_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["items"][1]["id"])')
+          update_payload=$(printf '{"version":1,"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-02","items":[{"id":"%s","item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":3,"unit_price":12.5},{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":5}]}' "$supplier_id" "$line_id" "$item_id" "$item_id")
+          updated=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$update_payload")
+          printf '%s' "$updated" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 42.50; assert len(d["items"]) == 2; assert d["items"][0]["id"] == sys.argv[1]; assert d["items"][1]["id"] not in (sys.argv[1], sys.argv[2])' "$line_id" "$second_line_id"
+          stale_status=$(curl --silent --max-time 10 --output /tmp/ztx-stale-update.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$update_payload")
+          test "$stale_status" = "409"
+          orders_before=$(curl --fail --silent 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=100' | python -c 'import json,sys; print(json.load(sys.stdin)["total"])')
+          missing_supplier_status=$(curl --silent --max-time 10 --output /tmp/ztx-missing-supplier.json --write-out '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d '{"supplier":"00000000-0000-0000-0000-000000000199","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"'$item_id'","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":1}]}')
+          test "$missing_supplier_status" = "400"
+          missing_item_status=$(curl --silent --max-time 10 --output /tmp/ztx-missing-item.json --write-out '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d '{"supplier":"'$supplier_id'","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"00000000-0000-0000-0000-000000000199","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":1}]}')
+          test "$missing_item_status" = "400"
+          orders_after=$(curl --fail --silent 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=100' | python -c 'import json,sys; print(json.load(sys.stdin)["total"])')
+          test "$orders_before" = "$orders_after"
+          work_order=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/work_order -H 'content-type: application/json' -d '{"subject":"CI Assembly Work Order","status":"Planned","planned_start_date":"2026-12-02","tasks":[{"operation":"Prepare Material","work_center":"WC-01","planned_hours":1.5},{"operation":"Assembly","work_center":"WC-02","planned_hours":2.25}]}')
+          work_order_id=$(printf '%s' "$work_order" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "CI Assembly Work Order"; assert len(d["tasks"]) == 2; print(d["id"])')
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["tasks"][1]["operation"] == "Assembly"; assert float(d["tasks"][1]["planned_hours"]) == 2.25'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["field"] == "subject"; assert d["value"] == "CI Assembly Work Order"'
+          curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/work_order?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1'
+          work_order_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" -H 'content-type: application/json' -d '{"version":1,"subject":"CI Updated Work Order","status":"Released","planned_start_date":"2026-12-03","tasks":[{"operation":"Assembly","work_center":"WC-03","planned_hours":3.0}]}')
+          printf '%s' "$work_order_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "CI Updated Work Order"; assert len(d["tasks"]) == 1'
+          stale_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-work-order-stale.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Stale Work Order","status":"Planned","tasks":[{"operation":"Stale Update"}]}')
+          test "$stale_status" = "409"
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/metadata/work_order" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["valid"] is True; assert d["metadata"]["doctype"] == "Work Order"'
+          maintenance_request=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/maintenance_request -H 'content-type: application/json' -d '{"subject":"CI Maintenance Request","needed_date":"2026-12-05","status":"Open","tasks":[{"task":"Inspect equipment","planned_hours":1.25},{"task":"Replace part","planned_hours":2.5}]}')
+          maintenance_request_id=$(printf '%s' "$maintenance_request" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "CI Maintenance Request"; assert len(d["tasks"]) == 2; print(d["id"])')
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["tasks"][1]["task"] == "Replace part"; assert float(d["tasks"][1]["planned_hours"]) == 2.5'
+          maintenance_request_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id" -H 'content-type: application/json' -d '{"version":1,"subject":"CI Updated Maintenance Request","needed_date":"2026-12-06","status":"Completed","tasks":[{"task":"Inspect equipment","planned_hours":1.5}]}')
+          printf '%s' "$maintenance_request_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "CI Updated Maintenance Request"; assert len(d["tasks"]) == 1'
+          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "CI Updated Maintenance Request"'
+          curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/maintenance_request?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'mtn' AND table_name IN ('maintenance_request', 'maintenance_request_task');" | grep -q '^2$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state WHERE doctype = 'Maintenance Request' AND metadata_hash <> '';" | grep -q '^1$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q ^1
+          # 两个请求同时使用同一版本更新同一供应商，只允许一个成功。
+          concurrent_supplier=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Supplier","status":"Active"}')
+          concurrent_supplier_id=$(printf '%s' "$concurrent_supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          concurrent_payload_a='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner A","status":"Active"}'
+          concurrent_payload_b='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner B","status":"Active"}'
+          curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-a.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_a" > /tmp/ztx-concurrent-a.status &
+          concurrent_pid_a=$!
+          curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-b.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_b" > /tmp/ztx-concurrent-b.status &
+          concurrent_pid_b=$!
+          wait "$concurrent_pid_a"
+          wait "$concurrent_pid_b"
+          concurrent_status_a=$(cat /tmp/ztx-concurrent-a.status)
+          concurrent_status_b=$(cat /tmp/ztx-concurrent-b.status)
+          case "$concurrent_status_a:$concurrent_status_b" in
+            200:409|409:200) ;;
+            *)
+              echo "并发乐观锁结果不正确：A=$concurrent_status_a B=$concurrent_status_b"
+              cat /tmp/ztx-concurrent-a.json /tmp/ztx-concurrent-b.json
+              exit 1
+              ;;
+          esac
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] in ("Concurrent Winner A", "Concurrent Winner B")'
+          # 故意让子表写入失败，确认父单据与子表在同一事务中回滚。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT IF EXISTS ci_force_child_failure;"
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_force_child_failure CHECK (unit_price <> 12345);"
+          rollback_orders_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
+          rollback_payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-03","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":12345}]}' "$supplier_id" "$item_id")
+          rollback_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-child-rollback.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$rollback_payload")
+          rollback_orders_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
+          if [[ "$rollback_status" == 2* ]] || [ "$rollback_orders_before" != "$rollback_orders_after" ]; then
+            echo "创建时子表写入失败后父单据未正确回滚：HTTP=$rollback_status before=$rollback_orders_before after=$rollback_orders_after"
+            cat /tmp/ztx-child-rollback.json
+            exit 1
+          fi
+          # 更新时故意让子表写入失败，父单据版本和原有明细必须保持不变。
+          rollback_update_payload=$(printf '{"version":2,"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-04","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":12345}]}' "$supplier_id" "$item_id")
+          rollback_update_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-child-update-rollback.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$rollback_update_payload")
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_force_child_failure;"
+          if [[ "$rollback_update_status" == 2* ]]; then
+            echo "更新时子表写入失败却返回成功：HTTP=$rollback_update_status"
+            cat /tmp/ztx-child-update-rollback.json
+            exit 1
+          fi
+          curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 42.50; assert len(d["items"]) == 2'
+          # 通过真实 PostgreSQL 验证安全新增列、幂等同步和删除字段阻断。
+          metadata_file=apps/maintenance/maintenance_request/maintenance_request.json
+          cp "$metadata_file" /tmp/maintenance_request.original.json
+          python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
+          cp "$metadata_file" /tmp/maintenance_request.with_probe.json
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          # 第二次 apply 不应重复创建列或改变结构。
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          # 移除已部署字段必须在 plan 中明确提示，并被 apply 阻断。
+          cp /tmp/maintenance_request.original.json "$metadata_file"
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
+          grep -Fq '需要显式迁移：Maintenance Request' /tmp/ztx-delete-field-plan.log
+          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+            echo "删除已部署字段未被阻断"
+            exit 1
+          fi
+          # 恢复 Metadata 后重新 apply，应可恢复一致状态。
+          cp /tmp/maintenance_request.with_probe.json "$metadata_file"
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN name TYPE VARCHAR(32);'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
+          grep -Fq '安全扩容为 VARCHAR(64)：md.supplier.name' /tmp/ztx-varchar-widen-plan.log
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          varchar_length=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='name';")
+          printf 'VARCHAR length after apply: <%s>\\n' "$varchar_length"
+          test "$(printf '%s' "$varchar_length" | tr -d '[:space:]')" = "64"
+          # 将数据库小数位从 6 人为缩小到 4，模拟可能丢失精度的结构漂移。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,4);'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
+          grep -Fq '需要显式迁移：列结构不兼容 pur.purchase_order_line.amount' /tmp/ztx-numeric-shrink-plan.log
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产校验未发现 NUMERIC 精度缩小"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,6);'
+          # 删除已部署唯一约束必须被只读校验发现，apply 不得擅自重建。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT uq_purchase_order_line_number;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
+          grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-constraint-drift-plan.log
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产校验未发现缺失唯一约束"
+            exit 1
+          fi
+          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+            echo "Schema Synchronizer 不应自动重建缺失的唯一约束"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_line UNIQUE (purchase_order_id, line_no);'
+          # 外键存在但目标表错误时，也必须被视为结构漂移。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT fk_purchase_order_line_parent;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
+          grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-wrong-fk-plan.log
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产校验未发现错误外键目标"
+            exit 1
+          fi
+          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+            echo "Schema Synchronizer 不应接受错误外键目标"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_wrong_parent_fk;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line VALIDATE CONSTRAINT ix_purchase_order_line_parent_fk;'
+          # 生产服务普通启动必须拒绝尚未执行的 Flyway 迁移。
+          pending_migration=src/main/resources/db/migration/V999__ci_pending_migration.sql
+          printf 'SELECT 1;\n' > "$pending_migration"
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' > /tmp/ztx-pending-flyway.log 2>&1; then
+            echo "生产 validate 模式允许存在待执行 Flyway 迁移"
+            rm -f "$pending_migration"
+            exit 1
+          fi
+          grep -Fq 'Migrations have failed validation' /tmp/ztx-pending-flyway.log
+          rm -f "$pending_migration"
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          # 生产只读校验：不应运行新迁移，也不应修改 Schema State。
+          flyway_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          schema_state_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          schema_state_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
+          test "$flyway_before" = "$flyway_after"
+          test "$schema_state_before" = "$schema_state_after"
+          # 缺失索引必须被生产只读校验发现，不能被它自动创建。
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'DROP INDEX mtn.ix_maintenance_request_tenant_created;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
+          grep -q '创建索引 mtn.ix_maintenance_request_tenant_created' /tmp/ztx-schema-diff.log
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+            echo "生产只读校验未发现缺失索引"
+            exit 1
+          fi
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          # 显式 apply 后应幂等恢复索引；再次生产校验通过。
+          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NOT NULL;" | grep -q '^t$'
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          test "$flyway_before" = "$flyway_final"
+      - name: 真实 API 采购订单浏览器验收
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web test:e2e:live
+
+      - name: 输出失败日志
+        if: failure()
+        run: |
+          cat /tmp/ztx-server.log || true
+          docker compose logs postgres || true
+      - name: 停止服务
+        if: always()
+        run: |
+          if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
+          docker compose down -v
+
+  frontend:
+    name: 前端验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: ESLint、类型检查、单元测试和生产构建
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: 安装 Playwright 浏览器
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
+      - name: 浏览器测试
+        working-directory: frontend
+        run: pnpm test:e2e
+      - name: 上传前端视觉截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-captures
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
+          if-no-files-found: ignore
