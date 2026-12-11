@@ -8,7 +8,7 @@ import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
-import type { FilterGroup } from '../filter-query'
+import { isFilterComplete, type FilterGroup } from '../filter-query'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +24,7 @@ const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
 type SortingState = Array<{ id: string; desc: boolean }>
 const sorting = computed<SortingState>(() => sortField.value ? [{ id: sortField.value, desc: sortDirection.value === 'desc' }] : [])
+const filtersValid = computed(() => filters.value.children.every(isFilterComplete))
 const sortDescription = computed(() => {
   if (!sortField.value) return '最后更新时间 ↓'
   const label = visibleFields.value.find(field => field.name === sortField.value)?.label ?? sortField.value
@@ -178,6 +179,7 @@ function clearFilters() {
   searchNow()
 }
 function applyFilters() {
+  if (!filtersValid.value) return
   filtersOpen.value = false
   searchNow()
 }
@@ -251,9 +253,12 @@ onActivated(() => { void load() })
 
     <div v-if="filtersOpen && definition" class="flex flex-col gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
       <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
-      <div class="flex justify-end gap-2">
-        <ZButton variant="secondary" size="sm" @click="clearFilters">清除筛选</ZButton>
-        <ZButton size="sm" :disabled="busy" @click="applyFilters">应用筛选</ZButton>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
+        <div class="ml-auto flex justify-end gap-2">
+          <ZButton variant="secondary" size="sm" @click="clearFilters">清除筛选</ZButton>
+          <ZButton size="sm" :disabled="busy || !filtersValid" @click="applyFilters">应用筛选</ZButton>
+        </div>
       </div>
     </div>
 
