@@ -3,10 +3,13 @@ import { computed, h, onActivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { ZButton, ZDataGrid, ZIconButton } from '@ztx/ui'
-import { ArrowUpDown, Download, Filter, MoreHorizontal, Plus, RefreshCw } from 'lucide-vue-next'
+import { Download, Filter, MoreHorizontal, Plus, RefreshCw } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import FilterBuilder from './FilterBuilder.vue'
+import type { FilterGroup } from './filter-query'
+import type { SortingState } from '@tanstack/vue-table'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,16 +20,15 @@ const page = ref(1)
 const pageSize = 20
 const total = ref(0)
 const search = ref('')
-const filterField = ref('')
-const filterValue = ref('')
+const filters = ref<FilterGroup>({ type: 'group', logic: 'or', children: [] })
 const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
+const sorting = computed<SortingState>(() => sortField.value ? [{ id: sortField.value, desc: sortDirection.value === 'desc' }] : [])
 const busy = ref(false)
 const error = ref('')
 const selectedCount = ref(0)
 const selectedRows = ref<DocumentRecord[]>([])
 const filtersOpen = ref(false)
-const sortOpen = ref(false)
 const moreOpen = ref(false)
 let loadGeneration = 0
 const doctype = computed(() => String(route.params.doctype ?? ''))
@@ -62,7 +64,7 @@ const columns = computed(() => visibleFields.value.map(field => {
     size: option?.width ?? defaultColumnWidth(field),
     minSize: option?.minWidth ?? (field.type === 'link' ? 160 : 100),
     maxSize: option?.maxWidth ?? 520,
-    enableSorting: false,
+    enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
     cell: canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
       const record = row.original
       const targetDoctype = isPrimary ? doctype.value : field.target
@@ -94,18 +96,23 @@ async function load() {
       definition.value = normalizeMetadata(meta.metadata)
       workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
       if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
-      if (filterField.value && !definition.value.list.filters.includes(filterField.value)) filterField.value = ''
+
     }
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
       pageSize,
       search: search.value.trim() || undefined,
-      filterField: filterField.value || undefined,
-      filterValue: filterValue.value.trim() || undefined,
+      filters: filters.value.children.length ? filters.value : undefined,
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
     })
     if (!isCurrentRequest()) return
+    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    if (requestedPage > lastPage) {
+      page.value = lastPage
+      await load()
+      return
+    }
     rows.value = result.items
     total.value = result.total
   } catch (cause) {
@@ -159,11 +166,32 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
 }
 function clearFilters() {
   search.value = ''
-  filterField.value = ''
-  filterValue.value = ''
+  filters.value = { type: 'group', logic: 'or', children: [] }
   sortField.value = ''
   sortDirection.value = 'desc'
+  filtersOpen.value = false
   searchNow()
+}
+function applyFilters() {
+  filtersOpen.value = false
+  searchNow()
+}
+function changeSort(next: SortingState) {
+  const first = next[0]
+  sortField.value = first?.id ?? ''
+  sortDirection.value = first?.desc ? 'desc' : 'asc'
+  searchNow()
+}
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+const pageNumbers = computed(() => {
+  const start = Math.max(1, Math.min(page.value - 2, pageCount.value - 4))
+  return Array.from({ length: Math.min(5, pageCount.value) }, (_, index) => start + index)
+})
+function goToPage(target: number) {
+  if (target >= 1 && target <= pageCount.value && target !== page.value) {
+    page.value = target
+    void load()
+  }
 }
 watch(doctype, () => {
   definition.value = null
@@ -177,24 +205,17 @@ onActivated(() => { void load() })
 
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
-    <header class="flex flex-wrap items-center gap-2">
-      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+    <header class="flex min-w-0 flex-nowrap items-center gap-2">
+      <div class="flex min-w-0 flex-1 items-center gap-2">
         <label class="min-w-48 max-w-72 flex-1">
           <span class="sr-only">搜索列表</span>
           <input v-model="search" class="h-8 w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text"
             placeholder="搜索列表字段" aria-label="搜索列表字段" @keyup.enter="searchNow">
         </label>
-        <span v-if="search" class="rounded-ztx-sm bg-ztx-surface-raised px-2 py-1 text-ztx-caption text-ztx-muted">搜索：{{ search }}</span>
-        <span v-if="filterField && filterValue" class="rounded-ztx-sm bg-ztx-surface-raised px-2 py-1 text-ztx-caption text-ztx-muted">
-          {{ visibleFields.find(field => field.name === filterField)?.label || filterField }}：{{ filterValue }}
-        </span>
       </div>
-      <div class="ml-auto flex flex-wrap items-center justify-end gap-1">
+      <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
         <ZIconButton label="筛选" :disabled="busy" :expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
           <Filter :size="16" />
-        </ZIconButton>
-        <ZIconButton label="排序" :disabled="busy" :expanded="sortOpen" @click="sortOpen = !sortOpen">
-          <ArrowUpDown :size="16" />
         </ZIconButton>
         <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
           <Plus :size="16" /> 新建
@@ -218,58 +239,34 @@ onActivated(() => { void load() })
             </ZButton>
           </div>
         </div>
+        <ZIconButton label="筛选" :disabled="busy" :expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+          <Filter :size="16" />
+        </ZIconButton>
       </div>
     </header>
 
     <p v-if="error" class="rounded-ztx-sm border border-ztx-danger/30 bg-ztx-danger/5 px-3 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ error }}</p>
 
-    <div v-if="filtersOpen" class="flex flex-wrap items-end gap-2 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
-      <label class="min-w-36 text-ztx-caption text-ztx-muted">
-        筛选字段
-        <select v-model="filterField" class="mt-1 w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 py-2 text-ztx-body text-ztx-text">
-          <option value="">不筛选</option>
-          <option v-for="name in definition?.list.filters ?? []" :key="name" :value="name">
-            {{ visibleFields.find(field => field.name === name)?.label || name }}
-          </option>
-        </select>
-      </label>
-      <label class="min-w-36 text-ztx-caption text-ztx-muted">
-        筛选值
-        <input v-model="filterValue" class="mt-1 w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 py-2 text-ztx-body text-ztx-text" @keyup.enter="searchNow">
-      </label>
-      <ZButton size="sm" :disabled="busy" @click="searchNow">应用筛选</ZButton>
-    </div>
-
-    <div v-if="sortOpen" class="flex flex-wrap items-end gap-2 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
-      <label class="min-w-36 text-ztx-caption text-ztx-muted">
-        排序字段
-        <select v-model="sortField" class="mt-1 w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 py-2 text-ztx-body text-ztx-text">
-          <option value="">默认排序</option>
-          <option v-for="name in definition?.list.sort ?? []" :key="name" :value="name">
-            {{ visibleFields.find(field => field.name === name)?.label || name }}
-          </option>
-        </select>
-      </label>
-      <label class="text-ztx-caption text-ztx-muted">
-        顺序
-        <select v-model="sortDirection" class="mt-1 rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 py-2 text-ztx-body text-ztx-text">
-          <option value="asc">升序</option><option value="desc">降序</option>
-        </select>
-      </label>
-      <ZButton size="sm" :disabled="busy" @click="searchNow">应用排序</ZButton>
+    <div v-if="filtersOpen && definition" class="flex flex-col gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
+      <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
+      <div class="flex justify-end gap-2">
+        <ZButton variant="secondary" size="sm" @click="clearFilters">清除筛选</ZButton>
+        <ZButton size="sm" :disabled="busy" @click="applyFilters">应用筛选</ZButton>
+      </div>
     </div>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
-      :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []"
-      @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
+      :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
+      @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
 
     <footer class="flex flex-wrap items-center justify-between gap-3 text-ztx-caption text-ztx-muted">
-      <span aria-live="polite">共 {{ total }} 条 · 当前页 {{ rows.length }} 条 · 已选 {{ selectedCount }} 条</span>
-      <div class="ml-auto flex items-center gap-2">
-        <span class="tabular-nums">第 {{ page }} 页 · 每页 {{ pageSize }} 条 · 搜索、筛选和排序由服务端执行</span>
+      <span aria-live="polite">共 {{ total }} 条 · 已选 {{ selectedCount }} 条</span>
+      <nav class="ml-auto flex items-center gap-1" aria-label="列表分页">
         <ZButton variant="secondary" size="sm" :disabled="busy || page <= 1" @click="previousPage">上一页</ZButton>
-        <ZButton variant="secondary" size="sm" :disabled="busy || page * pageSize >= total" @click="nextPage">下一页</ZButton>
-      </div>
+        <button v-for="number in pageNumbers" :key="number" type="button" class="min-w-8 rounded-ztx-sm px-2 py-1.5 tabular-nums" :class="number === page ? 'bg-ztx-primary text-white' : 'hover:bg-ztx-surface-raised'" :aria-current="number === page ? 'page' : undefined" @click="goToPage(number)">{{ number }}</button>
+        <ZButton variant="secondary" size="sm" :disabled="busy || page >= pageCount" @click="nextPage">下一页</ZButton>
+        <span class="ml-2 tabular-nums">共 {{ pageCount }} 页</span>
+      </nav>
     </footer>
   </section>
 </template>

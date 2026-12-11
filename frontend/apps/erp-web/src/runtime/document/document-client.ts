@@ -1,4 +1,5 @@
 import { requestJson } from '../../shared/api'
+import type { FilterGroup } from './filter-query'
 
 export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number; name?: string }
 export type LinkOption = { id: string; label: string; description?: string }
@@ -10,6 +11,7 @@ export type DocumentListQuery = {
   filterValue?: string
   sortField?: string
   sortDirection?: 'asc' | 'desc'
+  filters?: FilterGroup
 }
 export type DocumentListResult = {
   items: DocumentRecord[]
@@ -34,7 +36,7 @@ export class DocumentClient {
   }
 
   list(doctype: string, query: DocumentListQuery): Promise<DocumentListResult> {
-    const params = queryString(query)
+    const params = queryString({ ...query, filters: query.filters ? JSON.stringify(query.filters) : undefined })
     return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '?' + params)
   }
 

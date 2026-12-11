@@ -24,6 +24,8 @@ const props = withDefaults(defineProps<{
   showSummary?: boolean
   storageKey?: string
   pinnedColumns?: string[]
+  sorting?: SortingState
+  manualSorting?: boolean
 }>(), {
   pageSize: 20,
   searchable: true,
@@ -31,9 +33,11 @@ const props = withDefaults(defineProps<{
   showPagination: true,
   showSummary: true,
   pinnedColumns: () => [],
+  sorting: undefined,
+  manualSorting: false,
 })
 
-const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]] }>()
+const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'sort-change': [sorting: SortingState] }>()
 const sorting = ref<SortingState>([])
 const globalFilter = ref('')
 const rowSelection = ref<RowSelectionState>({})
@@ -51,12 +55,16 @@ const table = useVueTable({
   get data() { return props.data },
   get columns() { return props.columns },
   state: {
-    get sorting() { return sorting.value },
+    get sorting() { return props.sorting ?? sorting.value },
     get globalFilter() { return globalFilter.value },
     get rowSelection() { return rowSelection.value },
     get columnSizing() { return columnSizing.value },
   },
-  onSortingChange: updater => { sorting.value = functionalUpdate(updater, sorting.value) },
+  onSortingChange: updater => {
+    const next = functionalUpdate(updater, props.sorting ?? sorting.value)
+    if (props.manualSorting) emit('sort-change', next)
+    else sorting.value = next
+  },
   onGlobalFilterChange: updater => { globalFilter.value = String(functionalUpdate(updater, globalFilter.value) ?? '') },
   onColumnSizingChange: updater => { columnSizing.value = functionalUpdate(updater, columnSizing.value) },
   onRowSelectionChange: updater => {
