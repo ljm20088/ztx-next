@@ -65,7 +65,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
 
   // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
-  for (let index = 0; index < 20; index++) {
+  for (let index = 0; index < 21; index++) {
     const pageSupplierResponse = await request.post(api + '/api/v1/documents/supplier', {
       data: {
         supplier_code: 'LUI-PAGE-' + suffix + '-' + index,
@@ -93,13 +93,18 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 列表已有超过一页的记录，When 进入第二页，Then 页码和数据均由服务端分页返回。
   await page.goto('/developer/lists/purchase_order')
+  // 每次重试都用独立后缀筛选本轮 21 条数据，避免上次失败尝试留下的数据污染分页断言。
+  const paginationSearch = 'List Page Supplier ' + suffix
+  await page.getByLabel('搜索列表字段').fill(paginationSearch)
+  await page.getByLabel('搜索列表字段').press('Enter')
+  await expect(page.getByText('共 21 条')).toBeVisible()
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
   await page.getByRole('button', { name: '2', exact: true }).click()
   await pageTwoResponse
   await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('row')).toHaveCount(3)
+  await expect(page.getByRole('row')).toHaveCount(2)
 
   // Given 列表有快速搜索与筛选入口，When 查看工具栏，Then 两者保持同一行且筛选按钮位于最右侧。
   const searchBounds = await page.getByLabel('搜索列表字段').boundingBox()
@@ -141,7 +146,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 同一供应商有两张日期不同的订单，When 构建嵌套 AND/OR 条件，Then 只命中满足两个 AND 条件的目标订单。
   await page.getByRole('button', { name: '筛选' }).click()
   const rootFilterGroup = page.getByRole('group', { name: '筛选条件组' })
-  await rootFilterGroup.getByRole('button', { name: '+ 添加条件组' }).click()
+  await rootFilterGroup.getByRole('button', { name: '+ 添加条件组', exact: true }).last().click()
   const nestedGroups = page.getByRole('group', { name: '嵌套筛选条件组' })
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await page.getByLabel('筛选字段').nth(0).selectOption('status')
