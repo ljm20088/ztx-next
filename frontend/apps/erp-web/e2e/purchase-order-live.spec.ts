@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
@@ -63,11 +64,82 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
 
-  // Given 列表含该采购订单，When 使用服务端搜索，Then 结果只包含目标供应商的单据。
+  // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
+  for (let index = 0; index < 20; index++) {
+    const pageSupplierResponse = await request.post(api + '/api/v1/documents/supplier', {
+      data: {
+        supplier_code: 'LUI-PAGE-' + suffix + '-' + index,
+        supplier_name: 'List Page Supplier ' + suffix + '-' + index,
+        status: 'Active',
+      },
+    })
+    expect(pageSupplierResponse.ok()).toBeTruthy()
+    const pageSupplier = await pageSupplierResponse.json() as { id: string }
+    const pageOrderResponse = await request.post(api + '/api/v1/documents/purchase_order', {
+      data: {
+        supplier: pageSupplier.id,
+        currency: '00000000-0000-0000-0000-000000000102',
+        order_date: '2026-12-01',
+        items: [{
+          item: item.id,
+          unit: '00000000-0000-0000-0000-000000000104',
+          quantity: 1,
+          unit_price: 10,
+        }],
+      },
+    })
+    expect(pageOrderResponse.ok()).toBeTruthy()
+  }
+
+  // Given 列表已有超过一页的记录，When 进入第二页，Then 页码和数据均由服务端分页返回。
   await page.goto('/developer/lists/purchase_order')
+  await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '2', exact: true }).click()
+  await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
+
+  // Given 列表有快速搜索与筛选入口，When 查看工具栏，Then 两者保持同一行且筛选按钮位于最右侧。
+  const searchBounds = await page.getByLabel('搜索列表字段').boundingBox()
+  const filterBounds = await page.getByRole('button', { name: '筛选' }).boundingBox()
+  expect(searchBounds).not.toBeNull()
+  expect(filterBounds).not.toBeNull()
+  expect(Math.abs(searchBounds!.y - filterBounds!.y)).toBeLessThan(4)
+  expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
+
+  // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
   await page.getByLabel('搜索列表字段').fill(supplierName)
   await page.getByLabel('搜索列表字段').press('Enter')
   await expect(page.getByText('共 1 条')).toBeVisible()
+
+  // Given 搜索结果唯一，When 构建 AND 条件组，Then Link 与 Select 字段使用类型化控件。
+  await page.getByRole('button', { name: '筛选' }).click()
+  await page.getByRole('button', { name: '+ 添加条件组' }).click()
+  await page.getByRole('button', { name: '+ 添加条件' }).click()
+  await page.getByLabel('筛选字段').nth(0).selectOption('status')
+  await page.getByLabel('筛选操作符').nth(0).selectOption('eq')
+  await page.getByLabel('筛选值').nth(0).selectOption('Draft')
+  await page.getByRole('button', { name: '+ 添加条件' }).click()
+  await page.getByLabel('筛选字段').nth(1).selectOption('supplier')
+  await page.getByLabel('筛选操作符').nth(1).selectOption('eq')
+  await page.getByLabel('筛选值').nth(1).fill(supplierName)
+  await page.getByRole('option', { name: supplierName }).click()
+  await page.getByRole('button', { name: '应用筛选' }).click()
+  await expect(page.getByText('共 1 条')).toBeVisible()
+  await expect(page.getByText('状态：Draft')).toHaveCount(0)
+
+  // Given 当前列表按默认最后更新时间排序，When 点击采购日期表头，Then 服务端收到升序排序请求。
+  const sortedResponse = page.waitForResponse(response =>
+    response.url().includes('sortField=order_date') && response.url().includes('sortDirection=asc'))
+  await page.getByRole('button', { name: /采购日期/ }).click()
+  await sortedResponse
+  await mkdir('artifacts/frontend-visual-captures', { recursive: true })
+  await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list.png', fullPage: true })
+
+  // Given 列表中的目标采购订单，When 打开并返回列表，Then 搜索与筛选状态由工作区恢复。
+  await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
+  await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
+  await page.goBack()
+  await expect(page.getByLabel('搜索列表字段')).toHaveValue(supplierName)
+  await expect(page.getByRole('row').filter({ hasText: supplierName })).toBeVisible()
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
 
