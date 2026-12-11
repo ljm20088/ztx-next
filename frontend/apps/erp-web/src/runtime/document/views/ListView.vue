@@ -24,6 +24,11 @@ const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
 type SortingState = Array<{ id: string; desc: boolean }>
 const sorting = computed<SortingState>(() => sortField.value ? [{ id: sortField.value, desc: sortDirection.value === 'desc' }] : [])
+const sortDescription = computed(() => {
+  if (!sortField.value) return '最后更新时间 ↓'
+  const label = visibleFields.value.find(field => field.name === sortField.value)?.label ?? sortField.value
+  return label + (sortDirection.value === 'asc' ? ' ↑' : ' ↓')
+})
 const busy = ref(false)
 const error = ref('')
 const selectedCount = ref(0)
@@ -207,7 +212,7 @@ onActivated(() => { void load() })
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-nowrap items-center gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-2">
-        <label class="min-w-48 max-w-72 flex-1">
+        <label class="min-w-0 max-w-72 flex-1">
           <span class="sr-only">搜索列表</span>
           <input v-model="search" class="h-8 w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text"
             placeholder="搜索列表字段" aria-label="搜索列表字段" @keyup.enter="searchNow">
@@ -257,7 +262,7 @@ onActivated(() => { void load() })
       @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
 
     <footer class="flex flex-wrap items-center justify-between gap-3 text-ztx-caption text-ztx-muted">
-      <span aria-live="polite">共 {{ total }} 条 · 已选 {{ selectedCount }} 条</span>
+      <span aria-live="polite">共 {{ total }} 条 · 已选 {{ selectedCount }} 条 · 排序：{{ sortDescription }}</span>
       <nav class="ml-auto flex items-center gap-1" aria-label="列表分页">
         <ZButton variant="secondary" size="sm" :disabled="busy || page <= 1" @click="previousPage">上一页</ZButton>
         <button v-for="number in pageNumbers" :key="number" type="button" class="min-w-8 rounded-ztx-sm px-2 py-1.5 tabular-nums" :class="number === page ? 'bg-ztx-primary text-white' : 'hover:bg-ztx-surface-raised'" :aria-current="number === page ? 'page' : undefined" @click="goToPage(number)">{{ number }}</button>

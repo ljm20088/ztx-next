@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { ZButton, ZLinkSelect, type ZLinkOption } from '@ztx/ui'
 import type { RuntimeField } from '../metadata'
+import { documentClient } from '../document-client'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
 
 defineOptions({ name: 'FilterBuilder' })
@@ -11,6 +13,10 @@ const props = withDefaults(defineProps<{
 }>(), { depth: 0 })
 const emit = defineEmits<{ 'update:modelValue': [value: FilterGroup] }>()
 const isRoot = computed(() => props.depth === 0)
+const linkOptions = ref<Record<number, ZLinkOption[]>>({})
+const linkLabels = ref<Record<number, string>>({})
+const linkLoading = ref<Record<number, boolean>>({})
+const linkRequestGeneration: Record<number, number> = {}
 function updateGroup(patch: Partial<FilterGroup>) {
   emit('update:modelValue', { ...props.modelValue, ...patch })
 }
@@ -23,8 +29,15 @@ function removeNode(index: number) {
   updateGroup({ children: props.modelValue.children.filter((_, current) => current !== index) })
 }
 function addCondition() {
-  const field = props.fields.find(item => item.type !== 'table')?.name ?? ''
-  updateGroup({ children: [...props.modelValue.children, { type: 'condition', field, operator: 'contains', value: '' }] })
+  const field = props.fields.find(item => item.type !== 'table')
+  updateGroup({
+    children: [...props.modelValue.children, {
+      type: 'condition',
+      field: field?.name ?? '',
+      operator: operators(field)[0]?.value ?? 'eq',
+      value: '',
+    }],
+  })
 }
 function addGroup() {
   updateGroup({ children: [...props.modelValue.children, { type: 'group', logic: 'and', children: [] }] })
@@ -39,6 +52,7 @@ function fieldFor(node: FilterCondition) {
 }
 function operators(field?: RuntimeField) {
   switch (field?.type) {
+    case 'link': return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
     case 'select': return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
     case 'date': case 'money': case 'quantity': case 'decimal':
       return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'gt', label: '大于' }, { value: 'gte', label: '大于等于' }, { value: 'lt', label: '小于' }, { value: 'lte', label: '小于等于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
@@ -58,6 +72,34 @@ function valueInputType(field?: RuntimeField) {
 }
 function updateValue(index: number, value: string) {
   patchCondition(index, { value })
+  if (!value) {
+    const labels = { ...linkLabels.value }
+    delete labels[index]
+    linkLabels.value = labels
+  }
+}
+async function searchLink(index: number, target: string, query: string) {
+  if (!target) return
+  const generation = (linkRequestGeneration[index] ?? 0) + 1
+  linkRequestGeneration[index] = generation
+  linkLoading.value = { ...linkLoading.value, [index]: true }
+  try {
+    const result = await documentClient.searchReferences(target, query)
+    if (linkRequestGeneration[index] === generation) {
+      linkOptions.value = { ...linkOptions.value, [index]: result.items }
+    }
+  } catch {
+    if (linkRequestGeneration[index] === generation) {
+      linkOptions.value = { ...linkOptions.value, [index]: [] }
+    }
+  } finally {
+    if (linkRequestGeneration[index] === generation) {
+      linkLoading.value = { ...linkLoading.value, [index]: false }
+    }
+  }
+}
+function selectLink(index: number, option: ZLinkOption) {
+  linkLabels.value = { ...linkLabels.value, [index]: option.label }
 }
 </script>
 
@@ -83,15 +125,28 @@ function updateValue(index: number, value: string) {
           <select v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :value="String(node.value ?? '')" class="min-w-28 flex-1 rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2 py-1.5 text-ztx-caption" aria-label="筛选值" @change="updateValue(index, ($event.target as HTMLSelectElement).value)">
             <option value="">请选择</option><option v-for="option in fieldFor(node)?.options ?? []" :key="option" :value="option">{{ option }}</option>
           </select>
+          <ZLinkSelect
+            v-else-if="fieldFor(node)?.type === 'link'"
+            :model-value="String(node.value ?? '')"
+            :display-value="linkLabels[index] ?? ''"
+            :options="linkOptions[index] ?? []"
+            :loading="linkLoading[index] ?? false"
+            class="min-w-32 flex-[2]"
+            aria-label="筛选值"
+            placeholder="搜索并选择关联记录"
+            @update:model-value="updateValue(index, $event)"
+            @search="searchLink(index, fieldFor(node)?.target ?? '', $event)"
+            @select="selectLink(index, $event)"
+          />
           <input v-else :type="valueInputType(fieldFor(node))" :value="String(node.value ?? '')" :step="valueInputType(fieldFor(node)) === 'number' ? 'any' : undefined" class="min-w-32 flex-[2] rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2 py-1.5 text-ztx-caption" aria-label="筛选值" placeholder="输入筛选值" @input="updateValue(index, ($event.target as HTMLInputElement).value)">
         </template>
       </template>
       <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:model-value="updateNode(index, $event)" />
-      <button type="button" class="rounded-ztx-sm px-2 py-1.5 text-ztx-caption text-ztx-muted hover:bg-ztx-surface-raised" aria-label="删除条件" @click="removeNode(index)">删除</button>
+      <ZButton variant="ghost" size="sm" aria-label="删除条件" @click="removeNode(index)">删除</ZButton>
     </div>
     <div class="flex flex-wrap gap-2">
-      <button v-if="!isRoot" type="button" class="rounded-ztx-sm border border-ztx-border px-2 py-1 text-ztx-caption hover:bg-ztx-surface-raised" @click="addCondition">+ 添加条件</button>
-      <button v-if="depth < 4" type="button" class="rounded-ztx-sm border border-ztx-border px-2 py-1 text-ztx-caption hover:bg-ztx-surface-raised" @click="addGroup">+ 添加条件组</button>
+      <ZButton v-if="!isRoot" variant="secondary" size="sm" @click="addCondition">+ 添加条件</ZButton>
+      <ZButton v-if="depth < 4" variant="secondary" size="sm" @click="addGroup">+ 添加条件组</ZButton>
     </div>
   </div>
 </template>

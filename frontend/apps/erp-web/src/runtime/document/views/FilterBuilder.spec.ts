@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, vi } from 'vitest'
 import FilterBuilder from './FilterBuilder.vue'
 import type { FilterGroup } from '../filter-query'
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('FilterBuilder', () => {
   // 场景：筛选构建器应先创建 OR 条件组，再允许组内添加 AND 条件。
@@ -26,4 +29,33 @@ describe('FilterBuilder', () => {
     expect(wrapper.text()).toContain('或（OR）')
     expect(wrapper.emitted('update:modelValue')).toBeDefined()
   })
+  // 场景：Link 类型条件必须通过关联选择器提交目标记录 ID，而不是提交显示文本。
+  it('使用关联选择器选择 Link 筛选值', async () => {
+    // Given 一个可筛选的供应商 Link 字段。
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [{ id: 'supplier-1', label: '供应商甲' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })))
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'or',
+          children: [{
+            type: 'group',
+            logic: 'and',
+            children: [{ type: 'condition', field: 'supplier', operator: 'eq', value: '' }],
+          }],
+        },
+        fields: [{ name: 'supplier', label: '供应商', type: 'link', target: 'Supplier' }],
+      },
+    })
+    // When 搜索并选择供应商。
+    await wrapper.get('[aria-label="筛选值"]').setValue('供应商')
+    await flushPromises()
+    await wrapper.get('[role="option"]').trigger('click')
+    // Then 条件值保存供应商 ID。
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
+    expect((emitted.children[0] as FilterGroup).children[0]).toMatchObject({ value: 'supplier-1' })
+  })
+
 })
