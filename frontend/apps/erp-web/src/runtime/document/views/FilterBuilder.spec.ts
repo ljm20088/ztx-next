@@ -57,4 +57,33 @@ describe('FilterBuilder', () => {
     expect((emitted.children[0] as FilterGroup).children[0]).toMatchObject({ value: 'supplier-1' })
   })
 
+  // 场景：重新打开筛选构建器时，已保存的 Link ID 应恢复为关联记录显示名称。
+  it('恢复已有 Link 筛选值的显示名称', async () => {
+    // Given 一个已有供应商 ID 的 Link 筛选条件。
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      id: 'supplier-1',
+      label: '供应商甲',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'or',
+          children: [{
+            type: 'group',
+            logic: 'and',
+            children: [{ type: 'condition', field: 'supplier', operator: 'eq', value: 'supplier-1' }],
+          }],
+        },
+        fields: [{ name: 'supplier', label: '供应商', type: 'link', target: 'Supplier' }],
+      },
+    })
+    // When 构建器恢复关联记录显示名称。
+    await flushPromises()
+    // Then 输入框显示供应商名称，并通过 ID 查询关联记录。
+    expect((wrapper.get('[aria-label="筛选值"]').element as HTMLInputElement).value).toBe('供应商甲')
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('id=supplier-1')
+  })
+
 })

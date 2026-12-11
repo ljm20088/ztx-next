@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ZButton, ZLinkSelect, type ZLinkOption } from '@ztx/ui'
 import type { RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
@@ -63,6 +63,13 @@ function operators(field?: RuntimeField) {
 function changeField(index: number, fieldName: string) {
   const field = props.fields.find(item => item.name === fieldName)
   const operator = operators(field)[0]?.value ?? 'eq'
+  linkRequestGeneration[index] = (linkRequestGeneration[index] ?? 0) + 1
+  const labels = { ...linkLabels.value }
+  delete labels[index]
+  linkLabels.value = labels
+  const options = { ...linkOptions.value }
+  delete options[index]
+  linkOptions.value = options
   patchCondition(index, { field: fieldName, operator, value: '' })
 }
 function valueInputType(field?: RuntimeField) {
@@ -71,6 +78,7 @@ function valueInputType(field?: RuntimeField) {
   return 'text'
 }
 function updateValue(index: number, value: string) {
+  linkRequestGeneration[index] = (linkRequestGeneration[index] ?? 0) + 1
   patchCondition(index, { value })
   if (!value) {
     const labels = { ...linkLabels.value }
@@ -101,6 +109,34 @@ async function searchLink(index: number, target: string, query: string) {
 function selectLink(index: number, option: ZLinkOption) {
   linkLabels.value = { ...linkLabels.value, [index]: option.label }
 }
+async function restoreLinkLabel(index: number, target: string, id: string) {
+  if (linkLabels.value[index]) return
+  const generation = (linkRequestGeneration[index] ?? 0) + 1
+  linkRequestGeneration[index] = generation
+  try {
+    const option = await documentClient.getReference(target, id)
+    if (linkRequestGeneration[index] === generation && option) {
+      linkLabels.value = { ...linkLabels.value, [index]: option.label }
+    }
+  } catch {
+    // 关联记录已删除或当前用户无权读取时，保留筛选 ID，不阻断其他筛选条件。
+  }
+}
+watch(
+  () => props.modelValue.children.map((node, index) =>
+    node.type === 'condition' ? { index, field: node.field, value: node.value } : null,
+  ),
+  conditions => {
+    conditions.forEach(condition => {
+      if (!condition || typeof condition.value !== 'string' || !condition.value) return
+      const field = props.fields.find(item => item.name === condition.field)
+      if (field?.type === 'link' && field.target) {
+        void restoreLinkLabel(condition.index, field.target, condition.value)
+      }
+    })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
