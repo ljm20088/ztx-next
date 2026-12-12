@@ -254,7 +254,7 @@ onUnmounted(() => {
           :model-value="searchField"
           :options="searchFieldOptions"
           aria-label="搜索字段范围"
-          @update:model-value="searchField = $event; searchNow()"
+          @update:modelValue="searchField = $event; searchNow()"
         />
         <span class="relative flex min-w-0 flex-1 items-center">
           <Search :size="16" class="pointer-events-none absolute left-2.5 text-ztx-muted" aria-hidden="true" />
