@@ -97,6 +97,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }
 
   // Given 列表已有超过一页的记录，When 进入第二页，Then 页码和数据均由服务端分页返回。
+  const observedListRequests: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/api/v1/documents/purchase_order')) observedListRequests.push(request.url())
+  })
   await page.goto('/developer/lists/purchase_order')
   // Given 列表异步加载 Metadata，When 搜索字段选择器显示默认字段，Then 再开始搜索交互。
   await expect(page.getByLabel('搜索字段范围')).toContainText('单据编号')
@@ -105,16 +109,16 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('搜索字段范围').click()
   await page.getByRole('option', { name: '全部字段', exact: true }).click()
   await expect(page.getByLabel('搜索字段范围')).toContainText('全部字段')
-  const paginationSearchResponse = page.waitForResponse(response => {
-    const url = new URL(response.url())
-    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('search') === paginationSearch &&
-      url.searchParams.get('searchFields') === 'name,supplier,status'
-  })
+  const paginationSearchRequest = page.waitForRequest(request =>
+    request.url().includes('/api/v1/documents/purchase_order'))
   await page.getByLabel('搜索关键词').fill(paginationSearch)
   await page.getByLabel('搜索关键词').press('Enter')
-  await paginationSearchResponse
+  const searchRequest = await paginationSearchRequest
+  const paginationQuery = new URL(searchRequest.url()).searchParams
+  expect(paginationQuery.get('search')).toBe(paginationSearch)
+  expect(paginationQuery.get('searchFields')).toBe('name,supplier,status')
   await expect(page.getByText('共 21 条')).toBeVisible()
+  console.log('Observed purchase-order list requests:', observedListRequests)
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
