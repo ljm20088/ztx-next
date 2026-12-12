@@ -11,7 +11,15 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  input: [value: string]
+  enter: []
 }>()
+
+function handleInput(event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  emit('update:modelValue', value)
+  emit('input', value)
+}
 defineOptions({ inheritAttrs: false })
 </script>
 
@@ -23,7 +31,8 @@ defineOptions({ inheritAttrs: false })
     :type="type"
     :value="modelValue"
     :aria-invalid="invalid || undefined"
-    @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+    @input="handleInput"
+    @keydown.enter.prevent="emit('enter')"
   />
 </template>
 
