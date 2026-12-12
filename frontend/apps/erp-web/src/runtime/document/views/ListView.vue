@@ -118,7 +118,7 @@ async function load() {
       // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
       if (!definition.value || definition.value.doctype !== requestedDoctype) {
         definition.value = normalizeMetadata(meta.metadata)
-        quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, '']))
+        quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, quickFilterValues.value[item.field] ?? '']))
         quickLinkOptions.value = {}
         quickLinkLabels.value = {}
         workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
