@@ -265,7 +265,7 @@ onUnmounted(() => {
         </span>
       </label>
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" :disabled="busy" align="start" side="bottom">
+        <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" :disabled="busy" align="end" side="bottom">
           <template #trigger><Filter :size="16" /></template>
           <template v-if="definition">
             <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
