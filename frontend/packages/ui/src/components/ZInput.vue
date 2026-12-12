@@ -11,14 +11,14 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  input: [value: string]
+  'value-change': [value: string]
   enter: []
 }>()
 
 function handleInput(event: Event) {
   const value = (event.target as HTMLInputElement).value
   emit('update:modelValue', value)
-  emit('input', value)
+  emit('value-change', value)
 }
 defineOptions({ inheritAttrs: false })
 </script>
