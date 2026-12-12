@@ -296,7 +296,7 @@ onUnmounted(() => {
             :step="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @input="setQuickFilter(item.field, ($event.target as HTMLInputElement).value)"
+            @update:modelValue="setQuickFilter(item.field, $event)"
             @keydown.enter.prevent="searchNow"
           />
         </div>
