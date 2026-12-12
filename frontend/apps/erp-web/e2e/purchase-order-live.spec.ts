@@ -143,6 +143,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }, { timeout: 5_000 }).catch(() => null)
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
   await dateQuickInput.fill('2026-12-01')
+  await dateQuickInput.blur()
   await dateQuickInput.press('Enter')
   const observedDateRequest = await dateFilterRequest
   if (!observedDateRequest) {
