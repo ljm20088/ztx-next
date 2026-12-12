@@ -220,6 +220,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 用户选择供应商，When 提交 Link 快速搜索，Then 服务端查询使用关联记录 ID。
   await page.locator('input[aria-label="采购日期"]').fill('')
   await page.getByRole('combobox', { name: '供应商' }).fill(supplierName)
+  const linkOptions = page.getByRole('listbox', { name: '关联选项' })
+  await expect(linkOptions).toBeVisible()
+  const linkOverlayStyle = await linkOptions.evaluate(element => ({
+    position: getComputedStyle(element).position,
+    zIndex: Number.parseInt(getComputedStyle(element).zIndex, 10),
+  }))
+  expect(linkOverlayStyle.position).toBe('fixed')
+  expect(linkOverlayStyle.zIndex).toBeGreaterThan(10)
   await page.getByRole('option', { name: supplierName }).click()
   const supplierFilterResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -253,7 +261,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(filterDialog).toBeVisible()
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
+  expect(dialogBounds!.width).toBeLessThanOrEqual(360)
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  const filterOverlayStyle = await filterDialog.evaluate(element => ({
+    zIndex: Number.parseInt(getComputedStyle(element).zIndex, 10),
+  }))
+  expect(filterOverlayStyle.zIndex).toBeGreaterThan(10)
   await page.keyboard.press('Escape')
   await expect(filterDialog).not.toBeVisible()
   await page.getByRole('button', { name: '筛选', exact: true }).click()
