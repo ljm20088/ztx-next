@@ -103,35 +103,26 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   })
   const initialListResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
-    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('search') === null
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') && url.searchParams.get('filters') === null
   })
   await page.goto('/developer/lists/purchase_order')
   await initialListResponse
-  // Given 列表已完成 Metadata 和首屏数据加载，When 搜索字段选择器显示默认字段，Then 再开始搜索交互。
-  await expect(page.getByLabel('搜索字段范围')).toContainText('单据编号')
-  // 每次重试都用独立后缀筛选本轮 21 条数据，避免上次失败尝试留下的数据污染分页断言。
-  const paginationSearch = 'List Page Supplier ' + suffix
-  const scopeRequest = page.waitForRequest(request => {
+  // Given 列表已完成 Metadata 和首屏数据加载，When Metadata 配置的快速搜索字段显示，Then 各字段独立呈现。
+  await expect(page.getByLabel('供应商')).toBeVisible()
+  await expect(page.getByLabel('采购日期')).toBeVisible()
+  await expect(page.getByLabel('状态')).toBeVisible()
+  // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
+  const dateFilterRequest = page.waitForRequest(request => {
     const url = new URL(request.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('search') === null &&
-      url.searchParams.get('searchFields') === 'name,supplier,status'
+      (url.searchParams.get('filters') ?? '').includes('order_date') &&
+      (url.searchParams.get('filters') ?? '').includes('2026-12-01')
   })
-  await page.getByLabel('搜索字段范围').click()
-  await page.getByRole('option', { name: '全部字段', exact: true }).click()
-  await expect(page.getByLabel('搜索字段范围')).toContainText('全部字段')
-  const scopeQuery = new URL((await scopeRequest).url()).searchParams
-  expect(scopeQuery.get('searchFields')).toBe('name,supplier,status')
-  const paginationSearchRequest = page.waitForRequest(request => {
-    const url = new URL(request.url())
-    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('search') === paginationSearch
-  })
-  await page.getByLabel('搜索关键词').fill(paginationSearch)
-  await page.getByLabel('搜索关键词').press('Enter')
-  const searchQuery = new URL((await paginationSearchRequest).url()).searchParams
-  expect(searchQuery.get('searchFields')).toBe('name,supplier,status')
+  await page.getByLabel('采购日期').fill('2026-12-01')
+  await page.getByLabel('采购日期').press('Enter')
+  const dateQuery = new URL((await dateFilterRequest).url()).searchParams
+  expect(dateQuery.get('filters')).toContain('"field":"order_date"')
+  expect(dateQuery.get('filters')).toContain('"value":"2026-12-01"')
   await expect(page.getByText('共 21 条')).toBeVisible()
   console.log('Observed purchase-order list requests:', observedListRequests)
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
@@ -142,12 +133,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('row')).toHaveCount(2)
 
-  // Given 列表工具栏已呈现，When 查看右侧操作组，Then 顺序严格为筛选、刷新、导出、更多、新建。
-  const searchBounds = await page.getByLabel('搜索关键词').boundingBox()
+  // Given 快速搜索字段与右侧操作组已呈现，When 查看工具栏，Then 顺序严格为筛选、刷新、导出、更多、新建。
+  const searchBounds = await page.getByLabel('采购日期').boundingBox()
   const filterBounds = await page.getByRole('button', { name: '筛选' }).boundingBox()
   expect(searchBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
-  // 工具栏使用 items-center 对齐；按钮和输入框高度不同，比较垂直中心而不是顶部坐标。
   expect(Math.abs(
     (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
   )).toBeLessThan(3)
@@ -168,49 +158,32 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: /刷新/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
-  // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码并重新请求服务端。
+  // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码和快速搜索条件。
   const refreshResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('page') === '2'
+      url.searchParams.get('page') === '2' &&
+      (url.searchParams.get('filters') ?? '').includes('2026-12-01')
   })
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await refreshResponse
-  // Given 搜索框使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
-  await page.getByLabel('搜索关键词').focus()
-  await expect.poll(() => page.getByLabel('搜索关键词').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
+  // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
+  await page.getByLabel('采购日期').focus()
+  await expect.poll(() => page.getByLabel('采购日期').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
 
-  // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
-  const searchResponse = page.waitForResponse(response => {
+  // Given 用户选择供应商，When 提交 Link 快速搜索，Then 服务端查询使用关联记录 ID。
+  await page.getByLabel('采购日期').fill('')
+  await page.getByLabel('供应商').fill(supplierName)
+  await page.getByRole('option', { name: supplierName }).click()
+  const supplierFilterResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
+    const filters = url.searchParams.get('filters') ?? ''
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('page') === '1' &&
-      url.searchParams.get('search') === supplierName &&
-      url.searchParams.get('searchFields') === 'name,supplier,status'
+      filters.includes('"field":"supplier"') && filters.includes(supplier.id)
   })
-  await page.getByLabel('搜索关键词').fill(supplierName)
-  await page.getByLabel('搜索关键词').press('Enter')
-  await searchResponse
-  await expect(page.getByRole('button', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
+  await page.getByLabel('供应商').press('Enter')
+  await supplierFilterResponse
   await expect(page.getByText('共 1 条')).toBeVisible()
-
-  // Given 全字段搜索已找到目标供应商，When 将范围切换为供应商单字段，Then API 只收到 supplier 白名单字段。
-  await page.getByLabel('搜索字段范围').click()
-  await page.getByRole('option', { name: '供应商', exact: true }).click()
-  const singleFieldResponse = page.waitForResponse(response => {
-    const url = new URL(response.url())
-    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('search') === supplierName &&
-      url.searchParams.get('searchFields') === 'supplier'
-  })
-  await page.getByLabel('搜索关键词').fill(supplierName)
-  await page.getByLabel('搜索关键词').press('Enter')
-  await singleFieldResponse
-  await expect(page.getByText('共 1 条')).toBeVisible()
-
-  // Given 全字段搜索与单字段搜索均已验证，When 切换回全部字段，Then 后续查询恢复联合搜索范围。
-  await page.getByLabel('搜索字段范围').click()
-  await page.getByRole('option', { name: '全部字段', exact: true }).click()
 
   // Given 快速搜索已定位目标供应商，When 再创建同一供应商的另一张日期不同的订单，Then 复杂条件可以区分 AND 与 OR。
   const secondOrderResponse = await request.post(api + '/api/v1/documents/purchase_order', {
@@ -280,7 +253,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
   await page.goBack()
-  await expect(page.getByLabel('搜索关键词')).toHaveValue(supplierName)
+  await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toBeVisible()
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
@@ -320,9 +293,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 列表仍保留快速搜索与已应用筛选，When 清除筛选，Then 只清空筛选条件而保留快速搜索。
   await page.goBack()
-  await expect(page.getByLabel('搜索关键词')).toHaveValue(supplierName)
+  await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
   await page.getByRole('button', { name: '筛选' }).click()
   await page.getByRole('button', { name: '清除筛选' }).click()
-  await expect(page.getByLabel('搜索关键词')).toHaveValue(supplierName)
+  await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
   await expect(page.getByText('共 2 条')).toBeVisible()
 })
