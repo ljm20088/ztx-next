@@ -143,13 +143,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }, { timeout: 5_000 }).catch(() => null)
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
   await dateQuickInput.fill('2026-12-01')
-  const inputWiring = await dateQuickInput.evaluate(element => {
-    const component = (element as HTMLInputElement & { __vueParentComponent?: { type?: { __name?: string }; vnode?: { props?: Record<string, unknown> } } }).__vueParentComponent
-    return { component: component?.type?.__name, listeners: Object.keys(component?.vnode?.props ?? {}) }
-  })
-  console.log('日期快速搜索输入控件事件绑定：', inputWiring)
-  // Given Chromium 已将日期值写入原生 date input，When 显式派发 input 事件，Then ZInput 应向 ListView 通知值变化。
-  await dateQuickInput.evaluate(element => element.dispatchEvent(new Event('input', { bubbles: true })))
   await dateQuickInput.press('Enter')
   const observedDateRequest = await dateFilterRequest
   if (!observedDateRequest) {
