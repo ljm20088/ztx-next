@@ -155,7 +155,6 @@ function searchNow() {
 }
 function setQuickFilter(field: string, value: string) {
   quickFilterValues.value = { ...quickFilterValues.value, [field]: value }
-  console.debug('[ZTX_DIAG] setQuickFilter', JSON.stringify({ field, value, quickFilterValues: quickFilterValues.value, combinedFilters: combinedFilters.value }))
   if (!value.trim()) {
     searchNow()
     return
