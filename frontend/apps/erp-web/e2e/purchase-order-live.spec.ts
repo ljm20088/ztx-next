@@ -102,14 +102,16 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('搜索字段范围')).toContainText('单据编号')
   // 每次重试都用独立后缀筛选本轮 21 条数据，避免上次失败尝试留下的数据污染分页断言。
   const paginationSearch = 'List Page Supplier ' + suffix
-  const allFieldsResponse = page.waitForResponse(response =>
-    response.url().includes('/api/v1/documents/purchase_order?') &&
-    response.url().includes('searchFields=name%2Csupplier%2Cstatus'))
   await page.getByLabel('搜索字段范围').click()
   await page.getByRole('option', { name: '全部字段', exact: true }).click()
-  await allFieldsResponse
+  await expect(page.getByLabel('搜索字段范围')).toContainText('全部字段')
+  const paginationSearchResponse = page.waitForResponse(response =>
+    response.url().includes('/api/v1/documents/purchase_order?') &&
+    response.url().includes('search=') &&
+    response.url().includes('searchFields=name%2Csupplier%2Cstatus'))
   await page.getByLabel('搜索关键词').fill(paginationSearch)
   await page.getByLabel('搜索关键词').press('Enter')
+  await paginationSearchResponse
   await expect(page.getByText('共 21 条')).toBeVisible()
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
