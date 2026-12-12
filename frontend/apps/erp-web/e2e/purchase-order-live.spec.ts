@@ -106,17 +106,26 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('搜索字段范围')).toContainText('单据编号')
   // 每次重试都用独立后缀筛选本轮 21 条数据，避免上次失败尝试留下的数据污染分页断言。
   const paginationSearch = 'List Page Supplier ' + suffix
+  await expect(page.getByText(/共 \d+ 条/)).toBeVisible()
+  const scopeRequest = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('search') === null
+  })
   await page.getByLabel('搜索字段范围').click()
   await page.getByRole('option', { name: '全部字段', exact: true }).click()
   await expect(page.getByLabel('搜索字段范围')).toContainText('全部字段')
-  const paginationSearchRequest = page.waitForRequest(request =>
-    request.url().includes('/api/v1/documents/purchase_order'))
+  const scopeQuery = new URL((await scopeRequest).url()).searchParams
+  expect(scopeQuery.get('searchFields')).toBe('name,supplier,status')
+  const paginationSearchRequest = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('search') === paginationSearch
+  })
   await page.getByLabel('搜索关键词').fill(paginationSearch)
   await page.getByLabel('搜索关键词').press('Enter')
-  const searchRequest = await paginationSearchRequest
-  const paginationQuery = new URL(searchRequest.url()).searchParams
-  expect(paginationQuery.get('search')).toBe(paginationSearch)
-  expect(paginationQuery.get('searchFields')).toBe('name,supplier,status')
+  const searchQuery = new URL((await paginationSearchRequest).url()).searchParams
+  expect(searchQuery.get('searchFields')).toBe('name,supplier,status')
   await expect(page.getByText('共 21 条')).toBeVisible()
   console.log('Observed purchase-order list requests:', observedListRequests)
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
