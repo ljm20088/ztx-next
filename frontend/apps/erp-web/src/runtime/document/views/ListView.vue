@@ -151,6 +151,15 @@ function searchNow() {
   page.value = 1
   void load()
 }
+function setQuickFilter(field: string, value: string) {
+  quickFilterValues.value = { ...quickFilterValues.value, [field]: value }
+  if (!value.trim()) {
+    searchNow()
+    return
+  }
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(searchNow, 300)
+}
 function clearQuickFilters() {
   quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
   quickLinkLabels.value = {}
@@ -251,10 +260,6 @@ watch(doctype, () => {
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
 onActivated(() => { void load() })
-watch(quickFilterValues, () => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(searchNow, 300)
-}, { deep: true })
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
 })
@@ -273,7 +278,7 @@ onUnmounted(() => {
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @search="searchQuickLink(definition.fields.find(field => field.name === item.field)!, $event)"
-            @update:model-value="quickFilterValues[item.field] = $event"
+            @update:model-value="setQuickFilter(item.field, $event)"
             @select="quickLinkLabels[item.field] = $event.label"
           />
           <ZSelect
@@ -286,11 +291,12 @@ onUnmounted(() => {
           />
           <ZInput
             v-else
-            v-model="quickFilterValues[item.field]"
+            :model-value="quickFilterValues[item.field] ?? ''"
             :type="definition.fields.find(field => field.name === item.field)?.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
             :step="['Money', 'Quantity', 'Decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            @update:model-value="setQuickFilter(item.field, $event)"
             @keydown.enter.prevent="searchNow"
           />
         </div>
