@@ -33,12 +33,12 @@ describe('FilterBuilder', () => {
     expect(wrapper.emitted('update:modelValue')).toBeDefined()
   })
 
-  // 场景：根 OR 条件组应允许直接添加单条条件，不强制用户先创建嵌套组。
+  // 场景：根 AND 条件组应允许直接添加单条条件，不强制用户先创建嵌套组。
   it('允许根条件组直接添加单条筛选条件', async () => {
     // Given 一个可筛选的状态字段和空根条件组。
     const wrapper = mount(FilterBuilder, {
       props: {
-        modelValue: { type: 'group', logic: 'or', children: [] },
+        modelValue: { type: 'group', logic: 'and', children: [] },
         fields: [{ name: 'status', label: '状态', type: 'select', options: ['Draft', 'Submitted'] }],
       },
     })
