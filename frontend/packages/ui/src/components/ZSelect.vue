@@ -49,7 +49,7 @@ function choose(option: ZSelectOption) {
         :side-offset="4"
         role="listbox"
         :aria-label="ariaLabel"
-        class="z-[100] max-h-64 min-w-[var(--reka-popover-trigger-width)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        class="z-[var(--ztx-layer-popover)] max-h-64 min-w-[var(--reka-popover-trigger-width)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <button
           v-for="option in options"
