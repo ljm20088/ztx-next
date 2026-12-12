@@ -11,7 +11,7 @@ describe('ZInput', () => {
     await wrapper.setValue('ZTX ERP')
     // Then 组件发出新值并呈现无效状态
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['ZTX ERP'])
-    expect(wrapper.emitted('input')?.[0]).toEqual(['ZTX ERP'])
+    expect(wrapper.emitted('value-change')?.[0]).toEqual(['ZTX ERP'])
     await wrapper.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('enter')).toEqual([[]])
     expect(wrapper.attributes('aria-invalid')).toBe('true')
