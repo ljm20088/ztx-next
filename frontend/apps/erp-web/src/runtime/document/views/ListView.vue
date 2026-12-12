@@ -2,7 +2,7 @@
 import { computed, h, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZIconButton, ZInput } from '@ztx/ui'
+import { ZButton, ZDataGrid, ZIconButton, ZInput, ZSelect } from '@ztx/ui'
 import { Download, Filter, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord } from '../document-client'
@@ -19,6 +19,7 @@ const page = ref(1)
 const pageSize = 20
 const total = ref(0)
 const search = ref('')
+const searchField = ref('')
 const filters = ref<FilterGroup>({ type: 'group', logic: 'and', children: [] })
 const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
@@ -36,12 +37,20 @@ const selectedCount = ref(0)
 const selectedRows = ref<DocumentRecord[]>([])
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
+const exportOpen = ref(false)
 const filterAnchor = ref<HTMLElement | null>(null)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let loadGeneration = 0
 const doctype = computed(() => String(route.params.doctype ?? ''))
 const gridStorageKey = computed(() => `ztx:list-layout:${localStorage.getItem('ztx-current-user-id') ?? 'local'}:${doctype.value}`)
 
+const searchFieldOptions = computed(() => [
+  { value: '__all__', label: '全部字段' },
+  ...(definition.value?.list.search ?? []).map(name => ({
+    value: name,
+    label: definition.value?.fields.find(field => field.name === name)?.label ?? (name === 'name' ? '单据编号' : name),
+  })),
+])
 const visibleFields = computed(() => {
   const all = definition.value?.fields ?? []
   const names = definition.value?.list.columns ?? []
@@ -102,6 +111,7 @@ async function load() {
       const meta = await documentClient.getMetadata(requestedDoctype)
       if (!isCurrentRequest()) return
       definition.value = normalizeMetadata(meta.metadata)
+      searchField.value = definition.value.list.defaultSearchField ?? definition.value.list.search[0] ?? '__all__'
       workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
       if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
 
@@ -110,6 +120,9 @@ async function load() {
       page: requestedPage,
       pageSize,
       search: search.value.trim() || undefined,
+      searchFields: searchField.value === '__all__'
+        ? definition.value.list.search
+        : searchField.value ? [searchField.value] : undefined,
       filters: filters.value.children.length ? filters.value : undefined,
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
@@ -143,11 +156,13 @@ function clearSearch() {
 function onDocumentPointerDown(event: PointerEvent) {
   if (filtersOpen.value && !filterAnchor.value?.contains(event.target as Node)) filtersOpen.value = false
   if (moreOpen.value && !(event.target as Element).closest('[data-list-more]')) moreOpen.value = false
+  if (exportOpen.value && !(event.target as Element).closest('[data-list-export]')) exportOpen.value = false
 }
 function onDocumentKeyDown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     filtersOpen.value = false
     moreOpen.value = false
+    exportOpen.value = false
   }
 }
 function previousPage() {
@@ -195,10 +210,13 @@ function clearFilters() {
 }
 function clearQuery() {
   search.value = ''
+  searchField.value = definition.value?.list.defaultSearchField ?? definition.value?.list.search[0] ?? '__all__'
   filters.value = { type: 'group', logic: 'and', children: [] }
   sortField.value = ''
   sortDirection.value = 'desc'
   filtersOpen.value = false
+  moreOpen.value = false
+  exportOpen.value = false
   searchNow()
 }
 function applyFilters() {
@@ -225,6 +243,7 @@ function goToPage(target: number) {
 }
 watch(doctype, () => {
   definition.value = null
+  searchField.value = ''
   rows.value = []
   page.value = 1
   void load()
@@ -249,41 +268,28 @@ onUnmounted(() => {
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-nowrap items-center gap-2">
-      <label class="relative flex min-w-0 max-w-80 flex-1 items-center">
-        <Search :size="16" class="pointer-events-none absolute left-2.5 text-ztx-muted" aria-hidden="true" />
-        <ZInput v-model="search" class="pl-8 pr-8" placeholder="搜索列表字段" aria-label="搜索列表字段" @keydown.enter.prevent="searchNow" />
-        <button v-if="search" type="button" class="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded text-ztx-muted hover:bg-ztx-surface-raised hover:text-ztx-text" aria-label="清空搜索" @click="clearSearch">
-          <X :size="14" />
-        </button>
+      <label class="relative flex min-w-0 max-w-96 flex-1 items-center gap-1.5">
+        <ZSelect
+          :model-value="searchField"
+          :options="searchFieldOptions"
+          aria-label="搜索字段范围"
+          class="shrink-0"
+          @update:model-value="searchField = $event; searchNow()"
+        />
+        <span class="relative flex min-w-0 flex-1 items-center">
+          <Search :size="16" class="pointer-events-none absolute left-2.5 text-ztx-muted" aria-hidden="true" />
+          <ZInput v-model="search" class="pl-8 pr-8" placeholder="输入关键词搜索" aria-label="搜索关键词" @keydown.enter.prevent="searchNow" />
+          <button v-if="search" type="button" class="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded text-ztx-muted hover:bg-ztx-surface-raised hover:text-ztx-text" aria-label="清空搜索" @click="clearSearch">
+            <X :size="14" />
+          </button>
+        </span>
       </label>
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
-          <Plus :size="16" /> 新建
-        </ZButton>
-        <ZIconButton v-if="selectedRows.length" :label="'批量导出 (' + selectedRows.length + ')'" :disabled="busy" @click="exportRows(selectedRows, 'selected')">
-          <Download :size="16" />
-        </ZIconButton>
-        <ZIconButton label="导出当前页" :disabled="busy || !rows.length" @click="exportRows(rows, 'page')">
-          <Download :size="16" />
-        </ZIconButton>
-        <div class="relative" data-list-more>
-          <ZIconButton label="更多" :disabled="busy" has-popup="menu" :expanded="moreOpen" @click="moreOpen = !moreOpen">
-            <MoreHorizontal :size="17" />
-          </ZIconButton>
-          <div v-if="moreOpen" class="absolute right-0 top-full z-20 mt-1 min-w-32 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-lg" role="menu" aria-label="列表更多操作">
-            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="moreOpen = false; load()">
-              <RefreshCw :size="14" /> 刷新列表
-            </ZButton>
-            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="moreOpen = false; clearQuery()">
-              清除查询条件
-            </ZButton>
-          </div>
-        </div>
         <div ref="filterAnchor" class="relative">
           <ZIconButton label="筛选" :disabled="busy" has-popup="dialog" :expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
             <Filter :size="16" />
           </ZIconButton>
-          <div v-if="filtersOpen && definition" class="absolute right-0 top-full z-30 mt-2 flex w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 shadow-xl" role="dialog" aria-label="筛选条件">
+          <div v-if="filtersOpen && definition" class="absolute left-0 top-full z-30 mt-2 flex w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 shadow-xl" role="dialog" aria-label="筛选条件">
             <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
@@ -294,6 +300,35 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
+        <ZIconButton label="刷新" :disabled="busy" @click="load">
+          <RefreshCw :size="16" />
+        </ZIconButton>
+        <div class="relative" data-list-export>
+          <ZIconButton label="导出" :disabled="busy || !rows.length" has-popup="menu" :expanded="exportOpen" @click="exportOpen = !exportOpen">
+            <Download :size="16" />
+          </ZIconButton>
+          <div v-if="exportOpen" class="absolute right-0 top-full z-20 mt-1 min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-lg" role="menu" aria-label="导出选项">
+            <ZButton v-if="selectedRows.length" class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportOpen = false; exportRows(selectedRows, 'selected')">
+              导出已选记录（{{ selectedRows.length }}）
+            </ZButton>
+            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportOpen = false; exportRows(rows, 'page')">
+              导出当前页
+            </ZButton>
+          </div>
+        </div>
+        <div class="relative" data-list-more>
+          <ZIconButton label="更多" :disabled="busy" has-popup="menu" :expanded="moreOpen" @click="moreOpen = !moreOpen">
+            <MoreHorizontal :size="17" />
+          </ZIconButton>
+          <div v-if="moreOpen" class="absolute right-0 top-full z-20 mt-1 min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-lg" role="menu" aria-label="列表更多操作">
+            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="moreOpen = false; clearQuery()">
+              清除查询条件
+            </ZButton>
+          </div>
+        </div>
+        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
+          <Plus :size="16" /> 新建
+        </ZButton>
       </div>
     </header>
 
