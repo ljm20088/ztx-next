@@ -547,4 +547,46 @@ class DocumentRuntimeBddTest {
         assertTrue(failure.message!!.contains("views.list.search.defaultField"))
     }
 
+    // 场景：快速搜索字段由各 DocType Metadata 独立声明，并进入服务端筛选白名单
+    @Test
+    fun `快速搜索元数据应解析字段并允许对应结构化查询`() {
+        // Given：采购订单 Metadata 声明供应商、日期和状态三个快速搜索字段。
+        val definition = MetadataRegistry.loadAll().get("purchase_order")
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+        // When：对快速搜索字段构造 AND 条件并请求列表。
+        val filters = JsonObject()
+            .put("type", "group")
+            .put("logic", "and")
+            .put("children", JsonArray()
+                .add(JsonObject().put("type", "condition").put("field", "supplier").put("operator", "eq").put("value", UUID.randomUUID().toString()))
+                .add(JsonObject().put("type", "condition").put("field", "order_date").put("operator", "eq").put("value", "2026-12-12"))
+                .add(JsonObject().put("type", "condition").put("field", "status").put("operator", "eq").put("value", "Draft")))
+        runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = filters))
+            .toCompletionStage().toCompletableFuture().join()
+
+        // Then：字段顺序与 Metadata 声明一致，且三个字段均可通过 Runtime 白名单验证。
+        assertEquals(listOf("supplier", "order_date", "status"), definition.quickFilterFields)
+    }
+
+    // 场景：快速搜索 Metadata 不允许引用未知字段
+    @Test
+    fun `快速搜索配置引用未知字段时应拒绝注册`() {
+        // Given：quickFilters 指向不存在的字段。
+        val invalid = JsonObject()
+            .put("doctype", "Invalid Quick Filter")
+            .put("name", "invalid_quick_filter")
+            .put("table", "test.invalid_quick_filter")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("quickFilters", JsonArray().add(JsonObject().put("field", "missing")))))
+        // When / Then：元数据注册应定位并拒绝非法字段引用。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.quickFilters"))
+    }
+
 }
