@@ -1,3 +1,5 @@
+export { default as ZSelect } from './components/ZSelect.vue'
+export type { ZSelectOption } from './components/ZSelect.vue'
 export { default as ZButton } from './components/ZButton.vue'
 export { default as ZInput } from './components/ZInput.vue'
 export { default as ZFormField } from './components/ZFormField.vue'
