@@ -41,6 +41,7 @@ defineOptions({ inheritAttrs: false })
     :aria-invalid="invalid || undefined"
     @input="handleInput"
     @change="handleChange"
+    @blur="handleChange"
     @keydown.enter.prevent="emit('enter')"
   />
 </template>
