@@ -15,10 +15,18 @@ const emit = defineEmits<{
   enter: []
 }>()
 
+let lastEmittedValue: string | undefined
+
 function handleInput(event: Event) {
   const value = (event.target as HTMLInputElement).value
+  lastEmittedValue = value
   emit('update:modelValue', value)
   emit('value-change', value)
+}
+
+function handleChange(event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  if (value !== lastEmittedValue) handleInput(event)
 }
 defineOptions({ inheritAttrs: false })
 </script>
@@ -32,6 +40,7 @@ defineOptions({ inheritAttrs: false })
     :value="modelValue"
     :aria-invalid="invalid || undefined"
     @input="handleInput"
+    @change="handleChange"
     @keydown.enter.prevent="emit('enter')"
   />
 </template>
