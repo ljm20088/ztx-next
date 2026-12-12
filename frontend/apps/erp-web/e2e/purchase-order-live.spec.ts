@@ -105,10 +105,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('搜索字段范围').click()
   await page.getByRole('option', { name: '全部字段', exact: true }).click()
   await expect(page.getByLabel('搜索字段范围')).toContainText('全部字段')
-  const paginationSearchResponse = page.waitForResponse(response =>
-    response.url().includes('/api/v1/documents/purchase_order?') &&
-    response.url().includes('search=') &&
-    response.url().includes('searchFields=name%2Csupplier%2Cstatus'))
+  const paginationSearchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('search') === paginationSearch &&
+      url.searchParams.get('searchFields') === 'name,supplier,status'
+  })
   await page.getByLabel('搜索关键词').fill(paginationSearch)
   await page.getByLabel('搜索关键词').press('Enter')
   await paginationSearchResponse
@@ -148,8 +150,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('menuitem', { name: /刷新/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码并重新请求服务端。
-  const refreshResponse = page.waitForResponse(response =>
-    response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
+  const refreshResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '2'
+  })
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await refreshResponse
   // Given 搜索框使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
@@ -157,10 +162,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect.poll(() => page.getByLabel('搜索关键词').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
 
   // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
-  const searchResponse = page.waitForResponse(response =>
-    response.url().includes('/api/v1/documents/purchase_order?') &&
-    response.url().includes('page=1') && response.url().includes('search=') &&
-    response.url().includes('searchFields=name%2Csupplier%2Cstatus'))
+  const searchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('search') === supplierName &&
+      url.searchParams.get('searchFields') === 'name,supplier,status'
+  })
   await page.getByLabel('搜索关键词').fill(supplierName)
   await page.getByLabel('搜索关键词').press('Enter')
   await searchResponse
@@ -170,9 +178,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 全字段搜索已找到目标供应商，When 将范围切换为供应商单字段，Then API 只收到 supplier 白名单字段。
   await page.getByLabel('搜索字段范围').click()
   await page.getByRole('option', { name: '供应商', exact: true }).click()
-  const singleFieldResponse = page.waitForResponse(response =>
-    response.url().includes('/api/v1/documents/purchase_order?') &&
-    response.url().includes('searchFields=supplier'))
+  const singleFieldResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('search') === supplierName &&
+      url.searchParams.get('searchFields') === 'supplier'
+  })
   await page.getByLabel('搜索关键词').fill(supplierName)
   await page.getByLabel('搜索关键词').press('Enter')
   await singleFieldResponse
