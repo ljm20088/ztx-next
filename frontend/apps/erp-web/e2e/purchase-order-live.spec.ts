@@ -279,6 +279,16 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '应用筛选' }).click()
   await expect(page.getByText('共 1 条')).toBeVisible()
   await expect(page.getByText('状态：Draft')).toHaveCount(0)
+  // Given 快速搜索和高级筛选共生效五条条件，When 查看筛选按钮，Then 显示统一条件数量并提供一键清除。
+  const filterButton = page.getByRole('button', { name: '筛选' })
+  await expect(filterButton).toContainText('5')
+  const clearAllResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') && !url.searchParams.has('filters')
+  })
+  await page.getByRole('button', { name: '清除所有筛选条件' }).click()
+  await clearAllResponse
+  await expect(filterButton).not.toContainText('5')
 
   // Given 当前列表按默认最后更新时间排序，When 点击采购日期表头，Then 服务端收到升序排序请求。
   const sortedResponse = page.waitForResponse(response =>
