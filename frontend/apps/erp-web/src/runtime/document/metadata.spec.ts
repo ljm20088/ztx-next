@@ -28,6 +28,10 @@ describe('normalizeMetadata', () => {
           ],
           primaryField: 'supplier',
           pinnedColumns: ['supplier'],
+          quickFilters: [
+            { field: 'supplier', width: 220 },
+            { field: 'order_date', label: '日期', placeholder: '选择日期' },
+          ],
         },
         form: { statusField: 'document_state', editableValues: ['Open'], statusLabels: { Open: '进行中' }, sections: [
           { label: '基本信息', fields: ['supplier', 'order_date'] },
@@ -40,6 +44,10 @@ describe('normalizeMetadata', () => {
     expect(result.list.columns).toEqual(['supplier', 'order_date'])
     expect(result.list.primaryField).toBe('supplier')
     expect(result.list.pinnedColumns).toEqual(['supplier'])
+    expect(result.list.quickFilters).toEqual([
+      { field: 'supplier', label: undefined, placeholder: undefined, width: 220 },
+      { field: 'order_date', label: '日期', placeholder: '选择日期', width: undefined },
+    ])
     expect(result.list.columnOptions.order_date).toEqual({
       field: 'order_date', width: 144, minWidth: 120, maxWidth: 200, pinned: false,
     })
