@@ -155,7 +155,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
 </script>
 <template>
   <div class="ztx-shell h-screen overflow-hidden bg-ztx-page font-sans text-ztx-text">
-    <header class="workspace-header sticky top-0 z-30 flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3.5">
+    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3.5">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0 max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <div class="brand-mark grid size-[26px] place-items-center rounded-[6px] bg-ztx-primary text-ztx-on-primary">
           <ZCommand :size="18" :stroke-width="2.2" />
@@ -205,7 +205,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
           >
             <ZUserRound />
           </ZIconButton>
-          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+7px)] z-[80] w-56 rounded-ztx-md border border-ztx-border bg-ztx-surface p-[7px] shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单">
+          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+7px)] z-[var(--ztx-layer-popover)] w-56 rounded-ztx-md border border-ztx-border bg-ztx-surface p-[7px] shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单">
             <div class="account-menu-identity flex flex-col gap-[3px] border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
               <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? '尚未登录' }}</strong>
               <small class="text-ztx-caption text-ztx-muted">{{ account ? (account.kind === 'platform' ? '平台管理员' : '企业用户') : '账户' }}</small>
@@ -346,7 +346,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
       </main>
     </div>
   </div>
-  <div v-if="errorFeedback.notice" class="fixed bottom-4 right-4 z-[100] w-[min(440px,calc(100vw-2rem))] rounded-ztx-md border border-ztx-danger/30 bg-ztx-surface p-3 shadow-[var(--ztx-shadow-popover)]" role="alert" aria-live="assertive">
+  <div v-if="errorFeedback.notice" class="fixed bottom-4 right-4 z-[var(--ztx-layer-toast)] w-[min(440px,calc(100vw-2rem))] rounded-ztx-md border border-ztx-danger/30 bg-ztx-surface p-3 shadow-[var(--ztx-shadow-popover)]" role="alert" aria-live="assertive">
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1">
         <strong class="text-ztx-body text-ztx-danger">{{ errorFeedback.notice.title }}</strong>
