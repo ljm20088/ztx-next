@@ -7,6 +7,7 @@ export type DocumentListQuery = {
   page: number
   pageSize: number
   search?: string
+  searchFields?: string[]
   filterField?: string
   filterValue?: string
   sortField?: string
@@ -36,7 +37,11 @@ export class DocumentClient {
   }
 
   list(doctype: string, query: DocumentListQuery): Promise<DocumentListResult> {
-    const params = queryString({ ...query, filters: query.filters ? JSON.stringify(query.filters) : undefined })
+    const params = queryString({
+      ...query,
+      searchFields: query.searchFields?.join(','),
+      filters: query.filters ? JSON.stringify(query.filters) : undefined,
+    })
     return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '?' + params)
   }
 
