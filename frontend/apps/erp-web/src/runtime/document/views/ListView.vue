@@ -22,6 +22,7 @@ const quickFilterValues = ref<Record<string, string>>({})
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
 const quickLinkLabels = ref<Record<string, string>>({})
 const filters = ref<FilterGroup>({ type: 'group', logic: 'and', children: [] })
+const appliedFilters = ref<FilterGroup>({ type: 'group', logic: 'and', children: [] })
 const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
 type SortingState = Array<{ id: string; desc: boolean }>
@@ -31,7 +32,7 @@ function countFilterConditions(group: FilterGroup): number {
   return group.children.reduce((count, node) =>
     count + (node.type === 'condition' ? 1 : countFilterConditions(node)), 0)
 }
-const activeFilterCount = computed(() => quickFilterConditions.value.length + countFilterConditions(filters.value))
+const activeFilterCount = computed(() => quickFilterConditions.value.length + countFilterConditions(appliedFilters.value))
 const quickFilterConditions = computed(() => (definition.value?.list.quickFilters ?? []).flatMap(item => {
   const value = quickFilterValues.value[item.field]?.trim()
   if (!value) return []
@@ -42,7 +43,7 @@ const quickFilterConditions = computed(() => (definition.value?.list.quickFilter
 const combinedFilters = computed<FilterGroup>(() => ({
   type: 'group',
   logic: 'and',
-  children: [...quickFilterConditions.value, ...filters.value.children],
+  children: [...quickFilterConditions.value, ...appliedFilters.value.children],
 }))
 const sortDescription = computed(() => {
   if (!sortField.value) return '最后更新时间 ↓'
@@ -56,6 +57,10 @@ const selectedRows = ref<DocumentRecord[]>([])
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
 const exportOpen = ref(false)
+watch(filtersOpen, open => {
+  // Given 用户打开筛选面板，When 开始编辑，Then 从已应用条件复制草稿，取消关闭不会污染当前查询。
+  if (open) filters.value = JSON.parse(JSON.stringify(appliedFilters.value)) as FilterGroup
+})
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let loadGeneration = 0
 const doctype = computed(() => String(route.params.doctype ?? ''))
@@ -221,11 +226,13 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
 }
 function clearFilters() {
   filters.value = { type: 'group', logic: 'and', children: [] }
+  appliedFilters.value = { type: 'group', logic: 'and', children: [] }
   filtersOpen.value = false
   searchNow()
 }
 function clearAllFilters() {
   filters.value = { type: 'group', logic: 'and', children: [] }
+  appliedFilters.value = { type: 'group', logic: 'and', children: [] }
   quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
   quickLinkLabels.value = {}
   filtersOpen.value = false
@@ -234,6 +241,7 @@ function clearAllFilters() {
 function clearQuery() {
   clearQuickFilters()
   filters.value = { type: 'group', logic: 'and', children: [] }
+  appliedFilters.value = { type: 'group', logic: 'and', children: [] }
   sortField.value = ''
   sortDirection.value = 'desc'
   filtersOpen.value = false
@@ -243,6 +251,7 @@ function clearQuery() {
 }
 function applyFilters() {
   if (!filtersValid.value) return
+  appliedFilters.value = JSON.parse(JSON.stringify(filters.value)) as FilterGroup
   filtersOpen.value = false
   searchNow()
 }
