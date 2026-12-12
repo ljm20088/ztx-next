@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   disabled?: boolean
   ariaLabel?: string
+  triggerClass?: string
 }>(), {
   modelValue: '',
   placeholder: '请选择',
@@ -25,7 +26,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
   <SelectRoot :model-value="props.modelValue" :disabled="disabled" @update:model-value="emit('update:modelValue', $event)">
     <SelectTrigger
       :aria-label="ariaLabel"
-      class="inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
+      :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
     >
       <SelectValue :placeholder="placeholder" />
       <SelectIcon><ChevronDown :size="14" class="shrink-0 text-ztx-muted" /></SelectIcon>
