@@ -10,6 +10,13 @@
   --ztx-table-cell-padding-x:8px; --ztx-table-cell-padding-y:9px;
   --ztx-grid-cell-padding-x:12px; --ztx-grid-cell-padding-y:6px;
   --ztx-space-section:12px; --ztx-radius-sm:4px; --ztx-radius-md:7px;
+  /* 全局弹层层级：页面内容 < 固定表头 < 导航 < 浮层 < 对话框 < 全局反馈 */
+  --ztx-layer-content:0;
+  --ztx-layer-sticky:10;
+  --ztx-layer-navigation:30;
+  --ztx-layer-popover:1000;
+  --ztx-layer-dialog:1100;
+  --ztx-layer-toast:1200;
   --ztx-shadow-popover:0 12px 30px rgba(53,39,25,.13);
   --ztx-font-size-body:13px;
   --ztx-font-size-caption:12px;
