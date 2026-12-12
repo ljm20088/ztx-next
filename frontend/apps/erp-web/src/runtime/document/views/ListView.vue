@@ -287,7 +287,7 @@ onUnmounted(() => {
             :options="[{ value: '', label: item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             trigger-class="w-full"
-            @update:modelValue="quickFilterValues[item.field] = $event"
+            @update:modelValue="setQuickFilter(item.field, $event)"
           />
           <ZInput
             v-else
@@ -296,7 +296,7 @@ onUnmounted(() => {
             :step="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @value-change="setQuickFilter(item.field, $event)"
+            @update:modelValue="setQuickFilter(item.field, $event)"
             @enter="searchNow"
           />
         </div>
