@@ -106,7 +106,6 @@
         "modified_at"
       ],
       "search": {
-        "enabled": true,
         "defaultField": "name",
         "fields": [
           "name",
