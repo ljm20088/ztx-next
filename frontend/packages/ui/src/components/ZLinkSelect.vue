@@ -122,7 +122,7 @@ function onKeydown(event: KeyboardEvent) {
     <div
       v-if="open"
       :id="listId"
-      class="absolute left-0 right-0 top-full z-[1010] mt-1 max-h-56 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
+      class="absolute left-0 right-0 top-full z-[var(--ztx-layer-popover)] mt-1 max-h-56 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
       role="listbox"
       aria-label="关联选项"
     >
