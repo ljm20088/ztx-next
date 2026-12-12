@@ -3,6 +3,11 @@ import { expect, test } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
 
+async function chooseZSelect(page: import('@playwright/test').Page, label: string, index: number, option: string) {
+  await page.getByLabel(label).nth(index).click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+}
+
 test('真实 API：浏览器创建、保存、重新打开并查询采购订单', async ({ page, request }) => {
   const suffix = Date.now().toString()
   const supplierName = 'Live UI Supplier ' + suffix
@@ -95,8 +100,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.goto('/developer/lists/purchase_order')
   // 每次重试都用独立后缀筛选本轮 21 条数据，避免上次失败尝试留下的数据污染分页断言。
   const paginationSearch = 'List Page Supplier ' + suffix
-  await page.getByLabel('搜索列表字段').fill(paginationSearch)
-  await page.getByLabel('搜索列表字段').press('Enter')
+  await page.getByLabel('搜索字段范围').click()
+  await page.getByRole('option', { name: '全部字段', exact: true }).click()
+  await page.getByLabel('搜索关键词').fill(paginationSearch)
+  await page.getByLabel('搜索关键词').press('Enter')
   await expect(page.getByText('共 21 条')).toBeVisible()
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
@@ -106,8 +113,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('row')).toHaveCount(2)
 
-  // Given 列表有快速搜索与筛选入口，When 查看工具栏，Then 两者保持同一行且筛选按钮位于最右侧。
-  const searchBounds = await page.getByLabel('搜索列表字段').boundingBox()
+  // Given 列表工具栏已呈现，When 查看右侧操作组，Then 顺序严格为筛选、刷新、导出、更多、新建。
+  const searchBounds = await page.getByLabel('搜索关键词').boundingBox()
   const filterBounds = await page.getByRole('button', { name: '筛选' }).boundingBox()
   expect(searchBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
@@ -116,16 +123,37 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
   )).toBeLessThan(3)
   expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
+  const actionBounds = await Promise.all(['筛选', '刷新', '导出', '更多', '新建'].map(async label =>
+    page.getByRole('button', { name: label, exact: true }).boundingBox(),
+  ))
+  expect(actionBounds.every(Boolean)).toBe(true)
+  for (let index = 1; index < actionBounds.length; index++) {
+    expect(actionBounds[index]!.x).toBeGreaterThan(actionBounds[index - 1]!.x)
+  }
+  // Given 导出入口可用，When 打开导出菜单，Then 只有统一入口并显示当前页导出动作。
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '导出当前页' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  // Given 更多菜单打开，When 查看辅助动作，Then 刷新不在更多菜单中。
+  await page.getByRole('button', { name: '更多', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /刷新/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码并重新请求服务端。
+  const refreshResponse = page.waitForResponse(response =>
+    response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await refreshResponse
   // Given 搜索框使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
-  await page.getByLabel('搜索列表字段').focus()
-  await expect.poll(() => page.getByLabel('搜索列表字段').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
+  await page.getByLabel('搜索关键词').focus()
+  await expect.poll(() => page.getByLabel('搜索关键词').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
 
   // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
   const searchResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') &&
     response.url().includes('page=1') && response.url().includes('search='))
-  await page.getByLabel('搜索列表字段').fill(supplierName)
-  await page.getByLabel('搜索列表字段').press('Enter')
+  await page.getByLabel('搜索关键词').fill(supplierName)
+  await page.getByLabel('搜索关键词').press('Enter')
   await searchResponse
   await expect(page.getByRole('button', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('共 1 条')).toBeVisible()
@@ -155,25 +183,25 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await rootFilterGroup.getByRole('button', { name: '+ 添加条件组', exact: true }).last().click()
   const nestedGroups = page.getByRole('group', { name: '嵌套筛选条件组' })
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
-  await page.getByLabel('筛选字段').nth(0).selectOption('status')
-  await page.getByLabel('筛选操作符').nth(0).selectOption('eq')
-  await page.getByLabel('筛选值').nth(0).selectOption('Closed')
+  await chooseZSelect(page, '筛选字段', 0, '状态')
+  await chooseZSelect(page, '筛选操作符', 0, '等于')
+  await chooseZSelect(page, '筛选值', 0, 'Closed')
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
-  await page.getByLabel('筛选字段').nth(1).selectOption('supplier')
-  await page.getByLabel('筛选操作符').nth(1).selectOption('eq')
+  await chooseZSelect(page, '筛选字段', 1, '供应商')
+  await chooseZSelect(page, '筛选操作符', 1, '等于')
   await page.getByLabel('筛选值').nth(1).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
 
   // Given 第一组条件无法匹配当前草稿单据，When 增加第二个 AND 组，Then OR 组合仍能命中目标单据。
   await rootFilterGroup.getByRole('button', { name: '+ 添加条件组', exact: true }).last().click()
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
-  await page.getByLabel('筛选字段').nth(2).selectOption('order_date')
-  await page.getByLabel('筛选操作符').nth(2).selectOption('eq')
+  await chooseZSelect(page, '筛选字段', 2, '采购日期')
+  await chooseZSelect(page, '筛选操作符', 2, '等于')
   await page.getByLabel('筛选值').nth(2).fill('2026-12-02')
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
-  await page.getByLabel('筛选字段').nth(3).selectOption('status')
-  await page.getByLabel('筛选操作符').nth(3).selectOption('eq')
-  await page.getByLabel('筛选值').nth(3).selectOption('Draft')
+  await chooseZSelect(page, '筛选字段', 3, '状态')
+  await chooseZSelect(page, '筛选操作符', 3, '等于')
+  await chooseZSelect(page, '筛选值', 1, 'Draft')
   await page.getByRole('button', { name: '应用筛选' }).click()
   await expect(page.getByText('共 1 条')).toBeVisible()
   await expect(page.getByText('状态：Draft')).toHaveCount(0)
@@ -190,7 +218,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
   await page.goBack()
-  await expect(page.getByLabel('搜索列表字段')).toHaveValue(supplierName)
+  await expect(page.getByLabel('搜索关键词')).toHaveValue(supplierName)
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toBeVisible()
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
@@ -230,9 +258,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 列表仍保留快速搜索与已应用筛选，When 清除筛选，Then 只清空筛选条件而保留快速搜索。
   await page.goBack()
-  await expect(page.getByLabel('搜索列表字段')).toHaveValue(supplierName)
+  await expect(page.getByLabel('搜索关键词')).toHaveValue(supplierName)
   await page.getByRole('button', { name: '筛选' }).click()
   await page.getByRole('button', { name: '清除筛选' }).click()
-  await expect(page.getByLabel('搜索列表字段')).toHaveValue(supplierName)
+  await expect(page.getByLabel('搜索关键词')).toHaveValue(supplierName)
   await expect(page.getByText('共 2 条')).toBeVisible()
 })
