@@ -2,7 +2,7 @@
 import { computed, h, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZIconButton, ZInput, ZSelect } from '@ztx/ui'
+import { ZButton, ZDataGrid, ZDropdownMenu, ZIconButton, ZInput, ZPopover, ZSelect } from '@ztx/ui'
 import { Download, Filter, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord } from '../document-client'
@@ -38,7 +38,6 @@ const selectedRows = ref<DocumentRecord[]>([])
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
 const exportOpen = ref(false)
-const filterAnchor = ref<HTMLElement | null>(null)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let loadGeneration = 0
 const doctype = computed(() => String(route.params.doctype ?? ''))
@@ -154,7 +153,6 @@ function clearSearch() {
   searchNow()
 }
 function onDocumentPointerDown(event: PointerEvent) {
-  if (filtersOpen.value && !filterAnchor.value?.contains(event.target as Node)) filtersOpen.value = false
   if (moreOpen.value && !(event.target as Element).closest('[data-list-more]')) moreOpen.value = false
   if (exportOpen.value && !(event.target as Element).closest('[data-list-export]')) exportOpen.value = false
 }
@@ -285,11 +283,13 @@ onUnmounted(() => {
         </span>
       </label>
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <div ref="filterAnchor" class="relative">
-          <ZIconButton label="筛选" :disabled="busy" has-popup="dialog" :expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
-            <Filter :size="16" />
-          </ZIconButton>
-          <div v-if="filtersOpen && definition" class="absolute left-0 top-full z-30 mt-2 flex w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 shadow-xl" role="dialog" aria-label="筛选条件">
+        <ZPopover v-model:open="filtersOpen" align="start" side="bottom">
+          <template #trigger>
+            <ZIconButton label="筛选" :disabled="busy" has-popup="dialog" :expanded="filtersOpen">
+              <Filter :size="16" />
+            </ZIconButton>
+          </template>
+          <template v-if="definition">
             <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
@@ -298,34 +298,34 @@ onUnmounted(() => {
                 <ZButton size="sm" :disabled="busy || !filtersValid" @click="applyFilters">应用筛选</ZButton>
               </div>
             </div>
-          </div>
-        </div>
+          </template>
+        </ZPopover>
         <ZIconButton label="刷新" :disabled="busy" @click="load">
           <RefreshCw :size="16" />
         </ZIconButton>
-        <div class="relative" data-list-export>
-          <ZIconButton label="导出" :disabled="busy || !rows.length" has-popup="menu" :expanded="exportOpen" @click="exportOpen = !exportOpen">
-            <Download :size="16" />
-          </ZIconButton>
-          <div v-if="exportOpen" class="absolute right-0 top-full z-20 mt-1 min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-lg" role="menu" aria-label="导出选项">
-            <ZButton v-if="selectedRows.length" class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportOpen = false; exportRows(selectedRows, 'selected')">
-              导出已选记录（{{ selectedRows.length }}）
-            </ZButton>
-            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportOpen = false; exportRows(rows, 'page')">
-              导出当前页
-            </ZButton>
-          </div>
-        </div>
-        <div class="relative" data-list-more>
-          <ZIconButton label="更多" :disabled="busy" has-popup="menu" :expanded="moreOpen" @click="moreOpen = !moreOpen">
-            <MoreHorizontal :size="17" />
-          </ZIconButton>
-          <div v-if="moreOpen" class="absolute right-0 top-full z-20 mt-1 min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-lg" role="menu" aria-label="列表更多操作">
-            <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="moreOpen = false; clearQuery()">
-              清除查询条件
-            </ZButton>
-          </div>
-        </div>
+        <ZDropdownMenu v-model:open="exportOpen" align="end">
+          <template #trigger>
+            <ZIconButton label="导出" :disabled="busy || !rows.length" has-popup="menu" :expanded="exportOpen">
+              <Download :size="16" />
+            </ZIconButton>
+          </template>
+          <ZButton v-if="selectedRows.length" class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportRows(selectedRows, 'selected')">
+            导出已选记录（{{ selectedRows.length }}）
+          </ZButton>
+          <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportRows(rows, 'page')">
+            导出当前页
+          </ZButton>
+        </ZDropdownMenu>
+        <ZDropdownMenu v-model:open="moreOpen" align="end">
+          <template #trigger>
+            <ZIconButton label="更多" :disabled="busy" has-popup="menu" :expanded="moreOpen">
+              <MoreHorizontal :size="17" />
+            </ZIconButton>
+          </template>
+          <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="clearQuery()">
+            清除查询条件
+          </ZButton>
+        </ZDropdownMenu>
         <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
           <Plus :size="16" /> 新建
         </ZButton>
