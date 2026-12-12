@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   SelectContent, SelectIcon, SelectItem, SelectItemText, SelectPortal,
   SelectRoot, SelectTrigger, SelectViewport,
@@ -20,7 +20,10 @@ const props = withDefaults(defineProps<{
   disabled: false,
   ariaLabel: '选择',
 })
-const model = defineModel<string>({ default: '' })
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const model = ref(props.modelValue)
+watch(() => props.modelValue, value => { model.value = value })
+watch(model, value => emit('update:modelValue', value))
 const selectedLabel = computed(() => props.options.find(option => option.value === model.value)?.label ?? props.placeholder)
 </script>
 
