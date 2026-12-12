@@ -347,6 +347,16 @@ jobs:
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web test:e2e:live
 
+      - name: 上传真实 API 浏览器截图和失败追踪
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-api-browser-evidence
+          path: |
+            frontend/apps/erp-web/artifacts/frontend-visual-captures/
+            frontend/apps/erp-web/test-results/
+          if-no-files-found: ignore
+
       - name: 输出失败日志
         if: failure()
         run: |
