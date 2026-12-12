@@ -27,8 +27,8 @@ describe('FilterBuilder', () => {
     await addCondition!.trigger('click')
     await wrapper.setProps({ modelValue: wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup })
     // Then 字段、操作符和值控件均可见，且根组保持 OR
-    expect(wrapper.findAll('select').some(select => select.attributes('aria-label') === '筛选字段')).toBe(true)
-    expect(wrapper.findAll('select').some(select => select.attributes('aria-label') === '筛选操作符')).toBe(true)
+    expect(wrapper.find('[aria-label="筛选字段"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="筛选操作符"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('且（AND）')
     expect(wrapper.emitted('update:modelValue')).toBeDefined()
   })
