@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-withDefaults(defineProps<{ align?: 'start' | 'center' | 'end'; side?: 'top' | 'right' | 'bottom' | 'left'; sideOffset?: number }>(), {
+withDefaults(defineProps<{ label: string; disabled?: boolean; align?: 'start' | 'center' | 'end'; side?: 'top' | 'right' | 'bottom' | 'left'; sideOffset?: number }>(), {
+  disabled: false,
   align: 'start',
   side: 'bottom',
   sideOffset: 8,
@@ -10,7 +11,11 @@ const open = defineModel<boolean>('open', { default: false })
 
 <template>
   <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child><slot name="trigger" /></PopoverTrigger>
+    <PopoverTrigger as-child>
+      <button type="button" :aria-label="label" aria-haspopup="dialog" :aria-expanded="open" :disabled="disabled" title="筛选" class="inline-grid h-[30px] w-[30px] place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:opacity-40">
+        <slot name="trigger" />
+      </button>
+    </PopoverTrigger>
     <PopoverPortal>
       <PopoverContent
         :align="align"
