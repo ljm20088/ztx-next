@@ -21,7 +21,6 @@ let lastEmittedValue: string | undefined
 function handleInput(event: Event) {
   const value = (event.target as HTMLInputElement).value
   lastEmittedValue = value
-  console.debug('[ZTX_DIAG] ZInput handleInput', { type: (event.target as HTMLInputElement).type, value })
   emit('update:modelValue', value)
   emit('valueChange', value)
   emit('input', value)
