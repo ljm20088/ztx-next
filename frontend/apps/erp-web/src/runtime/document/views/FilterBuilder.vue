@@ -165,7 +165,7 @@ watch(
             @search="searchLink(index, fieldFor(node)?.target ?? '', $event)"
             @select="selectLink(index, $event)"
           />
-          <ZInput v-else :model-value="String(node.value ?? '')" :type="valueInputType(fieldFor(node))" :step="valueInputType(fieldFor(node)) === 'number' ? 'any' : undefined" class="min-w-32 flex-[2]" aria-label="筛选值" placeholder="输入筛选值" @input="updateValue(index, $event)" />
+          <ZInput v-else :model-value="String(node.value ?? '')" :type="valueInputType(fieldFor(node))" :step="valueInputType(fieldFor(node)) === 'number' ? 'any' : undefined" class="min-w-32 flex-[2]" aria-label="筛选值" placeholder="输入筛选值" @value-change="updateValue(index, $event)" />
         </template>
       </template>
       <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:modelValue="updateNode(index, $event)" />
