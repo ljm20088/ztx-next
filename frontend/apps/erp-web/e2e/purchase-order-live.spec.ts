@@ -185,6 +185,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await refreshResponse
   // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 使用主题色边框和柔和焦点环，不出现浏览器默认黑色轮廓。
   const quickDateInput = page.locator('input[aria-label="采购日期"]')
+  await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await expectZtxFocus(quickDateInput)
   await quickDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/quick-search-date-focused.png' })
 
