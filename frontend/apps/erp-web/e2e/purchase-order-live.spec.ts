@@ -157,7 +157,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const dateQuery = new URL(observedDateRequest.url()).searchParams
   expect(dateQuery.get('filters')).toContain('"field":"order_date"')
   expect(dateQuery.get('filters')).toContain('"value":"2026-12-01"')
-  await expect(page.getByText('共 21 条')).toBeVisible()
+  const dateFilterResponse = await page.waitForResponse(response =>
+    response.url() === observedDateRequest.url() && response.request().method() === 'GET')
+  const dateFilterResult = await dateFilterResponse.json() as { total: number }
+  expect(dateFilterResult.total, '日期筛选应只命中本测试创建的 21 张订单').toBe(21)
+  await expect(page.locator('footer').getByText(/共 21 条/)).toBeVisible()
   console.log('Observed purchase-order list requests:', observedListRequests)
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
