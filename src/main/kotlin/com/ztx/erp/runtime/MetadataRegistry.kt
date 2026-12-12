@@ -213,6 +213,17 @@ class MetadataRegistry private constructor(
                         else -> throw MetadataException("$key 配置必须是字段名或对象配置", "views.list.$key[$index]")
                     }
                 } ?: emptyList()
+            val searchConfig = list?.getValue("search")
+            val configuredSearchFields = when (searchConfig) {
+                is JsonArray -> searchConfig.mapIndexed { index, value ->
+                    value as? String ?: throw MetadataException("搜索字段必须是字符串", "views.list.search[$index]")
+                }
+                is JsonObject -> searchConfig.getJsonArray("fields")?.mapIndexed { index, value ->
+                    value as? String ?: throw MetadataException("搜索字段必须是字符串", "views.list.search.fields[$index]")
+                } ?: emptyList()
+                null -> emptyList()
+                else -> throw MetadataException("搜索配置必须是数组或对象", "views.list.search")
+            }
             val defaultSort = list?.getJsonObject("defaultSort")
             val fallbackListFields = (listFields.ifEmpty { fields.map { it.name } })
                 .filter { fieldName -> fields.firstOrNull { it.name == fieldName }?.type != "Table" }
@@ -230,7 +241,7 @@ class MetadataRegistry private constructor(
                 isChild = json.getBoolean("isChild") ?: false,
                 filterFields = configuredFields("filters").ifEmpty { fallbackListFields },
                 sortFields = configuredFields("sort").ifEmpty { (fallbackListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
-                searchFields = configuredFields("search").ifEmpty { fallbackListFields },
+                searchFields = configuredSearchFields.ifEmpty { fallbackListFields },
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
             )
