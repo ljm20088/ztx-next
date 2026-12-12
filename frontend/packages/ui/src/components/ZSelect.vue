@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
   SelectContent, SelectIcon, SelectItem, SelectItemText, SelectPortal,
-  SelectRoot, SelectTrigger, SelectValue, SelectViewport,
+  SelectRoot, SelectTrigger, SelectViewport,
 } from 'reka-ui'
 import { ChevronDown } from 'lucide-vue-next'
 
@@ -20,6 +21,7 @@ const props = withDefaults(defineProps<{
   ariaLabel: '选择',
 })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const selectedLabel = computed(() => props.options.find(option => option.value === props.modelValue)?.label ?? props.placeholder)
 </script>
 
 <template>
@@ -28,7 +30,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
       :aria-label="ariaLabel"
       :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
     >
-      <SelectValue :placeholder="placeholder" />
+      <span class="min-w-0 truncate text-left">{{ selectedLabel }}</span>
       <SelectIcon><ChevronDown :size="14" class="shrink-0 text-ztx-muted" /></SelectIcon>
     </SelectTrigger>
     <SelectPortal>
