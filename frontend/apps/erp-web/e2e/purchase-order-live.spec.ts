@@ -151,12 +151,28 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
   const searchResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') &&
-    response.url().includes('page=1') && response.url().includes('search='))
+    response.url().includes('page=1') && response.url().includes('search=') &&
+    response.url().includes('searchFields=name%2Csupplier%2Cstatus'))
   await page.getByLabel('搜索关键词').fill(supplierName)
   await page.getByLabel('搜索关键词').press('Enter')
   await searchResponse
   await expect(page.getByRole('button', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('共 1 条')).toBeVisible()
+
+  // Given 全字段搜索已找到目标供应商，When 将范围切换为供应商单字段，Then API 只收到 supplier 白名单字段。
+  await page.getByLabel('搜索字段范围').click()
+  await page.getByRole('option', { name: '供应商', exact: true }).click()
+  const singleFieldResponse = page.waitForResponse(response =>
+    response.url().includes('/api/v1/documents/purchase_order?') &&
+    response.url().includes('searchFields=supplier'))
+  await page.getByLabel('搜索关键词').fill(supplierName)
+  await page.getByLabel('搜索关键词').press('Enter')
+  await singleFieldResponse
+  await expect(page.getByText('共 1 条')).toBeVisible()
+
+  // Given 全字段搜索与单字段搜索均已验证，When 切换回全部字段，Then 后续查询恢复联合搜索范围。
+  await page.getByLabel('搜索字段范围').click()
+  await page.getByRole('option', { name: '全部字段', exact: true }).click()
 
   // Given 快速搜索已定位目标供应商，When 再创建同一供应商的另一张日期不同的订单，Then 复杂条件可以区分 AND 与 OR。
   const secondOrderResponse = await request.post(api + '/api/v1/documents/purchase_order', {
@@ -176,7 +192,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 同一供应商有两张日期不同的订单，When 构建嵌套 AND/OR 条件，Then 只命中满足两个 AND 条件的目标订单。
   await page.getByRole('button', { name: '筛选' }).click()
-  await expect(page.getByRole('dialog', { name: '筛选条件' })).toBeVisible()
+  const filterDialog = page.getByRole('dialog', { name: '筛选条件' })
+  await expect(filterDialog).toBeVisible()
+  const dialogBounds = await filterDialog.boundingBox()
+  expect(dialogBounds).not.toBeNull()
+  expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await page.keyboard.press('Escape')
+  await expect(filterDialog).not.toBeVisible()
+  await page.getByRole('button', { name: '筛选' }).click()
+  await expect(filterDialog).toBeVisible()
   await expect(page.getByRole('button', { name: '+ 添加条件组' })).toHaveCount(0)
   await page.getByRole('button', { name: '高级条件' }).click()
   const rootFilterGroup = page.getByRole('group', { name: '筛选条件组' })
