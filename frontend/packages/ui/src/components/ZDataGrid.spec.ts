@@ -66,4 +66,14 @@ describe('ZDataGrid', () => {
     // Then 下一页显示Zeta
     expect(wrapper.find('tbody').text()).toContain('Zeta')
   })
+  // 场景：服务端排序模式只发出排序意图，不在当前页本地重排数据。
+  it('服务端排序模式将表头排序交给父级处理', async () => {
+    // Given 数据表格启用手动排序
+    const wrapper = mount(ZDataGrid, { props: { manualSorting: true, data: [{ name: 'Zeta' }, { name: 'Alpha' }], columns: [{ accessorKey: 'name', header: '名称', enableSorting: true }] } })
+    // When 用户点击表头
+    await wrapper.find('thead button').trigger('click')
+    // Then 发出服务端排序事件且不在本地改变行顺序
+    expect(wrapper.emitted('sort-change')).toHaveLength(1)
+    expect(wrapper.find('tbody').text().indexOf('Zeta')).toBeLessThan(wrapper.find('tbody').text().indexOf('Alpha'))
+  })
 })

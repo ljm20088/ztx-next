@@ -33,6 +33,13 @@ data class DocumentDefinition(
     val displayField: String? = null,
     val module: String = "",
     val isChild: Boolean = false,
+    val filterFields: List<String> = listFields,
+    val sortFields: List<String> = listFields,
+    val searchFields: List<String> = listFields,
+    val quickFilterFields: List<String> = emptyList(),
+    val defaultSearchField: String? = null,
+    val defaultSortField: String = "modified_at",
+    val defaultSortDirection: String = "desc",
 ) {
     private val fieldsByName by lazy(LazyThreadSafetyMode.PUBLICATION) { fields.associateBy { it.name } }
     private val childrenByTarget by lazy(LazyThreadSafetyMode.PUBLICATION) { children.associateBy { it.targetName } }
@@ -189,8 +196,9 @@ class MetadataRegistry private constructor(
             val fields = parseFields(json.getJsonArray("fields"), "fields")
             val children = emptyList<ChildDefinition>()
             val views = json.getJsonObject("views")
+            val list = views?.getJsonObject("list")
             val listFields =
-                views?.getJsonObject("list")?.getJsonArray("fields")?.mapIndexed { index, value ->
+                list?.getJsonArray("fields")?.mapIndexed { index, value ->
                     when (value) {
                         is String -> value
                         is JsonObject -> value.getString("field")
@@ -198,6 +206,34 @@ class MetadataRegistry private constructor(
                         else -> throw MetadataException("列表列必须是字段名或对象配置", "views.list.fields[$index]")
                     }
                 } ?: emptyList()
+            fun configuredFields(key: String): List<String> =
+                list?.getJsonArray(key)?.mapIndexed { index, value ->
+                    when (value) {
+                        is String -> value
+                        is JsonObject -> value.getString("field")
+                            ?: throw MetadataException("$key 配置缺少 field", "views.list.$key[$index].field")
+                        else -> throw MetadataException("$key 配置必须是字段名或对象配置", "views.list.$key[$index]")
+                    }
+                } ?: emptyList()
+            val quickFilterFields = list?.getJsonArray("quickFilters")?.mapIndexed { index, value ->
+                val item = value as? JsonObject ?: throw MetadataException("快速搜索项必须是对象", "views.list.quickFilters[$index]")
+                item.getString("field") ?: throw MetadataException("快速搜索项缺少 field", "views.list.quickFilters[$index].field")
+            } ?: emptyList()
+            val searchConfig = list?.getValue("search")
+            val configuredSearchFields = when (searchConfig) {
+                is JsonArray -> searchConfig.mapIndexed { index, value ->
+                    value as? String ?: throw MetadataException("搜索字段必须是字符串", "views.list.search[$index]")
+                }
+                is JsonObject -> searchConfig.getJsonArray("fields")?.mapIndexed { index, value ->
+                    value as? String ?: throw MetadataException("搜索字段必须是字符串", "views.list.search.fields[$index]")
+                } ?: emptyList()
+                null -> emptyList()
+                else -> throw MetadataException("搜索配置必须是数组或对象", "views.list.search")
+            }
+            val defaultSort = list?.getJsonObject("defaultSort")
+            val fallbackListFields = (listFields.ifEmpty { fields.map { it.name } })
+                .filter { fieldName -> fields.firstOrNull { it.name == fieldName }?.type != "Table" }
+                .distinct()
             return DocumentDefinition(
                 doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype"),
                 name = json.getString("name") ?: throw MetadataException("缺少元数据名称", "name"),
@@ -209,6 +245,13 @@ class MetadataRegistry private constructor(
                 displayField = json.getString("displayField"),
                 module = json.getString("module") ?: "",
                 isChild = json.getBoolean("isChild") ?: false,
+                filterFields = configuredFields("filters").ifEmpty { fallbackListFields },
+                sortFields = configuredFields("sort").ifEmpty { (fallbackListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
+                searchFields = configuredSearchFields.ifEmpty { fallbackListFields },
+                quickFilterFields = quickFilterFields,
+                defaultSearchField = (searchConfig as? JsonObject)?.getString("defaultField"),
+                defaultSortField = defaultSort?.getString("field") ?: "modified_at",
+                defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
             )
         }
 
@@ -275,8 +318,50 @@ class MetadataRegistry private constructor(
             validateLinks(definition.fields, "fields")
             definition.listFields.forEach { field ->
                 if (field != "name" && definition.field(field) == null) {
-                    throw MetadataException("视图引用了未知字段：$field", "views.fields")
+                    throw MetadataException("视图引用了未知字段：$field", "views.list.fields")
                 }
+            }
+            definition.quickFilterFields.distinct().forEach { field ->
+                val quickField = definition.field(field)
+                    ?: throw MetadataException("快速搜索配置引用了未知字段：$field", "views.list.quickFilters")
+                if (quickField.type == "Table") {
+                    throw MetadataException("Table 字段不能用于快速搜索：$field", "views.list.quickFilters")
+                }
+            }
+            definition.filterFields.distinct().forEach { field ->
+                if (field != "name" && definition.field(field) == null) {
+                    throw MetadataException("筛选配置引用了未知字段：$field", "views.list.filters")
+                }
+                if (field != "name" && definition.field(field)?.type == "Table") {
+                    throw MetadataException("Table 字段不能用于筛选：$field", "views.list.filters")
+                }
+            }
+            definition.sortFields.distinct().forEach { field ->
+                if (field !in setOf("name", "modified_at", "created_at") && definition.field(field) == null) {
+                    throw MetadataException("排序配置引用了未知字段：$field", "views.list.sort")
+                }
+                if (definition.field(field)?.type == "Table") {
+                    throw MetadataException("Table 字段不能用于排序：$field", "views.list.sort")
+                }
+            }
+            definition.defaultSearchField?.let { field ->
+                if (field !in definition.searchFields) {
+                    throw MetadataException("默认搜索字段必须在搜索白名单中声明", "views.list.search.defaultField")
+                }
+            }
+            definition.searchFields.distinct().forEach { field ->
+                if (field != "name" && definition.field(field) == null) {
+                    throw MetadataException("搜索配置引用了未知字段：$field", "views.list.search")
+                }
+                if (definition.field(field)?.type == "Table") {
+                    throw MetadataException("Table 字段不能用于搜索：$field", "views.list.search")
+                }
+            }
+            if (definition.defaultSortField !in definition.sortFields) {
+                throw MetadataException("默认排序字段未在排序白名单中声明", "views.list.defaultSort.field")
+            }
+            if (definition.defaultSortDirection !in setOf("asc", "desc")) {
+                throw MetadataException("默认排序方向只能是 asc 或 desc", "views.list.defaultSort.direction")
             }
         }
     }

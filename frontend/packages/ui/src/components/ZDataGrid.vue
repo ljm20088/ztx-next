@@ -24,6 +24,8 @@ const props = withDefaults(defineProps<{
   showSummary?: boolean
   storageKey?: string
   pinnedColumns?: string[]
+  sorting?: SortingState
+  manualSorting?: boolean
 }>(), {
   pageSize: 20,
   searchable: true,
@@ -31,10 +33,12 @@ const props = withDefaults(defineProps<{
   showPagination: true,
   showSummary: true,
   pinnedColumns: () => [],
+  sorting: undefined,
+  manualSorting: false,
 })
 
-const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]] }>()
-const sorting = ref<SortingState>([])
+const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'sort-change': [sorting: SortingState] }>()
+const localSorting = ref<SortingState>([])
 const globalFilter = ref('')
 const rowSelection = ref<RowSelectionState>({})
 function readColumnSizing(): ColumnSizingState {
@@ -51,12 +55,16 @@ const table = useVueTable({
   get data() { return props.data },
   get columns() { return props.columns },
   state: {
-    get sorting() { return sorting.value },
+    get sorting() { return props.sorting ?? localSorting.value },
     get globalFilter() { return globalFilter.value },
     get rowSelection() { return rowSelection.value },
     get columnSizing() { return columnSizing.value },
   },
-  onSortingChange: updater => { sorting.value = functionalUpdate(updater, sorting.value) },
+  onSortingChange: updater => {
+    const next = functionalUpdate(updater, props.sorting ?? localSorting.value)
+    if (props.manualSorting) emit('sort-change', next)
+    else localSorting.value = next
+  },
   onGlobalFilterChange: updater => { globalFilter.value = String(functionalUpdate(updater, globalFilter.value) ?? '') },
   onColumnSizingChange: updater => { columnSizing.value = functionalUpdate(updater, columnSizing.value) },
   onRowSelectionChange: updater => {
@@ -70,6 +78,7 @@ const table = useVueTable({
   columnResizeMode: 'onChange',
   enableRowSelection: true,
   sortDescFirst: false,
+  manualSorting: props.manualSorting,
   getCoreRowModel: getCoreRowModel(),
   getFilteredRowModel: getFilteredRowModel(),
   getSortedRowModel: getSortedRowModel(),
@@ -105,7 +114,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
   return {
     position: 'sticky',
     left: left + 'px',
-    zIndex: header ? 20 : 10,
+    zIndex: header ? 'var(--ztx-layer-sticky)' : 'var(--ztx-layer-content)',
     background: header ? 'var(--ztx-surface-soft)' : 'inherit',
   }
 }
@@ -131,7 +140,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 
     <div class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface">
       <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36) + 'px)' }">
-        <thead class="sticky top-0 z-20 bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
+        <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
             <th class="sticky left-0 z-30 w-9 bg-ztx-surface-soft px-3">
               <input

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 export type ZLinkOption = { id: string; label: string; description?: string }
 
@@ -31,6 +31,8 @@ defineOptions({ inheritAttrs: false })
 const query = ref(props.displayValue)
 const open = ref(false)
 const activeIndex = ref(-1)
+const inputElement = ref<HTMLInputElement | null>(null)
+const popoverStyle = ref<Record<string, string>>({})
 const listId = 'ztx-link-options-' + Math.random().toString(36).slice(2)
 
 watch(() => props.displayValue, value => {
@@ -41,6 +43,39 @@ watch(() => props.modelValue, value => {
 })
 
 const activeOption = computed(() => props.options[activeIndex.value])
+function updatePopoverPosition() {
+  const input = inputElement.value
+  if (!input || !open.value) return
+  const rect = input.getBoundingClientRect()
+  const width = Math.min(rect.width, window.innerWidth - 16)
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+  const below = window.innerHeight - rect.bottom - 8
+  const above = rect.top - 8
+  const placeAbove = below < 180 && above > below
+  const maxHeight = Math.max(120, Math.min(224, placeAbove ? above : below))
+  popoverStyle.value = {
+    position: 'fixed',
+    left: left + 'px',
+    width: width + 'px',
+    top: placeAbove ? Math.max(8, rect.top - maxHeight - 4) + 'px' : rect.bottom + 4 + 'px',
+    maxHeight: maxHeight + 'px',
+  }
+}
+watch(open, async value => {
+  if (value) {
+    await nextTick()
+    updatePopoverPosition()
+  }
+})
+function onViewportChange() { updatePopoverPosition() }
+onMounted(() => {
+  window.addEventListener('resize', onViewportChange)
+  window.addEventListener('scroll', onViewportChange, true)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+})
 
 function onInput(event: Event) {
   const value = (event.target as HTMLInputElement).value
@@ -93,6 +128,7 @@ function onKeydown(event: KeyboardEvent) {
   <div class="relative min-w-0">
     <input
       v-bind="$attrs"
+      ref="inputElement"
       :value="query"
       type="text"
       role="combobox"
@@ -103,7 +139,7 @@ function onKeydown(event: KeyboardEvent) {
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
       :placeholder="placeholder"
-      class="h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:bg-ztx-surface-soft"
+      class="ztx-link-select-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus:outline-none disabled:bg-ztx-surface-soft"
       :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
       @input="onInput"
       @focus="onFocus"
@@ -119,10 +155,12 @@ function onKeydown(event: KeyboardEvent) {
       @mousedown.prevent
       @click="clear"
     >×</button>
+    <Teleport to="body">
     <div
       v-if="open"
       :id="listId"
-      class="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
+      :style="popoverStyle"
+      class="z-[var(--ztx-layer-popover)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
       role="listbox"
       aria-label="关联选项"
     >
@@ -144,5 +182,15 @@ function onKeydown(event: KeyboardEvent) {
         <span v-if="option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
       </button>
     </div>
+    </Teleport>
   </div>
 </template>
+
+<style scoped>
+.ztx-link-select-input:focus,
+.ztx-link-select-input:focus-visible {
+  outline: none !important;
+  border-color: var(--ztx-primary) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent) !important;
+}
+</style>

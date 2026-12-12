@@ -15,12 +15,14 @@ describe('DocumentClient', () => {
       page: 2, pageSize: 20, search: 'ACME & Sons',
       filterField: 'status', filterValue: 'Draft',
       sortField: 'order_date', sortDirection: 'desc',
+      filters: { type: 'group', logic: 'or', children: [{ type: 'group', logic: 'and', children: [{ type: 'condition', field: 'status', operator: 'eq', value: 'Draft' }] }] },
     })
     const url = String(fetchMock.mock.calls[0]?.[0])
     expect(url).toContain('/api/v1/documents/Purchase%20Order?')
     expect(url).toContain('search=ACME+%26+Sons')
     expect(url).toContain('filterField=status')
     expect(url).toContain('sortDirection=desc')
+    expect(decodeURIComponent(url)).toContain('"logic":"or"')
   })
 
   // 场景：单据读写与关联选择应经过同一个 Document Client。

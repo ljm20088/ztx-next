@@ -1,5 +1,6 @@
 package com.ztx.erp
 
+import com.ztx.erp.runtime.DocumentListQuery
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
@@ -7,6 +8,7 @@ import com.ztx.erp.runtime.ExternalReferenceProvider
 import com.ztx.erp.runtime.ExternalReferenceRegistry
 import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.RequestContext
 import io.vertx.core.Future
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
@@ -65,7 +67,7 @@ class DocumentRuntimeBddTest {
             }
 
         // Then：错误指出视图字段引用问题。
-        assertTrue(failure.message!!.contains("views.fields"))
+        assertTrue(failure.message!!.contains("views.list.fields"))
     }
 
     // 场景：元数据字段名称不符合约定时必须拒绝
@@ -366,6 +368,36 @@ class DocumentRuntimeBddTest {
         }
     }
 
+    // 场景：结构化筛选必须按 Metadata 白名单校验字段和字段类型对应的操作符
+    @Test
+    fun `列表筛选应拒绝未声明字段和不匹配的操作符`() {
+        // Given：加载采购订单元数据并创建通用 Runtime。
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+        // When：分别使用未声明字段和 Date 字段不支持的 contains 操作符查询。
+        val unknownField = JsonObject()
+            .put("type", "condition")
+            .put("field", "unsafe_field")
+            .put("operator", "eq")
+            .put("value", "x")
+        val invalidOperator = JsonObject()
+            .put("type", "condition")
+            .put("field", "order_date")
+            .put("operator", "contains")
+            .put("value", "2026")
+
+        // Then：Runtime 在调用 Store 前拒绝两种不合法筛选。
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = unknownField))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidOperator))
+        }
+    }
+
     private fun workOrderMetadata(): MetadataRegistry =
         MetadataRegistry.fromAll(
             listOf(
@@ -460,4 +492,101 @@ class DocumentRuntimeBddTest {
                 JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
             )
     }
+    // 场景：结构化快速搜索元数据应提取字段白名单，并兼容旧版数组配置
+    @Test
+    fun `结构化搜索元数据应提取字段白名单并兼容旧配置`() {
+        // Given：一个声明默认字段和多个可搜索字段的普通 DocType。
+        val structured = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Searchable")
+                .put("name", "searchable")
+                .put("table", "test.searchable")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "title").put("type", "Text"))
+                    .add(JsonObject().put("name", "description").put("type", "Text")))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("title"))
+                    .put("search", JsonObject()
+                        .put("enabled", true)
+                        .put("defaultField", "title")
+                        .put("fields", JsonArray().add("title").add("description"))))),
+        )
+        // When：读取 Runtime 搜索配置，并解析旧版数组元数据。
+        val definition = structured.get("Searchable")
+        val legacy = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Legacy Search")
+                .put("name", "legacy_search")
+                .put("table", "test.legacy_search")
+                .put("fields", JsonArray().add(JsonObject().put("name", "code").put("type", "Text")))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("code"))
+                    .put("search", JsonArray().add("code")))),
+        ).get("Legacy Search")
+        // Then：结构化白名单和默认字段准确保留，旧数组仍可解析。
+        assertEquals(listOf("title", "description"), definition.searchFields)
+        assertEquals("title", definition.defaultSearchField)
+        assertEquals(listOf("code"), legacy.searchFields)
+        assertEquals(null, legacy.defaultSearchField)
+    }
+
+    // 场景：默认搜索字段不在白名单中时元数据注册必须失败
+    @Test
+    fun `默认搜索字段不在白名单时应拒绝注册`() {
+        // Given：默认字段 title 未包含在允许搜索字段中。
+        val invalid = JsonObject()
+            .put("doctype", "Invalid Search")
+            .put("name", "invalid_search")
+            .put("table", "test.invalid_search")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("search", JsonObject().put("defaultField", "missing").put("fields", JsonArray().add("title")))))
+        // When / Then：元数据校验定位到 defaultField。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.search.defaultField"))
+    }
+
+    // 场景：快速搜索字段由各 DocType Metadata 独立声明，并进入服务端筛选白名单
+    @Test
+    fun `快速搜索元数据应解析字段并允许对应结构化查询`() {
+        // Given：采购订单 Metadata 声明供应商、日期和状态三个快速搜索字段。
+        val definition = MetadataRegistry.loadAll().get("purchase_order")
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+        // When：对快速搜索字段构造 AND 条件并请求列表。
+        val filters = JsonObject()
+            .put("type", "group")
+            .put("logic", "and")
+            .put("children", JsonArray()
+                .add(JsonObject().put("type", "condition").put("field", "supplier").put("operator", "eq").put("value", UUID.randomUUID().toString()))
+                .add(JsonObject().put("type", "condition").put("field", "order_date").put("operator", "eq").put("value", "2026-12-12"))
+                .add(JsonObject().put("type", "condition").put("field", "status").put("operator", "eq").put("value", "Draft")))
+        runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = filters))
+            .toCompletionStage().toCompletableFuture().join()
+
+        // Then：字段顺序与 Metadata 声明一致，且三个字段均可通过 Runtime 白名单验证。
+        assertEquals(listOf("supplier", "order_date", "status"), definition.quickFilterFields)
+    }
+
+    // 场景：快速搜索 Metadata 不允许引用未知字段
+    @Test
+    fun `快速搜索配置引用未知字段时应拒绝注册`() {
+        // Given：quickFilters 指向不存在的字段。
+        val invalid = JsonObject()
+            .put("doctype", "Invalid Quick Filter")
+            .put("name", "invalid_quick_filter")
+            .put("table", "test.invalid_quick_filter")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("quickFilters", JsonArray().add(JsonObject().put("field", "missing")))))
+        // When / Then：元数据注册应定位并拒绝非法字段引用。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.quickFilters"))
+    }
+
 }

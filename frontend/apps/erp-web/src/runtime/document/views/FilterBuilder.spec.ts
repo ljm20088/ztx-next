@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import FilterBuilder from './FilterBuilder.vue'
+import type { FilterGroup } from '../filter-query'
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('FilterBuilder', () => {
+  // 场景：筛选构建器应先创建 OR 条件组，再允许组内添加 AND 条件。
+  it('创建条件组并在组内添加字段条件', async () => {
+    // Given 可筛选的状态字段
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: { type: 'group', logic: 'or', children: [] },
+        fields: [{ name: 'status', label: '状态', type: 'select', options: ['Draft', 'Submitted'] }],
+      },
+    })
+    // When 创建一个条件组，再向组内添加条件
+    await wrapper.findAll('button').find(button => button.text().trim() === '高级条件')!.trigger('click')
+    const addGroup = wrapper.findAll('button').find(button => button.text().trim() === '+ 添加条件组')
+    expect(addGroup).toBeDefined()
+    await addGroup!.trigger('click')
+    await wrapper.setProps({ modelValue: wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup })
+    const nestedGroup = wrapper.find('[aria-label="嵌套筛选条件组"]')
+    const addCondition = nestedGroup.findAll('button').find(button => button.text().trim() === '+ 添加条件')
+    expect(addCondition).toBeDefined()
+    await addCondition!.trigger('click')
+    await wrapper.setProps({ modelValue: wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup })
+    // Then 字段、操作符和值控件均可见，且根组保持 OR
+    expect(wrapper.find('[aria-label="筛选字段"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="筛选操作符"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('且（AND）')
+    expect(wrapper.emitted('update:modelValue')).toBeDefined()
+  })
+
+  // 场景：根 AND 条件组应允许直接添加单条条件，不强制用户先创建嵌套组。
+  it('允许根条件组直接添加单条筛选条件', async () => {
+    // Given 一个可筛选的状态字段和空根条件组。
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: { type: 'group', logic: 'and', children: [] },
+        fields: [{ name: 'status', label: '状态', type: 'select', options: ['Draft', 'Submitted'] }],
+      },
+    })
+    // When 用户直接添加一条条件。
+    const addCondition = wrapper.findAll('button').find(button => button.text().trim() === '+ 添加条件')
+    expect(addCondition).toBeDefined()
+    await addCondition!.trigger('click')
+    // Then 根组新增状态条件，逻辑仍保持 AND。
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
+    expect(emitted.logic).toBe('and')
+    expect(emitted.children[0]).toMatchObject({ type: 'condition', field: 'status', operator: 'eq', value: '' })
+  })
+
+  // 场景：Link 类型条件必须通过关联选择器提交目标记录 ID，而不是提交显示文本。
+  it('使用关联选择器选择 Link 筛选值', async () => {
+    // Given 一个可筛选的供应商 Link 字段。
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [{ id: 'supplier-1', label: '供应商甲' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })))
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'or',
+          children: [{
+            type: 'group',
+            logic: 'and',
+            children: [{ type: 'condition', field: 'supplier', operator: 'eq', value: '' }],
+          }],
+        },
+        fields: [{ name: 'supplier', label: '供应商', type: 'link', target: 'Supplier' }],
+      },
+    })
+    // When 搜索并选择供应商。
+    await wrapper.get('[aria-label="筛选值"]').setValue('供应商')
+    await flushPromises()
+    const option = document.body.querySelector('[role="option"]')
+    expect(option).not.toBeNull()
+    option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    // Then 条件值保存供应商 ID。
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
+    expect((emitted.children[0] as FilterGroup).children[0]).toMatchObject({ value: 'supplier-1' })
+  })
+
+  // 场景：重新打开筛选构建器时，已保存的 Link ID 应恢复为关联记录显示名称。
+  it('恢复已有 Link 筛选值的显示名称', async () => {
+    // Given 一个已有供应商 ID 的 Link 筛选条件。
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      id: 'supplier-1',
+      label: '供应商甲',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'or',
+          children: [{
+            type: 'group',
+            logic: 'and',
+            children: [{ type: 'condition', field: 'supplier', operator: 'eq', value: 'supplier-1' }],
+          }],
+        },
+        fields: [{ name: 'supplier', label: '供应商', type: 'link', target: 'Supplier' }],
+      },
+    })
+    // When 构建器恢复关联记录显示名称。
+    await flushPromises()
+    // Then 输入框显示供应商名称，并通过 ID 查询关联记录。
+    expect((wrapper.get('[aria-label="筛选值"]').element as HTMLInputElement).value).toBe('供应商甲')
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('id=supplier-1')
+  })
+
+})

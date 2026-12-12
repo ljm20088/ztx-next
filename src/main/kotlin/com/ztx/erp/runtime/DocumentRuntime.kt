@@ -14,6 +14,7 @@ data class DocumentListQuery(
     val sortField: String? = null,
     val sortDirection: String = "desc",
     val searchFields: List<String> = emptyList(),
+    val filters: JsonObject? = null,
 )
 
 interface DocumentStore {
@@ -186,12 +187,74 @@ class DocumentRuntime(
             "sortDirection 只能是 asc 或 desc"
         }
         val definition = metadata.get(doctype)
-        val allowedFields = definition.listFields.toSet() + "name"
-        val allowedSearchFields = definition.fields.map { it.name }.toSet() + "name"
-        query.filterField?.let { require(it in allowedFields) { "不允许筛选字段：$it" } }
-        query.sortField?.let { require(it in allowedFields) { "不允许排序字段：$it" } }
+        val allowedFilterFields = (definition.filterFields + definition.quickFilterFields).toSet()
+        val allowedSearchFields = definition.searchFields.toSet()
+        val allowedSortFields = definition.sortFields.toSet()
+        query.filterField?.let { require(it in allowedFilterFields) { "不允许筛选字段：$it" } }
+        query.sortField?.let { require(it in allowedSortFields) { "不允许排序字段：$it" } }
         query.searchFields.forEach { require(it in allowedSearchFields) { "不允许搜索字段：$it" } }
-        return store.list(definition.doctype, definition, page, pageSize, query, context)
+        require((query.filters?.encode()?.length ?: 0) <= 8_000) { "筛选条件 JSON 不能超过 8000 个字符" }
+        query.filters?.let { validateFilterNode(it, definition, 0, intArrayOf(0)) }
+        val effectiveQuery =
+            if (query.searchFields.isEmpty() && definition.searchFields.isNotEmpty()) {
+                query.copy(searchFields = definition.searchFields)
+            } else {
+                query
+            }
+        return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context)
+    }
+
+    private fun validateFilterNode(
+        node: JsonObject,
+        definition: DocumentDefinition,
+        depth: Int,
+        count: IntArray,
+    ) {
+        require(depth <= 5) { "筛选条件嵌套不能超过 5 层" }
+        count[0]++
+        require(count[0] <= 50) { "筛选条件最多允许 50 个节点" }
+        when (node.getString("type")) {
+            "group" -> {
+                val logic = node.getString("logic")?.lowercase() ?: "and"
+                require(logic == "and" || logic == "or") { "条件组逻辑只能是 and 或 or" }
+                val children = node.getJsonArray("children") ?: JsonArray()
+                require(children.size() <= 20) { "单个条件组最多允许 20 个子节点" }
+                children.forEach { child ->
+                    val childNode = child as? JsonObject ?: throw IllegalArgumentException("筛选条件节点必须是对象")
+                    validateFilterNode(childNode, definition, depth + 1, count)
+                }
+            }
+            "condition" -> {
+                val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
+                val allowed = (definition.filterFields + definition.quickFilterFields).toSet()
+                require(fieldName in allowed) { "不允许筛选字段：$fieldName" }
+                val field = definition.field(fieldName)
+                val type = field?.type ?: "Text"
+                val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                val allowedOperators = when (type) {
+                    "Text" -> setOf("eq", "ne", "contains", "starts_with", "ends_with", "is_set", "is_not_set")
+                    "Link" -> setOf("eq", "ne", "is_set", "is_not_set")
+                    "Select" -> setOf("eq", "ne", "in", "is_set", "is_not_set")
+                    "Date", "Money", "Quantity", "Decimal" -> setOf("eq", "ne", "gt", "gte", "lt", "lte", "is_set", "is_not_set")
+                    else -> emptySet()
+                }
+                require(operator in allowedOperators) { "字段 $fieldName 不支持操作符：$operator" }
+                if (operator != "is_set" && operator != "is_not_set") {
+                    val value = node.getValue("value")
+                    require(value != null) { "筛选条件缺少值：$fieldName" }
+                    when (operator) {
+                        "in" -> {
+                            val values = value as? JsonArray ?: throw IllegalArgumentException("in 操作符的值必须是数组")
+                            require(values.size() in 1..50) { "in 操作符需要 1 到 50 个值" }
+                        }
+                        "gt", "gte", "lt", "lte" -> {
+                            if (type == "Date") LocalDate.parse(value.toString()) else BigDecimal(value.toString())
+                        }
+                    }
+                }
+            }
+            else -> throw IllegalArgumentException("未知筛选条件节点类型")
+        }
     }
 
     fun searchReferences(

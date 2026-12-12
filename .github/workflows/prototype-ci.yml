@@ -150,6 +150,14 @@ jobs:
           # 列表搜索、筛选和排序必须在 PostgreSQL 查询中执行，且 Link 字段按关联单据显示值搜索。
           filtered_orders=$(curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20&search=CI%20Updated%20Supplier&filterField=status&filterValue=Draft&sortField=order_date&sortDirection=desc')
           printf '%s' "$filtered_orders" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
+          nested_filters=$(python -c 'import json,urllib.parse; f={"type":"group","logic":"or","children":[{"type":"group","logic":"and","children":[{"type":"condition","field":"status","operator":"eq","value":"Draft"},{"type":"condition","field":"total_amount","operator":"gte","value":30}]},{"type":"group","logic":"and","children":[{"type":"condition","field":"order_date","operator":"eq","value":"2026-12-01"},{"type":"condition","field":"status","operator":"eq","value":"Draft"}]}]}; print(urllib.parse.quote(json.dumps(f,separators=(",",":"))))')
+          nested_result=$(curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20&filters=$nested_filters")
+          printf '%s' "$nested_result" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
+          link_filter=$(python -c 'import json,sys,urllib.parse; f={"type":"condition","field":"supplier","operator":"eq","value":sys.argv[1]}; print(urllib.parse.quote(json.dumps(f,separators=(",",":"))))' "$supplier_id")
+          link_filtered=$(curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20&filters=$link_filter")
+          printf '%s' "$link_filtered" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
+          invalid_filter_status=$(curl --silent --output /tmp/ztx-invalid-filter.json --write-out '%{http_code}' --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20&filters=%7B%22type%22%3A%22condition%22%2C%22field%22%3A%22unsafe_field%22%2C%22operator%22%3A%22eq%22%2C%22value%22%3A%22x%22%7D")
+          test "$invalid_filter_status" = "400"
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Supplier?q=CI%20Updated%20Supplier' | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 1; assert d["items"][0]["label"] == "CI Updated Supplier"'
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Item?q=CI%20Updated%20Item' | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 1; assert d["items"][0]["label"] == "CI Updated Item"'
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/references/Currency?q=USD' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["label"] == "USD"'
@@ -338,6 +346,16 @@ jobs:
       - name: 真实 API 采购订单浏览器验收
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web test:e2e:live
+
+      - name: 上传真实 API 浏览器截图和失败追踪
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-api-browser-evidence
+          path: |
+            frontend/apps/erp-web/artifacts/frontend-visual-captures/
+            frontend/apps/erp-web/test-results/
+          if-no-files-found: ignore
 
       - name: 输出失败日志
         if: failure()
