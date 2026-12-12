@@ -16,7 +16,7 @@ describe('FilterBuilder', () => {
       },
     })
     // When 创建一个条件组，再向组内添加条件
-    await wrapper.get('button').trigger('click')
+    await wrapper.findAll('button').find(button => button.text().trim() === '高级条件')!.trigger('click')
     const addGroup = wrapper.findAll('button').find(button => button.text().trim() === '+ 添加条件组')
     expect(addGroup).toBeDefined()
     await addGroup!.trigger('click')
