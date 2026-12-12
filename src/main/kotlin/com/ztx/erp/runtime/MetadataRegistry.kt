@@ -36,6 +36,7 @@ data class DocumentDefinition(
     val filterFields: List<String> = listFields,
     val sortFields: List<String> = listFields,
     val searchFields: List<String> = listFields,
+    val defaultSearchField: String? = null,
     val defaultSortField: String = "modified_at",
     val defaultSortDirection: String = "desc",
 ) {
@@ -242,6 +243,7 @@ class MetadataRegistry private constructor(
                 filterFields = configuredFields("filters").ifEmpty { fallbackListFields },
                 sortFields = configuredFields("sort").ifEmpty { (fallbackListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
                 searchFields = configuredSearchFields.ifEmpty { fallbackListFields },
+                defaultSearchField = (searchConfig as? JsonObject)?.getString("defaultField"),
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
             )
@@ -327,6 +329,11 @@ class MetadataRegistry private constructor(
                 }
                 if (definition.field(field)?.type == "Table") {
                     throw MetadataException("Table 字段不能用于排序：$field", "views.list.sort")
+                }
+            }
+            definition.defaultSearchField?.let { field ->
+                if (field !in definition.searchFields) {
+                    throw MetadataException("默认搜索字段必须在搜索白名单中声明", "views.list.search.defaultField")
                 }
             }
             definition.searchFields.distinct().forEach { field ->
