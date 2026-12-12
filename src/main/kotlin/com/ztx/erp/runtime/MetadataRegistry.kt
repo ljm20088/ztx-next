@@ -36,6 +36,7 @@ data class DocumentDefinition(
     val filterFields: List<String> = listFields,
     val sortFields: List<String> = listFields,
     val searchFields: List<String> = listFields,
+    val quickFilterFields: List<String> = emptyList(),
     val defaultSearchField: String? = null,
     val defaultSortField: String = "modified_at",
     val defaultSortDirection: String = "desc",
@@ -214,6 +215,10 @@ class MetadataRegistry private constructor(
                         else -> throw MetadataException("$key 配置必须是字段名或对象配置", "views.list.$key[$index]")
                     }
                 } ?: emptyList()
+            val quickFilterFields = list?.getJsonArray("quickFilters")?.mapIndexed { index, value ->
+                val item = value as? JsonObject ?: throw MetadataException("快速搜索项必须是对象", "views.list.quickFilters[$index]")
+                item.getString("field") ?: throw MetadataException("快速搜索项缺少 field", "views.list.quickFilters[$index].field")
+            } ?: emptyList()
             val searchConfig = list?.getValue("search")
             val configuredSearchFields = when (searchConfig) {
                 is JsonArray -> searchConfig.mapIndexed { index, value ->
@@ -243,6 +248,7 @@ class MetadataRegistry private constructor(
                 filterFields = configuredFields("filters").ifEmpty { fallbackListFields },
                 sortFields = configuredFields("sort").ifEmpty { (fallbackListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
                 searchFields = configuredSearchFields.ifEmpty { fallbackListFields },
+                quickFilterFields = quickFilterFields,
                 defaultSearchField = (searchConfig as? JsonObject)?.getString("defaultField"),
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
@@ -313,6 +319,13 @@ class MetadataRegistry private constructor(
             definition.listFields.forEach { field ->
                 if (field != "name" && definition.field(field) == null) {
                     throw MetadataException("视图引用了未知字段：$field", "views.list.fields")
+                }
+            }
+            definition.quickFilterFields.distinct().forEach { field ->
+                val quickField = definition.field(field)
+                    ?: throw MetadataException("快速搜索配置引用了未知字段：$field", "views.list.quickFilters")
+                if (quickField.type == "Table") {
+                    throw MetadataException("Table 字段不能用于快速搜索：$field", "views.list.quickFilters")
                 }
             }
             definition.filterFields.distinct().forEach { field ->
