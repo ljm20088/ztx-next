@@ -492,4 +492,59 @@ class DocumentRuntimeBddTest {
                 JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
             )
     }
+    // 场景：结构化快速搜索元数据应提取字段白名单，并兼容旧版数组配置
+    @Test
+    fun `结构化搜索元数据应提取字段白名单并兼容旧配置`() {
+        // Given：一个声明默认字段和多个可搜索字段的普通 DocType。
+        val structured = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Searchable")
+                .put("name", "searchable")
+                .put("table", "test.searchable")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "title").put("type", "Text"))
+                    .add(JsonObject().put("name", "description").put("type", "Text")))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("title"))
+                    .put("search", JsonObject()
+                        .put("enabled", true)
+                        .put("defaultField", "title")
+                        .put("fields", JsonArray().add("title").add("description"))))),
+        )
+        // When：读取 Runtime 搜索配置，并解析旧版数组元数据。
+        val definition = structured.get("Searchable")
+        val legacy = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Legacy Search")
+                .put("name", "legacy_search")
+                .put("table", "test.legacy_search")
+                .put("fields", JsonArray().add(JsonObject().put("name", "code").put("type", "Text")))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("code"))
+                    .put("search", JsonArray().add("code")))),
+        ).get("Legacy Search")
+        // Then：结构化白名单和默认字段准确保留，旧数组仍可解析。
+        assertEquals(listOf("title", "description"), definition.searchFields)
+        assertEquals("title", definition.defaultSearchField)
+        assertEquals(listOf("code"), legacy.searchFields)
+        assertEquals(null, legacy.defaultSearchField)
+    }
+
+    // 场景：默认搜索字段不在白名单中时元数据注册必须失败
+    @Test
+    fun `默认搜索字段不在白名单时应拒绝注册`() {
+        // Given：默认字段 title 未包含在允许搜索字段中。
+        val invalid = JsonObject()
+            .put("doctype", "Invalid Search")
+            .put("name", "invalid_search")
+            .put("table", "test.invalid_search")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("search", JsonObject().put("defaultField", "missing").put("fields", JsonArray().add("title")))))
+        // When / Then：元数据校验定位到 defaultField。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.search.defaultField"))
+    }
+
 }
