@@ -2,7 +2,7 @@
 import { computed, h, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZDropdownMenu, ZIconButton, ZInput, ZPopover, ZSelect } from '@ztx/ui'
+import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZPopover, ZSelect } from '@ztx/ui'
 import { Download, Filter, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord } from '../document-client'
@@ -300,18 +300,14 @@ onUnmounted(() => {
         </ZIconButton>
         <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end">
           <template #trigger><Download :size="16" /></template>
-          <ZButton v-if="selectedRows.length" class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportRows(selectedRows, 'selected')">
+          <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
             导出已选记录（{{ selectedRows.length }}）
-          </ZButton>
-          <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportRows(rows, 'page')">
-            导出当前页
-          </ZButton>
+          </ZDropdownMenuItem>
+          <ZDropdownMenuItem @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
         </ZDropdownMenu>
         <ZDropdownMenu v-model:open="moreOpen" label="更多" :disabled="busy" align="end">
           <template #trigger><MoreHorizontal :size="17" /></template>
-          <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="clearQuery()">
-            清除查询条件
-          </ZButton>
+          <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
         </ZDropdownMenu>
         <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
           <Plus :size="16" /> 新建
