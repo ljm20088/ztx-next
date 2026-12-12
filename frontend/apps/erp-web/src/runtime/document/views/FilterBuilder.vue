@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { X } from 'lucide-vue-next'
 import { ZButton, ZInput, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
 import type { RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
@@ -146,19 +147,19 @@ watch(
       <span class="text-ztx-caption text-ztx-muted">组内条件</span>
       <ZSelect :model-value="modelValue.logic" :options="[{ value: 'and', label: '且（AND）' }, { value: 'or', label: '或（OR）' }]" aria-label="条件组逻辑" trigger-class="min-w-28" @update:modelValue="updateGroup({ logic: $event as 'and' | 'or' })" />
     </div>
-    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 flex-wrap items-start gap-2">
+    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 items-center gap-1.5">
       <template v-if="node.type === 'condition'">
-        <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" trigger-class="min-w-28 flex-1" @update:modelValue="changeField(index, $event)" />
-        <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" trigger-class="min-w-28" @update:modelValue="patchCondition(index, { operator: $event })" />
+        <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" trigger-class="w-[104px] min-w-0" @update:modelValue="changeField(index, $event)" />
+        <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" trigger-class="w-[92px] min-w-0" @update:modelValue="patchCondition(index, { operator: $event })" />
         <template v-if="!['is_set', 'is_not_set'].includes(node.operator)">
-          <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')"  :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-28 flex-1" @update:modelValue="updateValue(index, $event)" />
+          <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')"  :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-0 w-full" @update:modelValue="updateValue(index, $event)" />
           <ZLinkSelect
             v-else-if="fieldFor(node)?.type === 'link'"
             :model-value="String(node.value ?? '')"
             :display-value="linkLabels[index] ?? ''"
             :options="linkOptions[index] ?? []"
             :loading="linkLoading[index] ?? false"
-            class="min-w-32 flex-[2]"
+            class="min-w-0 flex-1"
             aria-label="筛选值"
             placeholder="搜索并选择关联记录"
             @update:modelValue="updateValue(index, $event)"
@@ -169,10 +170,10 @@ watch(
         </template>
       </template>
       <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:modelValue="updateNode(index, $event)" />
-      <ZButton variant="ghost" size="sm" aria-label="删除条件" @click="removeNode(index)">删除</ZButton>
+      <button type="button" class="grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" title="删除条件" @click="removeNode(index)"><X :size="14" /></button>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <ZButton variant="secondary" size="sm" @click="addCondition">+ 添加条件</ZButton>
+      <ZButton variant="ghost" size="sm" @click="addCondition">+ 添加条件</ZButton>
       <template v-if="isRoot">
         <button type="button" class="px-2 py-1 text-ztx-caption text-ztx-muted hover:text-ztx-primary" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">{{ advancedOpen ? '收起高级条件' : '高级条件' }}</button>
         <ZButton v-if="advancedOpen" variant="secondary" size="sm" @click="addGroup">+ 添加条件组</ZButton>
