@@ -278,7 +278,7 @@ onUnmounted(() => {
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @search="searchQuickLink(definition.fields.find(field => field.name === item.field)!, $event)"
-            @update:model-value="setQuickFilter(item.field, $event)"
+            @update:modelValue="setQuickFilter(item.field, $event)"
             @select="quickLinkLabels[item.field] = $event.label"
           />
           <ZSelect
@@ -287,16 +287,16 @@ onUnmounted(() => {
             :options="[{ value: '', label: item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             trigger-class="w-full"
-            @update:model-value="quickFilterValues[item.field] = $event"
+            @update:modelValue="quickFilterValues[item.field] = $event"
           />
           <ZInput
             v-else
             :model-value="quickFilterValues[item.field] ?? ''"
             :type="definition.fields.find(field => field.name === item.field)?.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
-            :step="['Money', 'Quantity', 'Decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
+            :step="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @update:model-value="setQuickFilter(item.field, $event)"
+            @update:modelValue="setQuickFilter(item.field, $event)"
             @keydown.enter.prevent="searchNow"
           />
         </div>
