@@ -115,15 +115,16 @@ async function load() {
     if (!definition.value || definition.value.doctype !== requestedDoctype) {
       const meta = await documentClient.getMetadata(requestedDoctype)
       if (!isCurrentRequest()) return
-      definition.value = normalizeMetadata(meta.metadata)
-      quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, '']))
-      quickLinkOptions.value = {}
-      quickLinkLabels.value = {}
-      workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
-      if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
-
+      // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
+      if (!definition.value || definition.value.doctype !== requestedDoctype) {
+        definition.value = normalizeMetadata(meta.metadata)
+        quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, '']))
+        quickLinkOptions.value = {}
+        quickLinkLabels.value = {}
+        workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
+        if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
+      }
     }
-    console.debug('[ZTX_DIAG] ListView before documentClient.list', JSON.stringify({ requestedDoctype, requestedPage, quickFilterValues: quickFilterValues.value, combinedFilters: combinedFilters.value }))
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
       pageSize,
