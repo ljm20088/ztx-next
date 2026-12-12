@@ -150,18 +150,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
       filters.includes('order_date') && filters.includes('2026-12-01')
   }, { timeout: 10_000 })
+  // Given 日期快速搜索控件已显示，When 用户输入日期并按 Enter，Then 通过公开 v-model 事件立即触发服务端查询。
   await dateQuickInput.fill('2026-12-01')
-  const runtimeState = await dateQuickInput.evaluate(element => {
-    const component = (element as HTMLInputElement & { __vueParentComponent?: { parent?: { setupState?: Record<string, unknown> } } }).__vueParentComponent
-    const state = component?.parent?.setupState
-    const setQuickFilter = state?.setQuickFilter
-    if (typeof setQuickFilter === 'function') setQuickFilter('order_date', '2026-12-01')
-    const snapshot = { quickFilterValues: state?.quickFilterValues, combinedFilters: state?.combinedFilters }
-    const searchNow = state?.searchNow
-    if (typeof searchNow === 'function') searchNow()
-    return snapshot
-  })
-  console.log('快速搜索 Runtime 状态：', runtimeState)
   await dateQuickInput.press('Enter')
   const observedDateRequest = await dateFilterRequest
   const dateQuery = new URL(observedDateRequest.url()).searchParams
