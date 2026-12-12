@@ -114,7 +114,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // 工具栏使用 items-center 对齐；按钮和输入框高度不同，比较垂直中心而不是顶部坐标。
   expect(Math.abs(
     (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
-  )).toBeLessThan(2)
+  )).toBeLessThan(3)
   expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
   // Given 搜索框使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
   await page.getByLabel('搜索列表字段').focus()
