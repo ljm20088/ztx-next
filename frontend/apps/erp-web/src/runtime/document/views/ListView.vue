@@ -251,10 +251,10 @@ onUnmounted(() => {
     <header class="flex min-w-0 flex-nowrap items-center gap-2">
       <label class="relative flex min-w-0 max-w-96 flex-1 items-center gap-1.5">
         <ZSelect
-          :model-value="searchField"
+          v-model="searchField"
           :options="searchFieldOptions"
           aria-label="搜索字段范围"
-          @update:modelValue="searchField = $event; searchNow()"
+          @update:modelValue="searchNow"
         />
         <span class="relative flex min-w-0 flex-1 items-center">
           <Search :size="16" class="pointer-events-none absolute left-2.5 text-ztx-muted" aria-hidden="true" />
