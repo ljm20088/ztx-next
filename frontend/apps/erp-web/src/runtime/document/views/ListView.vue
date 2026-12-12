@@ -2,10 +2,10 @@
 import { computed, h, onActivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZPopover, ZSelect } from '@ztx/ui'
+import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
 import { Download, Filter, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
-import { documentClient, type DocumentRecord } from '../document-client'
+import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { isFilterComplete, type FilterGroup } from '../filter-query'
@@ -18,14 +18,27 @@ const rows = ref<DocumentRecord[]>([])
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
-const search = ref('')
-const searchField = ref('')
+const quickFilterValues = ref<Record<string, string>>({})
+const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
+const quickLinkLabels = ref<Record<string, string>>({})
 const filters = ref<FilterGroup>({ type: 'group', logic: 'and', children: [] })
 const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
 type SortingState = Array<{ id: string; desc: boolean }>
 const sorting = computed<SortingState>(() => sortField.value ? [{ id: sortField.value, desc: sortDirection.value === 'desc' }] : [])
 const filtersValid = computed(() => filters.value.children.every(isFilterComplete))
+const quickFilterConditions = computed(() => (definition.value?.list.quickFilters ?? []).flatMap(item => {
+  const value = quickFilterValues.value[item.field]?.trim()
+  if (!value) return []
+  const field = definition.value?.fields.find(candidate => candidate.name === item.field)
+  if (!field) return []
+  return [{ type: 'condition' as const, field: item.field, operator: field.type === 'Text' ? 'contains' : 'eq', value }]
+}))
+const combinedFilters = computed<FilterGroup>(() => ({
+  type: 'group',
+  logic: 'and',
+  children: [...quickFilterConditions.value, ...filters.value.children],
+}))
 const sortDescription = computed(() => {
   if (!sortField.value) return '最后更新时间 ↓'
   const label = visibleFields.value.find(field => field.name === sortField.value)?.label ?? sortField.value
@@ -43,13 +56,6 @@ let loadGeneration = 0
 const doctype = computed(() => String(route.params.doctype ?? ''))
 const gridStorageKey = computed(() => `ztx:list-layout:${localStorage.getItem('ztx-current-user-id') ?? 'local'}:${doctype.value}`)
 
-const searchFieldOptions = computed(() => [
-  { value: '__all__', label: '全部字段' },
-  ...(definition.value?.list.search ?? []).map(name => ({
-    value: name,
-    label: definition.value?.fields.find(field => field.name === name)?.label ?? (name === 'name' ? '单据编号' : name),
-  })),
-])
 const visibleFields = computed(() => {
   const all = definition.value?.fields ?? []
   const names = definition.value?.list.columns ?? []
@@ -110,7 +116,9 @@ async function load() {
       const meta = await documentClient.getMetadata(requestedDoctype)
       if (!isCurrentRequest()) return
       definition.value = normalizeMetadata(meta.metadata)
-      searchField.value = definition.value.list.defaultSearchField ?? definition.value.list.search[0] ?? '__all__'
+      quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, '']))
+      quickLinkOptions.value = {}
+      quickLinkLabels.value = {}
       workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
       if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
 
@@ -118,11 +126,7 @@ async function load() {
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
       pageSize,
-      search: search.value.trim() || undefined,
-      searchFields: searchField.value === '__all__'
-        ? definition.value.list.search
-        : searchField.value ? [searchField.value] : undefined,
-      filters: filters.value.children.length ? filters.value : undefined,
+      filters: combinedFilters.value.children.length ? combinedFilters.value : undefined,
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
     })
@@ -147,10 +151,19 @@ function searchNow() {
   page.value = 1
   void load()
 }
-function clearSearch() {
-  if (!search.value) return
-  search.value = ''
+function clearQuickFilters() {
+  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
+  quickLinkLabels.value = {}
   searchNow()
+}
+async function searchQuickLink(field: RuntimeField, query: string) {
+  if (!field.target) return
+  try {
+    const result = await documentClient.searchReferences(field.target, query)
+    quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: result.items }
+  } catch {
+    quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
+  }
 }
 function previousPage() {
   if (page.value > 1) {
@@ -196,8 +209,7 @@ function clearFilters() {
   searchNow()
 }
 function clearQuery() {
-  search.value = ''
-  searchField.value = definition.value?.list.defaultSearchField ?? definition.value?.list.search[0] ?? '__all__'
+  clearQuickFilters()
   filters.value = { type: 'group', logic: 'and', children: [] }
   sortField.value = ''
   sortDirection.value = 'desc'
@@ -230,17 +242,19 @@ function goToPage(target: number) {
 }
 watch(doctype, () => {
   definition.value = null
-  searchField.value = ''
+  quickFilterValues.value = {}
+  quickLinkOptions.value = {}
+  quickLinkLabels.value = {}
   rows.value = []
   page.value = 1
   void load()
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
 onActivated(() => { void load() })
-watch(search, () => {
+watch(quickFilterValues, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(searchNow, 300)
-})
+}, { deep: true })
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
 })
@@ -249,21 +263,39 @@ onUnmounted(() => {
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-nowrap items-center gap-2">
-      <label class="relative flex min-w-0 max-w-96 flex-1 items-center gap-1.5">
-        <ZSelect
-          v-model="searchField"
-          :options="searchFieldOptions"
-          aria-label="搜索字段范围"
-          @update:modelValue="searchNow"
-        />
-        <span class="relative flex min-w-0 flex-1 items-center">
-          <Search :size="16" class="pointer-events-none absolute left-2.5 text-ztx-muted" aria-hidden="true" />
-          <ZInput v-model="search" class="pl-8 pr-8" placeholder="输入关键词搜索" aria-label="搜索关键词" @keydown.enter.prevent="searchNow" />
-          <button v-if="search" type="button" class="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded text-ztx-muted hover:bg-ztx-surface-raised hover:text-ztx-text" aria-label="清空搜索" @click="clearSearch">
-            <X :size="14" />
-          </button>
-        </span>
-      </label>
+      <div v-if="definition?.list.quickFilters.length" class="flex min-w-0 flex-1 items-center gap-2">
+        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-0 shrink" :style="{ width: (item.width ?? 190) + 'px' }">
+          <ZLinkSelect
+            v-if="definition.fields.find(field => field.name === item.field)?.type === 'Link'"
+            :model-value="quickFilterValues[item.field] ?? ''"
+            :display-value="quickLinkLabels[item.field] ?? ''"
+            :options="quickLinkOptions[item.field] ?? []"
+            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            @search="searchQuickLink(definition.fields.find(field => field.name === item.field)!, $event)"
+            @update:model-value="quickFilterValues[item.field] = $event"
+            @select="quickLinkLabels[item.field] = $event.label"
+          />
+          <ZSelect
+            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'Select'"
+            :model-value="quickFilterValues[item.field] ?? ''"
+            :options="[{ value: '', label: item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
+            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            trigger-class="w-full"
+            @update:model-value="quickFilterValues[item.field] = $event"
+          />
+          <ZInput
+            v-else
+            v-model="quickFilterValues[item.field]"
+            :type="definition.fields.find(field => field.name === item.field)?.type === 'Date' ? 'date' : ['Money', 'Quantity', 'Decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
+            :step="['Money', 'Quantity', 'Decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
+            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            @keydown.enter.prevent="searchNow"
+          />
+        </div>
+      </div>
+      <div v-else class="min-w-0 flex-1" />
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
         <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" :disabled="busy" align="end" side="bottom">
           <template #trigger><Filter :size="16" /></template>
