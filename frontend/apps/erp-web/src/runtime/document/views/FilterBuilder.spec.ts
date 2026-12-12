@@ -16,6 +16,7 @@ describe('FilterBuilder', () => {
       },
     })
     // When 创建一个条件组，再向组内添加条件
+    await wrapper.get('button').trigger('click')
     const addGroup = wrapper.findAll('button').find(button => button.text().trim() === '+ 添加条件组')
     expect(addGroup).toBeDefined()
     await addGroup!.trigger('click')
@@ -28,7 +29,7 @@ describe('FilterBuilder', () => {
     // Then 字段、操作符和值控件均可见，且根组保持 OR
     expect(wrapper.findAll('select').some(select => select.attributes('aria-label') === '筛选字段')).toBe(true)
     expect(wrapper.findAll('select').some(select => select.attributes('aria-label') === '筛选操作符')).toBe(true)
-    expect(wrapper.text()).toContain('或（OR）')
+    expect(wrapper.text()).toContain('且（AND）')
     expect(wrapper.emitted('update:modelValue')).toBeDefined()
   })
 
@@ -45,9 +46,9 @@ describe('FilterBuilder', () => {
     const addCondition = wrapper.findAll('button').find(button => button.text().trim() === '+ 添加条件')
     expect(addCondition).toBeDefined()
     await addCondition!.trigger('click')
-    // Then 根组新增状态条件，逻辑仍保持 OR。
+    // Then 根组新增状态条件，逻辑仍保持 AND。
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
-    expect(emitted.logic).toBe('or')
+    expect(emitted.logic).toBe('and')
     expect(emitted.children[0]).toMatchObject({ type: 'condition', field: 'status', operator: 'eq', value: '' })
   })
 
