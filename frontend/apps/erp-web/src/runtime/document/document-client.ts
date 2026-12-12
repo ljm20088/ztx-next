@@ -37,13 +37,11 @@ export class DocumentClient {
   }
 
   list(doctype: string, query: DocumentListQuery): Promise<DocumentListResult> {
-    console.debug('[ZTX_DIAG] documentClient.list URL', '/api/v1/documents/' + encodeURIComponent(doctype) + '?' + params)
     const params = queryString({
       ...query,
       searchFields: query.searchFields?.join(','),
       filters: query.filters ? JSON.stringify(query.filters) : undefined,
     })
-    console.debug('[ZTX_DIAG] documentClient.list URL', '/api/v1/documents/' + encodeURIComponent(doctype) + '?' + params)
     return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '?' + params)
   }
 
