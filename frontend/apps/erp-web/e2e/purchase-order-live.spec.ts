@@ -176,7 +176,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '2', exact: true }).click()
   await pageTwoResponse
   await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('row')).toHaveCount(2)
+  await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
 
   // Given 快速搜索字段与右侧操作组已呈现，When 查看工具栏，Then 顺序严格为筛选、刷新、导出、更多、新建。
   const searchBounds = await page.locator('input[aria-label="采购日期"]').boundingBox()
@@ -258,7 +258,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 同一供应商有两张日期不同的订单，When 构建嵌套 AND/OR 条件，Then 只命中满足两个 AND 条件的目标订单。
   await page.getByRole('button', { name: '筛选', exact: true }).click()
-  const filterDialog = page.getByRole('dialog', { name: '筛选条件' })
+  const filterDialog = page.locator('[role="dialog"][aria-label="筛选条件"]')
   await expect(filterDialog).toBeVisible()
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
