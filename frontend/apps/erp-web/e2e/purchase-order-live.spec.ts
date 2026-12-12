@@ -108,8 +108,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.goto('/developer/lists/purchase_order')
   await initialListResponse
   // Given 列表已完成 Metadata 和首屏数据加载，When Metadata 配置的快速搜索字段显示，Then 各字段独立呈现。
-  await expect(page.getByLabel('供应商')).toBeVisible()
-  await expect(page.getByLabel('采购日期')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
+  await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByLabel('状态')).toBeVisible()
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateFilterRequest = page.waitForRequest(request => {
@@ -118,8 +118,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       (url.searchParams.get('filters') ?? '').includes('order_date') &&
       (url.searchParams.get('filters') ?? '').includes('2026-12-01')
   })
-  await page.getByLabel('采购日期').fill('2026-12-01')
-  await page.getByLabel('采购日期').press('Enter')
+  await page.locator('input[aria-label="采购日期"]').fill('2026-12-01')
+  await page.locator('input[aria-label="采购日期"]').press('Enter')
   const dateQuery = new URL((await dateFilterRequest).url()).searchParams
   expect(dateQuery.get('filters')).toContain('"field":"order_date"')
   expect(dateQuery.get('filters')).toContain('"value":"2026-12-01"')
@@ -134,7 +134,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('row')).toHaveCount(2)
 
   // Given 快速搜索字段与右侧操作组已呈现，When 查看工具栏，Then 顺序严格为筛选、刷新、导出、更多、新建。
-  const searchBounds = await page.getByLabel('采购日期').boundingBox()
+  const searchBounds = await page.locator('input[aria-label="采购日期"]').boundingBox()
   const filterBounds = await page.getByRole('button', { name: '筛选' }).boundingBox()
   expect(searchBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
@@ -168,12 +168,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await refreshResponse
   // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
-  await page.getByLabel('采购日期').focus()
-  await expect.poll(() => page.getByLabel('采购日期').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
+  await page.locator('input[aria-label="采购日期"]').focus()
+  await expect.poll(() => page.locator('input[aria-label="采购日期"]').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
 
   // Given 用户选择供应商，When 提交 Link 快速搜索，Then 服务端查询使用关联记录 ID。
-  await page.getByLabel('采购日期').fill('')
-  await page.getByLabel('供应商').fill(supplierName)
+  await page.locator('input[aria-label="采购日期"]').fill('')
+  await page.getByRole('combobox', { name: '供应商' }).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
   const supplierFilterResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -181,7 +181,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
       filters.includes('"field":"supplier"') && filters.includes(supplier.id)
   })
-  await page.getByLabel('供应商').press('Enter')
+  await page.getByRole('combobox', { name: '供应商' }).press('Enter')
   await supplierFilterResponse
   await expect(page.getByText('共 1 条')).toBeVisible()
 
@@ -253,7 +253,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
   await page.goBack()
-  await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
+  await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toBeVisible()
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
@@ -293,9 +293,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 列表仍保留快速搜索与已应用筛选，When 清除筛选，Then 只清空筛选条件而保留快速搜索。
   await page.goBack()
-  await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
+  await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await page.getByRole('button', { name: '筛选' }).click()
   await page.getByRole('button', { name: '清除筛选' }).click()
-  await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
+  await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByText('共 2 条')).toBeVisible()
 })
