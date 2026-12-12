@@ -13,8 +13,7 @@ describe('ZInput', () => {
     // Then 组件发出新值并呈现无效状态
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['ZTX ERP'])
     expect(wrapper.emitted('valueChange')?.[0]).toEqual(['ZTX ERP'])
-    expect(wrapper.emitted('input')?.[0]?.[0]).toBeInstanceOf(Event)
-    expect((wrapper.emitted('input')?.[0]?.[0] as Event).target).toBeTruthy()
+    expect(wrapper.emitted('input')?.[0]).toEqual(['ZTX ERP'])
     await input.trigger('change')
     expect(wrapper.emitted('valueChange')).toHaveLength(1)
     await input.trigger('keydown', { key: 'Enter' })
