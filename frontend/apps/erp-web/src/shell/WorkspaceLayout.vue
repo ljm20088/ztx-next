@@ -52,8 +52,11 @@ function setModuleButton(id:string,element:HTMLButtonElement|null){if(element)mo
 function clearCloseTimer(){if(closeTimer)clearTimeout(closeTimer);closeTimer=undefined}
 function scheduleClose(){clearCloseTimer();closeTimer=setTimeout(()=>{flyoutOpen.value=false;collapsedMenuOpen.value=false;openedByHover=false},220)}
 function onMenuPointerLeave(event:PointerEvent){
- // Given 用户在菜单触发区或弹出菜单内移动指针，When 鼠标离开当前区域，Then 延迟关闭以便进入相邻菜单；触屏抬起不视为离开。
- if(event.pointerType!=='touch')scheduleClose()
+ // Given 导航弹层通过 Teleport 挂载到 body，When 指针从触发区移入任一关联弹层，Then 不应误判为离开导航。
+ if(event.pointerType==='touch')return
+ const next=event.relatedTarget
+ if(next instanceof Element && next.closest('.collapsed-category-popover, .feature-flyout, .ztx-sidebar'))return
+ scheduleClose()
 }
 function clearAccountCloseTimer(){if(accountCloseTimer)clearTimeout(accountCloseTimer);accountCloseTimer=undefined}
 function scheduleAccountClose(){clearAccountCloseTimer();accountCloseTimer=setTimeout(()=>{accountMenuOpen.value=false},220)}
@@ -82,7 +85,7 @@ function onModulePointerEnter(id:string){
   const firstItemOffset=firstItem?firstItem.getBoundingClientRect().top-menuRect.top:42
   const preferredTop=trigger.top-firstItemOffset
   collapsedMenuTop.value=Math.max(8,Math.min(preferredTop,window.innerHeight-menuRect.height-8))
-  collapsedMenuLeft.value=root.getBoundingClientRect().right-8
+  collapsedMenuLeft.value=Math.min(root.getBoundingClientRect().right-1,window.innerWidth-menuRect.width-8)
  })
 }
 function onModuleClick(id:string,event:MouseEvent){
@@ -91,7 +94,19 @@ function onModuleClick(id:string,event:MouseEvent){
  selectModule(id)
 }
 function toggleNavigation(){navCollapsed.value=!navCollapsed.value;collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false;clearCloseTimer()}
-function openCategory(id:string){clearCloseTimer();openCategoryId.value=id;flyoutOpen.value=true;nextTick(()=>{const button=categoryButtons.get(id),root=navRoot.value;if(button&&root){const row=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect();flyoutTop.value=Math.max(12,Math.min(row.top,window.innerHeight-220));flyoutLeft.value=navCollapsed.value?collapsedMenuLeft.value+206-8:rootRect.right-1}})}
+function openCategory(id:string){
+ clearCloseTimer();openCategoryId.value=id;flyoutOpen.value=true
+ nextTick(()=>{
+  const button=categoryButtons.get(id),root=navRoot.value
+  if(!button||!root)return
+  const row=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect()
+  const menuRect=collapsedMenuRef.value?.getBoundingClientRect()
+  const preferredLeft=navCollapsed.value?(menuRect?.right??collapsedMenuLeft.value+206)-1:rootRect.right-1
+  const panelWidth=252
+  flyoutLeft.value=Math.max(8,Math.min(preferredLeft,window.innerWidth-panelWidth-8))
+  flyoutTop.value=Math.max(12,Math.min(row.top,window.innerHeight-220))
+ })
+}
 function onCategoryPointerEnter(id:string){if(!isTouch.value){openedByHover=true;openCategory(id)}}
 function onCategoryClick(id:string){
  if(openedByHover&&openCategoryId.value===id&&flyoutOpen.value){openedByHover=false;return}
@@ -105,11 +120,11 @@ function onCategoryKeydown(event:KeyboardEvent,id:string,index:number){
   event.preventDefault();const nextIndex=event.key==='ArrowDown'?(index+1)%categories.length:(index-1+categories.length)%categories.length
   const next=categories[nextIndex];if(next){openCategory(next.id);nextTick(()=>categoryButtons.get(next.id)?.focus())}
  }else if(event.key==='ArrowRight'||event.key==='Enter'||event.key===' '){
-  event.preventDefault();openedByHover=false;openCategory(id);nextTick(()=>navRoot.value?.querySelector<HTMLElement>('[data-feature-first="true"]')?.focus())
+  event.preventDefault();openedByHover=false;openCategory(id);nextTick(()=>document.querySelector<HTMLElement>('.feature-flyout [data-feature-first="true"]')?.focus())
  }else if(event.key==='Escape'){event.preventDefault();flyoutOpen.value=false}
 }
 function onFlyoutKeydown(event:KeyboardEvent){
- const items=Array.from(navRoot.value?.querySelectorAll<HTMLElement>('[role="menuitem"]')??[])
+ const items=Array.from(document.querySelectorAll<HTMLElement>('.feature-flyout [role="menuitem"]'))
  const current=items.indexOf(document.activeElement as HTMLElement)
  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
   event.preventDefault();const next=event.key==='ArrowDown'?(current+1+items.length)%items.length:(current-1+items.length)%items.length;items[next]?.focus()
