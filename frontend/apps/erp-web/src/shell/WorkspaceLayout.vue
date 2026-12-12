@@ -55,7 +55,7 @@ function onMenuPointerLeave(event:PointerEvent){
  // Given 导航弹层通过 Teleport 挂载到 body，When 指针从触发区移入任一关联弹层，Then 不应误判为离开导航。
  if(event.pointerType==='touch')return
  const next=event.relatedTarget
- if(next instanceof Element && next.closest('.collapsed-category-popover, .feature-flyout, .ztx-sidebar'))return
+ if(next instanceof Element && next.closest('.collapsed-category-popover, .feature-flyout'))return
  scheduleClose()
 }
 function clearAccountCloseTimer(){if(accountCloseTimer)clearTimeout(accountCloseTimer);accountCloseTimer=undefined}
