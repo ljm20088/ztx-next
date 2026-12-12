@@ -75,7 +75,10 @@ describe('FilterBuilder', () => {
     // When 搜索并选择供应商。
     await wrapper.get('[aria-label="筛选值"]').setValue('供应商')
     await flushPromises()
-    await wrapper.get('[role="option"]').trigger('click')
+    const option = document.body.querySelector('[role="option"]')
+    expect(option).not.toBeNull()
+    option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     // Then 条件值保存供应商 ID。
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
     expect((emitted.children[0] as FilterGroup).children[0]).toMatchObject({ value: 'supplier-1' })
