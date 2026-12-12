@@ -27,9 +27,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
 
-  await page.getByLabel('供应商').fill(supplierName)
+  await page.getByLabel('供应商', { exact: true }).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
-  await page.getByLabel('采购日期').fill('2026-12-02')
+  await page.getByLabel('采购日期', { exact: true }).fill('2026-12-02')
   await page.getByLabel('币种').fill('USD')
   await page.getByRole('option', { name: 'USD' }).click()
 
@@ -66,8 +66,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 已保存的采购订单，When 浏览器重新打开，Then API 数据应恢复到表单。
   await page.reload()
-  await expect(page.getByLabel('供应商')).toHaveValue(supplierName)
-  await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
+  await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
 
   // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
   for (let index = 0; index < 21; index++) {
@@ -110,7 +110,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 列表已完成 Metadata 和首屏数据加载，When Metadata 配置的快速搜索字段显示，Then 各字段独立呈现。
   await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
-  await expect(page.getByLabel('状态')).toBeVisible()
+  await expect(page.getByLabel('状态', { exact: true })).toBeVisible()
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateFilterRequest = page.waitForRequest(request => {
     const url = new URL(request.url())
@@ -251,12 +251,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 列表中的目标采购订单，When 打开并返回列表，Then 搜索与筛选状态由工作区恢复。
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
-  await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   await page.goBack()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toBeVisible()
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
-  await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-02')
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
 
   // Given 重新打开的草稿单据，When 另一个请求先更新版本，Then 当前表单保存必须提示乐观锁冲突。
   const beforeConflict = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
@@ -277,14 +277,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     },
   })
   expect(concurrent.ok()).toBeTruthy()
-  await page.getByLabel('采购日期').fill('2026-12-03')
+  await page.getByLabel('采购日期', { exact: true }).fill('2026-12-03')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('这张采购订单已被其他用户修改。请重新加载最新版本后再继续。')).toBeVisible()
   await page.getByRole('button', { name: '重新加载最新版本' }).click()
-  await expect(page.getByLabel('采购日期')).toHaveValue('2026-12-04')
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-04')
 
   // Given 已重新加载服务端最新版本，When 再次修改并保存，Then 新版本应成功持久化。
-  await page.getByLabel('采购日期').fill('2026-12-05')
+  await page.getByLabel('采购日期', { exact: true }).fill('2026-12-05')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   const updated = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
