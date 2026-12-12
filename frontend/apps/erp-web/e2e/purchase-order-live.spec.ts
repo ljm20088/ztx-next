@@ -116,6 +116,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
   )).toBeLessThan(2)
   expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
+  // Given 搜索框使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
+  await page.getByLabel('搜索列表字段').focus()
+  await expect.poll(() => page.getByLabel('搜索列表字段').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
 
   // Given 搜索目标供应商，When 提交快速搜索，Then 只返回该供应商的采购订单。
   const searchResponse = page.waitForResponse(response =>
