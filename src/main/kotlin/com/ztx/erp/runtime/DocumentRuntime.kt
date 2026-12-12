@@ -187,7 +187,7 @@ class DocumentRuntime(
             "sortDirection 只能是 asc 或 desc"
         }
         val definition = metadata.get(doctype)
-        val allowedFilterFields = definition.filterFields.toSet()
+        val allowedFilterFields = (definition.filterFields + definition.quickFilterFields).toSet()
         val allowedSearchFields = definition.searchFields.toSet()
         val allowedSortFields = definition.sortFields.toSet()
         query.filterField?.let { require(it in allowedFilterFields) { "不允许筛选字段：$it" } }
@@ -226,7 +226,7 @@ class DocumentRuntime(
             }
             "condition" -> {
                 val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
-                val allowed = definition.filterFields.toSet()
+                val allowed = (definition.filterFields + definition.quickFilterFields).toSet()
                 require(fieldName in allowed) { "不允许筛选字段：$fieldName" }
                 val field = definition.field(fieldName)
                 val type = field?.type ?: "Text"
