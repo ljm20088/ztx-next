@@ -150,6 +150,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
       filters.includes('order_date') && filters.includes('2026-12-01')
   }, { timeout: 10_000 })
+  const dateFilterResponsePromise = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    const filters = url.searchParams.get('filters') ?? ''
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      filters.includes('order_date') && filters.includes('2026-12-01')
+  }, { timeout: 10_000 })
   // Given 日期快速搜索控件已显示，When 用户输入日期并按 Enter，Then 通过公开 v-model 事件立即触发服务端查询。
   await dateQuickInput.fill('2026-12-01')
   await dateQuickInput.press('Enter')
@@ -157,8 +164,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const dateQuery = new URL(observedDateRequest.url()).searchParams
   expect(dateQuery.get('filters')).toContain('"field":"order_date"')
   expect(dateQuery.get('filters')).toContain('"value":"2026-12-01"')
-  const dateFilterResponse = await page.waitForResponse(response =>
-    response.url() === observedDateRequest.url() && response.request().method() === 'GET')
+  const dateFilterResponse = await dateFilterResponsePromise
   const dateFilterResult = await dateFilterResponse.json() as { total: number }
   expect(dateFilterResult.total, '日期筛选应只命中本测试创建的 21 张订单').toBe(21)
   await expect(page.locator('footer').getByText(/共 21 条/)).toBeVisible()
