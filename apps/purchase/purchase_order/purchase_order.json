@@ -105,11 +105,15 @@
         "total_amount",
         "modified_at"
       ],
-      "search": [
-        "name",
-        "supplier",
-        "status"
-      ],
+      "search": {
+        "enabled": true,
+        "defaultField": "name",
+        "fields": [
+          "name",
+          "supplier",
+          "status"
+        ]
+      },
       "defaultSort": {
         "field": "modified_at",
         "direction": "desc"
