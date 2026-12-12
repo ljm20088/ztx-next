@@ -271,7 +271,6 @@ onUnmounted(() => {
           :model-value="searchField"
           :options="searchFieldOptions"
           aria-label="搜索字段范围"
-          class="shrink-0"
           @update:model-value="searchField = $event; searchNow()"
         />
         <span class="relative flex min-w-0 flex-1 items-center">
@@ -283,12 +282,8 @@ onUnmounted(() => {
         </span>
       </label>
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <ZPopover v-model:open="filtersOpen" align="start" side="bottom">
-          <template #trigger>
-            <ZIconButton label="筛选" :disabled="busy" has-popup="dialog" :expanded="filtersOpen">
-              <Filter :size="16" />
-            </ZIconButton>
-          </template>
+        <ZPopover v-model:open="filtersOpen" label="筛选" :disabled="busy" align="start" side="bottom">
+          <template #trigger><Filter :size="16" /></template>
           <template v-if="definition">
             <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
@@ -303,12 +298,8 @@ onUnmounted(() => {
         <ZIconButton label="刷新" :disabled="busy" @click="load">
           <RefreshCw :size="16" />
         </ZIconButton>
-        <ZDropdownMenu v-model:open="exportOpen" align="end">
-          <template #trigger>
-            <ZIconButton label="导出" :disabled="busy || !rows.length" has-popup="menu" :expanded="exportOpen">
-              <Download :size="16" />
-            </ZIconButton>
-          </template>
+        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end">
+          <template #trigger><Download :size="16" /></template>
           <ZButton v-if="selectedRows.length" class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="exportRows(selectedRows, 'selected')">
             导出已选记录（{{ selectedRows.length }}）
           </ZButton>
@@ -316,12 +307,8 @@ onUnmounted(() => {
             导出当前页
           </ZButton>
         </ZDropdownMenu>
-        <ZDropdownMenu v-model:open="moreOpen" align="end">
-          <template #trigger>
-            <ZIconButton label="更多" :disabled="busy" has-popup="menu" :expanded="moreOpen">
-              <MoreHorizontal :size="17" />
-            </ZIconButton>
-          </template>
+        <ZDropdownMenu v-model:open="moreOpen" label="更多" :disabled="busy" align="end">
+          <template #trigger><MoreHorizontal :size="17" /></template>
           <ZButton class="w-full justify-start" variant="ghost" size="sm" role="menuitem" @click="clearQuery()">
             清除查询条件
           </ZButton>
