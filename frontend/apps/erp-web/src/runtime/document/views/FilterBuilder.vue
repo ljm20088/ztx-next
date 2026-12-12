@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ZButton, ZInput, ZLinkSelect, type ZLinkOption } from '@ztx/ui'
+import { ZButton, ZInput, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
 import type { RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
@@ -144,22 +144,14 @@ watch(
   <div class="min-w-0" :class="depth ? 'ml-3 rounded-ztx-sm border border-ztx-border bg-ztx-surface p-2' : ''" role="group" :aria-label="depth ? '嵌套筛选条件组' : '筛选条件组'">
     <div v-if="!isRoot" class="mb-2 flex items-center gap-2">
       <span class="text-ztx-caption text-ztx-muted">组内条件</span>
-      <select :value="modelValue.logic" class="h-ztx-control rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2 text-ztx-caption focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15" aria-label="条件组逻辑" @change="updateGroup({ logic: ($event.target as HTMLSelectElement).value as 'and' | 'or' })">
-        <option value="and">且（AND）</option><option value="or">或（OR）</option>
-      </select>
+      <ZSelect :model-value="modelValue.logic" :options="[{ value: 'and', label: '且（AND）' }, { value: 'or', label: '或（OR）' }]" aria-label="条件组逻辑" @update:model-value="updateGroup({ logic: $event as 'and' | 'or' })" />
     </div>
     <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 flex-wrap items-start gap-2">
       <template v-if="node.type === 'condition'">
-        <select :value="node.field" class="h-ztx-control min-w-28 flex-1 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2 text-ztx-caption focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15" aria-label="筛选字段" @change="changeField(index, ($event.target as HTMLSelectElement).value)">
-          <option v-for="field in fields.filter(item => item.type !== 'table')" :key="field.name" :value="field.name">{{ field.label || field.name }}</option>
-        </select>
-        <select :value="node.operator" class="h-ztx-control min-w-28 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2 text-ztx-caption focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15" aria-label="筛选操作符" @change="patchCondition(index, { operator: ($event.target as HTMLSelectElement).value })">
-          <option v-for="option in operators(fieldFor(node))" :key="option.value" :value="option.value">{{ option.label }}</option>
-        </select>
+        <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" @update:model-value="changeField(index, $event)" />
+        <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" @update:model-value="patchCondition(index, { operator: $event })" />
         <template v-if="!['is_set', 'is_not_set'].includes(node.operator)">
-          <select v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :value="String(node.value ?? '')" class="h-ztx-control min-w-28 flex-1 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2 text-ztx-caption focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15" aria-label="筛选值" @change="updateValue(index, ($event.target as HTMLSelectElement).value)">
-            <option value="">请选择</option><option v-for="option in fieldFor(node)?.options ?? []" :key="option" :value="option">{{ option }}</option>
-          </select>
+          <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')" :options="[{ value: '', label: '请选择' }, ...(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))]" aria-label="筛选值" @update:model-value="updateValue(index, $event)" />
           <ZLinkSelect
             v-else-if="fieldFor(node)?.type === 'link'"
             :model-value="String(node.value ?? '')"
