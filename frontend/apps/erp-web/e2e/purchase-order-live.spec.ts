@@ -32,7 +32,6 @@ async function chooseZSelect(page: import('@playwright/test').Page, label: strin
 }
 
 test('真实 API：浏览器创建、保存、重新打开并查询采购订单', async ({ page, request }) => {
-  page.on('console', message => { if (message.text().includes('[ZTX_DIAG]')) console.log(message.text()) })
   const suffix = Date.now().toString()
   const supplierName = 'Live UI Supplier ' + suffix
   const itemName = 'Live UI Item ' + suffix
