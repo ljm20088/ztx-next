@@ -1,3 +1,5 @@
+export { default as ZPopover } from './components/ZPopover.vue'
+export { default as ZDropdownMenu } from './components/ZDropdownMenu.vue'
 export { default as ZSelect } from './components/ZSelect.vue'
 export type { ZSelectOption } from './components/ZSelect.vue'
 export { default as ZButton } from './components/ZButton.vue'
