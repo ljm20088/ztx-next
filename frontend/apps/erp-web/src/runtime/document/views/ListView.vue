@@ -3,7 +3,7 @@ import { computed, h, onActivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
-import { Download, Filter, MoreHorizontal, Plus, RefreshCw } from 'lucide-vue-next'
+import { Download, Filter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
@@ -27,6 +27,11 @@ const sortDirection = ref<'asc' | 'desc'>('desc')
 type SortingState = Array<{ id: string; desc: boolean }>
 const sorting = computed<SortingState>(() => sortField.value ? [{ id: sortField.value, desc: sortDirection.value === 'desc' }] : [])
 const filtersValid = computed(() => filters.value.children.every(isFilterComplete))
+function countFilterConditions(group: FilterGroup): number {
+  return group.children.reduce((count, node) =>
+    count + (node.type === 'condition' ? 1 : countFilterConditions(node)), 0)
+}
+const activeFilterCount = computed(() => quickFilterConditions.value.length + countFilterConditions(filters.value))
 const quickFilterConditions = computed(() => (definition.value?.list.quickFilters ?? []).flatMap(item => {
   const value = quickFilterValues.value[item.field]?.trim()
   if (!value) return []
@@ -219,6 +224,13 @@ function clearFilters() {
   filtersOpen.value = false
   searchNow()
 }
+function clearAllFilters() {
+  filters.value = { type: 'group', logic: 'and', children: [] }
+  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
+  quickLinkLabels.value = {}
+  filtersOpen.value = false
+  searchNow()
+}
 function clearQuery() {
   clearQuickFilters()
   filters.value = { type: 'group', logic: 'and', children: [] }
@@ -305,8 +317,15 @@ onUnmounted(() => {
       </div>
       <div v-else class="min-w-0 flex-1" />
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" :disabled="busy" align="end" side="bottom">
-          <template #trigger><Filter :size="16" /></template>
+        <div class="inline-flex h-[30px] items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
+          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[360px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" :disabled="busy" align="end" side="bottom">
+          <template #trigger>
+            <span class="inline-flex h-[28px] items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
+              <Filter :size="14" />
+              <span>过滤</span>
+              <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-[10px] leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
+            </span>
+          </template>
           <template v-if="definition">
             <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
@@ -317,7 +336,11 @@ onUnmounted(() => {
               </div>
             </div>
           </template>
-        </ZPopover>
+          </ZPopover>
+          <button v-if="activeFilterCount" type="button" aria-label="清除所有筛选条件" title="清除所有筛选条件" class="grid size-7 place-items-center border-l border-ztx-border text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none" :disabled="busy" @click="clearAllFilters">
+            <X :size="14" />
+          </button>
+        </div>
         <ZIconButton label="刷新" :disabled="busy" @click="load">
           <RefreshCw :size="16" />
         </ZIconButton>
