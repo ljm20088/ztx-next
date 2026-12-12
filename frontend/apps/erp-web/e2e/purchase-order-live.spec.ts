@@ -110,7 +110,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 列表已完成 Metadata 和首屏数据加载，When Metadata 配置的快速搜索字段显示，Then 各字段独立呈现。
   await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
-  await expect(page.getByRole('button', { name: '状态', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateFilterRequest = page.waitForRequest(request => {
     const url = new URL(request.url())
