@@ -115,7 +115,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const scopeRequest = page.waitForRequest(request => {
     const url = new URL(request.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      url.searchParams.get('search') === null
+      url.searchParams.get('search') === null &&
+      url.searchParams.get('searchFields') === 'name,supplier,status'
   })
   await page.getByLabel('搜索字段范围').click()
   await page.getByRole('option', { name: '全部字段', exact: true }).click()
