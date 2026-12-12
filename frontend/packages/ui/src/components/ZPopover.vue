@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-withDefaults(defineProps<{ label: string; disabled?: boolean; align?: 'start' | 'center' | 'end'; side?: 'top' | 'right' | 'bottom' | 'left'; sideOffset?: number }>(), {
+withDefaults(defineProps<{ label: string; contentLabel?: string; disabled?: boolean; align?: 'start' | 'center' | 'end'; side?: 'top' | 'right' | 'bottom' | 'left'; sideOffset?: number }>(), {
   disabled: false,
   align: 'start',
   side: 'bottom',
@@ -18,7 +18,7 @@ const open = defineModel<boolean>('open', { default: false })
     </PopoverTrigger>
     <PopoverPortal>
       <PopoverContent
-        :aria-label="label"
+        :aria-label="contentLabel ?? label"
         :align="align"
         :side="side"
         :side-offset="sideOffset"
