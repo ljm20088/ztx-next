@@ -12,7 +12,7 @@ withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   valueChange: [value: string]
-  input: [event: Event]
+  input: [value: string]
   enter: []
 }>()
 
@@ -23,7 +23,7 @@ function handleInput(event: Event) {
   lastEmittedValue = value
   emit('update:modelValue', value)
   emit('valueChange', value)
-  emit('input', event)
+  emit('input', value)
 }
 
 function handleChange(event: Event) {
