@@ -144,14 +144,14 @@ watch(
   <div class="min-w-0" :class="depth ? 'ml-3 rounded-ztx-sm border border-ztx-border bg-ztx-surface p-2' : ''" role="group" :aria-label="depth ? '嵌套筛选条件组' : '筛选条件组'">
     <div v-if="!isRoot" class="mb-2 flex items-center gap-2">
       <span class="text-ztx-caption text-ztx-muted">组内条件</span>
-      <ZSelect :model-value="modelValue.logic" :options="[{ value: 'and', label: '且（AND）' }, { value: 'or', label: '或（OR）' }]" aria-label="条件组逻辑" trigger-class="min-w-28" @update:model-value="updateGroup({ logic: $event as 'and' | 'or' })" />
+      <ZSelect :model-value="modelValue.logic" :options="[{ value: 'and', label: '且（AND）' }, { value: 'or', label: '或（OR）' }]" aria-label="条件组逻辑" trigger-class="min-w-28" @update:modelValue="updateGroup({ logic: $event as 'and' | 'or' })" />
     </div>
     <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 flex-wrap items-start gap-2">
       <template v-if="node.type === 'condition'">
-        <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" trigger-class="min-w-28 flex-1" @update:model-value="changeField(index, $event)" />
-        <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" trigger-class="min-w-28" @update:model-value="patchCondition(index, { operator: $event })" />
+        <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" trigger-class="min-w-28 flex-1" @update:modelValue="changeField(index, $event)" />
+        <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" trigger-class="min-w-28" @update:modelValue="patchCondition(index, { operator: $event })" />
         <template v-if="!['is_set', 'is_not_set'].includes(node.operator)">
-          <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')"  :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-28 flex-1" @update:model-value="updateValue(index, $event)" />
+          <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')"  :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-28 flex-1" @update:modelValue="updateValue(index, $event)" />
           <ZLinkSelect
             v-else-if="fieldFor(node)?.type === 'link'"
             :model-value="String(node.value ?? '')"
@@ -161,14 +161,14 @@ watch(
             class="min-w-32 flex-[2]"
             aria-label="筛选值"
             placeholder="搜索并选择关联记录"
-            @update:model-value="updateValue(index, $event)"
+            @update:modelValue="updateValue(index, $event)"
             @search="searchLink(index, fieldFor(node)?.target ?? '', $event)"
             @select="selectLink(index, $event)"
           />
-          <ZInput v-else :model-value="String(node.value ?? '')" :type="valueInputType(fieldFor(node))" :step="valueInputType(fieldFor(node)) === 'number' ? 'any' : undefined" class="min-w-32 flex-[2]" aria-label="筛选值" placeholder="输入筛选值" @update:model-value="updateValue(index, $event)" />
+          <ZInput v-else :model-value="String(node.value ?? '')" :type="valueInputType(fieldFor(node))" :step="valueInputType(fieldFor(node)) === 'number' ? 'any' : undefined" class="min-w-32 flex-[2]" aria-label="筛选值" placeholder="输入筛选值" @update:modelValue="updateValue(index, $event)" />
         </template>
       </template>
-      <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:model-value="updateNode(index, $event)" />
+      <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:modelValue="updateNode(index, $event)" />
       <ZButton variant="ghost" size="sm" aria-label="删除条件" @click="removeNode(index)">删除</ZButton>
     </div>
     <div class="flex flex-wrap items-center gap-2">
