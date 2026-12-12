@@ -14,7 +14,7 @@ describe('ZInput', () => {
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['ZTX ERP'])
     expect(wrapper.emitted('valueChange')?.[0]).toEqual(['ZTX ERP'])
     await input.trigger('change')
-    expect(wrapper.emitted('value-change')).toHaveLength(1)
+    expect(wrapper.emitted('valueChange')).toHaveLength(1)
     await input.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('enter')).toEqual([[]])
     expect(wrapper.attributes('aria-invalid')).toBe('true')
