@@ -135,29 +135,24 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
+  const dateQuickInput = page.locator('input[aria-label="采购日期"]')
+  // Given 快速搜索日期控件已显示，When 聚焦输入框，Then 必须使用 ZTX 主题焦点样式而非浏览器默认黑色轮廓。
+  await expectZtxFocus(dateQuickInput)
+  await dateQuickInput.blur()
+  await mkdir('artifacts/frontend-visual-captures', { recursive: true })
+  await dateQuickInput.focus()
+  await dateQuickInput.screenshot({ path: 'artifacts/frontend-visual-captures/quick-search-date-focused.png' })
+  await dateQuickInput.blur()
+  // Given 日期快速搜索为空，When 用户输入日期并按 Enter，Then 浏览器应真实发出结构化服务端查询请求。
   const dateFilterRequest = page.waitForRequest(request => {
     const url = new URL(request.url())
     const filters = url.searchParams.get('filters') ?? ''
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
       filters.includes('order_date') && filters.includes('2026-12-01')
-  }, { timeout: 5_000 }).catch(() => null)
-  const dateQuickInput = page.locator('input[aria-label="采购日期"]')
+  }, { timeout: 10_000 })
   await dateQuickInput.fill('2026-12-01')
-  await dateQuickInput.blur()
-  const callbackResult = await dateQuickInput.evaluate(element => {
-    const component = (element as HTMLInputElement & { __vueParentComponent?: { vnode?: { props?: Record<string, unknown> } } }).__vueParentComponent
-    const handler = component?.vnode?.props?.onValueChange
-    if (typeof handler === 'function') handler('2026-12-01')
-    else if (Array.isArray(handler)) handler.forEach(callback => typeof callback === 'function' && callback('2026-12-01'))
-    return { handlerType: typeof handler, inputValue: element.value }
-  })
-  console.log('日期快速搜索回调诊断：', callbackResult)
   await dateQuickInput.press('Enter')
   const observedDateRequest = await dateFilterRequest
-  if (!observedDateRequest) {
-    console.log('未观察到日期快速搜索请求，当前列表请求：', observedListRequests)
-    throw new Error('日期快速搜索没有向服务端发送包含 order_date 的 filters 请求')
-  }
   const dateQuery = new URL(observedDateRequest.url()).searchParams
   expect(dateQuery.get('filters')).toContain('"field":"order_date"')
   expect(dateQuery.get('filters')).toContain('"value":"2026-12-01"')
