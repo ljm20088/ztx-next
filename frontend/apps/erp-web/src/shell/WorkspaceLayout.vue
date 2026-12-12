@@ -10,7 +10,7 @@ const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&rout
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
 const navCollapsed=ref(localStorage.getItem('ztx-nav-collapsed')==='true'),collapsedMenuOpen=ref(false)
-const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),collapsedMenuLeft=ref(56)
+const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
@@ -51,6 +51,17 @@ function setCategoryButton(id:string,element:HTMLButtonElement|null){if(element)
 function setModuleButton(id:string,element:HTMLButtonElement|null){if(element)moduleButtons.set(id,element);else moduleButtons.delete(id)}
 function clearCloseTimer(){if(closeTimer)clearTimeout(closeTimer);closeTimer=undefined}
 function scheduleClose(){clearCloseTimer();closeTimer=setTimeout(()=>{flyoutOpen.value=false;collapsedMenuOpen.value=false;openedByHover=false},220)}
+function onGlobalMenuPointerMove(event:PointerEvent){
+ if(!collapsedMenuOpen.value&&!flyoutOpen.value)return
+ const target=event.target
+ if(target instanceof Element && target.closest('.module-entry, .collapsed-category-popover, .feature-flyout')){
+  clearCloseTimer()
+  return
+ }
+ scheduleClose()
+}
+onMounted(()=>document.addEventListener('pointermove',onGlobalMenuPointerMove))
+onBeforeUnmount(()=>document.removeEventListener('pointermove',onGlobalMenuPointerMove))
 function onMenuPointerLeave(event:PointerEvent){
  // Given 导航弹层通过 Teleport 挂载到 body，When 指针从触发区移入任一关联弹层，Then 不应误判为离开导航。
  if(event.pointerType==='touch')return
@@ -102,8 +113,8 @@ function openCategory(id:string){
   const row=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect()
   const menuRect=collapsedMenuRef.value?.getBoundingClientRect()
   const preferredLeft=navCollapsed.value?(menuRect?.right??collapsedMenuLeft.value+206)-1:rootRect.right-1
-  const panelWidth=252
-  flyoutLeft.value=Math.max(8,Math.min(preferredLeft,window.innerWidth-panelWidth-8))
+  flyoutLeft.value=Math.max(8,preferredLeft)
+  flyoutWidth.value=Math.max(120,Math.min(252,window.innerWidth-flyoutLeft.value-8))
   flyoutTop.value=Math.max(12,Math.min(row.top,window.innerHeight-220))
  })
 }
@@ -329,7 +340,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
           <div
             v-if="flyoutOpen && activeCategory"
             class="feature-flyout fixed z-[var(--ztx-layer-navigation)] max-h-[calc(100vh-24px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
-            :style="{ top: flyoutTop + 'px', left: flyoutLeft + 'px' }"
+            :style="{ top: flyoutTop + 'px', left: flyoutLeft + 'px', width: flyoutWidth + 'px' }"
             role="menu"
             :aria-label="activeCategory.label + '功能菜单'"
             @pointerenter="clearCloseTimer"
