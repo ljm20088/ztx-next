@@ -10,7 +10,7 @@ const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&rout
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
 const navCollapsed=ref(localStorage.getItem('ztx-nav-collapsed')==='true'),collapsedMenuOpen=ref(false)
-const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120)
+const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
@@ -76,14 +76,13 @@ function onModulePointerEnter(id:string){
  void nextTick(()=>{
   const trigger=moduleButtons.get(id)?.getBoundingClientRect(),root=navRoot.value,menuElement=collapsedMenuRef.value
   if(!trigger||!root||!menuElement)return
-  // Given 弹窗顶部显示模块名称，When 用户从模块图标向右移动，Then 第一个二级菜单项应与图标垂直对齐。
+  // 导航弹层挂载到 body，使用视口坐标，避免被工作区 overflow 和主内容层裁剪。
   const menuRect=menuElement.getBoundingClientRect()
   const firstItem=menuElement.querySelector<HTMLElement>('.category-entry')
-  const firstItemOffset=firstItem?firstItem.getBoundingClientRect().top-menuRect.top:0
-  const rootRect=root.getBoundingClientRect()
-  const preferredTop=trigger.top-rootRect.top-firstItemOffset
-  const menuHeight=menuRect.height
-  collapsedMenuTop.value=Math.max(8,Math.min(preferredTop,root.clientHeight-menuHeight-8))
+  const firstItemOffset=firstItem?firstItem.getBoundingClientRect().top-menuRect.top:42
+  const preferredTop=trigger.top-firstItemOffset
+  collapsedMenuTop.value=Math.max(8,Math.min(preferredTop,window.innerHeight-menuRect.height-8))
+  collapsedMenuLeft.value=root.getBoundingClientRect().right-8
  })
 }
 function onModuleClick(id:string,event:MouseEvent){
@@ -92,7 +91,7 @@ function onModuleClick(id:string,event:MouseEvent){
  selectModule(id)
 }
 function toggleNavigation(){navCollapsed.value=!navCollapsed.value;collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false;clearCloseTimer()}
-function openCategory(id:string){clearCloseTimer();openCategoryId.value=id;flyoutOpen.value=true;nextTick(()=>{const button=categoryButtons.get(id),root=navRoot.value;if(button&&root){const row=button.getBoundingClientRect(),panel=root.getBoundingClientRect();flyoutTop.value=Math.max(12,Math.min(row.top-panel.top,root.clientHeight-180))}})}
+function openCategory(id:string){clearCloseTimer();openCategoryId.value=id;flyoutOpen.value=true;nextTick(()=>{const button=categoryButtons.get(id),root=navRoot.value;if(button&&root){const row=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect();flyoutTop.value=Math.max(12,Math.min(row.top,window.innerHeight-220));flyoutLeft.value=navCollapsed.value?collapsedMenuLeft.value+206-8:rootRect.right-1}})}
 function onCategoryPointerEnter(id:string){if(!isTouch.value){openedByHover=true;openCategory(id)}}
 function onCategoryClick(id:string){
  if(openedByHover&&openCategoryId.value===id&&flyoutOpen.value){openedByHover=false;return}
@@ -269,11 +268,12 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             </div>
           </div>
         </nav>
+        <Teleport to="body">
         <div
           v-if="navCollapsed && collapsedMenuOpen"
           ref="collapsedMenuRef"
-          class="collapsed-category-popover absolute left-[calc(100%-var(--ztx-popover-overlap))] z-[25] flex w-ztx-collapsed-menu flex-col gap-0.5 rounded-r-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]"
-          :style="{ top: collapsedMenuTop + 'px' }"
+          class="collapsed-category-popover fixed z-[var(--ztx-layer-navigation)] flex w-ztx-collapsed-menu flex-col gap-0.5 rounded-r-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]"
+          :style="{ top: collapsedMenuTop + 'px', left: collapsedMenuLeft + 'px' }"
           :aria-label="activeModule.label + '二级菜单'"
           @pointerenter="clearCloseTimer"
           @pointerleave="onMenuPointerLeave"
@@ -295,6 +295,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             <ZChevronRight :size="15" />
           </button>
         </div>
+        </Teleport>
         <div class="rail-footer flex items-center justify-start gap-2.5 border-t border-ztx-border px-3.5 py-3 text-ztx-caption" :class="{ 'justify-center px-1.5 py-2.5': navCollapsed }">
           <span class="environment-dot size-[7px] shrink-0 rounded-full bg-ztx-success-indicator shadow-[0_0_0_3px_rgba(108,148,110,0.12)]" />
           <span class="environment-label" :class="{ hidden: navCollapsed }">演示环境</span>
@@ -308,11 +309,12 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             <ZChevronRight :size="17" :class="{ 'rotate-180': !navCollapsed }" />
           </button>
         </div>
+        <Teleport to="body">
         <Transition name="flyout">
           <div
             v-if="flyoutOpen && activeCategory"
-            class="feature-flyout absolute z-30 max-h-[calc(100vh-110px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
-            :style="{ top: flyoutTop + 'px', left: navCollapsed ? 'calc(var(--ztx-sidebar-collapsed-width-active) + var(--ztx-collapsed-menu-width) - var(--ztx-popover-overlap))' : 'calc(100% - 1px)' }"
+            class="feature-flyout fixed z-[var(--ztx-layer-navigation)] max-h-[calc(100vh-24px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
+            :style="{ top: flyoutTop + 'px', left: flyoutLeft + 'px' }"
             role="menu"
             :aria-label="activeCategory.label + '功能菜单'"
             @pointerenter="clearCloseTimer"
@@ -333,6 +335,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             </button>
           </div>
         </Transition>
+        </Teleport>
       </aside>
       <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-[26px] pt-4 max-[1050px]:px-[18px] max-[720px]:px-3 max-[720px]:pt-3">
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
