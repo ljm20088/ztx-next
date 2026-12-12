@@ -44,6 +44,7 @@ export interface RuntimeDefinition {
     filters: string[]
     sort: string[]
     search: string[]
+    defaultSearchField?: string
   }
   form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[]; statusLabels: Record<string, string> }
 }
@@ -161,7 +162,16 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
       columnOptions,
       filters: fieldNames(list.filters, listColumns),
       sort: fieldNames(list.sort, listColumns),
-      search: fieldNames(list.search, listColumns),
+      search: fieldNames(
+        list.search && typeof list.search === 'object' && !Array.isArray(list.search)
+          ? (list.search as Record<string, unknown>).fields
+          : list.search,
+        listColumns,
+      ),
+      defaultSearchField: list.search && typeof list.search === 'object' && !Array.isArray(list.search) &&
+        typeof (list.search as Record<string, unknown>).defaultField === 'string'
+        ? String((list.search as Record<string, unknown>).defaultField)
+        : undefined,
     },
     form: {
       fields: formFields,
