@@ -103,7 +103,7 @@ function onKeydown(event: KeyboardEvent) {
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
       :placeholder="placeholder"
-      class="h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:bg-ztx-surface-soft"
+      class="ztx-link-select-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus:outline-none disabled:bg-ztx-surface-soft"
       :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
       @input="onInput"
       @focus="onFocus"
@@ -122,7 +122,7 @@ function onKeydown(event: KeyboardEvent) {
     <div
       v-if="open"
       :id="listId"
-      class="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
+      class="absolute left-0 right-0 top-full z-[1010] mt-1 max-h-56 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
       role="listbox"
       aria-label="关联选项"
     >
@@ -146,3 +146,12 @@ function onKeydown(event: KeyboardEvent) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.ztx-link-select-input:focus,
+.ztx-link-select-input:focus-visible {
+  outline: none !important;
+  border-color: var(--ztx-primary) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent) !important;
+}
+</style>
