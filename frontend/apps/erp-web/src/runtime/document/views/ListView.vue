@@ -123,7 +123,7 @@ async function load() {
       if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
 
     }
-    console.debug('[ZTX_DIAG] ListView before documentClient.list', { requestedDoctype, requestedPage, quickFilterValues: quickFilterValues.value, combinedFilters: combinedFilters.value })
+    console.debug('[ZTX_DIAG] ListView before documentClient.list', JSON.stringify({ requestedDoctype, requestedPage, quickFilterValues: quickFilterValues.value, combinedFilters: combinedFilters.value }))
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
       pageSize,
@@ -154,7 +154,7 @@ function searchNow() {
 }
 function setQuickFilter(field: string, value: string) {
   quickFilterValues.value = { ...quickFilterValues.value, [field]: value }
-  console.debug('[ZTX_DIAG] setQuickFilter', { field, value, quickFilterValues: quickFilterValues.value, combinedFilters: combinedFilters.value })
+  console.debug('[ZTX_DIAG] setQuickFilter', JSON.stringify({ field, value, quickFilterValues: quickFilterValues.value, combinedFilters: combinedFilters.value }))
   if (!value.trim()) {
     searchNow()
     return
