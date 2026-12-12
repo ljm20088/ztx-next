@@ -18,6 +18,7 @@ const open = defineModel<boolean>('open', { default: false })
     </PopoverTrigger>
     <PopoverPortal>
       <PopoverContent
+        role="dialog"
         :aria-label="contentLabel ?? label"
         :align="align"
         :side="side"
