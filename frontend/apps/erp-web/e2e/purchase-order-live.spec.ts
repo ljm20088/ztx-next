@@ -144,6 +144,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
   await dateQuickInput.fill('2026-12-01')
   await dateQuickInput.blur()
+  const callbackResult = await dateQuickInput.evaluate(element => {
+    const component = (element as HTMLInputElement & { __vueParentComponent?: { vnode?: { props?: Record<string, unknown> } } }).__vueParentComponent
+    const handler = component?.vnode?.props?.onValueChange
+    if (typeof handler === 'function') handler('2026-12-01')
+    else if (Array.isArray(handler)) handler.forEach(callback => typeof callback === 'function' && callback('2026-12-01'))
+    return { handlerType: typeof handler, inputValue: element.value }
+  })
+  console.log('日期快速搜索回调诊断：', callbackResult)
   await dateQuickInput.press('Enter')
   const observedDateRequest = await dateFilterRequest
   if (!observedDateRequest) {
