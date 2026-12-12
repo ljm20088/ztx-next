@@ -10,7 +10,14 @@ async function expectZtxFocus(input: Locator) {
     return {
       outlineStyle: computed.outlineStyle,
       borderColor: computed.borderTopColor,
-      primaryColor: getComputedStyle(document.documentElement).getPropertyValue('--ztx-primary').trim(),
+      primaryColor: (() => {
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--ztx-primary)'
+        document.body.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+      })(),
       boxShadow: computed.boxShadow,
     }
   })
@@ -128,15 +135,20 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
-  const dateFilterResponse = page.waitForResponse(response => {
-    const url = new URL(response.url())
+  const dateFilterRequest = page.waitForRequest(request => {
+    const url = new URL(request.url())
     const filters = url.searchParams.get('filters') ?? ''
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
       filters.includes('order_date') && filters.includes('2026-12-01')
-  })
+  }, { timeout: 5_000 }).catch(() => null)
   await page.locator('input[aria-label="采购日期"]').fill('2026-12-01')
   await page.locator('input[aria-label="采购日期"]').press('Enter')
-  const dateQuery = new URL((await dateFilterResponse).url()).searchParams
+  const observedDateRequest = await dateFilterRequest
+  if (!observedDateRequest) {
+    console.log('未观察到日期快速搜索请求，当前列表请求：', observedListRequests)
+    throw new Error('日期快速搜索没有向服务端发送包含 order_date 的 filters 请求')
+  }
+  const dateQuery = new URL(observedDateRequest.url()).searchParams
   expect(dateQuery.get('filters')).toContain('"field":"order_date"')
   expect(dateQuery.get('filters')).toContain('"value":"2026-12-01"')
   await expect(page.getByText('共 21 条')).toBeVisible()
