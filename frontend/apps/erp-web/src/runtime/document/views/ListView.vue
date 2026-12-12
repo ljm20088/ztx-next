@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, h, onActivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZPopover, ZSelect } from '@ztx/ui'
@@ -152,17 +152,6 @@ function clearSearch() {
   search.value = ''
   searchNow()
 }
-function onDocumentPointerDown(event: PointerEvent) {
-  if (moreOpen.value && !(event.target as Element).closest('[data-list-more]')) moreOpen.value = false
-  if (exportOpen.value && !(event.target as Element).closest('[data-list-export]')) exportOpen.value = false
-}
-function onDocumentKeyDown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    filtersOpen.value = false
-    moreOpen.value = false
-    exportOpen.value = false
-  }
-}
 function previousPage() {
   if (page.value > 1) {
     page.value--
@@ -252,14 +241,8 @@ watch(search, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(searchNow, 300)
 })
-onMounted(() => {
-  document.addEventListener('pointerdown', onDocumentPointerDown)
-  document.addEventListener('keydown', onDocumentKeyDown)
-})
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
-  document.removeEventListener('pointerdown', onDocumentPointerDown)
-  document.removeEventListener('keydown', onDocumentKeyDown)
 })
 </script>
 
