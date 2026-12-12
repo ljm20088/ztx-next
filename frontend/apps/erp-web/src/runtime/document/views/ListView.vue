@@ -32,7 +32,7 @@ const quickFilterConditions = computed(() => (definition.value?.list.quickFilter
   if (!value) return []
   const field = definition.value?.fields.find(candidate => candidate.name === item.field)
   if (!field) return []
-  return [{ type: 'condition' as const, field: item.field, operator: field.type === 'Text' ? 'contains' : 'eq', value }]
+  return [{ type: 'condition' as const, field: item.field, operator: field.type === 'input' ? 'contains' : 'eq', value }]
 }))
 const combinedFilters = computed<FilterGroup>(() => ({
   type: 'group',
@@ -266,7 +266,7 @@ onUnmounted(() => {
       <div v-if="definition?.list.quickFilters.length" class="flex min-w-0 flex-1 items-center gap-2">
         <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-0 shrink" :style="{ width: (item.width ?? 190) + 'px' }">
           <ZLinkSelect
-            v-if="definition.fields.find(field => field.name === item.field)?.type === 'Link'"
+            v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
             :model-value="quickFilterValues[item.field] ?? ''"
             :display-value="quickLinkLabels[item.field] ?? ''"
             :options="quickLinkOptions[item.field] ?? []"
@@ -277,7 +277,7 @@ onUnmounted(() => {
             @select="quickLinkLabels[item.field] = $event.label"
           />
           <ZSelect
-            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'Select'"
+            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'select'"
             :model-value="quickFilterValues[item.field] ?? ''"
             :options="[{ value: '', label: item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
@@ -287,7 +287,7 @@ onUnmounted(() => {
           <ZInput
             v-else
             v-model="quickFilterValues[item.field]"
-            :type="definition.fields.find(field => field.name === item.field)?.type === 'Date' ? 'date' : ['Money', 'Quantity', 'Decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
+            :type="definition.fields.find(field => field.name === item.field)?.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
             :step="['Money', 'Quantity', 'Decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
