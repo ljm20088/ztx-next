@@ -145,6 +145,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 同一供应商有两张日期不同的订单，When 构建嵌套 AND/OR 条件，Then 只命中满足两个 AND 条件的目标订单。
   await page.getByRole('button', { name: '筛选' }).click()
+  await expect(page.getByRole('dialog', { name: '筛选条件' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '+ 添加条件组' })).toHaveCount(0)
+  await page.getByRole('button', { name: '高级条件' }).click()
   const rootFilterGroup = page.getByRole('group', { name: '筛选条件组' })
   await rootFilterGroup.getByRole('button', { name: '+ 添加条件组', exact: true }).last().click()
   const nestedGroups = page.getByRole('group', { name: '嵌套筛选条件组' })
