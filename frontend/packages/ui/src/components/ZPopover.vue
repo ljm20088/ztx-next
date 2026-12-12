@@ -5,7 +5,6 @@ withDefaults(defineProps<{ align?: 'start' | 'center' | 'end'; side?: 'top' | 'r
   side: 'bottom',
   sideOffset: 8,
 })
-const props = defineProps
 const open = defineModel<boolean>('open', { default: false })
 </script>
 
