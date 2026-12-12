@@ -19,7 +19,7 @@ const open = defineModel<boolean>('open', { default: false })
       <DropdownMenuContent
         :align="align"
         :side-offset="sideOffset"
-        class="z-50 min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        class="z-[var(--ztx-layer-popover)] min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <slot />
       </DropdownMenuContent>
