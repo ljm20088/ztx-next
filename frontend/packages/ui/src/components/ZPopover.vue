@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-withDefaults(defineProps<{ label: string; contentLabel?: string; disabled?: boolean; align?: 'start' | 'center' | 'end'; side?: 'top' | 'right' | 'bottom' | 'left'; sideOffset?: number }>(), {
+withDefaults(defineProps<{ label: string; contentLabel?: string; disabled?: boolean; align?: 'start' | 'center' | 'end'; side?: 'top' | 'right' | 'bottom' | 'left'; sideOffset?: number; contentClass?: string }>(), {
   disabled: false,
   align: 'start',
   side: 'bottom',
@@ -22,7 +22,7 @@ const open = defineModel<boolean>('open', { default: false })
         :align="align"
         :side="side"
         :side-offset="sideOffset"
-        class="z-[var(--ztx-layer-popover)] flex max-h-[min(70vh,42rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+         :class="['z-[var(--ztx-layer-popover)] flex max-h-[min(70vh,42rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none', contentClass]"
       >
         <slot />
       </PopoverContent>
