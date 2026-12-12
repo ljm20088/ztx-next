@@ -1,7 +1,23 @@
 import { mkdir } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
+
+async function expectZtxFocus(input: Locator) {
+  await input.focus()
+  const style = await input.evaluate(element => {
+    const computed = getComputedStyle(element)
+    return {
+      outlineStyle: computed.outlineStyle,
+      borderColor: computed.borderTopColor,
+      primaryColor: getComputedStyle(document.documentElement).getPropertyValue('--ztx-primary').trim(),
+      boxShadow: computed.boxShadow,
+    }
+  })
+  expect(style.outlineStyle).toBe('none')
+  expect(style.borderColor).toBe(style.primaryColor)
+  expect(style.boxShadow).not.toBe('none')
+}
 
 async function chooseZSelect(page: import('@playwright/test').Page, label: string, index: number, option: string) {
   await page.getByLabel(label).nth(index).click()
@@ -112,15 +128,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
-  const dateFilterRequest = page.waitForRequest(request => {
-    const url = new URL(request.url())
+  const dateFilterResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    const filters = url.searchParams.get('filters') ?? ''
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
-      (url.searchParams.get('filters') ?? '').includes('order_date') &&
-      (url.searchParams.get('filters') ?? '').includes('2026-12-01')
+      filters.includes('order_date') && filters.includes('2026-12-01')
   })
   await page.locator('input[aria-label="采购日期"]').fill('2026-12-01')
   await page.locator('input[aria-label="采购日期"]').press('Enter')
-  const dateQuery = new URL((await dateFilterRequest).url()).searchParams
+  const dateQuery = new URL((await dateFilterResponse).url()).searchParams
   expect(dateQuery.get('filters')).toContain('"field":"order_date"')
   expect(dateQuery.get('filters')).toContain('"value":"2026-12-01"')
   await expect(page.getByText('共 21 条')).toBeVisible()
@@ -167,9 +183,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   })
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await refreshResponse
-  // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 不出现浏览器默认黑色轮廓。
-  await page.locator('input[aria-label="采购日期"]').focus()
-  await expect.poll(() => page.locator('input[aria-label="采购日期"]').evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
+  // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 使用主题色边框和柔和焦点环，不出现浏览器默认黑色轮廓。
+  const quickDateInput = page.locator('input[aria-label="采购日期"]')
+  await expectZtxFocus(quickDateInput)
+  await quickDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/quick-search-date-focused.png' })
 
   // Given 用户选择供应商，When 提交 Link 快速搜索，Then 服务端查询使用关联记录 ID。
   await page.locator('input[aria-label="采购日期"]').fill('')
@@ -233,6 +250,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选字段', 2, '采购日期')
   await chooseZSelect(page, '筛选操作符', 2, '等于')
   await page.getByLabel('筛选值').nth(2).fill('2026-12-02')
+  // Given 高级筛选的日期值由 ZInput 渲染，When 聚焦，Then 焦点样式与快速搜索保持一致。
+  await expectZtxFocus(page.getByLabel('筛选值').nth(2))
+  await page.getByLabel('筛选值').nth(2).screenshot({ path: 'artifacts/frontend-visual-captures/filter-date-focused.png' })
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')
