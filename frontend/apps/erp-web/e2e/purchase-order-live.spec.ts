@@ -169,7 +169,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 快速搜索字段与右侧操作组已呈现，When 查看工具栏，Then 顺序严格为筛选、刷新、导出、更多、新建。
   const searchBounds = await page.locator('input[aria-label="采购日期"]').boundingBox()
-  const filterBounds = await page.getByRole('button', { name: '筛选' }).boundingBox()
+  const filterBounds = await page.getByRole('button', { name: '筛选', exact: true }).boundingBox()
   expect(searchBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
   expect(Math.abs(
@@ -238,7 +238,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(secondOrderResponse.ok()).toBeTruthy()
 
   // Given 同一供应商有两张日期不同的订单，When 构建嵌套 AND/OR 条件，Then 只命中满足两个 AND 条件的目标订单。
-  await page.getByRole('button', { name: '筛选' }).click()
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
   const filterDialog = page.getByRole('dialog', { name: '筛选条件' })
   await expect(filterDialog).toBeVisible()
   const dialogBounds = await filterDialog.boundingBox()
@@ -246,7 +246,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   await page.keyboard.press('Escape')
   await expect(filterDialog).not.toBeVisible()
-  await page.getByRole('button', { name: '筛选' }).click()
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
   await expect(filterDialog).toBeVisible()
   await expect(page.getByRole('button', { name: '+ 添加条件组' })).toHaveCount(0)
   await page.getByRole('button', { name: '高级条件' }).click()
@@ -280,7 +280,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByText('共 1 条')).toBeVisible()
   await expect(page.getByText('状态：Draft')).toHaveCount(0)
   // Given 快速搜索和高级筛选共生效五条条件，When 查看筛选按钮，Then 显示统一条件数量并提供一键清除。
-  const filterButton = page.getByRole('button', { name: '筛选' })
+  const filterButton = page.getByRole('button', { name: '筛选', exact: true })
   await expect(filterButton).toContainText('5')
   const clearAllResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -343,7 +343,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 列表仍保留快速搜索与已应用筛选，When 清除筛选，Then 只清空筛选条件而保留快速搜索。
   await page.goBack()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
-  await page.getByRole('button', { name: '筛选' }).click()
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByText('共 2 条')).toBeVisible()
