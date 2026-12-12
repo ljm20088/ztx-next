@@ -5,26 +5,24 @@ import { ChevronDown } from 'lucide-vue-next'
 
 export type ZSelectOption = { value: string; label: string; disabled?: boolean }
 const props = withDefaults(defineProps<{
-  modelValue?: string
   options: ZSelectOption[]
   placeholder?: string
   disabled?: boolean
   ariaLabel?: string
   triggerClass?: string
 }>(), {
-  modelValue: '',
   placeholder: '请选择',
   disabled: false,
   ariaLabel: '选择',
 })
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const model = defineModel<string>({ default: '' })
 const open = ref(false)
 const selectedLabel = computed(() =>
-  props.options.find(option => option.value === props.modelValue)?.label ?? props.placeholder,
+  props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
 function choose(option: ZSelectOption) {
   if (option.disabled) return
-  emit('update:modelValue', option.value)
+  model.value = option.value
   open.value = false
 }
 </script>
@@ -58,7 +56,7 @@ function choose(option: ZSelectOption) {
           :key="option.value"
           type="button"
           role="option"
-          :aria-selected="modelValue === option.value"
+          :aria-selected="model === option.value"
           :disabled="option.disabled"
           class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none hover:bg-ztx-surface-warm focus:bg-ztx-surface-warm focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
           @click="choose(option)"
