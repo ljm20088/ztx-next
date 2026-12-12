@@ -20,12 +20,12 @@ const props = withDefaults(defineProps<{
   disabled: false,
   ariaLabel: '选择',
 })
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
-const selectedLabel = computed(() => props.options.find(option => option.value === props.modelValue)?.label ?? props.placeholder)
+const model = defineModel<string>({ default: '' })
+const selectedLabel = computed(() => props.options.find(option => option.value === model.value)?.label ?? props.placeholder)
 </script>
 
 <template>
-  <SelectRoot :model-value="props.modelValue" :disabled="disabled" @update:model-value="emit('update:modelValue', $event)">
+  <SelectRoot v-model="model" :disabled="disabled">
     <SelectTrigger
       :aria-label="ariaLabel"
       :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
