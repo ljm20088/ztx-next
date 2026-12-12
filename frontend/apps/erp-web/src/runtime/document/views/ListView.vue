@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, h, onActivated, ref, watch } from 'vue'
+import { computed, h, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZIconButton } from '@ztx/ui'
-import { Download, Filter, MoreHorizontal, Plus, RefreshCw } from 'lucide-vue-next'
+import { ZButton, ZDataGrid, ZIconButton, ZInput } from '@ztx/ui'
+import { Download, Filter, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
@@ -19,7 +19,7 @@ const page = ref(1)
 const pageSize = 20
 const total = ref(0)
 const search = ref('')
-const filters = ref<FilterGroup>({ type: 'group', logic: 'or', children: [] })
+const filters = ref<FilterGroup>({ type: 'group', logic: 'and', children: [] })
 const sortField = ref('')
 const sortDirection = ref<'asc' | 'desc'>('desc')
 type SortingState = Array<{ id: string; desc: boolean }>
@@ -36,6 +36,8 @@ const selectedCount = ref(0)
 const selectedRows = ref<DocumentRecord[]>([])
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
+const filterAnchor = ref<HTMLElement | null>(null)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 let loadGeneration = 0
 const doctype = computed(() => String(route.params.doctype ?? ''))
 const gridStorageKey = computed(() => `ztx:list-layout:${localStorage.getItem('ztx-current-user-id') ?? 'local'}:${doctype.value}`)
@@ -129,8 +131,24 @@ async function load() {
 }
 
 function searchNow() {
+  if (searchTimer) clearTimeout(searchTimer)
   page.value = 1
   void load()
+}
+function clearSearch() {
+  if (!search.value) return
+  search.value = ''
+  searchNow()
+}
+function onDocumentPointerDown(event: PointerEvent) {
+  if (filtersOpen.value && !filterAnchor.value?.contains(event.target as Node)) filtersOpen.value = false
+  if (moreOpen.value && !(event.target as Element).closest('[data-list-more]')) moreOpen.value = false
+}
+function onDocumentKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    filtersOpen.value = false
+    moreOpen.value = false
+  }
 }
 function previousPage() {
   if (page.value > 1) {
@@ -171,13 +189,13 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
   URL.revokeObjectURL(url)
 }
 function clearFilters() {
-  filters.value = { type: 'group', logic: 'or', children: [] }
+  filters.value = { type: 'group', logic: 'and', children: [] }
   filtersOpen.value = false
   searchNow()
 }
 function clearQuery() {
   search.value = ''
-  filters.value = { type: 'group', logic: 'or', children: [] }
+  filters.value = { type: 'group', logic: 'and', children: [] }
   sortField.value = ''
   sortDirection.value = 'desc'
   filtersOpen.value = false
@@ -213,18 +231,31 @@ watch(doctype, () => {
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
 onActivated(() => { void load() })
+watch(search, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(searchNow, 300)
+})
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointerDown)
+  document.addEventListener('keydown', onDocumentKeyDown)
+})
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  document.removeEventListener('keydown', onDocumentKeyDown)
+})
 </script>
 
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-nowrap items-center gap-2">
-      <div class="flex min-w-0 flex-1 items-center gap-2">
-        <label class="min-w-0 max-w-72 flex-1">
-          <span class="sr-only">搜索列表</span>
-          <input v-model="search" class="h-8 w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text"
-            placeholder="搜索列表字段" aria-label="搜索列表字段" @keyup.enter="searchNow">
-        </label>
-      </div>
+      <label class="relative flex min-w-0 max-w-80 flex-1 items-center">
+        <Search :size="16" class="pointer-events-none absolute left-2.5 text-ztx-muted" aria-hidden="true" />
+        <ZInput v-model="search" class="pl-8 pr-8" placeholder="搜索列表字段" aria-label="搜索列表字段" @keydown.enter.prevent="searchNow" />
+        <button v-if="search" type="button" class="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded text-ztx-muted hover:bg-ztx-surface-raised hover:text-ztx-text" aria-label="清空搜索" @click="clearSearch">
+          <X :size="14" />
+        </button>
+      </label>
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
         <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
           <Plus :size="16" /> 新建
@@ -235,7 +266,7 @@ onActivated(() => { void load() })
         <ZIconButton label="导出当前页" :disabled="busy || !rows.length" @click="exportRows(rows, 'page')">
           <Download :size="16" />
         </ZIconButton>
-        <div class="relative">
+        <div class="relative" data-list-more>
           <ZIconButton label="更多" :disabled="busy" has-popup="menu" :expanded="moreOpen" @click="moreOpen = !moreOpen">
             <MoreHorizontal :size="17" />
           </ZIconButton>
@@ -248,24 +279,25 @@ onActivated(() => { void load() })
             </ZButton>
           </div>
         </div>
-        <ZIconButton label="筛选" :disabled="busy" :expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
-          <Filter :size="16" />
-        </ZIconButton>
+        <div ref="filterAnchor" class="relative">
+          <ZIconButton label="筛选" :disabled="busy" has-popup="dialog" :expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+            <Filter :size="16" />
+          </ZIconButton>
+          <div v-if="filtersOpen && definition" class="absolute right-0 top-full z-30 mt-2 flex w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 shadow-xl" role="dialog" aria-label="筛选条件">
+            <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
+            <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
+              <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
+              <div class="ml-auto flex justify-end gap-2">
+                <ZButton variant="secondary" size="sm" @click="clearFilters">清除筛选</ZButton>
+                <ZButton size="sm" :disabled="busy || !filtersValid" @click="applyFilters">应用筛选</ZButton>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </header>
 
     <p v-if="error" class="rounded-ztx-sm border border-ztx-danger/30 bg-ztx-danger/5 px-3 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ error }}</p>
-
-    <div v-if="filtersOpen && definition" class="flex flex-col gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
-      <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
-        <div class="ml-auto flex justify-end gap-2">
-          <ZButton variant="secondary" size="sm" @click="clearFilters">清除筛选</ZButton>
-          <ZButton size="sm" :disabled="busy || !filtersValid" @click="applyFilters">应用筛选</ZButton>
-        </div>
-      </div>
-    </div>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
       :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
