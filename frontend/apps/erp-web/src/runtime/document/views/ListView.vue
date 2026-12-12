@@ -318,7 +318,7 @@ onUnmounted(() => {
       <div v-else class="min-w-0 flex-1" />
       <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
         <div class="inline-flex h-[30px] items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
-          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[360px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" :disabled="busy" align="end" side="bottom">
+          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[360px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
           <template #trigger>
             <span class="inline-flex h-[28px] items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
               <Filter :size="14" />
