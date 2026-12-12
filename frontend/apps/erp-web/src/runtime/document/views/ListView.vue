@@ -274,6 +274,8 @@ function goToPage(target: number) {
 }
 watch(doctype, () => {
   definition.value = null
+  filters.value = { type: 'group', logic: 'and', children: [] }
+  appliedFilters.value = { type: 'group', logic: 'and', children: [] }
   quickFilterValues.value = {}
   quickLinkOptions.value = {}
   quickLinkLabels.value = {}
