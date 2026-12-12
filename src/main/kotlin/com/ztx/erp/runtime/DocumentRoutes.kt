@@ -51,6 +51,7 @@ fun registerDocumentRoutes(
                 filterValue = context.queryParam("filterValue").firstOrNull(),
                 sortField = context.queryParam("sortField").firstOrNull(),
                 sortDirection = context.queryParam("sortDirection").firstOrNull() ?: "desc",
+                searchFields = context.queryParam("searchFields").firstOrNull()?.split(",")?.filter { it.isNotBlank() } ?: emptyList(),
                 filters = context.queryParam("filters").firstOrNull()?.let { JsonObject(it) },
             )
             documentRuntime
