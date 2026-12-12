@@ -105,6 +105,11 @@
         "total_amount",
         "modified_at"
       ],
+      "quickFilters": [
+        { "field": "supplier", "width": 220 },
+        { "field": "order_date", "width": 160 },
+        { "field": "status", "width": 150 }
+      ],
       "search": {
         "defaultField": "name",
         "fields": [
