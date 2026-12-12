@@ -101,12 +101,17 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   page.on('request', request => {
     if (request.url().includes('/api/v1/documents/purchase_order')) observedListRequests.push(request.url())
   })
+  const initialListResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('search') === null
+  })
   await page.goto('/developer/lists/purchase_order')
-  // Given 列表异步加载 Metadata，When 搜索字段选择器显示默认字段，Then 再开始搜索交互。
+  await initialListResponse
+  // Given 列表已完成 Metadata 和首屏数据加载，When 搜索字段选择器显示默认字段，Then 再开始搜索交互。
   await expect(page.getByLabel('搜索字段范围')).toContainText('单据编号')
   // 每次重试都用独立后缀筛选本轮 21 条数据，避免上次失败尝试留下的数据污染分页断言。
   const paginationSearch = 'List Page Supplier ' + suffix
-  await expect(page.getByText(/共 \d+ 条/)).toBeVisible()
   const scopeRequest = page.waitForRequest(request => {
     const url = new URL(request.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
