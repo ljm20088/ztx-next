@@ -5,7 +5,7 @@ defineProps<{text:string}>()
 <template>
   <TooltipProvider :delay-duration="350">
     <TooltipRoot><TooltipTrigger as-child><slot /></TooltipTrigger>
-      <TooltipPortal><TooltipContent class="z-[100] rounded-[4px] border border-ztx-border-strong bg-ztx-tooltip px-2 py-[5px] text-ztx-caption text-white shadow-ztx-tooltip" :side-offset="6">{{ text }}<TooltipArrow class="fill-ztx-tooltip" /></TooltipContent></TooltipPortal>
+      <TooltipPortal><TooltipContent class="z-[var(--ztx-layer-popover)] rounded-[4px] border border-ztx-border-strong bg-ztx-tooltip px-2 py-[5px] text-ztx-caption text-white shadow-ztx-tooltip" :side-offset="6">{{ text }}<TooltipArrow class="fill-ztx-tooltip" /></TooltipContent></TooltipPortal>
     </TooltipRoot>
   </TooltipProvider>
 </template>
