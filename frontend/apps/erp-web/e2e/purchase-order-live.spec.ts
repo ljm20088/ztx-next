@@ -497,31 +497,36 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await refreshWithQuery
 
-  // Given 当前页有两条符合条件的采购订单，When 选中其中一条并导出已选记录，Then CSV 只能包含表头和这一条记录。
+  // Given 当前页有两条符合条件的采购订单，When 选中其中一条并导出已选记录，Then XLSX 工作簿只能包含表头和这一条记录。
   await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
   await page.getByRole('button', { name: '导出', exact: true }).click()
   const selectedExport = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: /导出已选记录（1）/ }).click()
   const selectedDownload = await selectedExport
-  expect(selectedDownload.suggestedFilename()).toBe('purchase_order-selected.csv')
-  const selectedCsv = await readFile((await selectedDownload.path())!, 'utf8')
-  expect(selectedCsv.split(/\r?\n/).filter(Boolean)).toHaveLength(2)
-  expect(selectedCsv).toContain(supplierName)
+  expect(selectedDownload.suggestedFilename()).toBe('purchase_order-selected.xlsx')
+  const selectedXlsx = await readFile((await selectedDownload.path())!)
+  const selectedWorkbook = selectedXlsx.toString('utf8')
+  expect(selectedXlsx.toString('hex', 0, 4)).toBe('504b0304')
+  expect(selectedWorkbook).toContain('xl/worksheets/sheet1.xml')
+  expect(selectedWorkbook.match(/<row r=/g)).toHaveLength(2)
+  expect(selectedWorkbook).toContain(supplierName)
 
-  // Given 已选记录导出完成，When 导出当前页，Then CSV 应包含当前页两条记录而非仅选中行。
+  // Given 已选记录导出完成，When 导出当前页，Then XLSX 工作簿应包含当前页两条记录而非仅选中行。
   await page.getByRole('button', { name: '导出', exact: true }).click()
   const pageExport = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: '导出当前页' }).click()
   const pageDownload = await pageExport
-  expect(pageDownload.suggestedFilename()).toBe('purchase_order-page.csv')
-  const pageCsv = await readFile((await pageDownload.path())!, 'utf8')
-  expect(pageCsv.split(/\r?\n/).filter(Boolean)).toHaveLength(3)
-  expect(pageCsv.match(new RegExp(supplierName, 'g'))).toHaveLength(2)
+  expect(pageDownload.suggestedFilename()).toBe('purchase_order-page.xlsx')
+  const pageXlsx = await readFile((await pageDownload.path())!)
+  const pageWorkbook = pageXlsx.toString('utf8')
+  expect(pageXlsx.toString('hex', 0, 4)).toBe('504b0304')
+  expect(pageWorkbook.match(/<row r=/g)).toHaveLength(3)
+  expect(pageWorkbook.match(new RegExp(supplierName, 'g'))).toHaveLength(2)
 
-  // Given 更多菜单已打开，When 点击页面左上角菜单外的空白区域，Then 菜单应关闭。
+  // Given 更多菜单已打开，When 点击列表底部记录统计区域，Then 菜单应因外部点击而关闭。
   await page.getByRole('button', { name: '更多', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toBeVisible()
-  await page.mouse.click(8, 8)
+  await page.locator('footer').last().getByText(/^共 \\d+ 条/).click()
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toHaveCount(0)
 
   // Given 快速搜索、筛选和排序均已设置，When 选择更多菜单中的清除查询条件，Then 所有查询条件清空并回到第一页。
