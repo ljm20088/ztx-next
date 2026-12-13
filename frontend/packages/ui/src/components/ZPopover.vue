@@ -8,6 +8,7 @@ withDefaults(defineProps<{ label: string; contentLabel?: string; disabled?: bool
 })
 const open = defineModel<boolean>('open', { default: false })
 
+// body Teleport 中的子级浮层属于当前交互上下文，不应被识别为外部点击。
 function onInteractOutside(event: Event) {
   const originalEvent = (event as CustomEvent<{ originalEvent?: Event }>).detail?.originalEvent
   const target = originalEvent?.target
