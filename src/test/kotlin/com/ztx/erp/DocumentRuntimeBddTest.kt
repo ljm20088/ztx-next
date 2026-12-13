@@ -609,6 +609,35 @@ class DocumentRuntimeBddTest {
         assertTrue(failure.message!!.contains("views.list.quickFilters"))
     }
 
+    // 场景：不支持快速搜索的字段类型必须在元数据注册阶段拒绝
+    @Test
+    fun `Table 字段不能声明为快速搜索字段`() {
+        // Given：父 DocType 将子表字段错误地声明为快速搜索字段。
+        val parent = JsonObject()
+            .put("doctype", "Unsupported Quick Filter")
+            .put("name", "unsupported_quick_filter")
+            .put("table", "test.unsupported_quick_filter")
+            .put("fields", JsonArray().add(
+                JsonObject().put("name", "lines").put("type", "Table").put("target", "line"),
+            ))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("lines"))
+                .put("quickFilters", JsonArray().add(JsonObject().put("field", "lines")))))
+        val child = JsonObject()
+            .put("doctype", "Unsupported Quick Filter Line")
+            .put("name", "line")
+            .put("isChild", true)
+            .put("table", "test.unsupported_quick_filter_line")
+            .put("fields", JsonArray().add(JsonObject().put("name", "description").put("type", "Text")))
+
+        // When / Then：元数据注册应拒绝 Table 快速搜索，并定位到 quickFilters 配置。
+        val failure = assertThrows(MetadataException::class.java) {
+            MetadataRegistry.fromAll(listOf(parent, child))
+        }
+        assertTrue(failure.message!!.contains("Table 字段不能用于快速搜索"))
+        assertTrue(failure.message!!.contains("views.list.quickFilters"))
+    }
+
     // 场景：快速搜索的展示配置由 Metadata 原样提供给前端
     @Test
     fun `快速搜索标签占位符和宽度应保留在原始元数据中`() {
