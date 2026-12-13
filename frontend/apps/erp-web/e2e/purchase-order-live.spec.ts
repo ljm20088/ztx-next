@@ -265,6 +265,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   const filterDialog = page.locator('[role="dialog"][aria-label="筛选条件"]')
   await expect(filterDialog).toBeVisible()
+  // Given 基础筛选面板已打开，When 保存视觉证据，Then 可直接检查默认紧凑布局与按钮锚点。
+  await mkdir('artifacts/frontend-visual-captures', { recursive: true })
+  await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-basic.png', fullPage: true })
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
   expect(dialogBounds!.width).toBeLessThanOrEqual(360)
@@ -279,6 +282,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(filterDialog).toBeVisible()
   await expect(page.getByRole('button', { name: '+ 添加条件组' })).toHaveCount(0)
   await page.getByRole('button', { name: '高级条件' }).click()
+  // Given 用户展开高级条件，When 保存视觉证据，Then 可检查 AND/OR 条件组的实际布局。
+  await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
   await page.getByTestId('add-root-filter-group').click()
   const nestedGroups = page.getByRole('group', { name: '嵌套筛选条件组' })
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
