@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ZLinkSelect } from '@ztx/ui'
+
+afterEach(() => { document.body.innerHTML = '' })
 
 describe('ZLinkSelect', () => {
   // 场景：用户输入关键词并选择关联项时，控件应返回稳定 ID 而非显示文本。
@@ -14,7 +16,11 @@ describe('ZLinkSelect', () => {
     })
     await wrapper.find('input').setValue('供应商')
     expect(wrapper.emitted('search')?.[0]).toEqual(['供应商'])
-    await wrapper.get('[role="option"]').trigger('click')
+    await wrapper.get('input').trigger('focus')
+    const option = document.body.querySelector('[role="option"]')
+    expect(option).not.toBeNull()
+    option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['supplier-1'])
     expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ label: '供应商甲' })
   })

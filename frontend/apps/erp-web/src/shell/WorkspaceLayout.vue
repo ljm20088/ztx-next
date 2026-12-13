@@ -10,7 +10,7 @@ const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&rout
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
 const navCollapsed=ref(localStorage.getItem('ztx-nav-collapsed')==='true'),collapsedMenuOpen=ref(false)
-const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120)
+const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
@@ -51,9 +51,23 @@ function setCategoryButton(id:string,element:HTMLButtonElement|null){if(element)
 function setModuleButton(id:string,element:HTMLButtonElement|null){if(element)moduleButtons.set(id,element);else moduleButtons.delete(id)}
 function clearCloseTimer(){if(closeTimer)clearTimeout(closeTimer);closeTimer=undefined}
 function scheduleClose(){clearCloseTimer();closeTimer=setTimeout(()=>{flyoutOpen.value=false;collapsedMenuOpen.value=false;openedByHover=false},220)}
+function onGlobalMenuPointerMove(event:PointerEvent){
+ if(!collapsedMenuOpen.value&&!flyoutOpen.value)return
+ const target=event.target
+ if(target instanceof Element && target.closest('.module-entry, .collapsed-category-popover, .feature-flyout')){
+  clearCloseTimer()
+  return
+ }
+ scheduleClose()
+}
+onMounted(()=>document.addEventListener('pointermove',onGlobalMenuPointerMove))
+onBeforeUnmount(()=>document.removeEventListener('pointermove',onGlobalMenuPointerMove))
 function onMenuPointerLeave(event:PointerEvent){
- // Given 用户在菜单触发区或弹出菜单内移动指针，When 鼠标离开当前区域，Then 延迟关闭以便进入相邻菜单；触屏抬起不视为离开。
- if(event.pointerType!=='touch')scheduleClose()
+ // Given 导航弹层通过 Teleport 挂载到 body，When 指针从触发区移入任一关联弹层，Then 不应误判为离开导航。
+ if(event.pointerType==='touch')return
+ const next=event.relatedTarget
+ if(next instanceof Element && next.closest('.collapsed-category-popover, .feature-flyout'))return
+ scheduleClose()
 }
 function clearAccountCloseTimer(){if(accountCloseTimer)clearTimeout(accountCloseTimer);accountCloseTimer=undefined}
 function scheduleAccountClose(){clearAccountCloseTimer();accountCloseTimer=setTimeout(()=>{accountMenuOpen.value=false},220)}
@@ -76,14 +90,13 @@ function onModulePointerEnter(id:string){
  void nextTick(()=>{
   const trigger=moduleButtons.get(id)?.getBoundingClientRect(),root=navRoot.value,menuElement=collapsedMenuRef.value
   if(!trigger||!root||!menuElement)return
-  // Given 弹窗顶部显示模块名称，When 用户从模块图标向右移动，Then 第一个二级菜单项应与图标垂直对齐。
+  // 导航弹层挂载到 body，使用视口坐标，避免被工作区 overflow 和主内容层裁剪。
   const menuRect=menuElement.getBoundingClientRect()
   const firstItem=menuElement.querySelector<HTMLElement>('.category-entry')
-  const firstItemOffset=firstItem?firstItem.getBoundingClientRect().top-menuRect.top:0
-  const rootRect=root.getBoundingClientRect()
-  const preferredTop=trigger.top-rootRect.top-firstItemOffset
-  const menuHeight=menuRect.height
-  collapsedMenuTop.value=Math.max(8,Math.min(preferredTop,root.clientHeight-menuHeight-8))
+  const firstItemOffset=firstItem?firstItem.getBoundingClientRect().top-menuRect.top:42
+  const preferredTop=trigger.top-firstItemOffset
+  collapsedMenuTop.value=Math.max(8,Math.min(preferredTop,window.innerHeight-menuRect.height-8))
+  collapsedMenuLeft.value=Math.min(root.getBoundingClientRect().right-1,window.innerWidth-menuRect.width-8)
  })
 }
 function onModuleClick(id:string,event:MouseEvent){
@@ -92,7 +105,19 @@ function onModuleClick(id:string,event:MouseEvent){
  selectModule(id)
 }
 function toggleNavigation(){navCollapsed.value=!navCollapsed.value;collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false;clearCloseTimer()}
-function openCategory(id:string){clearCloseTimer();openCategoryId.value=id;flyoutOpen.value=true;nextTick(()=>{const button=categoryButtons.get(id),root=navRoot.value;if(button&&root){const row=button.getBoundingClientRect(),panel=root.getBoundingClientRect();flyoutTop.value=Math.max(12,Math.min(row.top-panel.top,root.clientHeight-180))}})}
+function openCategory(id:string){
+ clearCloseTimer();openCategoryId.value=id;flyoutOpen.value=true
+ nextTick(()=>{
+  const button=categoryButtons.get(id),root=navRoot.value
+  if(!button||!root)return
+  const row=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect()
+  const menuRect=collapsedMenuRef.value?.getBoundingClientRect()
+  const preferredLeft=navCollapsed.value?(menuRect?.right??collapsedMenuLeft.value+206)-1:rootRect.right-1
+  flyoutLeft.value=Math.max(8,preferredLeft)
+  flyoutWidth.value=Math.max(120,Math.min(252,window.innerWidth-flyoutLeft.value-8))
+  flyoutTop.value=Math.max(12,Math.min(row.top,window.innerHeight-220))
+ })
+}
 function onCategoryPointerEnter(id:string){if(!isTouch.value){openedByHover=true;openCategory(id)}}
 function onCategoryClick(id:string){
  if(openedByHover&&openCategoryId.value===id&&flyoutOpen.value){openedByHover=false;return}
@@ -106,11 +131,11 @@ function onCategoryKeydown(event:KeyboardEvent,id:string,index:number){
   event.preventDefault();const nextIndex=event.key==='ArrowDown'?(index+1)%categories.length:(index-1+categories.length)%categories.length
   const next=categories[nextIndex];if(next){openCategory(next.id);nextTick(()=>categoryButtons.get(next.id)?.focus())}
  }else if(event.key==='ArrowRight'||event.key==='Enter'||event.key===' '){
-  event.preventDefault();openedByHover=false;openCategory(id);nextTick(()=>navRoot.value?.querySelector<HTMLElement>('[data-feature-first="true"]')?.focus())
+  event.preventDefault();openedByHover=false;openCategory(id);nextTick(()=>document.querySelector<HTMLElement>('.feature-flyout [data-feature-first="true"]')?.focus())
  }else if(event.key==='Escape'){event.preventDefault();flyoutOpen.value=false}
 }
 function onFlyoutKeydown(event:KeyboardEvent){
- const items=Array.from(navRoot.value?.querySelectorAll<HTMLElement>('[role="menuitem"]')??[])
+ const items=Array.from(document.querySelectorAll<HTMLElement>('.feature-flyout [role="menuitem"]'))
  const current=items.indexOf(document.activeElement as HTMLElement)
  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
   event.preventDefault();const next=event.key==='ArrowDown'?(current+1+items.length)%items.length:(current-1+items.length)%items.length;items[next]?.focus()
@@ -156,7 +181,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
 </script>
 <template>
   <div class="ztx-shell h-screen overflow-hidden bg-ztx-page font-sans text-ztx-text">
-    <header class="workspace-header sticky top-0 z-30 flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3.5">
+    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3.5">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0 max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <div class="brand-mark grid size-[26px] place-items-center rounded-[6px] bg-ztx-primary text-ztx-on-primary">
           <ZCommand :size="18" :stroke-width="2.2" />
@@ -206,7 +231,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
           >
             <ZUserRound />
           </ZIconButton>
-          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+7px)] z-[80] w-56 rounded-ztx-md border border-ztx-border bg-ztx-surface p-[7px] shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单">
+          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+7px)] z-[var(--ztx-layer-popover)] w-56 rounded-ztx-md border border-ztx-border bg-ztx-surface p-[7px] shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单">
             <div class="account-menu-identity flex flex-col gap-[3px] border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
               <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? '尚未登录' }}</strong>
               <small class="text-ztx-caption text-ztx-muted">{{ account ? (account.kind === 'platform' ? '平台管理员' : '企业用户') : '账户' }}</small>
@@ -269,11 +294,12 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             </div>
           </div>
         </nav>
+        <Teleport to="body">
         <div
           v-if="navCollapsed && collapsedMenuOpen"
           ref="collapsedMenuRef"
-          class="collapsed-category-popover absolute left-[calc(100%-var(--ztx-popover-overlap))] z-[25] flex w-ztx-collapsed-menu flex-col gap-0.5 rounded-r-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]"
-          :style="{ top: collapsedMenuTop + 'px' }"
+          class="collapsed-category-popover fixed z-[var(--ztx-layer-navigation)] flex w-ztx-collapsed-menu flex-col gap-0.5 rounded-r-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]"
+          :style="{ top: collapsedMenuTop + 'px', left: collapsedMenuLeft + 'px' }"
           :aria-label="activeModule.label + '二级菜单'"
           @pointerenter="clearCloseTimer"
           @pointerleave="onMenuPointerLeave"
@@ -295,6 +321,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             <ZChevronRight :size="15" />
           </button>
         </div>
+        </Teleport>
         <div class="rail-footer flex items-center justify-start gap-2.5 border-t border-ztx-border px-3.5 py-3 text-ztx-caption" :class="{ 'justify-center px-1.5 py-2.5': navCollapsed }">
           <span class="environment-dot size-[7px] shrink-0 rounded-full bg-ztx-success-indicator shadow-[0_0_0_3px_rgba(108,148,110,0.12)]" />
           <span class="environment-label" :class="{ hidden: navCollapsed }">演示环境</span>
@@ -308,11 +335,12 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             <ZChevronRight :size="17" :class="{ 'rotate-180': !navCollapsed }" />
           </button>
         </div>
+        <Teleport to="body">
         <Transition name="flyout">
           <div
             v-if="flyoutOpen && activeCategory"
-            class="feature-flyout absolute z-30 max-h-[calc(100vh-110px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
-            :style="{ top: flyoutTop + 'px', left: navCollapsed ? 'calc(var(--ztx-sidebar-collapsed-width-active) + var(--ztx-collapsed-menu-width) - var(--ztx-popover-overlap))' : 'calc(100% - 1px)' }"
+            class="feature-flyout fixed z-[var(--ztx-layer-navigation)] max-h-[calc(100vh-24px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
+            :style="{ top: flyoutTop + 'px', left: flyoutLeft + 'px', width: flyoutWidth + 'px' }"
             role="menu"
             :aria-label="activeCategory.label + '功能菜单'"
             @pointerenter="clearCloseTimer"
@@ -333,6 +361,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
             </button>
           </div>
         </Transition>
+        </Teleport>
       </aside>
       <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-[26px] pt-4 max-[1050px]:px-[18px] max-[720px]:px-3 max-[720px]:pt-3">
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
@@ -343,7 +372,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
       </main>
     </div>
   </div>
-  <div v-if="errorFeedback.notice" class="fixed bottom-4 right-4 z-[100] w-[min(440px,calc(100vw-2rem))] rounded-ztx-md border border-ztx-danger/30 bg-ztx-surface p-3 shadow-[var(--ztx-shadow-popover)]" role="alert" aria-live="assertive">
+  <div v-if="errorFeedback.notice" class="fixed bottom-4 right-4 z-[var(--ztx-layer-toast)] w-[min(440px,calc(100vw-2rem))] rounded-ztx-md border border-ztx-danger/30 bg-ztx-surface p-3 shadow-[var(--ztx-shadow-popover)]" role="alert" aria-live="assertive">
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1">
         <strong class="text-ztx-body text-ztx-danger">{{ errorFeedback.notice.title }}</strong>

@@ -24,6 +24,13 @@ export interface RuntimeSection {
   fields: string[]
 }
 
+export interface RuntimeQuickFilter {
+  field: string
+  label?: string
+  placeholder?: string
+  width?: number
+}
+
 export interface RuntimeListColumn {
   field: string
   width?: number
@@ -44,6 +51,8 @@ export interface RuntimeDefinition {
     filters: string[]
     sort: string[]
     search: string[]
+    defaultSearchField?: string
+    quickFilters: RuntimeQuickFilter[]
   }
   form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[]; statusLabels: Record<string, string> }
 }
@@ -161,7 +170,27 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
       columnOptions,
       filters: fieldNames(list.filters, listColumns),
       sort: fieldNames(list.sort, listColumns),
-      search: fieldNames(list.search, listColumns),
+      search: fieldNames(
+        list.search && typeof list.search === 'object' && !Array.isArray(list.search)
+          ? (list.search as Record<string, unknown>).fields
+          : list.search,
+        listColumns,
+      ),
+      defaultSearchField: list.search && typeof list.search === 'object' && !Array.isArray(list.search) &&
+        typeof (list.search as Record<string, unknown>).defaultField === 'string'
+        ? String((list.search as Record<string, unknown>).defaultField)
+        : undefined,
+      quickFilters: Array.isArray(list.quickFilters) ? list.quickFilters.flatMap(item => {
+        if (!item || typeof item !== 'object') return []
+        const option = item as Record<string, unknown>
+        if (typeof option.field !== 'string') return []
+        return [{
+          field: option.field,
+          label: typeof option.label === 'string' ? option.label : undefined,
+          placeholder: typeof option.placeholder === 'string' ? option.placeholder : undefined,
+          width: typeof option.width === 'number' ? Math.max(120, Math.min(360, option.width)) : undefined,
+        }]
+      }) : [],
     },
     form: {
       fields: formFields,
