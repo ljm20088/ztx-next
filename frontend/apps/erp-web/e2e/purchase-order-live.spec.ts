@@ -268,6 +268,20 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await supplierFilterResponse
   await expect(page.getByText('共 1 条')).toBeVisible()
 
+  // Given 供应商 Link 快速搜索已生效，When 同时输入采购日期，Then 两个 Metadata 快速搜索条件以 AND 组合发送给服务端。
+  const multiFieldResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    const filters = url.searchParams.get('filters') ?? ''
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      filters.includes('"field":"supplier"') && filters.includes(supplier.id) &&
+      filters.includes('"field":"order_date"') && filters.includes('"value":"2026-12-02"')
+  })
+  await page.locator('input[aria-label="采购日期"]').fill('2026-12-02')
+  const multiFieldResult = await (await multiFieldResponse).json() as { total: number }
+  expect(multiFieldResult.total).toBe(1)
+  await expect(page.getByText('共 1 条')).toBeVisible()
+
   // Given 快速搜索已定位目标供应商，When 再创建同一供应商的另一张日期不同的订单，Then 复杂条件可以区分 AND 与 OR。
   const secondOrderResponse = await request.post(api + '/api/v1/documents/purchase_order', {
     data: {
