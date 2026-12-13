@@ -275,7 +275,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('button', { name: '+ 添加条件组' })).toHaveCount(0)
   await page.getByRole('button', { name: '高级条件' }).click()
   const rootFilterGroup = page.getByRole('group', { name: '筛选条件组', exact: true })
-  await rootFilterGroup.getByRole('button', { name: '+ 添加条件组', exact: true }).last().click()
+  await page.getByTestId('add-root-filter-group').click()
   const nestedGroups = page.getByRole('group', { name: '嵌套筛选条件组' })
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 0, '状态')
