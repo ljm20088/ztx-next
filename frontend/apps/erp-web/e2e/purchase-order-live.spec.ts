@@ -265,6 +265,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   const filterDialog = page.locator('[role="dialog"][aria-label="筛选条件"]')
   await expect(filterDialog).toBeVisible()
+  // Given 初次打开普通筛选面板，When 查看默认内容，Then 直接展示字段、操作符和值控件。
+  await expect(page.getByLabel('筛选字段')).toBeVisible()
+  await expect(page.getByLabel('筛选操作符')).toBeVisible()
+  await expect(page.getByLabel('筛选值')).toBeVisible()
   // Given 基础筛选面板已打开，When 保存视觉证据，Then 可直接检查默认紧凑布局与按钮锚点。
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-basic.png', fullPage: true })
@@ -285,6 +289,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 用户展开高级条件，When 保存视觉证据，Then 可检查 AND/OR 条件组的实际布局。
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
   await page.getByTestId('add-root-filter-group').click()
+  // Given 默认条件行仍为空，When 转入嵌套条件组验证，Then 删除未填写的占位条件，避免它影响实际查询。
+  await page.getByRole('button', { name: '删除条件' }).first().click()
   const nestedGroups = page.getByRole('group', { name: '嵌套筛选条件组' })
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 0, '状态')
