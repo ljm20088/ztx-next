@@ -521,8 +521,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 更多菜单已打开，When 点击菜单外的列表页脚，Then 菜单应关闭。
   await page.getByRole('button', { name: '更多', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toBeVisible()
-  await page.locator('footer').first().click({ position: { x: 8, y: 8 } })
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
 
   // Given 快速搜索、筛选和排序均已设置，When 选择更多菜单中的清除查询条件，Then 所有查询条件清空并回到第一页。
   await page.getByRole('button', { name: '更多', exact: true }).click()
