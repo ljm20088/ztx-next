@@ -169,6 +169,29 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given Playwright 失败重试可能保留上一次已提交的数据，When 按本测试日期查询，Then 至少应命中本轮创建的 21 张订单，并以 API 总数核对界面分页信息。
   expect(dateFilterResult.total, '日期筛选至少应命中本轮创建的 21 张订单').toBeGreaterThanOrEqual(21)
   await expect(page.locator('footer').getByText(new RegExp('共 ' + dateFilterResult.total + ' 条'))).toBeVisible()
+
+  // Given 日期快速搜索已应用，When 清空单个字段，Then 应立即发送不含该字段的查询并回到第一页。
+  const clearedDateResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('filters') === null &&
+      url.searchParams.get('page') === '1'
+  })
+  await dateQuickInput.fill('')
+  await clearedDateResponse
+
+  // Given 日期快速搜索已清空，When 输入值后不按 Enter，Then 防抖到期后仍应自动发起服务端查询。
+  const debouncedDateResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    const filters = url.searchParams.get('filters') ?? ''
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      filters.includes('"field":"order_date"') &&
+      filters.includes('"value":"2026-12-01"')
+  })
+  await dateQuickInput.fill('2026-12-01')
+  await debouncedDateResponse
   console.log('Observed purchase-order list requests:', observedListRequests)
   await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
