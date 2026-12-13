@@ -227,15 +227,17 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('menuitem', { name: /刷新/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码和快速搜索条件。
+  const viewport = page.viewportSize()
+  if (!viewport) throw new Error('浏览器视口尺寸不可用')
+  await page.mouse.click(viewport.width / 2, viewport.height / 2)
+  await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toHaveCount(0)
   const refreshResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
       url.searchParams.get('page') === '2' &&
       (url.searchParams.get('filters') ?? '').includes('2026-12-01')
   })
-  const viewport = page.viewportSize()
-  if (!viewport) throw new Error('浏览器视口尺寸不可用')
-  await page.mouse.click(viewport.width / 2, viewport.height / 2)
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
   await refreshResponse
   // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 使用主题色边框和柔和焦点环，不出现浏览器默认黑色轮廓。
   const quickDateInput = page.locator('input[aria-label="采购日期"]')
