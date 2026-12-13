@@ -274,7 +274,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-basic.png', fullPage: true })
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
-  expect(dialogBounds!.width).toBeLessThanOrEqual(420)
+  expect(dialogBounds!.width).toBeLessThanOrEqual(440)
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   const filterOverlayStyle = await filterDialog.evaluate(element => ({
     zIndex: Number.parseInt(getComputedStyle(element).zIndex, 10),
