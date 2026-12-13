@@ -301,7 +301,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')
-  await chooseZSelect(page, '筛选值', 1, 'Draft')
+  await chooseZSelect(page, '筛选值', 3, 'Draft')
   await page.getByRole('button', { name: '应用筛选' }).click()
   await expect(page.getByText('共 1 条')).toBeVisible()
   await expect(page.getByText('状态：Draft')).toHaveCount(0)
