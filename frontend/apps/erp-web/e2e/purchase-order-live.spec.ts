@@ -361,12 +361,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
 
   // Given 列表中的目标采购订单，When 打开并返回列表，Then 搜索与筛选状态由工作区恢复。
-  await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
+  await page.getByRole('row').filter({ hasText: supplierName }).first().locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   await page.goBack()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
-  await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
+  await page.getByRole('row').filter({ hasText: supplierName }).first().locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
 
   // Given 重新打开的草稿单据，When 另一个请求先更新版本，Then 当前表单保存必须提示乐观锁冲突。
