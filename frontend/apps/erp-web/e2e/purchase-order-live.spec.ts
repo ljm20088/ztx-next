@@ -288,7 +288,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('option', { name: supplierName }).click()
 
   // Given 第一组条件无法匹配当前草稿单据，When 增加第二个 AND 组，Then OR 组合仍能命中目标单据。
-  await rootFilterGroup.getByTestId('filter-group-actions').getByRole('button', { name: '+ 添加条件组', exact: true }).click()
+  await page.getByTestId('add-root-filter-group').click()
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 2, '采购日期')
   await chooseZSelect(page, '筛选操作符', 2, '等于')
