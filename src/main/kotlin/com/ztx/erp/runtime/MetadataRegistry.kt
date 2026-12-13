@@ -321,11 +321,17 @@ class MetadataRegistry private constructor(
                     throw MetadataException("视图引用了未知字段：$field", "views.list.fields")
                 }
             }
-            definition.quickFilterFields.distinct().forEach { field ->
+            if (definition.quickFilterFields.size != definition.quickFilterFields.toSet().size) {
+                throw MetadataException("快速搜索字段不能重复声明", "views.list.quickFilters")
+            }
+            definition.quickFilterFields.forEach { field ->
                 val quickField = definition.field(field)
                     ?: throw MetadataException("快速搜索配置引用了未知字段：$field", "views.list.quickFilters")
                 if (quickField.type == "Table") {
                     throw MetadataException("Table 字段不能用于快速搜索：$field", "views.list.quickFilters")
+                }
+                if (quickField.type !in setOf("Text", "Link", "Select", "Date", "Money", "Quantity", "Decimal")) {
+                    throw MetadataException("不支持该字段类型的快速搜索控件：${quickField.type}", "views.list.quickFilters")
                 }
             }
             definition.filterFields.distinct().forEach { field ->
