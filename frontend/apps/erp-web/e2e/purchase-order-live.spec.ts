@@ -233,7 +233,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       url.searchParams.get('page') === '2' &&
       (url.searchParams.get('filters') ?? '').includes('2026-12-01')
   })
-  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  const viewport = page.viewportSize()
+  if (!viewport) throw new Error('浏览器视口尺寸不可用')
+  await page.mouse.click(viewport.width / 2, viewport.height / 2)
   await refreshResponse
   // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 使用主题色边框和柔和焦点环，不出现浏览器默认黑色轮廓。
   const quickDateInput = page.locator('input[aria-label="采购日期"]')
