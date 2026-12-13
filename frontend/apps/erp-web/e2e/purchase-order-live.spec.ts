@@ -220,7 +220,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 用户选择供应商，When 提交 Link 快速搜索，Then 服务端查询使用关联记录 ID。
   await page.locator('input[aria-label="采购日期"]').fill('')
+  const initialSupplierSearchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/references/Supplier') && url.searchParams.get('q') === supplierName
+  })
   await page.getByRole('combobox', { name: '供应商' }).fill(supplierName)
+  expect((await initialSupplierSearchResponse).ok()).toBeTruthy()
   const linkOptions = page.getByRole('listbox', { name: '关联选项' })
   await expect(linkOptions).toBeVisible()
   const linkOverlayStyle = await linkOptions.evaluate(element => ({
@@ -283,7 +288,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 1, '供应商')
   await chooseZSelect(page, '筛选操作符', 1, '等于')
+  const advancedSupplierSearchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/references/Supplier') && url.searchParams.get('q') === supplierName
+  })
   await page.getByLabel('筛选值').nth(1).fill(supplierName)
+  expect((await advancedSupplierSearchResponse).ok()).toBeTruthy()
+  await expect(page.getByRole('option', { name: supplierName })).toBeVisible()
   await page.getByRole('option', { name: supplierName }).click()
   // 关联选项位于 body Teleport 中，但选择后不能关闭外层筛选面板。
   await expect(filterDialog).toBeVisible()
@@ -350,11 +361,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
 
   // Given 列表中的目标采购订单，When 打开并返回列表，Then 搜索与筛选状态由工作区恢复。
-  console.log('List state before opening document:', await page.evaluate(() => sessionStorage.getItem('ztx:list-state:purchase_order')))
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   await page.goBack()
-  console.log('List state after returning:', await page.evaluate(() => sessionStorage.getItem('ztx:list-state:purchase_order')))
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toBeVisible()
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
