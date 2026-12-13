@@ -327,7 +327,9 @@ function clearAllFilters() {
   searchNow()
 }
 function clearQuery() {
-  clearQuickFilters()
+  invalidateQuickLinkSearches()
+  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
+  quickLinkLabels.value = {}
   filters.value = { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = { type: 'group', logic: 'and', children: [] }
   sortField.value = ''
