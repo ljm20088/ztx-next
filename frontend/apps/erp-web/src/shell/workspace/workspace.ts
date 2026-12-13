@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 
 export interface WorkspaceTab { path: string; title: string; closable: boolean; dirty?: boolean }
 
+/** 列表查询状态按 DocType 保存在工作区，切换到单据表单后返回时恢复。 */
 export interface WorkspaceListState {
   quickFilterValues: Record<string, string>
   quickLinkLabels: Record<string, string>
