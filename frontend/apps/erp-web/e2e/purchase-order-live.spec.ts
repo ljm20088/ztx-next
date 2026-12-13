@@ -282,6 +282,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(filterOverlayStyle.zIndex).toBeGreaterThan(10)
   await page.keyboard.press('Escape')
   await expect(filterDialog).not.toBeVisible()
+  // Given 筛选面板已关闭，When 重新打开后点击面板外的列表页脚，Then 面板应因外部交互关闭。
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  await expect(filterDialog).toBeVisible()
+  await page.locator('footer').click({ position: { x: 8, y: 8 } })
+  await expect(filterDialog).not.toBeVisible()
+  // Given 用户再次打开筛选面板，When 继续编辑高级条件，Then 面板状态应可正常恢复。
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   await expect(filterDialog).toBeVisible()
   await expect(page.getByRole('button', { name: '+ 添加条件组' })).toHaveCount(0)
