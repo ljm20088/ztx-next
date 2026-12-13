@@ -253,12 +253,6 @@ function invalidateQuickLinkSearches() {
     quickLinkSearchGeneration.set(item.field, (quickLinkSearchGeneration.get(item.field) ?? 0) + 1)
   }
 }
-function clearQuickFilters() {
-  invalidateQuickLinkSearches()
-  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
-  quickLinkLabels.value = {}
-  searchNow()
-}
 async function searchQuickLink(field: RuntimeField, query: string) {
   if (!field.target) return
   const generation = (quickLinkSearchGeneration.get(field.name) ?? 0) + 1
