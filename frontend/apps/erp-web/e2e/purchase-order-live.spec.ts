@@ -365,7 +365,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   await page.goBack()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
-  await expect(page.getByRole('row').filter({ hasText: supplierName })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
 
