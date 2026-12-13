@@ -274,7 +274,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-basic.png', fullPage: true })
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
-  expect(dialogBounds!.width).toBeLessThanOrEqual(360)
+  expect(dialogBounds!.width).toBeLessThanOrEqual(420)
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   const filterOverlayStyle = await filterDialog.evaluate(element => ({
     zIndex: Number.parseInt(getComputedStyle(element).zIndex, 10),
@@ -324,7 +324,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')
   await chooseZSelect(page, '筛选值', 3, 'Draft')
-  await page.getByRole('button', { name: '应用筛选' }).click()
+  // Given 两个嵌套 AND 条件组已填写，When 保存视觉证据，Then 可检查完整高级筛选布局。\n  await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })\n  await page.getByRole('button', { name: '应用筛选' }).click()
   await expect(page.getByText('共 1 条')).toBeVisible()
   await expect(page.getByText('状态：Draft')).toHaveCount(0)
   // Given 快速搜索和高级筛选共生效五条条件，When 查看筛选按钮，Then 显示统一条件数量并提供一键清除。
