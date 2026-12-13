@@ -274,7 +274,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(filterDialog).toBeVisible()
   await expect(page.getByRole('button', { name: '+ 添加条件组' })).toHaveCount(0)
   await page.getByRole('button', { name: '高级条件' }).click()
-  const rootFilterGroup = page.getByRole('group', { name: '筛选条件组', exact: true })
   await page.getByTestId('add-root-filter-group').click()
   const nestedGroups = page.getByRole('group', { name: '嵌套筛选条件组' })
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
@@ -286,6 +285,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选操作符', 1, '等于')
   await page.getByLabel('筛选值').nth(1).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
+  // 关联选项位于 body Teleport 中，但选择后不能关闭外层筛选面板。
+  await expect(filterDialog).toBeVisible()
+  await expect(page.getByTestId('add-root-filter-group')).toBeVisible()
 
   // Given 第一组条件无法匹配当前草稿单据，When 增加第二个 AND 组，Then OR 组合仍能命中目标单据。
   await page.getByTestId('add-root-filter-group').click()

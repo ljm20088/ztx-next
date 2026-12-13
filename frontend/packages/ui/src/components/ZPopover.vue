@@ -7,6 +7,14 @@ withDefaults(defineProps<{ label: string; contentLabel?: string; disabled?: bool
   sideOffset: 8,
 })
 const open = defineModel<boolean>('open', { default: false })
+
+function onInteractOutside(event: Event) {
+  const originalEvent = (event as CustomEvent<{ originalEvent?: Event }>).detail?.originalEvent
+  const target = originalEvent?.target
+  if (target instanceof Element && target.closest('[data-ztx-overlay]')) {
+    event.preventDefault()
+  }
+}
 </script>
 
 <template>
@@ -19,6 +27,7 @@ const open = defineModel<boolean>('open', { default: false })
     <PopoverPortal>
       <PopoverContent
         role="dialog"
+        @interact-outside="onInteractOutside"
         :aria-label="contentLabel ?? label"
         :align="align"
         :side="side"

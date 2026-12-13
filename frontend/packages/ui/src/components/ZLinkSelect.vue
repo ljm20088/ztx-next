@@ -162,6 +162,7 @@ function onKeydown(event: KeyboardEvent) {
       :style="popoverStyle"
       class="z-[var(--ztx-layer-popover)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 shadow-[var(--ztx-shadow-popover)]"
       role="listbox"
+      data-ztx-overlay
       aria-label="关联选项"
     >
       <p v-if="loading" class="px-3 py-2 text-ztx-caption text-ztx-muted" role="status">正在搜索…</p>
