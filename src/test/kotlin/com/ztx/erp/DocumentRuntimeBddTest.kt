@@ -589,4 +589,54 @@ class DocumentRuntimeBddTest {
         assertTrue(failure.message!!.contains("views.list.quickFilters"))
     }
 
+
+    // 场景：快速搜索元数据不允许重复声明同一个字段
+    @Test
+    fun `快速搜索字段重复声明时应拒绝注册`() {
+        // Given：同一个字段在 quickFilters 中声明两次。
+        val invalid = JsonObject()
+            .put("doctype", "Duplicate Quick Filter")
+            .put("name", "duplicate_quick_filter")
+            .put("table", "test.duplicate_quick_filter")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("quickFilters", JsonArray()
+                    .add(JsonObject().put("field", "title"))
+                    .add(JsonObject().put("field", "title")))))
+        // When / Then：注册时明确指出 quickFilters 配置重复，而不是静默去重。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.quickFilters"))
+    }
+
+    // 场景：快速搜索的展示配置由 Metadata 原样提供给前端
+    @Test
+    fun `快速搜索标签占位符和宽度应保留在原始元数据中`() {
+        // Given：快速搜索字段声明独立标签、占位符和宽度。
+        val registry = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Configured Quick Filter")
+                .put("name", "configured_quick_filter")
+                .put("table", "test.configured_quick_filter")
+                .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("title"))
+                    .put("quickFilters", JsonArray().add(JsonObject()
+                        .put("field", "title")
+                        .put("label", "标题")
+                        .put("placeholder", "输入标题")
+                        .put("width", 240))))),
+        )
+        // When：Runtime 读取用于前端渲染的原始 DocType 元数据。
+        val quickFilter = registry.raw("Configured Quick Filter")
+            .getJsonObject("views")
+            .getJsonObject("list")
+            .getJsonArray("quickFilters")
+            .getJsonObject(0)
+        // Then：配置值完整保留，前端可按 DocType 自行决定显示样式。
+        assertEquals("标题", quickFilter.getString("label"))
+        assertEquals("输入标题", quickFilter.getString("placeholder"))
+        assertEquals(240, quickFilter.getInteger("width"))
+    }
+
 }
