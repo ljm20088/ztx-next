@@ -476,4 +476,24 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByText('共 2 条')).toBeVisible()
+
+  // Given 列表操作栏处于桌面宽度，When 缩窄浏览器窗口，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
+  await page.setViewportSize({ width: 760, height: 900 })
+  const narrowHeader = page.locator('header').first()
+  const narrowSearch = narrowHeader.locator('> div').first()
+  const narrowActions = narrowHeader.locator('> div').last()
+  const narrowSearchBounds = await narrowSearch.boundingBox()
+  const narrowActionBounds = await narrowActions.boundingBox()
+  expect(narrowSearchBounds).not.toBeNull()
+  expect(narrowActionBounds).not.toBeNull()
+  expect(narrowSearchBounds!.x + narrowSearchBounds!.width).toBeLessThanOrEqual(narrowActionBounds!.x + 1)
+  const narrowButtonBounds = await Promise.all(['筛选', '刷新', '导出', '更多', '新建'].map(async label =>
+    page.getByRole('button', { name: label, exact: true }).boundingBox(),
+  ))
+  expect(narrowButtonBounds.every(Boolean)).toBe(true)
+  for (let index = 1; index < narrowButtonBounds.length; index++) {
+    expect(narrowButtonBounds[index]!.y).toBeCloseTo(narrowButtonBounds[0]!.y, 0)
+    expect(narrowButtonBounds[index]!.x).toBeGreaterThan(narrowButtonBounds[index - 1]!.x)
+  }
+  expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(760)
 })
