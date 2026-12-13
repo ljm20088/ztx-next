@@ -64,4 +64,40 @@ describe('normalizeMetadata', () => {
     expect(result.fields[2]?.childFields?.[2]?.calculation).toEqual({ operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 })
     expect(result.fields[3]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2 })
   })
+
+  it('maps supported quick-filter field types to their runtime controls in Metadata order', () => {
+    const result = normalizeMetadata({
+      doctype: 'Quick Filter Types',
+      fields: [
+        { name: 'title', label: '标题', type: 'Text' },
+        { name: 'supplier', label: '供应商', type: 'Link', target: 'Supplier' },
+        { name: 'status', label: '状态', type: 'Select', options: ['Active', 'Disabled'] },
+        { name: 'due_date', label: '到期日期', type: 'Date' },
+        { name: 'unit_price', label: '单价', type: 'Money' },
+        { name: 'quantity', label: '数量', type: 'Quantity' },
+        { name: 'ratio', label: '比例', type: 'Decimal' },
+      ],
+      views: {
+        list: {
+          fields: ['title', 'supplier', 'status', 'due_date', 'unit_price', 'quantity', 'ratio'],
+          quickFilters: [
+            { field: 'title' },
+            { field: 'supplier' },
+            { field: 'status' },
+            { field: 'due_date' },
+            { field: 'unit_price' },
+            { field: 'quantity' },
+            { field: 'ratio' },
+          ],
+        },
+      },
+    })
+
+    expect(result.list.quickFilters.map(item => item.field)).toEqual([
+      'title', 'supplier', 'status', 'due_date', 'unit_price', 'quantity', 'ratio',
+    ])
+    expect(result.fields.map(field => field.type)).toEqual([
+      'input', 'link', 'select', 'date', 'money', 'quantity', 'decimal',
+    ])
+  })
 })
