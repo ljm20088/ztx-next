@@ -186,7 +186,7 @@ async function load() {
         definition.value = normalizeMetadata(meta.metadata)
         quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, quickFilterValues.value[item.field] ?? '']))
         quickLinkOptions.value = {}
-        quickLinkLabels.value = {}
+        // 恢复的关联字段显示名称属于已保存的列表查询状态，加载 Metadata 时不能清空。
         workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
         if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
       }
