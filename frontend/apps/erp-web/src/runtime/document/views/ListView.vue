@@ -32,6 +32,7 @@ const pageSize = 20
 const total = ref(0)
 const quickFilterValues = ref<Record<string, string>>({ ...(initialListState?.quickFilterValues ?? {}) })
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
+const quickLinkSearchGeneration = new Map<string, number>()
 const quickLinkLabels = ref<Record<string, string>>({ ...(initialListState?.quickLinkLabels ?? {}) })
 const filters = ref<FilterGroup>(initialListState?.filters
   ? JSON.parse(JSON.stringify(initialListState.filters)) as FilterGroup
@@ -228,17 +229,28 @@ function setQuickFilter(field: string, value: string) {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(searchNow, 300)
 }
+function invalidateQuickLinkSearches() {
+  for (const item of definition.value?.list.quickFilters ?? []) {
+    quickLinkSearchGeneration.set(item.field, (quickLinkSearchGeneration.get(item.field) ?? 0) + 1)
+  }
+}
 function clearQuickFilters() {
+  invalidateQuickLinkSearches()
   quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
   quickLinkLabels.value = {}
   searchNow()
 }
 async function searchQuickLink(field: RuntimeField, query: string) {
   if (!field.target) return
+  const generation = (quickLinkSearchGeneration.get(field.name) ?? 0) + 1
+  quickLinkSearchGeneration.set(field.name, generation)
   try {
     const result = await documentClient.searchReferences(field.target, query)
+    // Given 输入框连续触发多个关联搜索，When 较早请求晚返回，Then 不得覆盖最新查询的候选项。
+    if (quickLinkSearchGeneration.get(field.name) !== generation) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: result.items }
   } catch {
+    if (quickLinkSearchGeneration.get(field.name) !== generation) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
   }
 }
@@ -289,6 +301,7 @@ function clearFilters() {
   searchNow()
 }
 function clearAllFilters() {
+  invalidateQuickLinkSearches()
   filters.value = { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = { type: 'group', logic: 'and', children: [] }
   quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
@@ -336,6 +349,7 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   if (routeName !== 'metadata-list' || !nextDoctype || activeListDoctype.value === nextDoctype) return
   activeListDoctype.value = nextDoctype
   const savedState = readSavedListState(nextDoctype)
+  invalidateQuickLinkSearches()
   definition.value = null
   filters.value = savedState?.filters
     ? JSON.parse(JSON.stringify(savedState.filters)) as FilterGroup
