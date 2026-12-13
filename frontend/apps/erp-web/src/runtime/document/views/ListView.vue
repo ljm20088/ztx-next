@@ -255,6 +255,8 @@ function nextPage() {
   }
 }
 function openDocument(targetDoctype: string, id: string) {
+  // Given 用户从列表打开单据，When 路由切换可能触发整页历史恢复，Then 先同步保存当前列表查询状态。
+  persistListState()
   void router.push('/developer/documents/' + encodeURIComponent(targetDoctype) + '/' + encodeURIComponent(id))
 }
 
