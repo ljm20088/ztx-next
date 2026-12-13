@@ -272,7 +272,11 @@ function goToPage(target: number) {
     void load()
   }
 }
-watch(doctype, () => {
+const activeListDoctype = ref(route.name === 'metadata-list' ? doctype.value : '')
+watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
+  // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
+  if (routeName !== 'metadata-list' || !nextDoctype || activeListDoctype.value === nextDoctype) return
+  activeListDoctype.value = nextDoctype
   definition.value = null
   filters.value = { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = { type: 'group', logic: 'and', children: [] }
