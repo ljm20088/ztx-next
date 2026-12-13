@@ -3,15 +3,17 @@ const encoder = new TextEncoder()
 type ZipEntry = { name: string; content: Uint8Array }
 
 function xmlEscape(value: string): string {
-  return value
+  const validXmlText = [...value].filter(character => {
+    const code = character.charCodeAt(0)
+    return code >= 0x20 || code === 0x09 || code === 0x0a || code === 0x0d
+  }).join('')
+  return validXmlText
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
 }
-
 function columnName(index: number): string {
   let value = index + 1
   let name = ''
