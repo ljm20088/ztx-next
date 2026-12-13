@@ -13,18 +13,24 @@ import { isFilterComplete, type FilterGroup } from '../filter-query'
 const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
+const doctype = computed(() => String(route.params.doctype ?? ''))
+const initialListState = workspace.getListState(doctype.value)
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
-const page = ref(1)
+const page = ref(initialListState?.page ?? 1)
 const pageSize = 20
 const total = ref(0)
-const quickFilterValues = ref<Record<string, string>>({})
+const quickFilterValues = ref<Record<string, string>>({ ...(initialListState?.quickFilterValues ?? {}) })
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
-const quickLinkLabels = ref<Record<string, string>>({})
-const filters = ref<FilterGroup>({ type: 'group', logic: 'and', children: [] })
-const appliedFilters = ref<FilterGroup>({ type: 'group', logic: 'and', children: [] })
-const sortField = ref('')
-const sortDirection = ref<'asc' | 'desc'>('desc')
+const quickLinkLabels = ref<Record<string, string>>({ ...(initialListState?.quickLinkLabels ?? {}) })
+const filters = ref<FilterGroup>(initialListState?.filters
+  ? JSON.parse(JSON.stringify(initialListState.filters)) as FilterGroup
+  : { type: 'group', logic: 'and', children: [] })
+const appliedFilters = ref<FilterGroup>(initialListState?.appliedFilters
+  ? JSON.parse(JSON.stringify(initialListState.appliedFilters)) as FilterGroup
+  : { type: 'group', logic: 'and', children: [] })
+const sortField = ref(initialListState?.sortField ?? '')
+const sortDirection = ref<'asc' | 'desc'>(initialListState?.sortDirection ?? 'desc')
 type SortingState = Array<{ id: string; desc: boolean }>
 const sorting = computed<SortingState>(() => sortField.value ? [{ id: sortField.value, desc: sortDirection.value === 'desc' }] : [])
 const filtersValid = computed(() => filters.value.children.every(isFilterComplete))
@@ -63,7 +69,23 @@ watch(filtersOpen, open => {
 })
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let loadGeneration = 0
-const doctype = computed(() => String(route.params.doctype ?? ''))
+
+watch(
+  [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page],
+  () => {
+    if (!doctype.value) return
+    workspace.setListState(doctype.value, {
+      quickFilterValues: { ...quickFilterValues.value },
+      quickLinkLabels: { ...quickLinkLabels.value },
+      filters: JSON.parse(JSON.stringify(filters.value)) as FilterGroup,
+      appliedFilters: JSON.parse(JSON.stringify(appliedFilters.value)) as FilterGroup,
+      sortField: sortField.value,
+      sortDirection: sortDirection.value,
+      page: page.value,
+    })
+  },
+  { deep: true },
+)
 const gridStorageKey = computed(() => `ztx:list-layout:${localStorage.getItem('ztx-current-user-id') ?? 'local'}:${doctype.value}`)
 
 const visibleFields = computed(() => {
@@ -277,14 +299,21 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
   if (routeName !== 'metadata-list' || !nextDoctype || activeListDoctype.value === nextDoctype) return
   activeListDoctype.value = nextDoctype
+  const savedState = workspace.getListState(nextDoctype)
   definition.value = null
-  filters.value = { type: 'group', logic: 'and', children: [] }
-  appliedFilters.value = { type: 'group', logic: 'and', children: [] }
-  quickFilterValues.value = {}
+  filters.value = savedState?.filters
+    ? JSON.parse(JSON.stringify(savedState.filters)) as FilterGroup
+    : { type: 'group', logic: 'and', children: [] }
+  appliedFilters.value = savedState?.appliedFilters
+    ? JSON.parse(JSON.stringify(savedState.appliedFilters)) as FilterGroup
+    : { type: 'group', logic: 'and', children: [] }
+  quickFilterValues.value = { ...(savedState?.quickFilterValues ?? {}) }
   quickLinkOptions.value = {}
-  quickLinkLabels.value = {}
+  quickLinkLabels.value = { ...(savedState?.quickLinkLabels ?? {}) }
+  sortField.value = savedState?.sortField ?? ''
+  sortDirection.value = savedState?.sortDirection ?? 'desc'
   rows.value = []
-  page.value = 1
+  page.value = savedState?.page ?? 1
   void load()
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。

@@ -2,6 +2,16 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 export interface WorkspaceTab { path: string; title: string; closable: boolean; dirty?: boolean }
+
+export interface WorkspaceListState {
+  quickFilterValues: Record<string, string>
+  quickLinkLabels: Record<string, string>
+  filters: unknown
+  appliedFilters: unknown
+  sortField: string
+  sortDirection: 'asc' | 'desc'
+  page: number
+}
 type WorkspaceMode = 'tenant' | 'platform'
 
 export const useWorkspaceStore = defineStore('workspace', () => {
@@ -10,8 +20,17 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const platformTabs = ref<WorkspaceTab[]>([{ path: '/platform/admin', title: '平台概览', closable: false }])
   const tenantActivePath = ref('/workspace')
   const platformActivePath = ref('/platform/admin')
+  const listStates = ref<Record<string, WorkspaceListState>>({})
   const tabs = computed(() => mode.value === 'platform' ? platformTabs.value : tenantTabs.value)
   const activePath = computed(() => mode.value === 'platform' ? platformActivePath.value : tenantActivePath.value)
+
+  function getListState(key: string): WorkspaceListState | undefined {
+    return listStates.value[key]
+  }
+
+  function setListState(key: string, state: WorkspaceListState) {
+    listStates.value[key] = state
+  }
 
   function setMode(next: WorkspaceMode) {
     mode.value = next
@@ -68,5 +87,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, replaceTabPath, closeTab }
+  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, replaceTabPath, closeTab, getListState, setListState }
 })
