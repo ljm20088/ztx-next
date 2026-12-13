@@ -537,6 +537,17 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 快速搜索、筛选和排序均已设置，When 选择更多菜单中的清除查询条件，Then 所有查询条件清空并回到第一页。
   await page.getByRole('button', { name: '更多', exact: true }).click()
+  const clearQueryResponses: string[] = []
+  const captureClearQueryResponse = (response: import('@playwright/test').Response) => {
+    const url = new URL(response.url())
+    if (url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('filters') === null &&
+      url.searchParams.get('sortField') === null) {
+      clearQueryResponses.push(response.url())
+    }
+  }
+  page.on('response', captureClearQueryResponse)
   const clearQueryResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
@@ -546,8 +557,24 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   })
   await page.getByRole('menuitem', { name: '清除查询条件' }).click()
   await clearQueryResponse
+  await page.waitForLoadState('networkidle')
+  page.off('response', captureClearQueryResponse)
+  expect(clearQueryResponses).toHaveLength(1)
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue('')
   await expect(page.getByText('排序：最后更新时间 ↓')).toBeVisible()
+
+  // Given Supplier Metadata 未声明 views.list.quickFilters，When 打开供应商列表，Then 不应出现快速搜索控件。
+  const supplierMetadataResponse = page.waitForResponse(response =>
+    response.request().method() === 'GET' &&
+    new URL(response.url()).pathname.endsWith('/api/v1/metadata/supplier'))
+  const supplierListResponse = page.waitForResponse(response =>
+    response.request().method() === 'GET' &&
+    new URL(response.url()).pathname.endsWith('/api/v1/documents/supplier'))
+  await page.goto('/developer/lists/supplier')
+  await Promise.all([supplierMetadataResponse, supplierListResponse])
+  const supplierToolbar = page.getByRole('button', { name: '新建' }).locator('xpath=ancestor::header[1]')
+  await expect(supplierToolbar.locator('input, [role="combobox"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeVisible()
 
   // Given 列表操作栏处于桌面宽度，When 缩窄浏览器窗口，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
   await page.setViewportSize({ width: 760, height: 900 })
