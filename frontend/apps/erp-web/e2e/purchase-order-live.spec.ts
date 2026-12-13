@@ -505,7 +505,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const selectedDownload = await selectedExport
   expect(selectedDownload.suggestedFilename()).toBe('purchase_order-selected.csv')
   const selectedCsv = await readFile((await selectedDownload.path())!, 'utf8')
-  expect(selectedCsv.split(/\\r?\\n/).filter(Boolean)).toHaveLength(2)
+  expect(selectedCsv.split(/\r?\n/).filter(Boolean)).toHaveLength(2)
   expect(selectedCsv).toContain(supplierName)
 
   // Given 已选记录导出完成，When 导出当前页，Then CSV 应包含当前页两条记录而非仅选中行。
@@ -515,7 +515,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const pageDownload = await pageExport
   expect(pageDownload.suggestedFilename()).toBe('purchase_order-page.csv')
   const pageCsv = await readFile((await pageDownload.path())!, 'utf8')
-  expect(pageCsv.split(/\\r?\\n/).filter(Boolean)).toHaveLength(3)
+  expect(pageCsv.split(/\r?\n/).filter(Boolean)).toHaveLength(3)
   expect(pageCsv.match(new RegExp(supplierName, 'g'))).toHaveLength(2)
 
   // Given 更多菜单已打开，When 点击菜单外的列表页脚，Then 菜单应关闭。
