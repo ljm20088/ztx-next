@@ -172,7 +172,7 @@ watch(
       <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:modelValue="updateNode(index, $event)" />
       <button type="button" class="grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" title="删除条件" @click="removeNode(index)"><X :size="14" /></button>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
+    <div data-testid="filter-group-actions" class="flex flex-wrap items-center gap-2">
       <ZButton variant="ghost" size="sm" @click="addCondition">+ 添加条件</ZButton>
       <template v-if="isRoot">
         <button type="button" class="px-2 py-1 text-ztx-caption text-ztx-muted hover:text-ztx-primary" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">{{ advancedOpen ? '收起高级条件' : '高级条件' }}</button>
