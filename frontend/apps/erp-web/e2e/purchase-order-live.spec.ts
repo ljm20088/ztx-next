@@ -324,6 +324,18 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list.png', fullPage: true })
 
+  // Given 列表可能包含其他测试遗留的历史记录，When 重新按当前供应商快速搜索，Then 目标订单进入当前页。
+  const targetSupplierResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    const filters = url.searchParams.get('filters') ?? ''
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      filters.includes('"field":"supplier"') && filters.includes(supplier.id)
+  })
+  await page.getByRole('combobox', { name: '供应商' }).fill(supplierName)
+  await page.getByRole('option', { name: supplierName }).click()
+  await targetSupplierResponse
+  await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
+
   // Given 列表中的目标采购订单，When 打开并返回列表，Then 搜索与筛选状态由工作区恢复。
   await page.getByRole('row').filter({ hasText: supplierName }).locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
