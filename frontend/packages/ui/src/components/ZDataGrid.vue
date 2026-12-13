@@ -203,7 +203,9 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               class="px-3 py-1.5"
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
-              <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
+              <div class="min-w-0 truncate whitespace-nowrap">
+                <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
+              </div>
             </td>
           </tr>
           <tr v-if="table.getRowModel().rows.length === 0">
