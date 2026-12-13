@@ -76,7 +76,25 @@ const moreOpen = ref(false)
 const exportOpen = ref(false)
 watch(filtersOpen, open => {
   // Given 用户打开筛选面板，When 开始编辑，Then 从已应用条件复制草稿，取消关闭不会污染当前查询。
-  if (open) filters.value = JSON.parse(JSON.stringify(appliedFilters.value)) as FilterGroup
+  if (!open) return
+  filters.value = JSON.parse(JSON.stringify(appliedFilters.value)) as FilterGroup
+  // Given 当前没有已应用条件，When 打开普通筛选，Then 默认展示一行字段、操作符和值，不要求用户先点击添加。
+  if (!filters.value.children.length) {
+    const firstFilterField = definition.value?.list.filters
+      .map(name => definition.value?.fields.find(field => field.name === name))
+      .find((field): field is RuntimeField => !!field && field.type !== 'table')
+    if (firstFilterField) {
+      filters.value = {
+        ...filters.value,
+        children: [{
+          type: 'condition',
+          field: firstFilterField.name,
+          operator: firstFilterField.type === 'input' ? 'contains' : 'eq',
+          value: '',
+        }],
+      }
+    }
+  }
 })
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let loadGeneration = 0
