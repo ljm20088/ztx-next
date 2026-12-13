@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { expect, test, type Locator } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
@@ -476,6 +476,67 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
   await expect(page.getByText('共 2 条')).toBeVisible()
+
+  // Given 当前供应商快速搜索与表头排序已生效，When 再应用状态筛选，Then 刷新必须完整保留搜索、筛选、排序和页码。
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  await chooseZSelect(page, '筛选字段', 0, '状态')
+  await chooseZSelect(page, '筛选操作符', 0, '等于')
+  await chooseZSelect(page, '筛选值', 0, 'Draft')
+  await page.getByRole('button', { name: '应用筛选' }).click()
+  await expect(page.getByText('共 2 条')).toBeVisible()
+  const refreshWithQuery = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    const filters = url.searchParams.get('filters') ?? ''
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('sortField') === 'order_date' &&
+      url.searchParams.get('sortDirection') === 'asc' &&
+      filters.includes('"field":"supplier"') && filters.includes(supplier.id) &&
+      filters.includes('"field":"status"') && filters.includes('Draft')
+  })
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await refreshWithQuery
+
+  // Given 当前页有两条符合条件的采购订单，When 选中其中一条并导出已选记录，Then CSV 只能包含表头和这一条记录。
+  await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  const selectedExport = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: /导出已选记录（1）/ }).click()
+  const selectedDownload = await selectedExport
+  expect(selectedDownload.suggestedFilename()).toBe('purchase_order-selected.csv')
+  const selectedCsv = await readFile((await selectedDownload.path())!, 'utf8')
+  expect(selectedCsv.split(/\\r?\\n/).filter(Boolean)).toHaveLength(2)
+  expect(selectedCsv).toContain(supplierName)
+
+  // Given 已选记录导出完成，When 导出当前页，Then CSV 应包含当前页两条记录而非仅选中行。
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  const pageExport = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: '导出当前页' }).click()
+  const pageDownload = await pageExport
+  expect(pageDownload.suggestedFilename()).toBe('purchase_order-page.csv')
+  const pageCsv = await readFile((await pageDownload.path())!, 'utf8')
+  expect(pageCsv.split(/\\r?\\n/).filter(Boolean)).toHaveLength(3)
+  expect(pageCsv.match(new RegExp(supplierName, 'g'))).toHaveLength(2)
+
+  // Given 更多菜单已打开，When 点击菜单外的列表页脚，Then 菜单应关闭。
+  await page.getByRole('button', { name: '更多', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toBeVisible()
+  await page.locator('footer').first().click({ position: { x: 8, y: 8 } })
+  await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toHaveCount(0)
+
+  // Given 快速搜索、筛选和排序均已设置，When 选择更多菜单中的清除查询条件，Then 所有查询条件清空并回到第一页。
+  await page.getByRole('button', { name: '更多', exact: true }).click()
+  const clearQueryResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('filters') === null &&
+      url.searchParams.get('sortField') === null
+  })
+  await page.getByRole('menuitem', { name: '清除查询条件' }).click()
+  await clearQueryResponse
+  await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue('')
+  await expect(page.getByText('排序：最后更新时间 ↓')).toBeVisible()
 
   // Given 列表操作栏处于桌面宽度，When 缩窄浏览器窗口，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
   await page.setViewportSize({ width: 760, height: 900 })
