@@ -176,7 +176,7 @@ watch(
       <ZButton variant="ghost" size="sm" @click="addCondition">+ 添加条件</ZButton>
       <template v-if="isRoot">
         <button type="button" class="px-2 py-1 text-ztx-caption text-ztx-muted hover:text-ztx-primary" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">{{ advancedOpen ? '收起高级条件' : '高级条件' }}</button>
-        <ZButton v-if="advancedOpen" variant="secondary" size="sm" @click="addGroup">+ 添加条件组</ZButton>
+        <ZButton v-if="advancedOpen" data-testid="add-root-filter-group" variant="secondary" size="sm" @click="addGroup">+ 添加条件组</ZButton>
       </template>
       <ZButton v-else-if="depth < 4" variant="secondary" size="sm" @click="addGroup">+ 添加条件组</ZButton>
     </div>
