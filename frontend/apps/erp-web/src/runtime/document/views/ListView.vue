@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useWorkspaceStore } from '../../../shell/workspace/workspace'
+import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
 import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
 import { Download, Filter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
@@ -14,7 +14,17 @@ const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
 const doctype = computed(() => String(route.params.doctype ?? ''))
-const initialListState = workspace.getListState(doctype.value)
+function readSavedListState(key: string): WorkspaceListState | undefined {
+  const inMemory = workspace.getListState(key)
+  if (inMemory) return inMemory
+  try {
+    const stored = sessionStorage.getItem('ztx:list-state:' + key)
+    return stored ? JSON.parse(stored) as WorkspaceListState : undefined
+  } catch {
+    return undefined
+  }
+}
+const initialListState = readSavedListState(doctype.value)
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
 const page = ref(initialListState?.page ?? 1)
@@ -72,7 +82,7 @@ let loadGeneration = 0
 
 function persistListState() {
   if (!doctype.value) return
-  workspace.setListState(doctype.value, {
+  const state: WorkspaceListState = {
     quickFilterValues: { ...quickFilterValues.value },
     quickLinkLabels: { ...quickLinkLabels.value },
     filters: JSON.parse(JSON.stringify(filters.value)) as FilterGroup,
@@ -80,11 +90,17 @@ function persistListState() {
     sortField: sortField.value,
     sortDirection: sortDirection.value,
     page: page.value,
-  })
+  }
+  workspace.setListState(doctype.value, state)
+  try {
+    sessionStorage.setItem('ztx:list-state:' + doctype.value, JSON.stringify(state))
+  } catch {
+    // 浏览器存储不可用时仍保留工作区内存状态。
+  }
 }
 
 function restoreListState() {
-  const savedState = workspace.getListState(doctype.value)
+  const savedState = readSavedListState(doctype.value)
   if (!savedState) return
   quickFilterValues.value = { ...savedState.quickFilterValues }
   quickLinkLabels.value = { ...savedState.quickLinkLabels }
@@ -317,7 +333,7 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
   if (routeName !== 'metadata-list' || !nextDoctype || activeListDoctype.value === nextDoctype) return
   activeListDoctype.value = nextDoctype
-  const savedState = workspace.getListState(nextDoctype)
+  const savedState = readSavedListState(nextDoctype)
   definition.value = null
   filters.value = savedState?.filters
     ? JSON.parse(JSON.stringify(savedState.filters)) as FilterGroup
