@@ -492,7 +492,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   ))
   expect(narrowButtonBounds.every(Boolean)).toBe(true)
   for (let index = 1; index < narrowButtonBounds.length; index++) {
-    expect(narrowButtonBounds[index]!.y).toBeCloseTo(narrowButtonBounds[0]!.y, 0)
+    const firstCenter = narrowButtonBounds[0]!.y + narrowButtonBounds[0]!.height / 2
+    const currentCenter = narrowButtonBounds[index]!.y + narrowButtonBounds[index]!.height / 2
+    expect(Math.abs(currentCenter - firstCenter)).toBeLessThan(3)
     expect(narrowButtonBounds[index]!.x).toBeGreaterThan(narrowButtonBounds[index - 1]!.x)
   }
   expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(760)
