@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onActivated, onUnmounted, ref, watch } from 'vue'
+import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
@@ -70,20 +70,38 @@ watch(filtersOpen, open => {
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let loadGeneration = 0
 
+function persistListState() {
+  if (!doctype.value) return
+  workspace.setListState(doctype.value, {
+    quickFilterValues: { ...quickFilterValues.value },
+    quickLinkLabels: { ...quickLinkLabels.value },
+    filters: JSON.parse(JSON.stringify(filters.value)) as FilterGroup,
+    appliedFilters: JSON.parse(JSON.stringify(appliedFilters.value)) as FilterGroup,
+    sortField: sortField.value,
+    sortDirection: sortDirection.value,
+    page: page.value,
+  })
+}
+
+function restoreListState() {
+  const savedState = workspace.getListState(doctype.value)
+  if (!savedState) return
+  quickFilterValues.value = { ...savedState.quickFilterValues }
+  quickLinkLabels.value = { ...savedState.quickLinkLabels }
+  filters.value = savedState.filters
+    ? JSON.parse(JSON.stringify(savedState.filters)) as FilterGroup
+    : { type: 'group', logic: 'and', children: [] }
+  appliedFilters.value = savedState.appliedFilters
+    ? JSON.parse(JSON.stringify(savedState.appliedFilters)) as FilterGroup
+    : { type: 'group', logic: 'and', children: [] }
+  sortField.value = savedState.sortField
+  sortDirection.value = savedState.sortDirection
+  page.value = savedState.page
+}
+
 watch(
   [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page],
-  () => {
-    if (!doctype.value) return
-    workspace.setListState(doctype.value, {
-      quickFilterValues: { ...quickFilterValues.value },
-      quickLinkLabels: { ...quickLinkLabels.value },
-      filters: JSON.parse(JSON.stringify(filters.value)) as FilterGroup,
-      appliedFilters: JSON.parse(JSON.stringify(appliedFilters.value)) as FilterGroup,
-      sortField: sortField.value,
-      sortDirection: sortDirection.value,
-      page: page.value,
-    })
-  },
+  persistListState,
   { deep: true },
 )
 const gridStorageKey = computed(() => `ztx:list-layout:${localStorage.getItem('ztx-current-user-id') ?? 'local'}:${doctype.value}`)
@@ -317,8 +335,13 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   void load()
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
-onActivated(() => { void load() })
+onActivated(() => {
+  restoreListState()
+  void load()
+})
+onDeactivated(persistListState)
 onUnmounted(() => {
+  persistListState()
   if (searchTimer) clearTimeout(searchTimer)
 })
 </script>
