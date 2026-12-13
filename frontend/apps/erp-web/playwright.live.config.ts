@@ -5,9 +5,9 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: 'purchase-order-live.spec.ts',
   fullyParallel: false,
-  timeout: 120_000,
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5173',
