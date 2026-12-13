@@ -325,13 +325,26 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list.png', fullPage: true })
 
   // Given 列表可能包含其他测试遗留的历史记录，When 重新按当前供应商快速搜索，Then 目标订单进入当前页。
+  const supplierQuickSearch = page.getByRole('combobox', { name: '供应商' })
+  // 清空后重新输入，确保即使输入框保留了旧显示文本，也会触发新的关联搜索。
+  await supplierQuickSearch.fill('')
+  const supplierSearchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/references/Supplier') &&
+      url.searchParams.get('q') === supplierName
+  })
+  await supplierQuickSearch.fill(supplierName)
+  const supplierSearchResult = await supplierSearchResponse
+  expect(supplierSearchResult.ok()).toBeTruthy()
+  const supplierSearchData = await supplierSearchResult.json() as { items: Array<{ label: string }> }
+  expect(supplierSearchData.items.some(option => option.label === supplierName)).toBeTruthy()
+  await expect(page.getByRole('option', { name: supplierName })).toBeVisible()
   const targetSupplierResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     const filters = url.searchParams.get('filters') ?? ''
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
       filters.includes('"field":"supplier"') && filters.includes(supplier.id)
   })
-  await page.getByRole('combobox', { name: '供应商' }).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
   await targetSupplierResponse
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
