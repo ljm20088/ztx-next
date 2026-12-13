@@ -9,6 +9,7 @@ import { documentClient, type DocumentRecord, type LinkOption } from '../documen
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { isFilterComplete, type FilterGroup } from '../filter-query'
+import { createXlsxWorkbook } from './xlsx-export'
 
 const route = useRoute()
 const router = useRouter()
@@ -293,20 +294,18 @@ function openDocument(targetDoctype: string, id: string) {
 function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
   if (!source.length) return
   const fields = visibleFields.value
-  const escapeCell = (value: unknown) => {
-    let cell = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
-    if (/^[=+@\-\t\r]/.test(cell)) cell = "'" + cell
-    return '"' + cell.replace(/"/g, '""') + '"'
-  }
-  const lines = [
-    fields.map(field => escapeCell(field.label || field.name)).join(','),
-    ...source.map(row => fields.map(field => escapeCell(row[field.name + '_display'] ?? row[field.name])).join(',')),
-  ]
-  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const workbook = createXlsxWorkbook(
+    fields.map(field => field.label || field.name),
+    source.map(row => fields.map(field => row[field.name + '_display'] ?? row[field.name])),
+    definition.value?.label || doctype.value,
+  )
+  const blob = new Blob([workbook.buffer as ArrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = doctype.value + '-' + scope + '.csv'
+  anchor.download = doctype.value + '-' + scope + '.xlsx'
   document.body.append(anchor)
   anchor.click()
   anchor.remove()
