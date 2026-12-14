@@ -22,7 +22,8 @@ async function expectZtxFocus(input: Locator) {
     }
   })
   expect(style.outlineStyle).toBe('none')
-  expect(style.borderColor).toBe(style.primaryColor)
+  // CSS transition 会让聚焦后的边框颜色短暂处于过渡中间值，等待主题色真正生效再断言。
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
   expect(style.boxShadow).not.toBe('none')
 }
 
