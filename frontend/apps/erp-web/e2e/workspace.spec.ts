@@ -572,7 +572,7 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   const confirmDiscardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(confirmDiscardDialog).toBeVisible()
   await confirmDiscardDialog.getByRole('button', { name: '放弃修改' }).click()
-  await expect(page).toHaveURL(/\\/workspace$/)
+  await expect(page).toHaveURL(/\/workspace$/)
   await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
 
   // Then 重新激活表单时重新读取服务端原值
@@ -592,7 +592,7 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   const confirmCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(confirmCloseDialog).toBeVisible()
   await confirmCloseDialog.getByRole('button', { name: '放弃修改' }).click()
-  await expect(page).toHaveURL(/\\/workspace$/)
+  await expect(page).toHaveURL(/\/workspace$/)
   await expect(tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })).toHaveCount(0)
 })
 
