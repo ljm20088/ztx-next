@@ -18,4 +18,78 @@ describe('ZPopover', () => {
     expect(trigger.classes()).toContain('focus-visible:ring-2')
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
   })
+
+  // 场景：Popover 中打开的子级全局浮层不应被父级误判为外部点击。
+  it('点击另一个 ZTX 浮层时阻止父级 Popover 关闭', () => {
+    // Given 一个使用轻量 Reka UI 宿主替身的 Popover。
+    const wrapper = mount(ZPopover, {
+      props: { label: '筛选' },
+      global: {
+        stubs: {
+          PopoverRoot: { template: '<div><slot /></div>' },
+          PopoverTrigger: { template: '<div><slot /></div>' },
+          PopoverPortal: { template: '<div><slot /></div>' },
+          PopoverContent: {
+            name: 'PopoverContent',
+            emits: ['interact-outside'],
+            template: '<div><slot /></div>',
+          },
+        },
+      },
+    })
+    const content = wrapper.findComponent({ name: 'PopoverContent' })
+    const nestedOverlay = document.createElement('div')
+    nestedOverlay.setAttribute('data-ztx-overlay', '')
+    document.body.appendChild(nestedOverlay)
+    const originalEvent = new Event('pointerdown', { bubbles: true })
+    nestedOverlay.dispatchEvent(originalEvent)
+    const interaction = new CustomEvent('interact-outside', {
+      cancelable: true,
+      detail: { originalEvent },
+    })
+
+    // When 子级 Toast / Dialog 等浮层收到交互事件。
+    content.vm.$emit('interact-outside', interaction)
+
+    // Then 父级 Popover 阻止该事件继续触发外部关闭。
+    expect(interaction.defaultPrevented).toBe(true)
+    nestedOverlay.remove()
+    wrapper.unmount()
+  })
+
+  // 场景：点击真正的外部页面区域仍应允许 Popover 正常关闭。
+  it('普通页面外部点击不阻止关闭', () => {
+    // Given 一个 Popover 与普通页面区域。
+    const wrapper = mount(ZPopover, {
+      props: { label: '筛选' },
+      global: {
+        stubs: {
+          PopoverRoot: { template: '<div><slot /></div>' },
+          PopoverTrigger: { template: '<div><slot /></div>' },
+          PopoverPortal: { template: '<div><slot /></div>' },
+          PopoverContent: {
+            name: 'PopoverContent',
+            emits: ['interact-outside'],
+            template: '<div><slot /></div>',
+          },
+        },
+      },
+    })
+    const outside = document.createElement('div')
+    document.body.appendChild(outside)
+    const originalEvent = new Event('pointerdown', { bubbles: true })
+    outside.dispatchEvent(originalEvent)
+    const interaction = new CustomEvent('interact-outside', {
+      cancelable: true,
+      detail: { originalEvent },
+    })
+
+    // When 用户点击普通页面区域。
+    wrapper.findComponent({ name: 'PopoverContent' }).vm.$emit('interact-outside', interaction)
+
+    // Then 事件未被阻止，Popover 可按默认行为关闭。
+    expect(interaction.defaultPrevented).toBe(false)
+    outside.remove()
+    wrapper.unmount()
+  })
 })
