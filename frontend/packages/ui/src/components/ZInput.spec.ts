@@ -23,4 +23,18 @@ describe('ZInput', () => {
     expect(wrapper.attributes('required')).toBeDefined()
     expect(wrapper.attributes('autocomplete')).toBe('current-password')
   })
+  // 场景：日期与数值输入应使用等宽数字，普通文本不强制改变数字排版。
+  it('仅对日期和数值输入启用等宽数字', () => {
+    // Given 日期、数值和普通文本三种输入。
+    const date = mount(ZInput, { props: { type: 'date' } })
+    const number = mount(ZInput, { props: { type: 'number' } })
+    const text = mount(ZInput, { props: { type: 'text' } })
+
+    // When 组件渲染。
+    // Then 日期和数值输入使用 tabular-nums，普通文本保持默认。
+    expect(date.classes()).toContain('tabular-nums')
+    expect(number.classes()).toContain('tabular-nums')
+    expect(text.classes()).not.toContain('tabular-nums')
+  })
+
 })
