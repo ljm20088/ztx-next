@@ -393,9 +393,9 @@ onUnmounted(() => {
 
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
-    <header class="flex min-w-0 flex-nowrap items-center gap-2">
-      <div v-if="definition?.list.quickFilters.length" class="flex min-w-0 flex-1 items-center gap-2">
-        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-0 shrink" :style="{ width: (item.width ?? 190) + 'px' }">
+    <header class="flex min-w-0 flex-wrap items-center gap-2">
+      <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1100px]:basis-full">
+        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-[160px] shrink-0" :style="{ width: (item.width ?? 190) + 'px' }">
           <ZLinkSelect
             v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
             :model-value="quickFilterValues[item.field] ?? ''"
@@ -427,14 +427,14 @@ onUnmounted(() => {
           />
         </div>
       </div>
-      <div v-else class="min-w-0 flex-1" />
-      <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
+      <div v-else data-testid="list-quick-search" class="min-w-0 flex-1" />
+      <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1 max-[1100px]:ml-0 max-[1100px]:w-full">
         <div class="inline-flex h-ztx-icon-button items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
           <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[440px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
           <template #trigger>
             <span class="inline-flex h-ztx-control-sm items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
               <Filter :size="14" />
-              <span>过滤</span>
+              <span>筛选</span>
               <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-ztx-caption leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
             </span>
           </template>
