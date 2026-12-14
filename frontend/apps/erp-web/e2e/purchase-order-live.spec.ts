@@ -291,6 +291,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }))
   expect(linkOverlayStyle.position).toBe('fixed')
   expect(linkOverlayStyle.zIndex).toBeGreaterThan(10)
+  // Then 子级关联候选浮层也必须完整处于视口内，不能被页面边缘或滚动容器裁切。
+  const linkOptionsBounds = await linkOptions.boundingBox()
+  const linkViewport = page.viewportSize()
+  expect(linkOptionsBounds).not.toBeNull()
+  expect(linkOptionsBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(linkOptionsBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(linkOptionsBounds!.x + linkOptionsBounds!.width).toBeLessThanOrEqual(linkViewport!.width)
+  expect(linkOptionsBounds!.y + linkOptionsBounds!.height).toBeLessThanOrEqual(linkViewport!.height)
   await page.getByRole('option', { name: supplierName }).click()
   const supplierFilterResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -357,7 +365,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
   expect(dialogBounds!.width).toBeLessThanOrEqual(440)
+  expect(dialogBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(dialogBounds!.y).toBeGreaterThanOrEqual(0)
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(dialogBounds!.y + dialogBounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
   const filterOverlayStyle = await filterDialog.evaluate(element => ({
     zIndex: Number.parseInt(getComputedStyle(element).zIndex, 10),
   }))
