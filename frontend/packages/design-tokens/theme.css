@@ -114,11 +114,6 @@
   --ztx-font-size-body: 13px;
   --ztx-font-size-caption: 12px;
 
-  /* 兼容旧页面的字号 Token；由 P0-2 Typography 分阶段迁移后再清理 */
-  --ztx-font-size-micro: 8px;
-  --ztx-font-size-tiny: 9px;
-  --ztx-font-size-small: 10px;
-  --ztx-font-size-compact: 11px;
   --ztx-font-size-nav: 14px;
   --ztx-font-size-brand: 19px;
 
