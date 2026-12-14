@@ -8,6 +8,32 @@ test.beforeEach(async ({ page }) => {
   }))
 })
 
+
+test('工作区外壳高度与内容间距适配桌面和 Pad 视口', async ({ page }) => {
+  // Given 用户进入工作区，桌面主内容区使用 24px 水平留白。
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/workspace')
+  const shell = page.locator('.ztx-shell')
+  const main = page.locator('.workspace-main')
+  await expect(shell).toBeVisible()
+  await expect.poll(() => shell.evaluate(element => element.getBoundingClientRect().height)).toBe(800)
+  await expect.poll(() => main.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBe(24)
+
+  // When 切换到 Pad 横屏宽度，Then 主内容区按紧凑间距档位调整为 16px。
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect.poll(() => main.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBe(16)
+
+  // When 切换到 Pad 竖屏宽度，Then 主内容区仍保持 16px，不挤压工作区导航与内容。
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await expect.poll(() => main.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBe(16)
+  const viewportHeights = await page.evaluate(() => ({
+    shell: document.querySelector('.ztx-shell')!.getBoundingClientRect().height,
+    body: document.querySelector('.workspace-body')!.getBoundingClientRect().height,
+    topbar: document.querySelector('.workspace-header')!.getBoundingClientRect().height,
+  }))
+  expect(viewportHeights).toEqual({ shell: 1024, body: 980, topbar: 44 })
+})
+
 test('工作区使用本地 Inter 字体资源并保留系统中文回退', async ({ page }) => {
   // Given 用户进入工作区，页面使用品牌字体栈。
   const fontResponsePromise = page.waitForResponse(response => response.url().endsWith('/fonts/InterVariable.woff2'))
