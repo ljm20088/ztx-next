@@ -37,6 +37,18 @@ const props = withDefaults(defineProps<{
   manualSorting: false,
 })
 
+type ZtxColumnMeta = { align?: 'left' | 'center' | 'right'; tabularNums?: boolean }
+function columnMeta(meta: unknown): ZtxColumnMeta {
+  return (meta ?? {}) as ZtxColumnMeta
+}
+function columnAlignmentClass(meta: unknown) {
+  const align = columnMeta(meta).align
+  return align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
+}
+function isTabularNumbers(meta: unknown) {
+  return columnMeta(meta).tabularNums === true
+}
+
 const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'sort-change': [sorting: SortingState] }>()
 const localSorting = ref<SortingState>([])
 const globalFilter = ref('')
@@ -155,10 +167,10 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               v-for="header in headerGroup.headers"
               :key="header.id"
               :data-column-id="header.column.id"
-              class="relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y"
+              :class="['relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y', columnAlignmentClass(header.column.columnDef.meta)]"
               :style="{ width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
             >
-              <div class="relative flex min-w-0 items-center pr-2">
+              <div class="relative flex min-w-0 items-center pr-2" :class="{ 'justify-end': columnMeta(header.column.columnDef.meta).align === 'right', 'justify-center': columnMeta(header.column.columnDef.meta).align === 'center' }">
                 <button
                   v-if="header.column.getCanSort()"
                   type="button"
@@ -200,10 +212,10 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               v-for="cell in row.getVisibleCells()"
               :key="cell.id"
               :data-column-id="cell.column.id"
-              class="px-3 py-1.5"
+              :class="['px-3 py-1.5', columnAlignmentClass(cell.column.columnDef.meta)]"
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
-              <div class="min-w-0 truncate whitespace-nowrap">
+              <div class="min-w-0 truncate whitespace-nowrap" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
                 <FlexRender
                   v-if="cell.column.columnDef.cell"
                   :render="cell.column.columnDef.cell"
