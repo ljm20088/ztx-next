@@ -27,7 +27,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       ],
     }],
     views: {
-      list: { fields: ['supplier', 'order_date', 'delivery_date', 'status', 'total_amount'] },
+      list: {
+        fields: ['supplier', 'order_date', 'delivery_date', 'status', 'total_amount'],
+        filters: ['supplier', 'status'],
+      },
       form: { sections: [
         { label: '基本信息', fields: ['supplier', 'order_date', 'delivery_date', 'currency'] },
         { label: '采购明细', fields: ['items'] },
@@ -147,4 +150,60 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.locator('td[data-column-id="delivery_date"]')).toContainText('2026-12-03')
   await expect(page.locator('td[data-column-id="status"]')).toContainText('Draft')
   await expect(page.locator('td[data-column-id="total_amount"]')).toContainText('25')
+
+  // Given：采购订单列表具有固定表头与筛选条件。
+  // When：用户在较矮视口打开筛选 Popover。
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await page.getByRole('button', { name: '筛选' }).click()
+  const filterPanel = page.getByRole('dialog', { name: '筛选条件' })
+  await expect(filterPanel).toBeVisible()
+
+  // Then：筛选面板位于视口内，且浮层层级高于固定表头。
+  const panelBounds = await filterPanel.boundingBox()
+  const panelLayer = await filterPanel.evaluate(element => Number(getComputedStyle(element).zIndex))
+  expect(panelBounds).not.toBeNull()
+  expect(panelBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(panelBounds!.y + panelBounds!.height).toBeLessThanOrEqual(600)
+  expect(panelLayer).toBeGreaterThan(10)
+
+  // When：在筛选面板内打开 Link 候选列表并选择供应商。
+  const filterValue = filterPanel.getByRole('combobox', { name: '筛选值' })
+  await filterValue.fill('供应商')
+  const linkList = page.getByRole('listbox', { name: '关联选项' })
+  const supplierOption = linkList.getByRole('option', { name: '供应商甲' })
+  await expect(supplierOption).toBeVisible()
+
+  // Then：子级候选列表也必须保持在视口内，且不被父级 Popover 裁切。
+  const optionBounds = await supplierOption.boundingBox()
+  expect(optionBounds).not.toBeNull()
+  expect(optionBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(optionBounds!.y + optionBounds!.height).toBeLessThanOrEqual(600)
+
+  // When：选择关联项，父级筛选面板仍保持打开；第一次 Escape 只关闭子级候选列表。
+  await supplierOption.click()
+  await expect(filterPanel).toBeVisible()
+  await filterValue.focus()
+  await expect(linkList).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(linkList).toBeHidden()
+  await expect(filterPanel).toBeVisible()
+
+  // Then：第二次 Escape 才关闭父级筛选面板。
+  await page.keyboard.press('Escape')
+  await expect(filterPanel).toBeHidden()
+
+  // When：打开导出 Dropdown。
+  const exportTrigger = page.getByRole('button', { name: '导出' })
+  await exportTrigger.click()
+  const exportMenu = page.getByRole('menu')
+  await expect(exportMenu).toBeVisible()
+
+  // Then：Dropdown 位于视口内，Escape 关闭后焦点返回触发按钮。
+  const menuBounds = await exportMenu.boundingBox()
+  expect(menuBounds).not.toBeNull()
+  expect(menuBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(menuBounds!.y + menuBounds!.height).toBeLessThanOrEqual(600)
+  await page.keyboard.press('Escape')
+  await expect(exportMenu).toBeHidden()
+  await expect(exportTrigger).toBeFocused()
 })
