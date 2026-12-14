@@ -44,4 +44,21 @@ describe('ZToast', () => {
     expect(timed.emitted('update:modelValue')?.at(-1)).toEqual([false])
     timed.unmount()
   })
+
+  // 场景：统一通知宿主可在 Toast 正文下方放置结构化详情与操作。
+  it('支持详情和操作插槽', () => {
+    // Given 一条包含错误编号和复制操作的错误通知。
+    const wrapper = mount(ZToast, {
+      props: { title: '保存失败', tone: 'danger', duration: 0 },
+      slots: {
+        details: '<span>错误码：VERSION_CONFLICT</span>',
+        actions: '<button>复制错误编号</button>',
+      },
+    })
+
+    // When 通知渲染完成。
+    // Then 详情和操作仍处于同一条 Toast 反馈中。
+    expect(wrapper.text()).toContain('错误码：VERSION_CONFLICT')
+    expect(wrapper.get('button').text()).toBe('复制错误编号')
+  })
 })
