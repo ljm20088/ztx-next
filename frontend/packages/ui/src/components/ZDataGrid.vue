@@ -113,7 +113,11 @@ function updateScrollState() {
 }
 
 let resizeObserver: ResizeObserver | undefined
+function handleWindowResize() {
+  void nextTick(updateScrollState)
+}
 onMounted(() => {
+  window.addEventListener('resize', handleWindowResize, { passive: true })
   void nextTick(() => {
     updateScrollState()
     const element = scrollRegion.value
@@ -125,7 +129,10 @@ onMounted(() => {
     }
   })
 })
-onBeforeUnmount(() => resizeObserver?.disconnect())
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', handleWindowResize)
+})
 
 watch(() => props.storageKey, () => { columnSizing.value = readColumnSizing() })
 watch(columnSizing, value => {
