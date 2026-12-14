@@ -137,20 +137,35 @@ describe('ZDataGrid', () => {
   })
 
   // 场景：列宽调整手柄应支持键盘方向键，并同步更新可访问的当前宽度。
-  it('通过键盘方向键调整列宽', async () => {
-    // Given 一个默认宽度为 160px 的可调整列。
-    const wrapper = mount(ZDataGrid, {
-      props: { data: [{ name: 'PO-1' }], columns: [{ accessorKey: 'name', header: '订单号', enableResizing: true }] },
-    })
+  it('通过键盘方向键调整列宽并持久化设置', async () => {
+    // Given 一个默认宽度为 160px 的可调整列和独立的列表布局存储键。
+    const storageKey = 'ztx:test:grid-keyboard-resize'
+    localStorage.removeItem(storageKey)
+    const props = {
+      storageKey,
+      data: [{ name: 'PO-1' }],
+      columns: [{ accessorKey: 'name', header: '订单号', enableResizing: true }],
+    }
+    const wrapper = mount(ZDataGrid, { props })
     const handle = wrapper.get('.column-resize-handle')
     expect(handle.attributes('aria-valuenow')).toBe('160')
 
     // When 用户聚焦列宽手柄并按向右键。
     await handle.trigger('keydown', { key: 'ArrowRight' })
 
-    // Then 列宽增加 16px，且 aria-valuenow 反映新尺寸。
+    // Then 列宽增加 16px，aria-valuenow 和本地设置均保存新尺寸。
     expect(handle.attributes('aria-valuenow')).toBe('176')
     expect(wrapper.get('th[data-column-id="name"]').attributes('style')).toContain('176px')
+    expect(JSON.parse(localStorage.getItem(storageKey) ?? '{}')).toMatchObject({ name: 176 })
+    wrapper.unmount()
+
+    // When 用户重新打开同一个列表。
+    const restored = mount(ZDataGrid, { props })
+
+    // Then 列宽从本地设置恢复。
+    expect(restored.get('th[data-column-id="name"]').attributes('style')).toContain('176px')
+    restored.unmount()
+    localStorage.removeItem(storageKey)
   })
 
   // 场景：金额、数量等数值列右对齐并使用等宽数字，日期列居中并使用等宽数字。
