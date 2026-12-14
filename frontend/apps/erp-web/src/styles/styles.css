@@ -87,6 +87,12 @@
   body { min-height: 100vh; font-size: var(--ztx-font-size-body); }
   button { font: inherit; }
   button:focus-visible { outline: 2px solid var(--ztx-primary); outline-offset: 2px; }
+  /* 全局兜底：确保 ZInput 在表单与列表快速搜索中使用一致的主题焦点状态。 */
+  input.ztx-input:focus {
+    outline: none;
+    border-color: var(--ztx-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
+  }
 }
 
 @layer components {
