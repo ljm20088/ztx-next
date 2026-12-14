@@ -165,7 +165,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   const panelBounds = await filterPanel.boundingBox()
   const panelLayer = await filterPanel.evaluate(element => Number(getComputedStyle(element).zIndex))
   expect(panelBounds).not.toBeNull()
+  expect(panelBounds!.x).toBeGreaterThanOrEqual(0)
   expect(panelBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(panelBounds!.x + panelBounds!.width).toBeLessThanOrEqual(1280)
   expect(panelBounds!.y + panelBounds!.height).toBeLessThanOrEqual(600)
   expect(panelLayer).toBeGreaterThan(10)
 
@@ -179,7 +181,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then：子级候选列表也必须保持在视口内，且不被父级 Popover 裁切。
   const optionBounds = await supplierOption.boundingBox()
   expect(optionBounds).not.toBeNull()
+  expect(optionBounds!.x).toBeGreaterThanOrEqual(0)
   expect(optionBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(optionBounds!.x + optionBounds!.width).toBeLessThanOrEqual(1280)
   expect(optionBounds!.y + optionBounds!.height).toBeLessThanOrEqual(600)
 
   // When：选择关联项，父级筛选面板仍保持打开；第一次 Escape 只关闭子级候选列表。
@@ -205,7 +209,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then：Dropdown 位于视口内，Escape 关闭后焦点返回触发按钮。
   const menuBounds = await exportMenu.boundingBox()
   expect(menuBounds).not.toBeNull()
+  expect(menuBounds!.x).toBeGreaterThanOrEqual(0)
   expect(menuBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(menuBounds!.x + menuBounds!.width).toBeLessThanOrEqual(1280)
   expect(menuBounds!.y + menuBounds!.height).toBeLessThanOrEqual(600)
   await page.keyboard.press('Escape')
   await expect(exportMenu).toBeHidden()
