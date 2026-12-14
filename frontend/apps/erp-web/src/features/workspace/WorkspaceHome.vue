@@ -100,11 +100,14 @@ const recentItems = [
 
     <div class="grid grid-cols-[minmax(0,1.4fr)_minmax(240px,.75fr)] gap-3 max-[900px]:grid-cols-1">
       <section data-testid="recent-business" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
-        <div class="mb-2 flex items-center justify-between">
+        <div class="mb-2 flex items-center justify-between gap-2">
           <h2 class="m-0 text-ztx-section-title font-bold">最近业务记录</h2>
-          <span class="text-ztx-caption text-ztx-muted">最近 3 条 · 演示数据</span>
+          <div class="flex items-center gap-3">
+            <span class="hidden text-ztx-caption text-ztx-muted max-[900px]:inline">可横向滚动查看全部字段</span>
+            <span class="text-ztx-caption text-ztx-muted">最近 3 条 · 演示数据</span>
+          </div>
         </div>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" role="region" aria-label="最近业务记录表格，可横向滚动查看全部字段" tabindex="0">
           <table class="w-full min-w-[580px] border-collapse text-left text-ztx-caption">
             <thead><tr class="border-b border-ztx-border text-ztx-muted">
               <th class="px-2 py-2 font-medium">单据类型</th><th class="px-2 py-2 font-medium">单据编号</th><th class="px-2 py-2 font-medium">日期</th><th class="px-2 py-2 font-medium">客户/供应商</th><th class="px-2 py-2 text-right font-medium">金额</th><th class="px-2 py-2 font-medium">状态</th>
