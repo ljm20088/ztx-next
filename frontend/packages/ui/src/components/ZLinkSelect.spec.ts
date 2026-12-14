@@ -27,6 +27,17 @@ describe('ZLinkSelect', () => {
     expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ label: '供应商甲' })
   })
 
+  // 场景：无效关联字段聚焦时必须保留错误语义。
+  it('无效状态聚焦时仍使用错误焦点反馈', () => {
+    // Given 一个校验失败的关联字段。
+    const wrapper = mount(ZLinkSelect, { props: { invalid: true } })
+
+    // When 字段获得焦点。
+    // Then aria-invalid 与错误专用焦点样式保持一致。
+    expect(wrapper.get('input').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.html()).toContain('.ztx-link-select-input[aria-invalid="true"]:focus')
+  })
+
   // 场景：键盘导航应能够聚焦并确认关联选项。
   it('支持方向键和回车选择', async () => {
     const wrapper = mount(ZLinkSelect, {
