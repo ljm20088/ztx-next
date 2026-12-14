@@ -153,6 +153,17 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const desktopViewport = page.viewportSize()
   if (!desktopViewport) throw new Error('浏览器视口尺寸不可用')
   await page.setViewportSize({ width: 768, height: 1024 })
+  if (isCoarsePointer) {
+    // Then Pad 竖屏下表格仍保留业务列宽，通过横向滚动访问最右侧关键字段。
+    const padGridDimensions = await liveGridRegion.evaluate(element => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }))
+    expect(padGridDimensions.scrollWidth).toBeGreaterThan(padGridDimensions.clientWidth)
+    await liveGridRegion.evaluate(element => { element.scrollLeft = element.scrollWidth })
+    await expect.poll(() => liveGridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+    await expect(page.locator('td[data-column-id="total_amount"]').first()).toBeInViewport()
+  }
   const quickSearchRegion = page.getByTestId('list-quick-search')
   const toolbarRegion = page.getByTestId('list-toolbar-actions')
   await expect(quickSearchRegion).toBeVisible()
