@@ -138,3 +138,14 @@
 @media (max-width: 720px) {
   :root { --ztx-sidebar-collapsed-width-active: var(--ztx-sidebar-collapsed-width-mobile); }
 }
+
+
+/* 触屏设备（包括 Pad）提高常用控件热区；桌面鼠标/键盘仍保持紧凑尺寸。 */
+@media (pointer: coarse) {
+  :root {
+    --ztx-control-height-sm: 40px;
+    --ztx-control-height: 40px;
+    --ztx-control-height-lg: 44px;
+    --ztx-icon-button-size: 40px;
+  }
+}
