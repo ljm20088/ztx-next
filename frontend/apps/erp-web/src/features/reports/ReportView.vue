@@ -43,7 +43,7 @@ const metrics = ['库存总量', '库存金额', '周转天数', '安全库存�
     <section class="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2 max-[560px]:grid-cols-1" aria-label="关键指标">
       <article v-for="metric in metrics" :key="metric" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
         <div class="text-ztx-caption text-ztx-muted">{{ metric }}</div>
-        <div class="mt-2 text-[22px] font-bold tabular-nums text-ztx-text">—</div>
+        <div class="mt-2 text-ztx-kpi font-bold tabular-nums text-ztx-text">—</div>
         <div class="mt-1 text-ztx-caption text-ztx-muted">等待报表数据集</div>
       </article>
     </section>
@@ -53,7 +53,7 @@ const metrics = ['库存总量', '库存金额', '周转天数', '安全库存�
         <div class="mb-3 flex items-center justify-between"><h2 class="m-0 text-ztx-section-title font-semibold">库存趋势分析</h2><span class="text-ztx-caption text-ztx-muted">数量 / 金额</span></div>
         <svg viewBox="0 0 640 210" class="h-[210px] w-full" role="img" aria-label="库存趋势图表占位">
           <g stroke="var(--ztx-border)" stroke-width="1"><path d="M42 25H625 M42 70H625 M42 115H625 M42 160H625 M42 190H625" /></g>
-          <g fill="var(--ztx-muted)" font-size="11"><text x="4" y="29">30万</text><text x="4" y="74">20万</text><text x="4" y="119">10万</text><text x="15" y="194">0</text><text x="42" y="207">10-01</text><text x="180" y="207">10-08</text><text x="320" y="207">10-15</text><text x="460" y="207">10-22</text><text x="585" y="207">10-31</text></g>
+          <g fill="var(--ztx-muted)" font-size="12"><text x="4" y="29">30万</text><text x="4" y="74">20万</text><text x="4" y="119">10万</text><text x="15" y="194">0</text><text x="42" y="207">10-01</text><text x="180" y="207">10-08</text><text x="320" y="207">10-15</text><text x="460" y="207">10-22</text><text x="585" y="207">10-31</text></g>
           <path d="M42 160L100 138L150 145L205 112L260 123L315 105L370 125L425 85L480 102L535 72L585 88L625 62" fill="none" stroke="var(--ztx-primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
           <path d="M42 178L100 158L150 165L205 143L260 153L315 135L370 150L425 120L480 134L535 110L585 118L625 95" fill="none" stroke="var(--ztx-success)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
@@ -66,7 +66,7 @@ const metrics = ['库存总量', '库存金额', '周转天数', '安全库存�
             <circle cx="70" cy="70" r="48" fill="none" stroke="var(--ztx-primary)" stroke-width="18" stroke-dasharray="105 302" transform="rotate(-90 70 70)" />
             <circle cx="70" cy="70" r="48" fill="none" stroke="var(--ztx-success)" stroke-width="18" stroke-dasharray="72 302" stroke-dashoffset="-105" transform="rotate(-90 70 70)" />
             <circle cx="70" cy="70" r="48" fill="none" stroke="var(--ztx-number-accent)" stroke-width="18" stroke-dasharray="125 302" stroke-dashoffset="-177" transform="rotate(-90 70 70)" />
-            <text x="70" y="74" text-anchor="middle" fill="var(--ztx-text)" font-size="15" font-weight="700">—</text>
+            <text x="70" y="74" text-anchor="middle" fill="var(--ztx-text)" font-size="16" font-weight="700">—</text>
           </svg>
           <div class="flex flex-col gap-3 text-ztx-caption text-ztx-muted">
             <span class="inline-flex items-center gap-2"><i class="size-2 rounded-full bg-ztx-primary" />原材料</span>
