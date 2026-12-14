@@ -182,6 +182,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // When：选择关联项，父级筛选面板仍保持打开；第一次 Escape 只关闭子级候选列表。
   await supplierOption.click()
   await expect(filterPanel).toBeVisible()
+  await filterValue.evaluate(element => (element as HTMLInputElement).blur())
   await filterValue.focus()
   await expect(linkList).toBeVisible()
   await page.keyboard.press('Escape')
