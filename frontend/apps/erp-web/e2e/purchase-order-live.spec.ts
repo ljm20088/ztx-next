@@ -144,6 +144,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const toolbarRegion = page.getByTestId('list-toolbar-actions')
   await expect(quickSearchRegion).toBeVisible()
   await expect(toolbarRegion).toBeVisible()
+  // Then 快速搜索只使用 placeholder 与 aria 名称，不额外渲染可见字段标签。
+  await expect(quickSearchRegion.locator('label')).toHaveCount(0)
   const padSearchBounds = await quickSearchRegion.boundingBox()
   const padToolbarBounds = await toolbarRegion.boundingBox()
   const padQuickFieldBounds = await Promise.all([
