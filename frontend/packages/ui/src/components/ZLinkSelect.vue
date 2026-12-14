@@ -139,7 +139,7 @@ function onKeydown(event: KeyboardEvent) {
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
       :placeholder="placeholder"
-      class="ztx-link-select-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus:outline-none disabled:bg-ztx-surface-soft"
+      class="ztx-link-select-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-[border-color,box-shadow] focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus:outline-none focus-visible:outline-none disabled:bg-ztx-surface-soft"
       :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
       @input="onInput"
       @focus="onFocus"
@@ -149,7 +149,7 @@ function onKeydown(event: KeyboardEvent) {
     <button
       v-if="modelValue || query"
       type="button"
-      class="absolute right-2 top-1/2 -translate-y-1/2 px-1 text-ztx-muted hover:text-ztx-text"
+      class="absolute right-2 top-1/2 inline-grid h-ztx-control-sm w-ztx-control-sm -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-accent-soft"
       aria-label="清除关联"
       :disabled="disabled"
       @mousedown.prevent
@@ -172,7 +172,7 @@ function onKeydown(event: KeyboardEvent) {
         :id="listId + '-' + index"
         :key="option.id"
         type="button"
-        class="flex w-full flex-col rounded-ztx-sm px-3 py-2 text-left hover:bg-ztx-surface-warm"
+        class="flex w-full flex-col rounded-ztx-sm px-3 py-2 text-left transition-colors hover:bg-ztx-surface-warm focus-visible:bg-ztx-surface-warm focus-visible:outline-none active:bg-ztx-accent-soft"
         :class="{ 'bg-ztx-surface-warm': index === activeIndex }"
         role="option"
         :aria-selected="index === activeIndex"
