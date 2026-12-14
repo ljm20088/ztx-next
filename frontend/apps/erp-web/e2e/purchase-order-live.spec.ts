@@ -136,6 +136,19 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
 
+  // Given 真实 API 列表已渲染采购订单数据，When 检查数值对齐、自定义 renderer 和滚动区域。
+  await expect(page.locator('td[data-column-id="total_amount"]').first()).toHaveClass(/text-right/)
+  await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
+  const liveGridRegion = page.getByTestId('data-grid-scroll-region')
+  await expect(liveGridRegion).toBeVisible()
+  await expect(liveGridRegion.locator('thead')).toHaveCSS('position', 'sticky')
+
+  // Given 桌面或 Pad 触屏设备，When 检查列宽手柄的真实命中区域。
+  const liveResizeHandle = page.locator('.column-resize-handle').first()
+  await expect(liveResizeHandle).toBeVisible()
+  const isCoarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
+  await expect(liveResizeHandle).toHaveCSS('width', isCoarsePointer ? '40px' : '12px')
+
   // Given 桌面列表有三项 Metadata 快速搜索，When 切换到 Pad 竖屏宽度，Then 搜索控件换行而不被压缩，工具栏独占下一行。
   const desktopViewport = page.viewportSize()
   if (!desktopViewport) throw new Error('浏览器视口尺寸不可用')
