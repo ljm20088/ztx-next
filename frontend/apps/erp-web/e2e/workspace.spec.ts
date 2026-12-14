@@ -63,6 +63,23 @@ test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page 
   })
 })
 
+test('图标按钮 Tooltip 可通过键盘焦点触发并由 Escape 关闭', async ({ page }) => {
+  // Given 用户使用键盘进入工作区。
+  await page.goto('/workspace')
+  const trigger = page.getByRole('button', { name: '全屏' })
+
+  // When 键盘焦点移动到图标按钮并等待 Tooltip 延迟。
+  await trigger.focus()
+  const tooltip = page.getByRole('tooltip')
+  await expect(tooltip).toHaveText('全屏')
+
+  // Then Tooltip 可见；按 Escape 后关闭，焦点仍保留在触发按钮。
+  await page.keyboard.press('Escape')
+  await expect(tooltip).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
+
 test('工作台展示指标、趋势、待办和最近业务记录区域', async ({ page }) => {
   // Given 用户进入工作台首页
   await page.goto('/workspace')
