@@ -322,4 +322,26 @@ describe('ZDataGrid', () => {
     expect(sortButton.text()).toContain('↕')
   })
 
+
+  // 场景：表头使用渲染函数时，列宽调整手柄仍应提供稳定且可理解的可访问名称。
+  it('为函数式表头使用列标识生成列宽调整名称', () => {
+    // Given 一个通过渲染函数显示标题的可调整列。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ supplier: '供应商甲' }],
+        columns: [{
+          accessorKey: 'supplier',
+          header: () => h('span', '供应商'),
+        }],
+      },
+    })
+
+    // When 读取列宽调整手柄的可访问名称。
+    const handle = wrapper.get('.column-resize-handle')
+
+    // Then 名称使用稳定的列标识，不暴露函数源码。
+    expect(handle.attributes('aria-label')).toBe('调整supplier列宽')
+    expect(handle.attributes('aria-label')).not.toContain('function')
+  })
+
 })
