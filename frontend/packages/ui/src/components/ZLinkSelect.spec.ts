@@ -16,6 +16,8 @@ describe('ZLinkSelect', () => {
     })
     await wrapper.find('input').setValue('供应商')
     expect(wrapper.emitted('search')?.[0]).toEqual(['供应商'])
+    expect(wrapper.get('input').classes()).toContain('focus-visible:outline-none')
+    expect(wrapper.get('input').classes()).toContain('transition-[border-color,box-shadow]')
     await wrapper.get('input').trigger('focus')
     const option = document.body.querySelector('[role="option"]')
     expect(option).not.toBeNull()
