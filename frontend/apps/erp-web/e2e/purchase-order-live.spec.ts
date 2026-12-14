@@ -165,6 +165,26 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-pad-portrait.png', fullPage: true })
+
+  // Given Pad 竖屏列表表格存在横向溢出，When 用户聚焦滚动区域，Then 可通过键盘访问并看到滚动提示。
+  const gridRegion = page.getByRole('region', { name: '数据表格，可横向滚动查看全部字段' })
+  await expect(gridRegion).toBeVisible()
+  await expect(gridRegion).toHaveAttribute('tabindex', '0')
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  await expect(page.getByText('可横向滚动查看全部字段')).toBeVisible()
+  await gridRegion.focus()
+  await expect(gridRegion).toBeFocused()
+
+  // When 用户滚动到表格最右侧，Then 固定选择列仍贴合滚动区域左边缘，滚动提示同步告知可向左返回。
+  const gridBounds = await gridRegion.boundingBox()
+  expect(gridBounds).not.toBeNull()
+  await gridRegion.evaluate(element => { element.scrollLeft = element.scrollWidth })
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
+  expect(selectionCellBounds).not.toBeNull()
+  expect(Math.abs(selectionCellBounds!.x - gridBounds!.x - 1)).toBeLessThan(3)
+  await expect(page.getByText('已到最右侧，可向左滚动查看')).toBeVisible()
+
   await page.setViewportSize(desktopViewport)
 
   // Given 采购订单列表已加载，When 核对控件与表格尺寸，Then 实际渲染高度必须与共享 Design Tokens 一致。
