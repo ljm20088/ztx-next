@@ -40,6 +40,38 @@ test('Pad 竖屏工作台最近业务记录可发现并键盘访问横向滚动'
   await expect(scrollRegion.locator('tbody tr').first().locator('td').last()).toBeVisible()
 })
 
+test('全局错误提示支持长错误编号换行、复制和关闭', async ({ page, context }) => {
+  // Given 用户进入工作区并允许浏览器剪贴板操作
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/workspace')
+
+  // When 页面收到未处理的异步异常
+  await page.evaluate(() => {
+    window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', {
+      promise: Promise.resolve(),
+      reason: new Error('test error'),
+    }))
+  })
+
+  // Then 全局错误提示显示错误编号，长 UUID 可换行且不会撑破弹层
+  const notice = page.getByRole('alert')
+  await expect(notice).toBeVisible()
+  const copyButton = notice.getByRole('button', { name: /^复制错误编号：/ })
+  await expect(copyButton).toBeVisible()
+  const traceId = (await copyButton.textContent())!.replace('复制错误编号：', '').trim()
+  expect(traceId).toMatch(/^[0-9a-f-]{36}$/i)
+  await expect.poll(() => copyButton.evaluate(element => getComputedStyle(element).wordBreak)).toBe('break-all')
+
+  // When 用户复制错误编号并关闭提示
+  await copyButton.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(traceId)
+  await notice.getByRole('button', { name: '关闭错误提示' }).click()
+
+  // Then 提示关闭且页面仍可正常操作
+  await expect(notice).toBeHidden()
+  await expect(page.getByTestId('workspace-home')).toBeVisible()
+})
+
 test('工作区首屏与页面截图', async ({ page }, testInfo) => {
   // Given 用户打开 ZTX Web 工作区
   await page.goto('/workspace')
