@@ -24,6 +24,8 @@ describe('ZTX Design Tokens', () => {
     const textPairs: Array<[string, string]> = [
       ['ztx-text', 'ztx-page'],
       ['ztx-text-secondary', 'ztx-page'],
+      ['ztx-text-accent-muted', 'ztx-surface'],
+      ['ztx-warning', 'ztx-surface'],
       ['ztx-muted', 'ztx-page'],
       ['ztx-primary', 'ztx-on-primary'],
       ['ztx-success-text', 'ztx-success-soft'],
@@ -67,7 +69,7 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-font-size-caption']).toBe('12px')
   })
 
-  // 场景：常用间距档位必须遵循 4px 基础倍数。
+  // 场景：控件与表格高度必须由统一尺寸 Token 管理。\n  it('统一控件和表格的实际高度 Token', () => {\n    // Given 小、中、大控件及表头、紧凑行高。\n    // When 读取主题尺寸。\n    // Then 高度保持明确的紧凑尺寸档位。\n    expect(tokens['ztx-control-height-sm']).toBe('28px')\n    expect(tokens['ztx-control-height']).toBe('32px')\n    expect(tokens['ztx-control-height-lg']).toBe('36px')\n    expect(tokens['ztx-table-header-height']).toBe('36px')\n    expect(tokens['ztx-table-row-compact-height']).toBe('32px')\n  })\n\n  // 场景：常用间距档位必须遵循 4px 基础倍数。
   it('常用间距档位均为 4px 的整数倍', () => {
     // Given 统一的 4px 间距 Token。
     const names = ['ztx-space-1', 'ztx-space-2', 'ztx-space-3', 'ztx-space-4', 'ztx-space-5', 'ztx-space-6', 'ztx-space-8']
