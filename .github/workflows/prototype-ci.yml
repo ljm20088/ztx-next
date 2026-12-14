@@ -389,6 +389,17 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm build
+      - name: 检查 UI 组件库样式进入生产 CSS
+        working-directory: frontend
+        run: |
+          css_file=$(find apps/erp-web/dist/assets -maxdepth 1 -type f -name '*.css' -print -quit)
+          test -n "$css_file"
+          for selector in '.h-ztx-table-header' '.px-ztx-grid-cell-x' '.py-ztx-grid-cell-y' '.sr-only' '.table-fixed' '.truncate'; do
+            if ! grep -Fq "$selector" "$css_file"; then
+              echo "生产 CSS 缺少 UI 组件类：$selector"
+              exit 1
+            fi
+          done
       - name: 安装 Playwright 浏览器
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium

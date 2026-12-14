@@ -27,7 +27,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       ],
     }],
     views: {
-      list: { fields: ['supplier', 'order_date', 'status', 'total_amount'] },
+      list: { fields: ['supplier', 'order_date', 'delivery_date', 'status', 'total_amount'] },
       form: { sections: [
         { label: '基本信息', fields: ['supplier', 'order_date', 'delivery_date', 'currency'] },
         { label: '采购明细', fields: ['items'] },
@@ -115,6 +115,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.getByLabel('供应商').fill('供应商')
   await page.getByRole('option', { name: '供应商甲' }).click()
   await page.getByLabel('采购日期').fill('2026-12-01')
+  await page.getByLabel('要求交货日期').fill('2026-12-03')
   await page.getByLabel('币种').fill('CNY')
   await page.getByRole('option', { name: 'CNY' }).click()
   await page.getByRole('button', { name: '添加明细' }).click()
@@ -137,4 +138,13 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   expect(saved?.version).toBe(2)
   expect(saved?.order_date).toBe('2026-12-02')
+
+  // Given：采购订单已保存，列表接口返回普通 accessor 字段。
+  // When：用户返回采购订单列表。
+  await page.goto('/developer/lists/purchase_order')
+  // Then：采购日期、交货日期、状态和订单总金额均在普通单元格中可见。
+  await expect(page.locator('td[data-column-id="order_date"]')).toContainText('2026-12-02')
+  await expect(page.locator('td[data-column-id="delivery_date"]')).toContainText('2026-12-03')
+  await expect(page.locator('td[data-column-id="status"]')).toContainText('Draft')
+  await expect(page.locator('td[data-column-id="total_amount"]')).toContainText('25')
 })

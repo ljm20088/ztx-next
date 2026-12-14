@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { ZDataGrid } from '@ztx/ui'
 
@@ -76,4 +77,46 @@ describe('ZDataGrid', () => {
     expect(wrapper.emitted('sort-change')).toHaveLength(1)
     expect(wrapper.find('tbody').text().indexOf('Zeta')).toBeLessThan(wrapper.find('tbody').text().indexOf('Alpha'))
   })
+  // 场景：普通 accessor 列未声明自定义 renderer 时，DataGrid 应显示原始值。
+  it('默认渲染普通 accessor 单元格值', () => {
+    // Given：普通字段包含文本、日期、零值和空值，且没有自定义 cell renderer。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'PO-2026-001', amount: 0, orderDate: '2026-12-14', emptyValue: null }],
+        columns: [
+          { accessorKey: 'name', header: '单据编号' },
+          { accessorKey: 'amount', header: '金额' },
+          { accessorKey: 'orderDate', header: '采购日期' },
+          { accessorKey: 'emptyValue', header: '空值' },
+        ],
+      },
+    })
+
+    // When：DataGrid 渲染普通 accessor 列。
+    // Then：每个单元格都显示 accessor 值，零值不能被误判为空值。
+    expect(wrapper.find('td[data-column-id="name"]').text()).toBe('PO-2026-001')
+    expect(wrapper.find('td[data-column-id="amount"]').text()).toBe('0')
+    expect(wrapper.find('td[data-column-id="orderDate"]').text()).toBe('2026-12-14')
+    expect(wrapper.find('td[data-column-id="emptyValue"]').text()).toBe('')
+  })
+
+  // 场景：列显式提供自定义 renderer 时，DataGrid 必须继续使用自定义展示。
+  it('自定义 cell renderer 优先于默认值渲染', () => {
+    // Given：列同时拥有 accessor 值和自定义 cell renderer。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'PO-2026-002' }],
+        columns: [{
+          accessorKey: 'name',
+          header: '单据编号',
+          cell: ({ getValue }) => h('strong', String(getValue())),
+        }],
+      },
+    })
+
+    // When：DataGrid 渲染该列。
+    // Then：自定义 renderer 的结果保留，不被默认 accessor 文本替代。
+    expect(wrapper.find('td[data-column-id="name"] strong').text()).toBe('PO-2026-002')
+  })
+
 })

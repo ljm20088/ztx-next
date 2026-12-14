@@ -204,7 +204,12 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
               <div class="min-w-0 truncate whitespace-nowrap">
-                <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
+                <FlexRender
+                  v-if="cell.column.columnDef.cell"
+                  :render="cell.column.columnDef.cell"
+                  :props="cell.getContext()"
+                />
+                <span v-else>{{ cell.renderValue() }}</span>
               </div>
             </td>
           </tr>
