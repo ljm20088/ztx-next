@@ -34,7 +34,11 @@
   --color-ztx-success-soft: var(--ztx-success-soft);
   --color-ztx-success-indicator: var(--ztx-success-indicator);
   --color-ztx-warning: var(--ztx-warning);
+  --color-ztx-warning-text: var(--ztx-warning-text);
+  --color-ztx-warning-soft: var(--ztx-warning-soft);
   --color-ztx-danger: var(--ztx-danger);
+  --color-ztx-danger-text: var(--ztx-danger-text);
+  --color-ztx-danger-soft: var(--ztx-danger-soft);
   --color-ztx-status-muted: var(--ztx-status-muted);
   --color-ztx-status-soft: var(--ztx-status-soft);
   --color-ztx-number-muted: var(--ztx-number-muted);
@@ -46,6 +50,7 @@
   --text-ztx-caption: var(--ztx-font-size-caption);
   --text-ztx-section-title: var(--ztx-font-size-section-title);
   --text-ztx-page-title: var(--ztx-font-size-page-title);
+  --text-ztx-kpi: 22px;
   --text-ztx-micro: var(--ztx-font-size-micro);
   --text-ztx-tiny: var(--ztx-font-size-tiny);
   --text-ztx-small: var(--ztx-font-size-small);
@@ -54,7 +59,10 @@
   --text-ztx-brand: var(--ztx-font-size-brand);
   --radius-ztx-sm: var(--ztx-radius-sm);
   --radius-ztx-md: var(--ztx-radius-md);
+  --radius-ztx-lg: var(--ztx-radius-lg);
+  --spacing-ztx-control-sm: var(--ztx-control-height-sm);
   --spacing-ztx-control: var(--ztx-control-height);
+  --spacing-ztx-control-lg: var(--ztx-control-height-lg);
   --spacing-ztx-topbar: var(--ztx-topbar-height);
   --spacing-ztx-sidebar: var(--ztx-sidebar-width);
   --spacing-ztx-sidebar-collapsed: var(--ztx-sidebar-collapsed-width);
@@ -67,8 +75,17 @@
   --spacing-ztx-table-cell-y: var(--ztx-table-cell-padding-y);
   --spacing-ztx-grid-cell-x: var(--ztx-grid-cell-padding-x);
   --spacing-ztx-grid-cell-y: var(--ztx-grid-cell-padding-y);
+  --spacing-ztx-space-1: var(--ztx-space-1);
+  --spacing-ztx-space-2: var(--ztx-space-2);
+  --spacing-ztx-space-3: var(--ztx-space-3);
+  --spacing-ztx-space-4: var(--ztx-space-4);
+  --spacing-ztx-space-5: var(--ztx-space-5);
+  --spacing-ztx-space-6: var(--ztx-space-6);
+  --spacing-ztx-space-8: var(--ztx-space-8);
   --spacing-ztx-section: var(--ztx-space-section);
+  --shadow-ztx-card: var(--ztx-shadow-card);
   --shadow-ztx-popover: var(--ztx-shadow-popover);
+  --shadow-ztx-dialog: var(--ztx-shadow-dialog);
   --shadow-ztx-tooltip: var(--ztx-shadow-tooltip);
 }
 
