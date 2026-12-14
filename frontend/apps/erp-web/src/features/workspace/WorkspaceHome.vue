@@ -135,7 +135,7 @@ const recentItems = [
         <div class="grid grid-cols-2 gap-2 max-[720px]:grid-cols-1">
           <button v-for="item in quickLinks" :key="item.path" class="grid min-h-[72px] grid-cols-[34px_minmax(0,1fr)_14px] grid-rows-[1fr_auto] items-center gap-x-2.5 rounded-[6px] border border-ztx-border bg-ztx-surface-raised p-2.5 text-left hover:border-ztx-border-hover hover:bg-ztx-surface-hover-warm" @click="router.push(item.path)">
             <span class="row-span-1 grid size-8 place-items-center rounded-ztx-md bg-ztx-surface-warm text-ztx-primary"><component :is="item.icon" :size="18" /></span>
-            <span class="flex min-w-0 flex-col gap-1"><strong data-testid="quick-link-title" class="text-ztx-body font-semibold">{{ item.title }}</strong><small data-testid="quick-link-description" class="overflow-hidden text-ellipsis whitespace-nowrap text-ztx-caption text-ztx-muted">{{ item.description }}</small></span>
+            <span class="flex min-w-0 flex-col gap-1"><strong data-testid="quick-link-title" class="text-ztx-body font-semibold">{{ item.title }}</strong><small data-testid="quick-link-description" class="truncate text-ztx-caption text-ztx-muted">{{ item.description }}</small></span>
             <ZArrowUpRight :size="14" class="text-ztx-muted" />
             <span class="col-start-2 col-end-4 mt-1 text-ztx-caption text-ztx-text-accent-muted">{{ item.group }}</span>
           </button>
