@@ -151,6 +151,13 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.locator('td[data-column-id="status"]')).toContainText('Draft')
   await expect(page.locator('td[data-column-id="total_amount"]')).toContainText('25')
 
+  // Given 采购订单列表包含可调整列宽的表格，When 检查当前指针类型，Then 触屏设备的手柄命中区域应达到 40px，桌面保持紧凑。
+  const resizeHandle = page.locator('.column-resize-handle').first()
+  await expect(resizeHandle).toBeVisible()
+  const isCoarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
+  await expect.poll(() => resizeHandle.evaluate(element => getComputedStyle(element).width))
+    .toBe(isCoarsePointer ? '40px' : '12px')
+
   // Given：采购订单列表具有固定表头与筛选条件。
   // When：用户在较矮视口打开筛选 Popover。
   await page.setViewportSize({ width: 1280, height: 600 })
