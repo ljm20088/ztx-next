@@ -433,7 +433,7 @@ onUnmounted(() => {
             <span class="inline-flex h-ztx-control-sm items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
               <Filter :size="14" />
               <span>过滤</span>
-              <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-[10px] leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
+              <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-ztx-caption leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
             </span>
           </template>
           <template v-if="definition">
