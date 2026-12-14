@@ -135,6 +135,24 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
+  // Given 采购订单列表已加载，When 核对控件与表格尺寸，Then 实际渲染高度必须与共享 Design Tokens 一致。
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
+  const renderedHeights = await page.evaluate(() => ({
+    input: getComputedStyle(document.querySelector('input[aria-label="采购日期"]')!).height,
+    smallButton: getComputedStyle(document.querySelector('button[aria-label="新建"]')!).height,
+    filterButton: getComputedStyle(document.querySelector('button[aria-label="筛选"]')!).height,
+    refreshButton: getComputedStyle(document.querySelector('button[aria-label="刷新"]')!).height,
+    tableHeader: getComputedStyle(document.querySelector('thead tr')!).height,
+    tableRow: getComputedStyle(document.querySelector('tbody tr')!).height,
+  }))
+  expect(renderedHeights).toEqual({
+    input: '32px',
+    smallButton: '28px',
+    filterButton: '30px',
+    refreshButton: '30px',
+    tableHeader: '36px',
+    tableRow: '32px',
+  })
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
   // Given 快速搜索日期控件已显示，When 聚焦输入框，Then 必须使用 ZTX 主题焦点样式而非浏览器默认黑色轮廓。
