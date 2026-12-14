@@ -4,8 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ZBell, ZChevronRight, ZCommand, ZMaximize2, ZUserRound, ZX, ZIconButton } from '@ztx/ui'
 import { menuModules, platformMenuModules, findFeature } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
-import { dismissErrorNotice, useErrorFeedback } from '../shared/feedback'
-const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore(),errorFeedback=useErrorFeedback()
+import { confirmAction } from '../shared/overlays'
+const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore()
 const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&route.path!='/platform/login')
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
@@ -158,7 +158,16 @@ async function closeTab(path:string,event:Event){
  event.stopPropagation()
  const wasActive=workspace.activePath===path
  const tab=workspace.tabs.find(item=>item.path===path)
- if(!wasActive&&tab?.dirty&&!window.confirm('该标签页有未保存的修改，确定关闭并放弃吗？'))return
+ if(!wasActive&&tab?.dirty){
+  const confirmed=await confirmAction({
+   title:'放弃未保存的修改？',
+   description:'该标签页有尚未保存的内容。关闭后，这些修改将无法恢复。',
+   confirmLabel:'放弃修改',
+   cancelLabel:'继续编辑',
+   tone:'danger',
+  })
+  if(!confirmed)return
+ }
  if(wasActive){
   const remaining=workspace.tabs.filter(tab=>tab.path!==path)
   const fallback=remaining[Math.max(0,workspace.tabs.findIndex(tab=>tab.path===path)-1)]?.path??remaining[0]?.path
@@ -168,11 +177,6 @@ async function closeTab(path:string,event:Event){
   }
  }
  workspace.closeTab(path)
-}
-async function copyErrorReference(){
- const traceId=errorFeedback.notice?.traceId
- if(!traceId)return
- try{await navigator.clipboard.writeText(traceId)}catch(cause){console.warn('复制错误编号失败',cause)}
 }
 function toggleFullscreen(){if(!document.fullscreenElement)void document.documentElement.requestFullscreen?.();else void document.exitFullscreen?.()}
 function onGlobalKeydown(event:KeyboardEvent){if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}}
@@ -370,23 +374,6 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
           <span class="flex items-center gap-[7px]">{{ isPlatformWorkspace ? '平台工作区' : '企业工作区' }} <i class="size-[5px] rounded-full bg-ztx-success-indicator" /> 安全连接</span>
         </footer>
       </main>
-    </div>
-  </div>
-  <div v-if="errorFeedback.notice" class="fixed bottom-4 right-4 z-[var(--ztx-layer-toast)] w-[min(440px,calc(100vw-2rem))] rounded-ztx-md border border-ztx-danger/30 bg-ztx-surface p-3 shadow-[var(--ztx-shadow-popover)]" role="alert" aria-live="assertive">
-    <div class="flex items-start gap-3">
-      <div class="min-w-0 flex-1">
-        <strong class="text-ztx-body text-ztx-danger">{{ errorFeedback.notice.title }}</strong>
-        <p class="mb-2 mt-1 text-ztx-caption text-ztx-text">{{ errorFeedback.notice.message }}</p>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ztx-caption text-ztx-muted">
-          <span v-if="errorFeedback.notice.code">错误码：{{ errorFeedback.notice.code }}</span>
-          <span v-if="errorFeedback.notice.status">HTTP {{ errorFeedback.notice.status }}</span>
-          <span v-if="errorFeedback.notice.retryable">此操作可稍后重试</span>
-        </div>
-        <button v-if="errorFeedback.notice.traceId" class="mt-2 break-all text-left text-ztx-caption font-medium text-ztx-primary-strong hover:underline" @click="copyErrorReference">
-          复制错误编号：{{ errorFeedback.notice.traceId }}
-        </button>
-      </div>
-      <button class="shrink-0 rounded px-2 text-ztx-muted hover:bg-ztx-surface-soft" aria-label="关闭错误提示" @click="dismissErrorNotice">×</button>
     </div>
   </div>
 </template>
