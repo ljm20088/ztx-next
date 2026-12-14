@@ -56,6 +56,7 @@ describe('ZDataGrid', () => {
     })
     // When 按名称排序并选择当前行
     await wrapper.find('thead button').trigger('click')
+    expect(wrapper.find('th[data-column-id="name"]').attributes('aria-sort')).toBe('ascending')
     await wrapper.find('tbody input[type="checkbox"]').setValue(true)
     // Then 第一条为排序后的Alpha，已选数量为一条
     expect(wrapper.find('tbody').text()).toContain('Alpha')
@@ -119,6 +120,39 @@ describe('ZDataGrid', () => {
     expect(wrapper.find('td[data-column-id="name"] strong').text()).toBe('PO-2026-002')
   })
   
+  // 场景：数据表格滚动区域应能通过键盘访问，并向辅助技术说明横向滚动用途。
+  it('提供可访问的表格滚动区域', () => {
+    // Given 一个可能需要横向滚动的数据表格。
+    const wrapper = mount(ZDataGrid, {
+      props: { data: [{ name: 'PO-1' }], columns: [{ accessorKey: 'name', header: '订单号' }] },
+    })
+
+    // When 读取表格滚动区域。
+    const region = wrapper.get('[data-testid="data-grid-scroll-region"]')
+
+    // Then 区域可聚焦，并具有清晰的辅助技术名称。
+    expect(region.attributes('role')).toBe('region')
+    expect(region.attributes('tabindex')).toBe('0')
+    expect(region.attributes('aria-label')).toBe('数据表格，可横向滚动查看全部字段')
+  })
+
+  // 场景：列宽调整手柄应支持键盘方向键，并同步更新可访问的当前宽度。
+  it('通过键盘方向键调整列宽', async () => {
+    // Given 一个默认宽度为 160px 的可调整列。
+    const wrapper = mount(ZDataGrid, {
+      props: { data: [{ name: 'PO-1' }], columns: [{ accessorKey: 'name', header: '订单号', enableResizing: true }] },
+    })
+    const handle = wrapper.get('.column-resize-handle')
+    expect(handle.attributes('aria-valuenow')).toBe('160')
+
+    // When 用户聚焦列宽手柄并按向右键。
+    await handle.trigger('keydown', { key: 'ArrowRight' })
+
+    // Then 列宽增加 16px，且 aria-valuenow 反映新尺寸。
+    expect(handle.attributes('aria-valuenow')).toBe('176')
+    expect(wrapper.get('th[data-column-id="name"]').attributes('style')).toContain('176px')
+  })
+
   // 场景：金额、数量等数值列右对齐并使用等宽数字，日期列居中并使用等宽数字。
   it('根据列元数据应用语义对齐和等宽数字', () => {
     // Given 金额与日期列分别声明 right/center 对齐和 tabular numbers。
