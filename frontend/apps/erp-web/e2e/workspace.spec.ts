@@ -41,25 +41,26 @@ test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page 
   // When 读取触屏设备的设计 Token 与顶部图标按钮尺寸
   const sizes = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement)
-    const icon = document.querySelector('.header-actions button')!.getBoundingClientRect()
+    const icons = Array.from(document.querySelectorAll('.header-actions button')).map(button => {
+      const bounds = button.getBoundingClientRect()
+      return { width: bounds.width, height: bounds.height }
+    })
     return {
       controlSm: root.getPropertyValue('--ztx-control-height-sm').trim(),
       control: root.getPropertyValue('--ztx-control-height').trim(),
       controlLg: root.getPropertyValue('--ztx-control-height-lg').trim(),
       iconToken: root.getPropertyValue('--ztx-icon-button-size').trim(),
-      iconWidth: icon.width,
-      iconHeight: icon.height,
+      icons,
     }
   })
 
-  // Then 小型控件与常规控件至少 40px，大型控件 44px，图标按钮实际热区不低于 40px
+  // Then 小型控件与常规控件至少 40px，大型控件 44px，顶栏三个图标按钮的实际热区统一不低于 40px
   expect(sizes).toEqual({
     controlSm: '40px',
     control: '40px',
     controlLg: '44px',
     iconToken: '40px',
-    iconWidth: 40,
-    iconHeight: 40,
+    icons: [{ width: 40, height: 40 }, { width: 40, height: 40 }, { width: 40, height: 40 }],
   })
 })
 
@@ -626,6 +627,11 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   // When 修改单据后尝试切换到工作台，并在统一确认对话框中选择继续编辑
   await page.locator('#doc-supplier').fill('SUP-EDITED')
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
+  // Given 工作区标签同时提供切换和关闭操作，Then 关闭控件必须是独立原生按钮，不能嵌套在标签按钮内部。
+  const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })
+  const closeDocumentTab = tabs.getByLabel('关闭 元数据单据')
+  await expect(documentTab.locator('button')).toHaveCount(0)
+  await expect(closeDocumentTab).toHaveAttribute('type', 'button')
   await tabs.evaluate(element => { element.scrollLeft = 0 })
   await tabs.getByRole('button', { name: /工作台/ }).click()
   const discardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
