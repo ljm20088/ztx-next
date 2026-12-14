@@ -11,6 +11,10 @@ export { default as ZTable } from './components/ZTable.vue'
 export { default as ZIconButton } from './components/ZIconButton.vue'
 export { default as ZTooltip } from './components/ZTooltip.vue'
 export { default as ZIcon } from './components/ZIcon.vue'
+export { default as ZCheckbox } from './components/ZCheckbox.vue'
+export { default as ZRadio } from './components/ZRadio.vue'
+export { default as ZBadge } from './components/ZBadge.vue'
+export { default as ZStatusTag } from './components/ZStatusTag.vue'
 export {
   ArrowLeft as ZArrowLeft, ArrowUpRight as ZArrowUpRight, Bell as ZBell,
   Building2 as ZBuilding2, ChevronRight as ZChevronRight, Clock3 as ZClock3,
