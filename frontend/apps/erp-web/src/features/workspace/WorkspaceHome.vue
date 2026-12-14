@@ -50,7 +50,7 @@ const recentItems = [
         </span>
         <div class="min-w-0 flex-1">
           <div class="text-ztx-caption text-ztx-muted">{{ metric.title }}</div>
-          <div class="mt-1 text-[21px] font-bold leading-tight tabular-nums text-ztx-text">{{ metric.value }}</div>
+          <div class="mt-1 text-ztx-kpi font-bold leading-tight tabular-nums text-ztx-text">{{ metric.value }}</div>
           <div class="mt-1 text-ztx-caption font-semibold" :class="metric.tone">{{ metric.change }}</div>
         </div>
         <svg viewBox="0 0 60 22" class="h-7 w-[68px] shrink-0" :class="metric.tone" role="img" :aria-label="metric.title + '趋势示意'">
@@ -73,7 +73,7 @@ const recentItems = [
           <g stroke="var(--ztx-border)" stroke-width="1">
             <path d="M48 22H625 M48 62H625 M48 102H625 M48 142H625 M48 174H625" />
           </g>
-          <g fill="var(--ztx-text-muted)" font-size="11">
+          <g fill="var(--ztx-text-muted)" font-size="12">
             <text x="8" y="26">150万</text><text x="8" y="66">100万</text><text x="18" y="106">50万</text><text x="25" y="178">0</text>
             <text x="48" y="188">10-01</text><text x="180" y="188">10-08</text><text x="320" y="188">10-15</text><text x="455" y="188">10-22</text><text x="585" y="188">10-31</text>
           </g>
@@ -124,7 +124,7 @@ const recentItems = [
 
       <aside class="flex min-h-[180px] flex-col justify-between overflow-hidden rounded-ztx-md border border-ztx-border bg-gradient-to-br from-ztx-primary to-ztx-primary-hover p-4 text-ztx-on-primary">
         <div class="flex items-center justify-between"><span class="text-ztx-caption opacity-85">ZTX ERP</span><ZArrowUpRight :size="17" /></div>
-        <div><strong class="block text-[19px] font-bold">让协同更高效</strong><p class="mt-1 text-ztx-caption leading-relaxed opacity-85">让业务、数据与组织在同一工作区协同运行。</p></div>
+        <div><strong class="block text-ztx-brand font-bold">让协同更高效</strong><p class="mt-1 text-ztx-caption leading-relaxed opacity-85">让业务、数据与组织在同一工作区协同运行。</p></div>
         <ZButton size="sm" variant="secondary" class="w-fit" @click="router.push('/developer/doctypes')">了解更多 <ZArrowUpRight :size="13" /></ZButton>
       </aside>
     </div>
