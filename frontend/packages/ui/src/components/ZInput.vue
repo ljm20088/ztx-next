@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+
 withDefaults(defineProps<{
   modelValue?: string
   type?: string
@@ -16,6 +18,7 @@ const emit = defineEmits<{
   enter: []
 }>()
 
+const isFocused = ref(false)
 let lastEmittedValue: string | undefined
 
 function handleInput(event: Event) {
@@ -40,10 +43,12 @@ defineOptions({ inheritAttrs: false })
     :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
     :type="type"
     :value="modelValue"
+    :style="isFocused ? { borderColor: 'var(--ztx-primary)' } : undefined"
     :aria-invalid="invalid || undefined"
     @input="handleInput"
     @change="handleChange"
-    @blur="handleChange"
+    @focus="isFocused = true"
+    @blur="isFocused = false; handleChange"
     @keydown.enter.prevent="emit('enter')"
   />
 </template>
@@ -52,8 +57,6 @@ defineOptions({ inheritAttrs: false })
 /* 明确接管输入框焦点样式，避免浏览器默认黑色轮廓或全局样式覆盖 ZTX 焦点状态。 */
 .ztx-input:focus {
   outline: none;
-  /* 焦点状态必须覆盖输入框默认边框及状态类的边框声明。 */
-  border-color: var(--ztx-primary) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
 }
 
