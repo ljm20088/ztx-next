@@ -140,6 +140,11 @@ watch(() => props.data, () => {
   void nextTick(updateScrollState)
 })
 
+function resizeColumn(columnId: string, nextSize: number, minSize: number, maxSize: number) {
+  const size = Math.min(maxSize, Math.max(minSize, nextSize))
+  table.setColumnSizing(current => ({ ...current, [columnId]: size }))
+}
+
 function toggleRow(rowId: string, event: Event) {
   table.getRow(rowId)?.toggleSelected((event.target as HTMLInputElement).checked)
 }
@@ -229,8 +234,8 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                   :aria-valuemax="header.column.columnDef.maxSize ?? 600"
                   :aria-valuetext="header.column.getSize() + 'px'"
                   tabindex="0"
-                  @keydown.left.prevent="header.column.setSize(Math.max(header.column.columnDef.minSize ?? 80, header.column.getSize() - 16))"
-                  @keydown.right.prevent="header.column.setSize(Math.min(header.column.columnDef.maxSize ?? 600, header.column.getSize() + 16))"
+                  @keydown.left.prevent="resizeColumn(header.column.id, header.column.getSize() - 16, header.column.columnDef.minSize ?? 80, header.column.columnDef.maxSize ?? 600)"
+                  @keydown.right.prevent="resizeColumn(header.column.id, header.column.getSize() + 16, header.column.columnDef.minSize ?? 80, header.column.columnDef.maxSize ?? 600)"
                   @mousedown="header.getResizeHandler()($event)"
                   @touchstart="header.getResizeHandler()($event)"
                 />
