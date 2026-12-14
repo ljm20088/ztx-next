@@ -163,8 +163,10 @@ const columns = computed(() => visibleFields.value.map(field => {
   const option = definition.value?.list.columnOptions[field.name]
   const isPrimary = definition.value?.list.primaryField === field.name
   const canNavigate = isPrimary || (field.type === 'link' && !!field.target)
+  const numeric = ['money', 'quantity', 'decimal'].includes(field.type)
   return {
     id: field.name,
+    meta: { align: numeric ? 'right' : field.type === 'date' ? 'center' : 'left', tabularNums: numeric || field.type === 'date' },
     accessorFn: (row: DocumentRecord) => row[field.name + '_display'] ?? row[field.name] ?? '',
     header: field.label || field.name,
     size: option?.width ?? defaultColumnWidth(field),
