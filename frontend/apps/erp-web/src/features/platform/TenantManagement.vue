@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput, ZTable } from '@ztx/ui'
+import { ZAlert, ZButton, ZFormField, ZInput, ZStatusTag, ZTable } from '@ztx/ui'
 import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
 
 type Tenant = { id: string; code: string; name: string; status: 'PENDING'|'PROVISIONING'|'ACTIVE'|'INACTIVE'|'FAILED'; databaseName: string; lastError: string|null }
@@ -79,7 +79,7 @@ onMounted(()=>{void load().catch(cause=>{error.value=formatApiError(cause)})})
   <section class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
    <div class="mb-2 flex items-center justify-between gap-3"><h2 class="m-0 text-ztx-section-title font-semibold">租户列表</h2><ZButton variant="secondary" :disabled="busy" @click="load">刷新</ZButton></div>
    <ZTable><thead><tr><th>租户编码</th><th>租户名称</th><th>状态</th><th>数据库</th><th>操作</th></tr></thead>
-    <tbody><tr v-for="tenant in tenants" :key="tenant.id"><td>{{tenant.code}}</td><td>{{tenant.name}}</td><td><span class="inline-block rounded px-2 py-0.5 text-ztx-caption" :class="{'bg-ztx-success-soft text-ztx-success-text':tenant.status==='ACTIVE','bg-ztx-status-soft text-ztx-status-muted':tenant.status==='INACTIVE','bg-ztx-surface-warm':!['ACTIVE','INACTIVE'].includes(tenant.status)}">{{statusLabel(tenant.status)}}</span><small v-if="tenant.lastError" class="mt-1 block max-w-[250px] text-ztx-caption text-ztx-danger">{{tenant.lastError}}</small></td><td><code>{{tenant.databaseName}}</code></td><td class="whitespace-nowrap">
+    <tbody><tr v-for="tenant in tenants" :key="tenant.id"><td>{{tenant.code}}</td><td>{{tenant.name}}</td><td><ZStatusTag :status="tenant.status" :label="statusLabel(tenant.status)" /><small v-if="tenant.lastError" class="mt-1 block max-w-[250px] text-ztx-caption text-ztx-danger">{{tenant.lastError}}</small></td><td><code>{{tenant.databaseName}}</code></td><td class="whitespace-nowrap">
      <ZButton v-if="tenant.status==='ACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'disable')">停用</ZButton>
      <ZButton v-if="tenant.status==='INACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'enable')">启用</ZButton>
      <ZButton v-if="tenant.status==='FAILED'||tenant.status==='PROVISIONING'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'retry')">重试开通</ZButton>
