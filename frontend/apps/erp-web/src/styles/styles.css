@@ -94,14 +94,6 @@
   .flyout-enter-from, .flyout-leave-to { opacity: 0; }
 }
 
-/* 必须放在 cascade layer 外：Tailwind utilities 层优先级高于 base 层，
-   否则快速搜索输入框的主题焦点边框会被普通 border utility 覆盖。 */
-input.ztx-input:focus {
-  outline: none;
-  border-color: var(--ztx-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
