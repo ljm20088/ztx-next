@@ -20,6 +20,26 @@ test('工作台展示指标、趋势、待办和最近业务记录区域', async
   await expect(page.getByText('工作台示例数据仅用于界面预览')).toBeVisible()
 })
 
+test('Pad 竖屏工作台最近业务记录可发现并键盘访问横向滚动', async ({ page }) => {
+  // Given 用户在 Pad 竖屏尺寸打开工作台
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/workspace')
+
+  // When 最近业务记录表格因最小宽度产生横向溢出
+  const scrollRegion = page.getByRole('region', { name: '最近业务记录表格，可横向滚动查看全部字段' })
+  await expect(scrollRegion).toBeVisible()
+  await expect(scrollRegion).toHaveAttribute('tabindex', '0')
+  await expect(page.getByText('可横向滚动查看全部字段')).toBeVisible()
+  await expect.poll(() => scrollRegion.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+
+  // Then 用户可通过键盘聚焦滚动区域，并滚动到最右侧查看状态等末端字段
+  await scrollRegion.focus()
+  await expect(scrollRegion).toBeFocused()
+  await scrollRegion.evaluate(element => { element.scrollLeft = element.scrollWidth })
+  await expect.poll(() => scrollRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  await expect(scrollRegion.locator('tbody tr').first().locator('td').last()).toBeVisible()
+})
+
 test('工作区首屏与页面截图', async ({ page }, testInfo) => {
   // Given 用户打开 ZTX Web 工作区
   await page.goto('/workspace')
