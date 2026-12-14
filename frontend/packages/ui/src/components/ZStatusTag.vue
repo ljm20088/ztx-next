@@ -2,13 +2,11 @@
 import { computed } from 'vue'
 import ZBadge from './ZBadge.vue'
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   status: string
   label?: string
   tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
-}>(), {
-  tone: undefined,
-})
+}>()
 
 const inferredTone = computed(() => {
   if (props.tone) return props.tone
