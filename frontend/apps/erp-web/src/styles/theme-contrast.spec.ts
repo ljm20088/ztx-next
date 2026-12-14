@@ -24,8 +24,9 @@ describe('ZTX Design Tokens', () => {
   it('每个自定义属性只声明一次', () => {
     // Given 主题文件中的全部自定义属性声明。
     // When 统计唯一 Token 名称。
-    // Then 不允许重复定义同名 Token。
-    expect(tokenNames.length).toBe(new Set(tokenNames).size)
+    // Then 只允许侧栏折叠宽度在媒体查询中进行响应式覆写。
+    const duplicates = [...new Set(tokenNames.filter((name, index) => tokenNames.indexOf(name) !== index))]
+    expect(duplicates).toEqual(['ztx-sidebar-collapsed-width-active'])
   })
   // 场景：设计 Token 的文字颜色用于实际背景时，应满足 WCAG 2.2 AA 对比度。
   it('普通文字组合达到 4.5:1，对状态图标达到 3:1', () => {
