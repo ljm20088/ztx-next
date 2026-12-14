@@ -56,8 +56,10 @@
   --font-weight-ztx-medium: var(--ztx-font-weight-medium);
   --font-weight-ztx-semibold: var(--ztx-font-weight-semibold);
   --font-weight-ztx-bold: var(--ztx-font-weight-bold);
+  --font-weight-ztx-extrabold: var(--ztx-font-weight-extrabold);
   --tracking-ztx-normal: var(--ztx-letter-spacing-normal);
   --tracking-ztx-wide: var(--ztx-letter-spacing-wide);
+  --tracking-ztx-brand: var(--ztx-letter-spacing-brand);
   --text-ztx-body: var(--ztx-font-size-body);
   --text-ztx-caption: var(--ztx-font-size-caption);
   --text-ztx-section-title: var(--ztx-font-size-section-title);
