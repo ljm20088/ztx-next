@@ -74,6 +74,7 @@ describe('ZTX Design Tokens', () => {
     // When 读取主题变量。
     // Then 常用层级固定为 22 / 16 / 13 / 12px。
     expect(tokens['ztx-font-size-page-title']).toBe('22px')
+    expect(tokens['ztx-font-size-kpi']).toBe('22px')
     expect(tokens['ztx-font-size-section-title']).toBe('16px')
     expect(tokens['ztx-font-size-body']).toBe('13px')
     expect(tokens['ztx-font-size-caption']).toBe('12px')
