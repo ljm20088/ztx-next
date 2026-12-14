@@ -47,7 +47,17 @@
   --color-ztx-number-accent: var(--ztx-number-accent);
   --color-ztx-icon-muted: var(--ztx-icon-muted);
   --color-ztx-tooltip: var(--ztx-tooltip-background);
-  --font-sans: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: var(--ztx-font-family-sans);
+  --text-ztx-page-title--line-height: var(--ztx-line-height-page-title);
+  --text-ztx-section-title--line-height: var(--ztx-line-height-section-title);
+  --text-ztx-body--line-height: var(--ztx-line-height-body);
+  --text-ztx-caption--line-height: var(--ztx-line-height-caption);
+  --font-weight-ztx-regular: var(--ztx-font-weight-regular);
+  --font-weight-ztx-medium: var(--ztx-font-weight-medium);
+  --font-weight-ztx-semibold: var(--ztx-font-weight-semibold);
+  --font-weight-ztx-bold: var(--ztx-font-weight-bold);
+  --tracking-ztx-normal: var(--ztx-letter-spacing-normal);
+  --tracking-ztx-wide: var(--ztx-letter-spacing-wide);
   --text-ztx-body: var(--ztx-font-size-body);
   --text-ztx-caption: var(--ztx-font-size-caption);
   --text-ztx-section-title: var(--ztx-font-size-section-title);
@@ -91,7 +101,7 @@
 
 @layer base {
   :root {
-    font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-family: var(--ztx-font-family-sans);
     color: var(--ztx-text);
     background: var(--ztx-page);
     font-synthesis: none;
