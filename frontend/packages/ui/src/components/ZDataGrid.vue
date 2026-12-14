@@ -232,7 +232,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                   class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-3 cursor-col-resize touch-none select-none after:absolute after:right-1 after:top-0 after:h-full after:w-px after:bg-ztx-border-hover after:opacity-0 after:content-[''] hover:after:opacity-100 active:after:bg-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
                   role="separator"
                   aria-orientation="vertical"
-                  :aria-label="'调整' + String(header.column.columnDef.header) + '列宽'"
+                  :aria-label="'调整' + (typeof header.column.columnDef.header === 'string' ? header.column.columnDef.header : header.column.id) + '列宽'"
                   :aria-valuenow="header.column.getSize()"
                   :aria-valuemin="header.column.columnDef.minSize ?? 80"
                   :aria-valuemax="header.column.columnDef.maxSize ?? 600"
@@ -312,3 +312,17 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
     </div>
   </section>
 </template>
+
+<style scoped>
+/* 触屏设备上扩大列宽手柄命中区域，视觉分隔线仍保持在列边界。 */
+@media (pointer: coarse) {
+  .column-resize-handle {
+    width: 40px;
+    right: -20px;
+  }
+
+  .column-resize-handle::after {
+    right: 19px;
+  }
+}
+</style>
