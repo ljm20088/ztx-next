@@ -27,6 +27,31 @@ describe('ZLinkSelect', () => {
     expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ label: '供应商甲' })
   })
 
+  // 场景：关联候选列表嵌套在筛选 Popover 中时，Escape 先关闭最内层列表。
+  it('关闭候选列表时阻止 Escape 传播到父级浮层', async () => {
+    // Given 一个已打开关联候选列表的 ZLinkSelect，外层存在键盘监听。
+    const wrapper = mount(ZLinkSelect, {
+      props: { options: [{ id: 'supplier-1', label: '供应商甲' }] },
+    })
+    const parent = document.createElement('div')
+    let parentReceivedEscape = false
+    parent.addEventListener('keydown', () => { parentReceivedEscape = true })
+    parent.appendChild(wrapper.element)
+    const input = wrapper.get('input')
+    await input.trigger('focus')
+    expect(input.attributes('aria-expanded')).toBe('true')
+
+    // When 用户按下 Escape。
+    input.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await wrapper.vm.$nextTick()
+
+    // Then 子级候选列表关闭，事件不再传播到父级 Popover。
+    expect(input.attributes('aria-expanded')).toBe('false')
+    expect(parentReceivedEscape).toBe(false)
+    parent.remove()
+    wrapper.unmount()
+  })
+
   // 场景：无效关联字段聚焦时必须保留错误语义。
   it('无效状态聚焦时仍使用错误焦点反馈', () => {
     // Given 一个校验失败的关联字段。
