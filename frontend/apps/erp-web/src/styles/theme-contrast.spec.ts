@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const theme = readFileSync('../../packages/design-tokens/theme.css', 'utf8')
-const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\\s*:/g)].map(([, name]) => name)\nconst tokens = Object.fromEntries(
+const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\s*:/g)].map(([, name]) => name)
+const tokens = Object.fromEntries(
   [...theme.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
 )
 
