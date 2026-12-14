@@ -207,14 +207,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     tableRow: Number.parseFloat(getComputedStyle(document.querySelector('tbody tr')!).height),
   }))
   const { tableRow, ...exactHeights } = renderedHeights
-  expect(exactHeights).toEqual({
+  expect(exactHeights).toMatchObject({
     input: '32px',
     smallButton: '28px',
     filterButton: '30px',
     refreshButton: '30px',
-    tableHeader: '36px',
   })
-  // 表格合并边框可能产生 0.5px 子像素，行高应落在 32px 设计值的 1px 容差内。
+  // 表格边框合并与设备像素比可能产生 0.5px 子像素，表头和行高均按 1px 容差核验。
+  expect(Math.abs(Number.parseFloat(exactHeights.tableHeader) - 36)).toBeLessThanOrEqual(1)
   expect(Math.abs(tableRow - 32)).toBeLessThanOrEqual(1)
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
