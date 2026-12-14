@@ -215,7 +215,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :class="['px-3 py-1.5', columnAlignmentClass(cell.column.columnDef.meta)]"
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
-              <div class="min-w-0 truncate whitespace-nowrap" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
+              <div class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
                 <FlexRender
                   v-if="cell.column.columnDef.cell"
                   :render="cell.column.columnDef.cell"
