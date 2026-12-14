@@ -148,6 +148,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(liveResizeHandle).toBeVisible()
   const isCoarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
   await expect(liveResizeHandle).toHaveCSS('width', isCoarsePointer ? '40px' : '12px')
+  const originalColumnWidth = Number(await liveResizeHandle.getAttribute('aria-valuenow'))
+  await liveResizeHandle.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(liveResizeHandle).toHaveAttribute('aria-valuenow', String(originalColumnWidth + 16))
+  await page.keyboard.press('ArrowLeft')
+  await expect(liveResizeHandle).toHaveAttribute('aria-valuenow', String(originalColumnWidth))
 
   // Given 桌面列表有三项 Metadata 快速搜索，When 切换到 Pad 竖屏宽度，Then 搜索控件换行而不被压缩，工具栏独占下一行。
   const desktopViewport = page.viewportSize()
