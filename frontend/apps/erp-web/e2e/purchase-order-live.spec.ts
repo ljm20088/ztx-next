@@ -139,7 +139,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('row').nth(1)).toBeVisible()
   const renderedHeights = await page.evaluate(() => ({
     input: getComputedStyle(document.querySelector('input[aria-label="采购日期"]')!).height,
-    smallButton: getComputedStyle(document.querySelector('button[aria-label="新建"]')!).height,
+    smallButton: getComputedStyle(document.querySelector('.ztx-button')!).height,
     filterButton: getComputedStyle(document.querySelector('button[aria-label="筛选"]')!).height,
     refreshButton: getComputedStyle(document.querySelector('button[aria-label="刷新"]')!).height,
     tableHeader: getComputedStyle(document.querySelector('thead tr')!).height,
