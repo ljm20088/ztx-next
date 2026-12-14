@@ -1,6 +1,15 @@
 @import "tailwindcss";
 @source "../../../../packages/ui/src";
 
+/* Inter 作为本地拉丁字体资源；中文字符继续回退到系统中文字体。 */
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 @theme inline {
   --spacing: var(--ztx-space-unit);
   --color-ztx-primary: var(--ztx-primary);
