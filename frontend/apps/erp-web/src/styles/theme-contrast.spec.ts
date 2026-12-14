@@ -4,8 +4,13 @@ import { describe, expect, it } from 'vitest'
 
 const theme = readFileSync('../../packages/design-tokens/theme.css', 'utf8')
 const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\s*:/g)].map(([, name]) => name)
+const baseTheme = theme.split('@media (pointer: coarse)')[0] ?? theme
+const touchTheme = theme.split('@media (pointer: coarse)')[1] ?? ''
 const tokens = Object.fromEntries(
-  [...theme.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
+  [...baseTheme.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
+)
+const touchTokens = Object.fromEntries(
+  [...touchTheme.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
 )
 
 function luminance(hex: string): number {
@@ -24,9 +29,15 @@ describe('ZTX Design Tokens', () => {
   it('每个自定义属性只声明一次', () => {
     // Given 主题文件中的全部自定义属性声明。
     // When 统计唯一 Token 名称。
-    // Then 只允许侧栏折叠宽度在媒体查询中进行响应式覆写。
+    // Then 只允许侧栏折叠宽度和触屏控件尺寸在对应媒体查询中进行响应式覆写。
     const duplicates = [...new Set(tokenNames.filter((name, index) => tokenNames.indexOf(name) !== index))]
-    expect(duplicates).toEqual(['ztx-sidebar-collapsed-width-active'])
+    expect(duplicates).toEqual([
+      'ztx-sidebar-collapsed-width-active',
+      'ztx-control-height-sm',
+      'ztx-control-height',
+      'ztx-control-height-lg',
+      'ztx-icon-button-size',
+    ])
   })
   // 场景：设计 Token 的文字颜色用于实际背景时，应满足 WCAG 2.2 AA 对比度。
   it('普通文字组合达到 4.5:1，对状态图标达到 3:1', () => {
@@ -66,6 +77,21 @@ describe('ZTX Design Tokens', () => {
     for (const result of iconResults) {
       expect(result.ratio, result.foreground + ' on ' + result.background).toBeGreaterThanOrEqual(3)
     }
+  })
+
+  // 场景：触屏指针下常用控件热区提高到 40px，大型控件提高到 44px。
+  it('为触屏指针定义独立的响应式控件尺寸', () => {
+    // Given 主题中的 coarse pointer 响应式覆盖。
+    // When 读取触屏专用 Token。
+    // Then 触屏热区符合 40 / 44px 体验目标，桌面基础 Token 保持紧凑。
+    expect(tokens['ztx-control-height-sm']).toBe('28px')
+    expect(tokens['ztx-control-height']).toBe('32px')
+    expect(tokens['ztx-control-height-lg']).toBe('36px')
+    expect(tokens['ztx-icon-button-size']).toBe('30px')
+    expect(touchTokens['ztx-control-height-sm']).toBe('40px')
+    expect(touchTokens['ztx-control-height']).toBe('40px')
+    expect(touchTokens['ztx-control-height-lg']).toBe('44px')
+    expect(touchTokens['ztx-icon-button-size']).toBe('40px')
   })
 
   // 场景：常用字号层级应由语义 Token 统一定义。
