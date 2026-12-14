@@ -65,6 +65,8 @@ function close() {
     <div class="min-w-0 flex-1">
       <h3 class="text-ztx-body font-semibold leading-ztx-body">{{ title }}</h3>
       <p v-if="description" class="mt-1 break-words text-ztx-caption leading-relaxed text-ztx-text-secondary">{{ description }}</p>
+      <div v-if="$slots.details" class="mt-2"><slot name="details" /></div>
+      <div v-if="$slots.actions" class="mt-2"><slot name="actions" /></div>
     </div>
     <button
       v-if="closable"
