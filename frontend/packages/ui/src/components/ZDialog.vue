@@ -17,8 +17,9 @@ const open = defineModel<boolean>('open', { default: false })
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-[var(--ztx-layer-dialog)] bg-black/35 backdrop-blur-[1px]" />
+      <DialogOverlay data-ztx-overlay class="fixed inset-0 z-[var(--ztx-layer-dialog)] bg-black/35 backdrop-blur-[1px]" />
       <DialogContent
+        data-ztx-overlay
         :class="[
           'fixed left-1/2 top-1/2 z-[var(--ztx-layer-dialog)] flex max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-ztx-lg border border-ztx-border bg-ztx-surface text-ztx-text shadow-ztx-dialog outline-none',
           size === 'sm' ? 'w-[min(28rem,calc(100vw-2rem))]' : '',
