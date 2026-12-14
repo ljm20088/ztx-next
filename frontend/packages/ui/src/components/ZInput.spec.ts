@@ -48,6 +48,7 @@ describe('ZInput', () => {
     expect(wrapper.attributes('aria-invalid')).toBe('true')
     expect(wrapper.classes()).toContain('border-ztx-danger')
     expect(wrapper.classes()).toContain('focus-visible:outline-none')
-    expect(wrapper.html()).toContain('.ztx-input[aria-invalid="true"]:focus')
+    expect(wrapper.classes()).toContain('focus:border-ztx-danger')
+    expect(wrapper.classes()).toContain('focus:ring-ztx-danger/15')
   })
 })
