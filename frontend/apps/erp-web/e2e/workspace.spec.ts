@@ -547,8 +547,22 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   await tabs.getByRole('button', { name: /工作台/ }).click()
   const discardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(discardDialog).toBeVisible()
-  await discardDialog.getByRole('button', { name: '继续编辑' }).click()
+
+  // When 用户按 Escape 取消确认。
+  await page.keyboard.press('Escape')
+
+  // Then 对话框关闭、焦点返回触发标签，表单修改仍然保留。
+  await expect(discardDialog).toBeHidden()
+  await expect(tabs.getByRole('button', { name: /工作台/ })).toBeFocused()
   await expect(page).toHaveURL(`/developer/documents/purchase_order/${documentId}`)
+  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-EDITED')
+
+  // When 再次切换并通过取消按钮继续编辑。
+  await tabs.getByRole('button', { name: /工作台/ }).click()
+  const cancelDiscardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  await expect(cancelDiscardDialog).toBeVisible()
+  await cancelDiscardDialog.getByRole('button', { name: '继续编辑' }).click()
+  await expect(cancelDiscardDialog).toBeHidden()
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-EDITED')
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
