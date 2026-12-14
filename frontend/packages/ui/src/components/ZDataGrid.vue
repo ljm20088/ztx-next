@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
-import { computed, ref, watch, type CSSProperties } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import {
   FlexRender,
   functionalUpdate,
@@ -100,9 +100,36 @@ const table = useVueTable({
 
 const filteredCount = computed(() => table.getFilteredRowModel().rows.length)
 const selectedCount = computed(() => table.getSelectedRowModel().rows.length)
+const scrollRegion = ref<HTMLElement | null>(null)
+const hasHorizontalOverflow = ref(false)
+const canScrollRight = ref(false)
+const scrollHint = computed(() => canScrollRight.value ? '可横向滚动查看全部字段' : '已到最右侧，可向左滚动查看')
+
+function updateScrollState() {
+  const element = scrollRegion.value
+  if (!element) return
+  hasHorizontalOverflow.value = element.scrollWidth > element.clientWidth + 1
+  canScrollRight.value = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
+}
+
+let resizeObserver: ResizeObserver | undefined
+onMounted(() => {
+  void nextTick(() => {
+    updateScrollState()
+    const element = scrollRegion.value
+    if (element && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateScrollState)
+      resizeObserver.observe(element)
+      const tableElement = element.querySelector('table')
+      if (tableElement) resizeObserver.observe(tableElement)
+    }
+  })
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
 
 watch(() => props.storageKey, () => { columnSizing.value = readColumnSizing() })
 watch(columnSizing, value => {
+  void nextTick(updateScrollState)
   if (!props.storageKey) return
   try { localStorage.setItem(props.storageKey, JSON.stringify(value)) } catch { /* 浏览器存储不可用时不影响表格操作 */ }
 }, { deep: true })
@@ -110,6 +137,7 @@ watch(() => props.data, () => {
   rowSelection.value = {}
   emit('selection-change', 0)
   emit('selection-rows', [])
+  void nextTick(updateScrollState)
 })
 
 function toggleRow(rowId: string, event: Event) {
@@ -150,7 +178,15 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       </div>
     </div>
 
-    <div class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface">
+    <div
+      ref="scrollRegion"
+      role="region"
+      aria-label="数据表格，可横向滚动查看全部字段"
+      data-testid="data-grid-scroll-region"
+      tabindex="0"
+      class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+      @scroll.passive="updateScrollState"
+    >
       <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36) + 'px)' }">
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
@@ -168,13 +204,14 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :key="header.id"
               :data-column-id="header.column.id"
               :class="['relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y', columnAlignmentClass(header.column.columnDef.meta)]"
+              :aria-sort="header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : 'none'"
               :style="{ width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
             >
               <div class="relative flex min-w-0 items-center pr-2" :class="{ 'justify-end': columnMeta(header.column.columnDef.meta).align === 'right', 'justify-center': columnMeta(header.column.columnDef.meta).align === 'center' }">
                 <button
                   v-if="header.column.getCanSort()"
                   type="button"
-                  class="inline-flex items-center gap-1 hover:text-ztx-primary"
+                  class="inline-flex items-center gap-1 rounded-ztx-sm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
                   @click="header.column.toggleSorting()"
                 >
                   <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
@@ -183,10 +220,17 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
                 <span
                   v-if="header.column.getCanResize()"
-                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-2 cursor-col-resize touch-none select-none"
+                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-2 cursor-col-resize touch-none select-none after:absolute after:right-1 after:top-0 after:h-full after:w-px after:bg-ztx-border-hover after:opacity-0 after:content-[''] hover:after:opacity-100 active:after:bg-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
                   role="separator"
                   aria-orientation="vertical"
                   :aria-label="'调整' + String(header.column.columnDef.header) + '列宽'"
+                  :aria-valuenow="header.column.getSize()"
+                  :aria-valuemin="header.column.columnDef.minSize ?? 80"
+                  :aria-valuemax="header.column.columnDef.maxSize ?? 600"
+                  :aria-valuetext="header.column.getSize() + 'px'"
+                  tabindex="0"
+                  @keydown.left.prevent="header.column.setSize(Math.max(header.column.columnDef.minSize ?? 80, header.column.getSize() - 16))"
+                  @keydown.right.prevent="header.column.setSize(Math.min(header.column.columnDef.maxSize ?? 600, header.column.getSize() + 16))"
                   @mousedown="header.getResizeHandler()($event)"
                   @touchstart="header.getResizeHandler()($event)"
                 />
@@ -231,6 +275,9 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
         </tbody>
       </table>
     </div>
+    <p v-if="hasHorizontalOverflow" class="text-right text-ztx-caption text-ztx-muted" aria-live="polite">
+      {{ scrollHint }}
+    </p>
 
     <div v-if="showPagination" class="flex items-center justify-end gap-2">
       <button
