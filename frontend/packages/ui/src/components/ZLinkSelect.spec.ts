@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ZLinkSelect } from '@ztx/ui'
 
@@ -49,6 +49,43 @@ describe('ZLinkSelect', () => {
     expect(input.attributes('aria-expanded')).toBe('false')
     expect(parentReceivedEscape).toBe(false)
     parent.remove()
+    wrapper.unmount()
+  })
+
+  // 场景：输入框靠近视口底部时，候选列表应翻转到上方并限制在视口内。
+  it('在视口边缘自动调整候选列表位置和尺寸', async () => {
+    // Given 一个靠近视口右下角的关联输入框。
+    const wrapper = mount(ZLinkSelect, {
+      props: { options: [{ id: 'supplier-1', label: '供应商甲' }] },
+    })
+    const input = wrapper.get('input')
+    const originalHeight = window.innerHeight
+    const originalWidth = window.innerWidth
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 })
+    vi.spyOn(input.element, 'getBoundingClientRect').mockReturnValue({
+      x: 700, y: 540, top: 540, right: 940, bottom: 572, left: 700,
+      width: 240, height: 32, toJSON: () => ({}),
+    } as DOMRect)
+
+    // When 输入框获得焦点并打开候选列表。
+    await input.trigger('focus')
+    await wrapper.vm.$nextTick()
+    const list = document.body.querySelector<HTMLElement>('[role="listbox"]')
+    expect(list).not.toBeNull()
+
+    // Then 候选列表翻转到输入框上方，且左右与上下边界均不超出视口。
+    const left = Number.parseFloat(list!.style.left)
+    const top = Number.parseFloat(list!.style.top)
+    const width = Number.parseFloat(list!.style.width)
+    const height = Number.parseFloat(list!.style.maxHeight)
+    expect(top).toBeLessThan(540)
+    expect(top + height).toBeLessThanOrEqual(592)
+    expect(left).toBeGreaterThanOrEqual(8)
+    expect(left + width).toBeLessThanOrEqual(792)
+
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
     wrapper.unmount()
   })
 
