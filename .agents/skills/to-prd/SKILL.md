@@ -25,6 +25,7 @@ description: 将用户需求、讨论结果和代码库信息整理为清晰、�
 - 模块设计说明职责、接口、依赖、数据归属和测试边界，不强制特定架构或分层模式。
 - 按需定义性能、安全、权限、数据一致性、并发、可靠性和可维护性等非功能需求。
 - 明确本次范围及不包含的内容。
+- 编写前读取 `docs/glossary/PROJECT_GLOSSARY.md`，沿用已确认的项目术语；新增或修改术语先在 PRD 中提出定义和理由，经用户确认后再更新共享术语库。
 
 ## PRD 结构
 
@@ -35,9 +36,10 @@ description: 将用户需求、讨论结果和代码库信息整理为清晰、�
 5. **Acceptance Criteria**：核心需求的验收标准。
 6. **BDD Scenarios**：重要业务行为的 Given-When-Then 场景。
 7. **Design Decisions**：模块职责、接口、数据及关键设计决策。
-8. **Non-functional Requirements**：非功能需求。
-9. **Out of Scope**：本次不包含的内容。
-10. **Open Questions**：待确认事项、假设和风险。
+8. **术语与业务概念**：列出本需求涉及的关键术语及其在本业务场景中的含义；引用项目术语库，不复制整份术语表。无特殊说明时可简短列出术语名称并注明遵循项目术语库。
+9. **Non-functional Requirements**：非功能需求。
+10. **Out of Scope**：本次不包含的内容。
+11. **Open Questions**：待确认事项、假设和风险。
 
 根据项目复杂度调整详略，不必为了填满模板而添加无意义内容。
 
@@ -49,3 +51,5 @@ description: 将用户需求、讨论结果和代码库信息整理为清晰、�
 - 先输出完整 PRD 草稿，经用户确认后再创建 GitHub Issues。
 - PRD 描述需求和关键设计决策，不负责拆分开发任务或创建 GitHub Issues。
 - 后续任务拆分交给 `prd-to-issues`，开发实施交给 `do-work`。
+
+工程阶段之间的追溯和反馈遵循 [工程工作流约定](../ENGINEERING_WORKFLOW.md)。
