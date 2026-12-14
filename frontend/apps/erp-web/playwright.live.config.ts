@@ -12,8 +12,15 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5173',
     trace: 'retain-on-failure',
-    ...devices['Desktop Chrome'],
   },
+  projects: [
+    { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      // 以触屏设备的输入能力和平板视口验证 Pad 交互，不把桌面鼠标测试误当成触控验收。
+      name: 'pad-touch-chromium',
+      use: { ...devices['Pixel 7'], viewport: { width: 820, height: 1180 } },
+    },
+  ],
   webServer: {
     command: 'pnpm dev',
     url: 'http://127.0.0.1:5173',
