@@ -72,6 +72,13 @@ test('图标按钮 Tooltip 可通过键盘焦点触发并由 Escape 关闭', asy
   await trigger.focus()
   const tooltip = page.getByRole('tooltip')
   await expect(tooltip).toHaveText('全屏')
+  const tooltipBounds = await tooltip.boundingBox()
+  const viewport = page.viewportSize()
+  expect(tooltipBounds).not.toBeNull()
+  expect(tooltipBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(tooltipBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(tooltipBounds!.x + tooltipBounds!.width).toBeLessThanOrEqual(viewport!.width)
+  expect(tooltipBounds!.y + tooltipBounds!.height).toBeLessThanOrEqual(viewport!.height)
 
   // Then Tooltip 可见；按 Escape 后关闭，焦点仍保留在触发按钮。
   await page.keyboard.press('Escape')
@@ -485,6 +492,25 @@ test('折叠导航下二级与三级弹窗左右分离', async ({ page }) => {
     return current
   }).toBeGreaterThanOrEqual(-1)
   await expect(feature.getByRole('menuitem', { name: 'DocType 管理' })).toBeVisible()
+
+  // Then 二级 / 三级菜单均完整位于视口内，并高于表格 sticky 层级。
+  const navBounds = await Promise.all([
+    page.locator('.collapsed-category-popover').boundingBox(),
+    feature.boundingBox(),
+  ])
+  const navViewport = page.viewportSize()
+  const navLayers = await Promise.all([
+    page.locator('.collapsed-category-popover').evaluate(element => Number(getComputedStyle(element).zIndex)),
+    feature.evaluate(element => Number(getComputedStyle(element).zIndex)),
+  ])
+  for (const bounds of navBounds) {
+    expect(bounds).not.toBeNull()
+    expect(bounds!.x).toBeGreaterThanOrEqual(0)
+    expect(bounds!.y).toBeGreaterThanOrEqual(0)
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(navViewport!.width)
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(navViewport!.height)
+  }
+  expect(navLayers.every(layer => layer > 10)).toBe(true)
 })
 
 
@@ -602,8 +628,15 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   await tabs.getByRole('button', { name: /工作台/ }).click()
   const discardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(discardDialog).toBeVisible()
+  const dialogBounds = await discardDialog.boundingBox()
+  const dialogViewport = page.viewportSize()
+  expect(dialogBounds).not.toBeNull()
+  expect(dialogBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(dialogBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(dialogViewport!.width)
+  expect(dialogBounds!.y + dialogBounds!.height).toBeLessThanOrEqual(dialogViewport!.height)
 
-  // When 用户按 Escape 取消确认。
+  // When 用户按 Escape 取消确认.
   await page.keyboard.press('Escape')
 
   // Then 对话框关闭、焦点返回触发标签，表单修改仍然保留。
