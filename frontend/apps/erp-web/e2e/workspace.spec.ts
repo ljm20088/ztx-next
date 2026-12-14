@@ -128,6 +128,14 @@ test('全局错误提示支持长错误编号换行、复制和关闭', async ({
   // Then 全局错误提示显示错误编号，长 UUID 可换行且不会撑破弹层
   const notice = page.getByRole('alert')
   await expect(notice).toBeVisible()
+  // Then 全局 Toast 在桌面与触屏视口内完整显示，不被边缘裁切。
+  const noticeBounds = await notice.boundingBox()
+  const viewport = page.viewportSize()
+  expect(noticeBounds).not.toBeNull()
+  expect(noticeBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(noticeBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(noticeBounds!.x + noticeBounds!.width).toBeLessThanOrEqual(viewport!.width)
+  expect(noticeBounds!.y + noticeBounds!.height).toBeLessThanOrEqual(viewport!.height)
   const copyButton = notice.getByRole('button', { name: /^复制错误编号：/ })
   await expect(copyButton).toBeVisible()
   const traceId = (await copyButton.textContent())!.replace('复制错误编号：', '').trim()
