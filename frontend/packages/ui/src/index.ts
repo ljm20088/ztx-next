@@ -15,6 +15,9 @@ export { default as ZCheckbox } from './components/ZCheckbox.vue'
 export { default as ZRadio } from './components/ZRadio.vue'
 export { default as ZBadge } from './components/ZBadge.vue'
 export { default as ZStatusTag } from './components/ZStatusTag.vue'
+export { default as ZDialog } from './components/ZDialog.vue'
+export { default as ZToast } from './components/ZToast.vue'
+export { default as ZToastViewport } from './components/ZToastViewport.vue'
 export {
   ArrowLeft as ZArrowLeft, ArrowUpRight as ZArrowUpRight, Bell as ZBell,
   Building2 as ZBuilding2, ChevronRight as ZChevronRight, Clock3 as ZClock3,
