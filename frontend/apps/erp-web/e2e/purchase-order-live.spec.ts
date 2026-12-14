@@ -137,6 +137,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
   // Given 采购订单列表已加载，When 核对控件与表格尺寸，Then 实际渲染高度必须与共享 Design Tokens 一致。
   await expect(page.getByRole('row').nth(1)).toBeVisible()
+  // Given 采购订单包含日期和金额字段，When 列表渲染，Then 日期居中、金额右对齐且数字等宽。
+  const orderDateCell = page.locator('td[data-column-id="order_date"]').first()
+  const totalAmountCell = page.locator('td[data-column-id="total_amount"]').first()
+  await expect(page.locator('th[data-column-id="order_date"]')).toHaveClass(/text-center/)
+  await expect(orderDateCell).toHaveClass(/text-center/)
+  await expect(page.locator('th[data-column-id="total_amount"]')).toHaveClass(/text-right/)
+  await expect(totalAmountCell).toHaveClass(/text-right/)
+  expect(await orderDateCell.locator('div').evaluate(element => getComputedStyle(element).fontVariantNumeric)).toBe('tabular-nums')
+  expect(await totalAmountCell.locator('div').evaluate(element => getComputedStyle(element).fontVariantNumeric)).toBe('tabular-nums')
   const renderedHeights = await page.evaluate(() => ({
     input: getComputedStyle(document.querySelector('input[aria-label="采购日期"]')!).height,
     smallButton: getComputedStyle(document.querySelector('.ztx-button')!).height,
