@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const theme = readFileSync('../../packages/design-tokens/theme.css', 'utf8')
-const tokens = Object.fromEntries(
+const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\\s*:/g)].map(([, name]) => name)\nconst tokens = Object.fromEntries(
   [...theme.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
 )
 
@@ -18,7 +18,7 @@ function contrastRatio(foreground: string, background: string): number {
   return (values[0] + 0.05) / (values[1] + 0.05)
 }
 
-describe('ZTX Design Tokens', () => {
+describe('ZTX Design Tokens', () => {\n  // 场景：每个 Design Token 只能有一个权威定义，避免后续声明静默覆盖前面的值。\n  it('每个自定义属性只声明一次', () => {\n    // Given 主题文件中的全部自定义属性声明。\n    // When 统计唯一 Token 名称。\n    // Then 不允许重复定义同名 Token。\n    expect(tokenNames.length).toBe(new Set(tokenNames).size)\n  })\n
   // 场景：设计 Token 的文字颜色用于实际背景时，应满足 WCAG 2.2 AA 对比度。
   it('普通文字组合达到 4.5:1，对状态图标达到 3:1', () => {
     // Given 全局主题中定义的前景色和背景色组合。
