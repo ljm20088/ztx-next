@@ -21,7 +21,7 @@ function onInteractOutside(event: Event) {
 <template>
   <PopoverRoot v-model:open="open">
     <PopoverTrigger as-child>
-      <button type="button" :aria-label="label" aria-haspopup="dialog" :aria-expanded="open"  :disabled="disabled" :title="label" :class="['inline-grid h-[30px] w-[30px] place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:opacity-40', triggerClass]">
+      <button type="button" :aria-label="label" aria-haspopup="dialog" :aria-expanded="open"  :disabled="disabled" :title="label" :class="['inline-grid h-ztx-icon-button w-ztx-icon-button place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:opacity-40', triggerClass]">
         <slot name="trigger" />
       </button>
     </PopoverTrigger>
