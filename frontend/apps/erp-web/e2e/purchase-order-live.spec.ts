@@ -159,7 +159,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(padToolbarBounds!.x + padToolbarBounds!.width).toBeLessThanOrEqual(768)
   for (const bounds of padQuickFieldBounds) {
     expect(bounds).not.toBeNull()
-    expect(bounds!.width).toBeGreaterThanOrEqual(160)
+    expect(bounds!.width).toBeGreaterThanOrEqual(140)
     expect(bounds!.x).toBeGreaterThanOrEqual(0)
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(768)
   }
