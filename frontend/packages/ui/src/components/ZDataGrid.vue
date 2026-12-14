@@ -189,18 +189,19 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       aria-label="数据表格，可横向滚动查看全部字段"
       data-testid="data-grid-scroll-region"
       tabindex="0"
-      class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+      class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
       @scroll.passive="updateScrollState"
     >
       <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36) + 'px)' }">
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th class="sticky left-0 z-30 w-9 bg-ztx-surface-soft px-3">
+            <th class="sticky left-0 z-30 w-9 border-r border-ztx-border bg-ztx-surface-soft px-3">
               <input
                 type="checkbox"
                 aria-label="选择当前页全部行"
                 :checked="table.getIsAllPageRowsSelected()"
                 :aria-checked="table.getIsSomePageRowsSelected() ? 'mixed' : table.getIsAllPageRowsSelected()"
+                class="size-4 cursor-pointer accent-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface"
                 @change="togglePage"
               >
             </th>
@@ -216,16 +217,19 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 <button
                   v-if="header.column.getCanSort()"
                   type="button"
-                  class="inline-flex items-center gap-1 rounded-ztx-sm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+                  class="inline-flex min-h-7 items-center gap-1 rounded-ztx-sm px-1 text-inherit transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
                   @click="header.column.toggleSorting()"
                 >
                   <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
-                  <span aria-hidden="true">{{ header.column.getIsSorted() === 'asc' ? '↑' : header.column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
+                  <span
+                    aria-hidden="true"
+                    :class="header.column.getIsSorted() ? 'font-bold text-ztx-primary' : 'text-ztx-muted'"
+                  >{{ header.column.getIsSorted() === 'asc' ? '↑' : header.column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
                 </button>
                 <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
                 <span
                   v-if="header.column.getCanResize()"
-                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-2 cursor-col-resize touch-none select-none after:absolute after:right-1 after:top-0 after:h-full after:w-px after:bg-ztx-border-hover after:opacity-0 after:content-[''] hover:after:opacity-100 active:after:bg-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
+                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-3 cursor-col-resize touch-none select-none after:absolute after:right-1 after:top-0 after:h-full after:w-px after:bg-ztx-border-hover after:opacity-0 after:content-[''] hover:after:opacity-100 active:after:bg-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
                   role="separator"
                   aria-orientation="vertical"
                   :aria-label="'调整' + String(header.column.columnDef.header) + '列宽'"
@@ -247,13 +251,20 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
           <tr
             v-for="row in table.getRowModel().rows"
             :key="row.id"
-            class="h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 hover:bg-ztx-surface-warm"
+            :data-selected="row.getIsSelected() ? 'true' : undefined"
+            :class="[
+              'h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 transition-colors',
+              row.getIsSelected()
+                ? 'bg-ztx-accent-soft hover:bg-ztx-surface-warm'
+                : 'bg-ztx-surface hover:bg-ztx-surface-warm',
+            ]"
           >
-            <td class="sticky left-0 z-10 bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
+            <td class="sticky left-0 z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
               <input
                 type="checkbox"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
                 :checked="row.getIsSelected()"
+                class="size-4 cursor-pointer accent-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface"
                 @change="toggleRow(row.id, $event)"
               >
             </td>
