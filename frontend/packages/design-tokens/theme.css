@@ -110,6 +110,7 @@
 
   /* 常用字号层级：页面标题 / 区块标题 / 正文 / 辅助文字 */
   --ztx-font-size-page-title: 22px;
+  --ztx-font-size-kpi: 22px;
   --ztx-font-size-section-title: 16px;
   --ztx-font-size-body: 13px;
   --ztx-font-size-caption: 12px;
