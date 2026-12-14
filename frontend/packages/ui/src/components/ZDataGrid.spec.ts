@@ -241,4 +241,85 @@ describe('ZDataGrid', () => {
     expect(wrapper.get('th[data-column-id="name"]').attributes('aria-sort')).toBe('ascending')
   })
 
+
+  // 场景：冻结业务列应避开左侧选择列，并在表头和数据行保持一致的固定位置。
+  it('按列宽累计计算冻结列偏移并区分表头与单元格层级', () => {
+    // Given 表格包含选择列、订单号列和供应商列，后两列均配置为冻结列。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ orderNo: 'PO-1', supplier: '供应商甲' }],
+        pinnedColumns: ['orderNo', 'supplier'],
+        columns: [
+          { accessorKey: 'orderNo', header: '订单号', size: 120 },
+          { accessorKey: 'supplier', header: '供应商', size: 200 },
+          { accessorKey: 'status', header: '状态', size: 100 },
+        ],
+      },
+    })
+
+    // When 读取冻结列对应的表头和数据单元格样式。
+    const orderHeader = wrapper.get('th[data-column-id="orderNo"]')
+    const supplierHeader = wrapper.get('th[data-column-id="supplier"]')
+    const orderCell = wrapper.get('td[data-column-id="orderNo"]')
+    const supplierCell = wrapper.get('td[data-column-id="supplier"]')
+
+    // Then 首个业务冻结列避开 36px 选择列，后续冻结列按前序列宽累计偏移。
+    expect(orderHeader.attributes('style')).toContain('left: 36px')
+    expect(supplierHeader.attributes('style')).toContain('left: 156px')
+    expect(orderCell.attributes('style')).toContain('left: 36px')
+    expect(supplierCell.attributes('style')).toContain('left: 156px')
+
+    // Then 表头冻结层级高于普通内容层级，且表头与单元格均保持 sticky。
+    expect(orderHeader.attributes('style')).toContain('position: sticky')
+    expect(orderHeader.attributes('style')).toContain('var(--ztx-layer-sticky)')
+    expect(supplierCell.attributes('style')).toContain('position: sticky')
+    expect(supplierCell.attributes('style')).toContain('var(--ztx-layer-content)')
+  })
+
+  // 场景：列宽调整必须遵守列定义的最小值和最大值，不能因键盘操作突破边界。
+  it('键盘调整列宽时限制在列定义的尺寸范围内', async () => {
+    // Given 一个宽度为 176px、最大宽度为 180px 的可调整列。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'PO-1' }],
+        columns: [{ accessorKey: 'name', header: '订单号', size: 176, minSize: 100, maxSize: 180 }],
+      },
+    })
+    const handle = wrapper.get('.column-resize-handle')
+
+    // When 用户继续向右调整超过最大宽度。
+    await handle.trigger('keydown', { key: 'ArrowRight' })
+
+    // Then 宽度被限制为 180px；继续向左时仍不得低于最小宽度。
+    expect(handle.attributes('aria-valuenow')).toBe('180')
+    await handle.trigger('keydown', { key: 'ArrowLeft' })
+    expect(handle.attributes('aria-valuenow')).toBe('164')
+    wrapper.unmount()
+  })
+
+  // 场景：排序提示应准确呈现升序、降序和取消排序三个状态。
+  it('循环呈现升序、降序和未排序状态', async () => {
+    // Given 一个支持排序的列。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'Alpha' }, { name: 'Beta' }],
+        columns: [{ accessorKey: 'name', header: '名称', enableSorting: true }],
+      },
+    })
+    const sortButton = wrapper.get('thead button')
+
+    // When 用户依次切换排序方向并取消排序。
+    await sortButton.trigger('click')
+    expect(wrapper.get('th[data-column-id="name"]').attributes('aria-sort')).toBe('ascending')
+    expect(sortButton.text()).toContain('↑')
+    await sortButton.trigger('click')
+    expect(wrapper.get('th[data-column-id="name"]').attributes('aria-sort')).toBe('descending')
+    expect(sortButton.text()).toContain('↓')
+    await sortButton.trigger('click')
+
+    // Then 表头恢复未排序提示，ARIA 状态也恢复为 none。
+    expect(wrapper.get('th[data-column-id="name"]').attributes('aria-sort')).toBe('none')
+    expect(sortButton.text()).toContain('↕')
+  })
+
 })
