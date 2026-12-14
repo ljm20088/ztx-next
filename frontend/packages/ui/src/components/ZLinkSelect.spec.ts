@@ -68,25 +68,27 @@ describe('ZLinkSelect', () => {
       width: 240, height: 32, toJSON: () => ({}),
     } as DOMRect)
 
-    // When 输入框获得焦点并打开候选列表。
-    await input.trigger('focus')
-    await wrapper.vm.$nextTick()
-    const list = document.body.querySelector<HTMLElement>('[role="listbox"]')
-    expect(list).not.toBeNull()
+    try {
+      // When 输入框获得焦点并打开候选列表。
+      await input.trigger('focus')
+      await wrapper.vm.$nextTick()
+      const list = document.body.querySelector<HTMLElement>('[role="listbox"]')
+      expect(list).not.toBeNull()
 
-    // Then 候选列表翻转到输入框上方，且左右与上下边界均不超出视口。
-    const left = Number.parseFloat(list!.style.left)
-    const top = Number.parseFloat(list!.style.top)
-    const width = Number.parseFloat(list!.style.width)
-    const height = Number.parseFloat(list!.style.maxHeight)
-    expect(top).toBeLessThan(540)
-    expect(top + height).toBeLessThanOrEqual(592)
-    expect(left).toBeGreaterThanOrEqual(8)
-    expect(left + width).toBeLessThanOrEqual(792)
-
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
-    wrapper.unmount()
+      // Then 候选列表翻转到输入框上方，且左右与上下边界均不超出视口。
+      const left = Number.parseFloat(list!.style.left)
+      const top = Number.parseFloat(list!.style.top)
+      const width = Number.parseFloat(list!.style.width)
+      const height = Number.parseFloat(list!.style.maxHeight)
+      expect(top).toBeLessThan(540)
+      expect(top + height).toBeLessThanOrEqual(592)
+      expect(left).toBeGreaterThanOrEqual(8)
+      expect(left + width).toBeLessThanOrEqual(792)
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
+      wrapper.unmount()
+    }
   })
 
   // 场景：无效关联字段聚焦时必须保留错误语义。
