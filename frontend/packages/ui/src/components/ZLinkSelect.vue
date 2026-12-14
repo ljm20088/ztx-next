@@ -117,7 +117,10 @@ function onKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Enter' && open.value && activeOption.value) {
     event.preventDefault()
     choose(activeOption.value)
-  } else if (event.key === 'Escape') {
+  } else if (event.key === 'Escape' && open.value) {
+    // Given 关联候选列表嵌套在筛选 Popover 中，When 用户按 Escape，Then 先关闭最内层列表，不关闭父级浮层。
+    event.preventDefault()
+    event.stopPropagation()
     open.value = false
     activeIndex.value = -1
   }
