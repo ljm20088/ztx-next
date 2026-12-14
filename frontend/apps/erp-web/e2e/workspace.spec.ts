@@ -8,6 +8,31 @@ test.beforeEach(async ({ page }) => {
   }))
 })
 
+test('工作区使用本地 Inter 字体资源并保留系统中文回退', async ({ page }) => {
+  // Given 用户进入工作区，页面使用品牌字体栈。
+  const fontResponsePromise = page.waitForResponse(response => response.url().endsWith('/fonts/InterVariable.woff2'))
+  await page.goto('/workspace')
+
+  // When 浏览器加载并显式请求本地 Inter 字体。
+  const fontResponse = await fontResponsePromise
+  expect(fontResponse.status()).toBe(200)
+  const fontState = await page.evaluate(async () => {
+    const loadedFaces = await document.fonts.load('400 13px Inter')
+    return {
+      loaded: loadedFaces.some(face => face.status === 'loaded'),
+      available: document.fonts.check('400 13px Inter'),
+      family: getComputedStyle(document.querySelector('.ztx-shell')!).fontFamily,
+    }
+  })
+
+  // Then Inter 确实从本地资源加载，中文仍有 macOS / Windows 系统字体回退。
+  expect(fontState.loaded).toBe(true)
+  expect(fontState.available).toBe(true)
+  expect(fontState.family).toContain('Inter')
+  expect(fontState.family).toContain('PingFang SC')
+  expect(fontState.family).toContain('Microsoft YaHei')
+})
+
 test('工作台展示指标、趋势、待办和最近业务记录区域', async ({ page }) => {
   // Given 用户进入工作台首页
   await page.goto('/workspace')
