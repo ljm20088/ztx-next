@@ -135,6 +135,36 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
+
+  // Given 桌面列表有三项 Metadata 快速搜索，When 切换到 Pad 竖屏宽度，Then 搜索控件换行而不被压缩，工具栏独占下一行。
+  const desktopViewport = page.viewportSize()
+  if (!desktopViewport) throw new Error('浏览器视口尺寸不可用')
+  await page.setViewportSize({ width: 768, height: 1024 })
+  const quickSearchRegion = page.getByTestId('list-quick-search')
+  const toolbarRegion = page.getByTestId('list-toolbar-actions')
+  await expect(quickSearchRegion).toBeVisible()
+  await expect(toolbarRegion).toBeVisible()
+  const padSearchBounds = await quickSearchRegion.boundingBox()
+  const padToolbarBounds = await toolbarRegion.boundingBox()
+  const padQuickFieldBounds = await Promise.all([
+    page.getByRole('combobox', { name: '供应商' }).boundingBox(),
+    page.locator('input[aria-label="采购日期"]').boundingBox(),
+    page.getByRole('button', { name: '状态', exact: true }).first().boundingBox(),
+  ])
+  expect(padSearchBounds).not.toBeNull()
+  expect(padToolbarBounds).not.toBeNull()
+  expect(padToolbarBounds!.y).toBeGreaterThanOrEqual(padSearchBounds!.y + padSearchBounds!.height - 1)
+  expect(padToolbarBounds!.x + padToolbarBounds!.width).toBeLessThanOrEqual(768)
+  for (const bounds of padQuickFieldBounds) {
+    expect(bounds).not.toBeNull()
+    expect(bounds!.width).toBeGreaterThanOrEqual(160)
+    expect(bounds!.x).toBeGreaterThanOrEqual(0)
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(768)
+  }
+  await mkdir('artifacts/frontend-visual-captures', { recursive: true })
+  await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-pad-portrait.png', fullPage: true })
+  await page.setViewportSize(desktopViewport)
+
   // Given 采购订单列表已加载，When 核对控件与表格尺寸，Then 实际渲染高度必须与共享 Design Tokens 一致。
   await expect(page.getByRole('row').nth(1)).toBeVisible()
   // Given 采购订单包含日期和金额字段，When 列表渲染，Then 日期居中、金额右对齐且数字等宽。
