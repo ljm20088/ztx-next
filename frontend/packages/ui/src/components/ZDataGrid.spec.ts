@@ -118,5 +118,35 @@ describe('ZDataGrid', () => {
     // Then：自定义 renderer 的结果保留，不被默认 accessor 文本替代。
     expect(wrapper.find('td[data-column-id="name"] strong').text()).toBe('PO-2026-002')
   })
+  
+  // 场景：金额、数量等数值列右对齐并使用等宽数字，日期列居中并使用等宽数字。
+  it('根据列元数据应用语义对齐和等宽数字', () => {
+    // Given 金额与日期列分别声明 right/center 对齐和 tabular numbers。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ amount: 1234.5, orderDate: '2026-12-14' }],
+        columns: [
+          { accessorKey: 'amount', header: '订单金额', meta: { align: 'right', tabularNums: true } },
+          { accessorKey: 'orderDate', header: '采购日期', meta: { align: 'center', tabularNums: true } },
+        ],
+      },
+    })
+
+    // When DataGrid 渲染表头与单元格。
+    const amountHeader = wrapper.find('th[data-column-id="amount"]')
+    const amountCell = wrapper.find('td[data-column-id="amount"]')
+    const dateHeader = wrapper.find('th[data-column-id="orderDate"]')
+    const dateCell = wrapper.find('td[data-column-id="orderDate"]')
+
+    // Then 表头和数据单元格保持相同的语义对齐，数值采用等宽数字。
+    expect(amountHeader.classes()).toContain('text-right')
+    expect(amountHeader.find('div').classes()).toContain('justify-end')
+    expect(amountCell.classes()).toContain('text-right')
+    expect(amountCell.find('div').classes()).toContain('tabular-nums')
+    expect(dateHeader.classes()).toContain('text-center')
+    expect(dateHeader.find('div').classes()).toContain('justify-center')
+    expect(dateCell.classes()).toContain('text-center')
+    expect(dateCell.find('div').classes()).toContain('tabular-nums')
+  })
 
 })
