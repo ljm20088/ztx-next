@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-
 withDefaults(defineProps<{
   modelValue?: string
   type?: string
@@ -18,7 +16,6 @@ const emit = defineEmits<{
   enter: []
 }>()
 
-const isFocused = ref(false)
 let lastEmittedValue: string | undefined
 
 function handleInput(event: Event) {
@@ -43,12 +40,10 @@ defineOptions({ inheritAttrs: false })
     :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
     :type="type"
     :value="modelValue"
-    :style="isFocused ? { borderColor: 'var(--ztx-primary)' } : undefined"
     :aria-invalid="invalid || undefined"
     @input="handleInput"
     @change="handleChange"
-    @focus="isFocused = true"
-    @blur="isFocused = false; handleChange"
+    @blur="handleChange"
     @keydown.enter.prevent="emit('enter')"
   />
 </template>
