@@ -217,7 +217,7 @@ onBeforeUnmount(()=>{
         <div
           v-for="tab in workspace.tabs"
           :key="tab.path"
-          class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-46 flex-none items-stretch"
+          class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-44 flex-none items-stretch"
         >
           <button
             class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text"
