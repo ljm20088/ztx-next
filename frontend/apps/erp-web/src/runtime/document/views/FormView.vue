@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
+import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
 type FormSection = { label: string; fields: RuntimeField[] }
@@ -72,14 +73,26 @@ function restoreSnapshot() {
   Object.keys(linkLabels).forEach(key => { if (!(key in saved.linkLabels)) delete linkLabels[key] })
   Object.assign(linkLabels, saved.linkLabels)
 }
-function protectFormNavigation() {
+async function protectFormNavigation() {
   if (writePending.value) {
-    window.alert('单据操作正在提交，请等待操作完成后再切换页面。')
+    notify({
+      title: '单据操作正在提交',
+      description: '请等待当前保存或提交操作完成后，再切换页面。',
+      tone: 'warning',
+      duration: 0,
+    })
     return false
   }
-  // Given 用户修改了单据但尚未保存，When 离开当前表单，Then 必须确认是否放弃修改。
+  // Given 用户修改了单据但尚未保存，When 离开当前表单，Then 必须通过统一确认对话框决定是否放弃修改。
   if (!isDirty.value) return true
-  if (!window.confirm('当前单据有未保存的修改，确定放弃这些修改吗？')) return false
+  const confirmed = await confirmAction({
+    title: '放弃未保存的修改？',
+    description: '当前单据有尚未保存的修改。离开页面后，这些修改将无法恢复。',
+    confirmLabel: '放弃修改',
+    cancelLabel: '继续编辑',
+    tone: 'danger',
+  })
+  if (!confirmed) return false
   restoreSnapshot()
   workspace.setDirty(route.path, false)
   return true
