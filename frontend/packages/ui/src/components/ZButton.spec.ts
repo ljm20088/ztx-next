@@ -28,4 +28,24 @@ describe('ZButton', () => {
     // Then 每种按钮都使用对应的共享高度 Token。
     wrappers.forEach((wrapper, index) => expect(wrapper.classes()).toContain(expectedHeights[index]))
   })
+
+  // 场景：提交过程中的按钮必须阻止重复操作并向辅助技术暴露忙碌状态。
+  it('加载时禁用重复提交并显示可访问的忙碌状态', () => {
+    // Given 一个正在提交的按钮。
+    const wrapper = mount(ZButton, { props: { loading: true }, slots: { default: '保存' } })
+
+    // When 按钮处于加载状态。
+    // Then 按钮不可重复触发，忙碌指示器不重复朗读按钮文本。
+    expect(wrapper.attributes('disabled')).toBeDefined()
+    expect(wrapper.attributes('aria-busy')).toBe('true')
+    expect(wrapper.find('[aria-hidden="true"]').exists()).toBe(true)
+    expect(wrapper.text()).toBe('保存')
+  })
+
+  // 场景：键盘聚焦和按下状态应使用统一的主题反馈。
+  it('提供清晰的键盘焦点和按下反馈样式', () => {
+    const wrapper = mount(ZButton)
+    expect(wrapper.classes()).toContain('focus-visible:ring-2')
+    expect(wrapper.classes()).toContain('active:translate-y-px')
+  })
 })
