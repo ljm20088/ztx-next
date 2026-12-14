@@ -33,6 +33,36 @@ test('工作区使用本地 Inter 字体资源并保留系统中文回退', asyn
   expect(fontState.family).toContain('Microsoft YaHei')
 })
 
+test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page }, testInfo) => {
+  // Given 该用例在触屏指针环境运行，模拟 Pad / 触屏控件热区策略
+  test.skip(testInfo.project.name !== 'mobile-chrome', '桌面鼠标指针保留紧凑控件尺寸')
+  await page.goto('/workspace')
+
+  // When 读取触屏设备的设计 Token 与顶部图标按钮尺寸
+  const sizes = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement)
+    const icon = document.querySelector('.header-actions button')!.getBoundingClientRect()
+    return {
+      controlSm: root.getPropertyValue('--ztx-control-height-sm').trim(),
+      control: root.getPropertyValue('--ztx-control-height').trim(),
+      controlLg: root.getPropertyValue('--ztx-control-height-lg').trim(),
+      iconToken: root.getPropertyValue('--ztx-icon-button-size').trim(),
+      iconWidth: icon.width,
+      iconHeight: icon.height,
+    }
+  })
+
+  // Then 小型控件与常规控件至少 40px，大型控件 44px，图标按钮实际热区不低于 40px
+  expect(sizes).toEqual({
+    controlSm: '40px',
+    control: '40px',
+    controlLg: '44px',
+    iconToken: '40px',
+    iconWidth: 40,
+    iconHeight: 40,
+  })
+})
+
 test('工作台展示指标、趋势、待办和最近业务记录区域', async ({ page }) => {
   // Given 用户进入工作台首页
   await page.goto('/workspace')
