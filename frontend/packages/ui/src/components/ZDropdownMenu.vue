@@ -9,7 +9,7 @@ const open = defineModel<boolean>('open', { default: false })
 </script>
 
 <template>
-  <DropdownMenuRoot v-model:open="open">
+  <DropdownMenuRoot v-model:open="open" :modal="false">
     <DropdownMenuTrigger as-child>
       <button type="button" :aria-label="label" aria-haspopup="menu" :aria-expanded="open" :disabled="disabled" :title="label" class="inline-grid h-[30px] w-[30px] place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:opacity-40">
         <slot name="trigger" />
