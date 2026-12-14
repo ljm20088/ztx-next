@@ -187,7 +187,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
           <ZCommand :size="18" :stroke-width="2.2" />
         </div>
         <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-[3px] leading-none">
-          <strong class="text-[14px] font-bold tracking-[.1em]">ZTX ERP</strong>
+          <strong class="text-ztx-nav font-bold tracking-ztx-brand">ZTX ERP</strong>
         </div>
       </div>
       <nav class="workspace-tabs flex h-ztx-topbar min-h-ztx-topbar min-w-0 flex-1 items-stretch overflow-x-auto" aria-label="工作区标签">
