@@ -382,7 +382,7 @@ onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEve
           <span v-if="errorFeedback.notice.status">HTTP {{ errorFeedback.notice.status }}</span>
           <span v-if="errorFeedback.notice.retryable">此操作可稍后重试</span>
         </div>
-        <button v-if="errorFeedback.notice.traceId" class="mt-2 text-ztx-caption font-medium text-ztx-primary-strong hover:underline" @click="copyErrorReference">
+        <button v-if="errorFeedback.notice.traceId" class="mt-2 break-all text-left text-ztx-caption font-medium text-ztx-primary-strong hover:underline" @click="copyErrorReference">
           复制错误编号：{{ errorFeedback.notice.traceId }}
         </button>
       </div>
