@@ -105,18 +105,27 @@ function onModuleClick(id:string,event:MouseEvent){
  selectModule(id)
 }
 function toggleNavigation(){navCollapsed.value=!navCollapsed.value;collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false;clearCloseTimer()}
+function updateFlyoutPosition(id:string){
+ const button=categoryButtons.get(id),root=navRoot.value
+ const flyout=document.querySelector<HTMLElement>('.feature-flyout')
+ if(!button||!root||!flyout)return
+ const row=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect()
+ const menuRect=collapsedMenuRef.value?.getBoundingClientRect()
+ const preferredLeft=navCollapsed.value?(menuRect?.right??collapsedMenuLeft.value+206)-1:rootRect.right-1
+ flyoutLeft.value=Math.max(8,preferredLeft)
+ flyoutWidth.value=Math.max(120,Math.min(252,window.innerWidth-flyoutLeft.value-8))
+ // 根据真实内容高度定位，避免固定预估高度导致菜单底部超出视口。
+ const actualHeight=flyout.getBoundingClientRect().height
+ const maxTop=Math.max(12,window.innerHeight-actualHeight-12)
+ flyoutTop.value=Math.max(12,Math.min(row.top,maxTop))
+}
+function refreshOpenFlyoutPosition(){
+ const id=openCategoryId.value
+ if(flyoutOpen.value&&id)void nextTick(()=>updateFlyoutPosition(id))
+}
 function openCategory(id:string){
  clearCloseTimer();openCategoryId.value=id;flyoutOpen.value=true
- nextTick(()=>{
-  const button=categoryButtons.get(id),root=navRoot.value
-  if(!button||!root)return
-  const row=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect()
-  const menuRect=collapsedMenuRef.value?.getBoundingClientRect()
-  const preferredLeft=navCollapsed.value?(menuRect?.right??collapsedMenuLeft.value+206)-1:rootRect.right-1
-  flyoutLeft.value=Math.max(8,preferredLeft)
-  flyoutWidth.value=Math.max(120,Math.min(252,window.innerWidth-flyoutLeft.value-8))
-  flyoutTop.value=Math.max(12,Math.min(row.top,window.innerHeight-220))
- })
+ void nextTick(()=>updateFlyoutPosition(id))
 }
 function onCategoryPointerEnter(id:string){if(!isTouch.value){openedByHover=true;openCategory(id)}}
 function onCategoryClick(id:string){
@@ -180,8 +189,18 @@ async function closeTab(path:string,event:Event){
 }
 function toggleFullscreen(){if(!document.fullscreenElement)void document.documentElement.requestFullscreen?.();else void document.exitFullscreen?.()}
 function onGlobalKeydown(event:KeyboardEvent){if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}}
-onMounted(()=>{isTouch.value=window.matchMedia('(pointer: coarse)').matches;window.addEventListener('keydown',onGlobalKeydown)})
-onBeforeUnmount(()=>{clearCloseTimer();clearAccountCloseTimer();window.removeEventListener('keydown',onGlobalKeydown)})
+onMounted(()=>{
+ isTouch.value=window.matchMedia('(pointer: coarse)').matches
+ window.addEventListener('keydown',onGlobalKeydown)
+ window.addEventListener('resize',refreshOpenFlyoutPosition)
+ window.addEventListener('scroll',refreshOpenFlyoutPosition,true)
+})
+onBeforeUnmount(()=>{
+ clearCloseTimer();clearAccountCloseTimer()
+ window.removeEventListener('keydown',onGlobalKeydown)
+ window.removeEventListener('resize',refreshOpenFlyoutPosition)
+ window.removeEventListener('scroll',refreshOpenFlyoutPosition,true)
+})
 </script>
 <template>
   <div class="ztx-shell h-screen overflow-hidden bg-ztx-page font-sans text-ztx-text">
