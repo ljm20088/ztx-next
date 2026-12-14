@@ -39,6 +39,8 @@ describe('ZPopover', () => {
     })
     const content = wrapper.findComponent({ name: 'PopoverContent' })
     expect(content.attributes('data-ztx-overlay')).toBeDefined()
+    expect(content.classes()).toContain('max-h-[min(70dvh,42rem)]')
+    expect(content.classes()).toContain('overflow-auto')
     const nestedOverlay = document.createElement('div')
     nestedOverlay.setAttribute('data-ztx-overlay', '')
     document.body.appendChild(nestedOverlay)
