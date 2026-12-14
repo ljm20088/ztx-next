@@ -123,6 +123,13 @@
   .flyout-enter-from, .flyout-leave-to { opacity: 0; }
 }
 
+@layer utilities {
+  .text-ztx-page-title,
+  .text-ztx-section-title {
+    font-weight: var(--ztx-font-weight-semibold);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
