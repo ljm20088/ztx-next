@@ -12,6 +12,20 @@ describe('ZButton', () => {
     expect(wrapper.text()).toBe('保存')
     expect(wrapper.classes()).toContain('is-secondary')
     expect(wrapper.classes()).toContain('size-sm')
+    expect(wrapper.classes()).toContain('h-ztx-control-sm')
     expect(wrapper.attributes('disabled')).toBeDefined()
+  })
+
+  // 场景：不同尺寸按钮应映射到统一控件高度 Token。
+  it('按尺寸使用小、中、大控件高度 Token', () => {
+    // Given 小、中、大三种按钮。
+    const sizes = ['sm', 'md', 'lg'] as const
+    const expectedHeights = ['h-ztx-control-sm', 'h-ztx-control', 'h-ztx-control-lg']
+
+    // When 分别渲染不同尺寸。
+    const wrappers = sizes.map(size => mount(ZButton, { props: { size } }))
+
+    // Then 每种按钮都使用对应的共享高度 Token。
+    wrappers.forEach((wrapper, index) => expect(wrapper.classes()).toContain(expectedHeights[index]))
   })
 })
