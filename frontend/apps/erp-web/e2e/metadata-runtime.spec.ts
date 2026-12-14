@@ -154,8 +154,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Given：采购订单列表具有固定表头与筛选条件。
   // When：用户在较矮视口打开筛选 Popover。
   await page.setViewportSize({ width: 1280, height: 600 })
-  await page.getByRole('button', { name: '筛选' }).click()
-  const filterPanel = page.getByRole('dialog', { name: '筛选条件' })
+  const filterTrigger = page.getByRole('button', { name: '筛选' })
+  await filterTrigger.click()
+  await expect(filterTrigger).toHaveAttribute('aria-expanded', 'true')
+  const filterPanel = page.locator('[role="dialog"][aria-label="筛选条件"]')
   await expect(filterPanel).toBeVisible()
 
   // Then：筛选面板位于视口内，且浮层层级高于固定表头。
