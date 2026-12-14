@@ -63,6 +63,7 @@
   --spacing-ztx-control-sm: var(--ztx-control-height-sm);
   --spacing-ztx-control: var(--ztx-control-height);
   --spacing-ztx-control-lg: var(--ztx-control-height-lg);
+  --spacing-ztx-icon-button: var(--ztx-icon-button-size);
   --spacing-ztx-topbar: var(--ztx-topbar-height);
   --spacing-ztx-sidebar: var(--ztx-sidebar-width);
   --spacing-ztx-sidebar-collapsed: var(--ztx-sidebar-collapsed-width);
