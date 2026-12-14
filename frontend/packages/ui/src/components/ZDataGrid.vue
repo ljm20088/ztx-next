@@ -112,6 +112,11 @@ function updateScrollState() {
   canScrollRight.value = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
 }
 
+// Given 列表异步加载数据或动态更新列定义，When 表格完成重新渲染，Then 重新计算横向溢出提示。
+watch(() => [props.data, props.columns] as const, () => {
+  void nextTick(updateScrollState)
+}, { flush: 'post' })
+
 let resizeObserver: ResizeObserver | undefined
 function handleWindowResize() {
   void nextTick(updateScrollState)
