@@ -11,6 +11,7 @@ const props = defineProps<{
 const inferredTone = computed(() => {
   if (props.tone) return props.tone
   switch (props.status.trim().toLowerCase().replace(/[ -]/g, '_')) {
+    case 'active':
     case 'approved':
     case 'completed':
     case 'success':
@@ -18,6 +19,7 @@ const inferredTone = computed(() => {
     case 'paid':
       return 'success'
     case 'pending':
+    case 'provisioning':
     case 'warning':
     case 'in_progress':
     case 'processing':
