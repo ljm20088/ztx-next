@@ -331,7 +331,7 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   const adminTypography = await page.evaluate(() => ({
     pageTitle: getComputedStyle(document.querySelector('[data-testid="platform-admin-heading"] h1')!).fontSize,
   }))
-  expect(adminTypography.pageTitle).toBe('18px')
+  expect(adminTypography.pageTitle).toBe('22px')
 })
 
 test('原型模式明确提示身份认证尚未接入', async ({ page }) => {
@@ -358,7 +358,7 @@ test('界面字号、三级菜单和页面标题保持精简', async ({ page }) 
     category: getComputedStyle(document.querySelector('.category-entry')!).fontSize,
   }))
   expect(typography.body).toBe('13px')
-  expect(typography.module).toBe('15px')
+  expect(typography.module).toBe('16px')
   expect(typography.category).toBe('14px')
 
   // When 展开一级和二级菜单
@@ -421,11 +421,11 @@ test('工作区内容区按统一字号令牌呈现层级', async ({ page }) => 
   expect(contentTypography).toEqual({
     bodyToken: '13px',
     captionToken: '12px',
-    sectionToken: '15px',
-    pageToken: '18px',
+    sectionToken: '16px',
+    pageToken: '22px',
     quickTitle: '13px',
     quickDescription: '12px',
-    sectionTitle: '15px',
+    sectionTitle: '16px',
     recentTitle: '13px',
   })
 })
@@ -447,7 +447,7 @@ test('精简后的平台管理员登录页使用统一字号令牌', async ({ pa
     input: getComputedStyle(document.querySelector('[data-testid="platform-auth-form"] input')!).fontSize,
     submit: getComputedStyle(document.querySelector('[data-testid="platform-auth-submit"]')!).fontSize,
   }))
-  expect(typography).toEqual({ title: '18px', label: '13px', input: '13px', submit: '13px' })
+  expect(typography).toEqual({ title: '22px', label: '13px', input: '13px', submit: '13px' })
 })
 
 
