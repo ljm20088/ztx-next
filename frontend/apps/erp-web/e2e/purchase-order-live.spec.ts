@@ -145,7 +145,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     tableHeader: getComputedStyle(document.querySelector('thead tr')!).height,
     tableRow: Number.parseFloat(getComputedStyle(document.querySelector('tbody tr')!).height),
   }))
-  expect(renderedHeights).toEqual({
+  const { tableRow, ...exactHeights } = renderedHeights
+  expect(exactHeights).toEqual({
     input: '32px',
     smallButton: '28px',
     filterButton: '30px',
@@ -153,7 +154,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     tableHeader: '36px',
   })
   // 表格合并边框可能产生 0.5px 子像素，行高应落在 32px 设计值的 1px 容差内。
-  expect(Math.abs(renderedHeights.tableRow - 32)).toBeLessThanOrEqual(1)
+  expect(Math.abs(tableRow - 32)).toBeLessThanOrEqual(1)
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
   // Given 快速搜索日期控件已显示，When 聚焦输入框，Then 必须使用 ZTX 主题焦点样式而非浏览器默认黑色轮廓。
