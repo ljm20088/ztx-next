@@ -52,7 +52,8 @@ defineOptions({ inheritAttrs: false })
 /* 明确接管输入框焦点样式，避免浏览器默认黑色轮廓或全局样式覆盖 ZTX 焦点状态。 */
 .ztx-input:focus {
   outline: none;
-  border-color: var(--ztx-primary);
+  /* 焦点状态必须覆盖输入框默认边框及状态类的边框声明。 */
+  border-color: var(--ztx-primary) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
 }
 
