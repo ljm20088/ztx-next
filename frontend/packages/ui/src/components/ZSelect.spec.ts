@@ -18,9 +18,11 @@ describe('ZSelect', () => {
     })
     // When 用户查看选择器。
     const trigger = wrapper.get('button[aria-label="搜索字段范围"]')
-    // Then 当前选项可见，且使用统一的边框和焦点 token。
+    // Then 当前选项可见，且使用统一的边框、焦点和按下状态。
     expect(trigger.text()).toContain('供应商')
     expect(trigger.classes()).toContain('border-ztx-border-strong')
     expect(trigger.classes()).toContain('focus:border-ztx-primary')
+    expect(trigger.classes()).toContain('focus-visible:outline-none')
+    expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
   })
 })
