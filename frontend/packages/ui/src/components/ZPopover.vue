@@ -36,12 +36,13 @@ function onInteractOutside(event: Event) {
     <PopoverPortal>
       <PopoverContent
         role="dialog"
+        data-ztx-overlay
         @interact-outside="onInteractOutside"
         :aria-label="contentLabel ?? label"
         :align="align"
         :side="side"
         :side-offset="sideOffset"
-        :class="['z-[var(--ztx-layer-popover)] flex max-h-[min(70vh,42rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none', contentClass]"
+        :class="['z-[var(--ztx-layer-popover)] flex max-h-[min(70dvh,42rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none', contentClass]"
       >
         <slot />
       </PopoverContent>
