@@ -23,6 +23,7 @@ describe('ZInput', () => {
     expect(wrapper.attributes('required')).toBeDefined()
     expect(wrapper.attributes('autocomplete')).toBe('current-password')
   })
+
   // 场景：日期与数值输入应使用等宽数字，普通文本不强制改变数字排版。
   it('仅对日期和数值输入启用等宽数字', () => {
     // Given 日期、数值和普通文本三种输入。
@@ -37,4 +38,16 @@ describe('ZInput', () => {
     expect(text.classes()).not.toContain('tabular-nums')
   })
 
+  // 场景：无效输入聚焦时必须保留错误语义，不能被普通焦点色覆盖。
+  it('无效状态在键盘聚焦时仍使用错误边框和错误焦点环', () => {
+    // Given 一个校验失败的输入框。
+    const wrapper = mount(ZInput, { props: { invalid: true } })
+
+    // When 输入框获得焦点。
+    // Then 错误语义与焦点反馈保持一致。
+    expect(wrapper.attributes('aria-invalid')).toBe('true')
+    expect(wrapper.classes()).toContain('border-ztx-danger')
+    expect(wrapper.classes()).toContain('focus-visible:outline-none')
+    expect(wrapper.html()).toContain('.ztx-input[aria-invalid="true"]:focus')
+  })
 })
