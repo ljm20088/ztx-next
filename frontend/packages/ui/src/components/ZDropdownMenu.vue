@@ -27,7 +27,8 @@ const open = defineModel<boolean>('open', { default: false })
       <DropdownMenuContent
         :align="align"
         :side-offset="sideOffset"
-        class="z-[var(--ztx-layer-popover)] min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        data-ztx-overlay
+        class="z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] max-w-[calc(100vw-1rem)] min-w-40 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <slot />
       </DropdownMenuContent>
