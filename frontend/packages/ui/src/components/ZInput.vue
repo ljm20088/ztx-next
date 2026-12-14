@@ -36,7 +36,7 @@ defineOptions({ inheritAttrs: false })
 <template>
   <input
     v-bind="$attrs"
-    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-colors placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-55"
+    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-55"
     :class="[invalid ? 'border-ztx-danger' : 'border-ztx-border-strong', { 'tabular-nums': type === 'date' || type === 'number' } ]"
     :type="type"
     :value="modelValue"
@@ -50,12 +50,16 @@ defineOptions({ inheritAttrs: false })
 
 <style scoped>
 /* 明确接管输入框焦点样式，避免浏览器默认黑色轮廓或全局样式覆盖 ZTX 焦点状态。 */
-.ztx-input:focus {
+.ztx-input:focus:not([aria-invalid="true"]),
+.ztx-input:focus-visible:not([aria-invalid="true"]) {
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
 }
 
-.ztx-input:focus-visible {
+.ztx-input[aria-invalid="true"]:focus,
+.ztx-input[aria-invalid="true"]:focus-visible {
   outline: none;
+  border-color: var(--ztx-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
 }
 </style>
