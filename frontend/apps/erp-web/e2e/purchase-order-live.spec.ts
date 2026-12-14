@@ -240,7 +240,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     tableRow: Number.parseFloat(getComputedStyle(document.querySelector('tbody tr')!).height),
   }))
   const { tableRow, ...exactHeights } = renderedHeights
-  expect(exactHeights).toMatchObject({
+  // Pad 触屏设备采用 40px 触控目标；桌面端保持紧凑尺寸。
+  expect(exactHeights).toMatchObject(isCoarsePointer ? {
+    input: '40px',
+    smallButton: '40px',
+    filterButton: '40px',
+    refreshButton: '40px',
+  } : {
     input: '32px',
     smallButton: '28px',
     filterButton: '30px',
