@@ -15,7 +15,7 @@ defineEmits<{ click: [event: MouseEvent] }>()
 <template>
   <ZTooltip :text="label">
     <button
-      :class="['ztx-icon-button inline-grid h-[30px] w-[30px] place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:cursor-not-allowed disabled:opacity-40', buttonClass]"
+      :class="['ztx-icon-button inline-grid h-ztx-icon-button w-ztx-icon-button place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:cursor-not-allowed disabled:opacity-40', buttonClass]"
       type="button"
       :aria-label="label"
       :aria-haspopup="hasPopup"
