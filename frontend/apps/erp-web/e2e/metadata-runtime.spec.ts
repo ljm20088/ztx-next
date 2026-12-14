@@ -150,6 +150,25 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.locator('td[data-column-id="delivery_date"]')).toContainText('2026-12-03')
   await expect(page.locator('td[data-column-id="status"]')).toContainText('Draft')
   await expect(page.locator('td[data-column-id="total_amount"]')).toContainText('25')
+  // Then 关联字段继续使用可导航的自定义 renderer，金额字段按数值语义右对齐。
+  await expect(page.locator('td[data-column-id="supplier"] button')).toContainText('供应商甲')
+  await expect(page.locator('td[data-column-id="total_amount"]')).toHaveClass(/text-right/)
+
+  // Given 列表需要在窄屏查看全部业务字段。
+  // When 将视口缩窄到手机宽度并滚动表格区域。
+  await page.setViewportSize({ width: 390, height: 844 })
+  const gridRegion = page.getByTestId('data-grid-scroll-region')
+  await expect(gridRegion).toBeVisible()
+  const gridDimensions = await gridRegion.evaluate(element => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }))
+  // Then 表格允许横向滚动，表头仍固定在滚动区域顶部，关键业务列没有被压缩到不可读。
+  expect(gridDimensions.scrollWidth).toBeGreaterThan(gridDimensions.clientWidth)
+  await gridRegion.evaluate(element => { element.scrollLeft = element.scrollWidth })
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  await expect(gridRegion.locator('thead')).toHaveCSS('position', 'sticky')
+  await expect(page.locator('td[data-column-id="total_amount"]')).toBeAttached()
 
   // Given 采购订单列表包含可调整列宽的表格，When 检查当前指针类型，Then 触屏设备的手柄命中区域应达到 40px，桌面保持紧凑。
   const resizeHandle = page.locator('.column-resize-handle').first()
