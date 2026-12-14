@@ -1,4 +1,4 @@
-import theme from '../../../../packages/design-tokens/theme.css?inline'
+import theme from '../../../../packages/design-tokens/theme.css?raw'
 import { describe, expect, it } from 'vitest'
 
 const tokens = Object.fromEntries(
