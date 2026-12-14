@@ -35,7 +35,8 @@ describe('ZLinkSelect', () => {
     // When 字段获得焦点。
     // Then aria-invalid 与错误专用焦点样式保持一致。
     expect(wrapper.get('input').attributes('aria-invalid')).toBe('true')
-    expect(wrapper.html()).toContain('.ztx-link-select-input[aria-invalid="true"]:focus')
+    expect(wrapper.get('input').classes()).toContain('focus:border-ztx-danger')
+    expect(wrapper.get('input').classes()).toContain('focus:ring-ztx-danger/15')
   })
 
   // 场景：键盘导航应能够聚焦并确认关联选项。
