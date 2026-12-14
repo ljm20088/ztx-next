@@ -18,4 +18,30 @@ describe('ZDropdownMenu', () => {
     expect(trigger.classes()).toContain('focus-visible:ring-2')
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
   })
+
+  // 场景：长菜单必须在视口高度内滚动，并参与全局浮层边界判定。
+  it('限制菜单最大高度并注册全局浮层边界', () => {
+    // Given 一个包含多个操作的下拉菜单。
+    const wrapper = mount(ZDropdownMenu, {
+      props: { label: '更多操作' },
+      slots: { trigger: '<span>⋯</span>', default: '<button>操作</button>' },
+      global: {
+        stubs: {
+          DropdownMenuRoot: { template: '<div><slot /></div>' },
+          DropdownMenuTrigger: { template: '<div><slot /></div>' },
+          DropdownMenuPortal: { template: '<div><slot /></div>' },
+          DropdownMenuContent: { template: '<div role="menu" v-bind="$attrs"><slot /></div>' },
+        },
+      },
+    })
+
+    // When 下拉菜单内容完成渲染。
+    const menu = wrapper.get('[role="menu"]')
+
+    // Then 菜单限制最大高度、支持内部滚动，并作为全局浮层被父级识别。
+    expect(menu.attributes('data-ztx-overlay')).toBeDefined()
+    expect(menu.classes()).toContain('max-h-[min(70dvh,42rem)]')
+    expect(menu.classes()).toContain('overflow-y-auto')
+    expect(menu.classes()).toContain('overscroll-contain')
+  })
 })
