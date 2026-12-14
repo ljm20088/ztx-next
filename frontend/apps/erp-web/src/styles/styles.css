@@ -6,6 +6,8 @@
   --color-ztx-primary: var(--ztx-primary);
   --color-ztx-primary-hover: var(--ztx-primary-hover);
   --color-ztx-primary-strong: var(--ztx-primary-strong);
+  --color-ztx-focus-ring: var(--ztx-focus-ring);
+  --color-ztx-disabled-text: var(--ztx-disabled-text);
   --color-ztx-page: var(--ztx-page);
   --color-ztx-surface: var(--ztx-surface);
   --color-ztx-surface-soft: var(--ztx-surface-soft);
@@ -60,6 +62,7 @@
   --radius-ztx-sm: var(--ztx-radius-sm);
   --radius-ztx-md: var(--ztx-radius-md);
   --radius-ztx-lg: var(--ztx-radius-lg);
+  --radius-ztx-pill: var(--ztx-radius-pill);
   --spacing-ztx-control-sm: var(--ztx-control-height-sm);
   --spacing-ztx-control: var(--ztx-control-height);
   --spacing-ztx-control-lg: var(--ztx-control-height-lg);
