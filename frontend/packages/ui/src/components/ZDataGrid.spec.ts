@@ -198,4 +198,47 @@ describe('ZDataGrid', () => {
     expect(dateCell.find('div').classes()).toContain('tabular-nums')
   })
 
+  // 场景：选中行应有独立于 Hover 的持续反馈，复选框应保留原生语义和可见焦点。
+  it('为选中行提供持续状态并统一复选框交互反馈', async () => {
+    // Given 一个包含可选择记录的表格。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'PO-SELECTED' }],
+        columns: [{ accessorKey: 'name', header: '订单号' }],
+      },
+    })
+
+    // When 用户选择当前行。
+    const checkbox = wrapper.get('tbody input[type="checkbox"]')
+    await checkbox.setValue(true)
+
+    // Then 行持续显示选中语义，复选框使用品牌色并提供键盘焦点反馈。
+    const row = wrapper.get('tbody tr')
+    expect(row.attributes('data-selected')).toBe('true')
+    expect(row.classes()).toContain('bg-ztx-accent-soft')
+    expect(checkbox.classes()).toContain('accent-ztx-primary')
+    expect(checkbox.classes()).toContain('focus-visible:ring-2')
+    expect(wrapper.get('thead input[type="checkbox"]').classes()).toContain('accent-ztx-primary')
+  })
+
+  // 场景：排序列应以强调色区分当前方向，未排序列保持低强调提示。
+  it('区分当前排序指示与未排序提示', async () => {
+    // Given 一个支持排序的列。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'PO-1' }],
+        columns: [{ accessorKey: 'name', header: '订单号', enableSorting: true }],
+      },
+    })
+
+    // When 用户启用升序排序。
+    await wrapper.get('thead button').trigger('click')
+
+    // Then 当前排序方向使用强调色，ARIA 排序语义同步为升序。
+    const indicator = wrapper.get('thead button span[aria-hidden="true"]')
+    expect(indicator.text()).toBe('↑')
+    expect(indicator.classes()).toContain('text-ztx-primary')
+    expect(wrapper.get('th[data-column-id="name"]').attributes('aria-sort')).toBe('ascending')
+  })
+
 })
