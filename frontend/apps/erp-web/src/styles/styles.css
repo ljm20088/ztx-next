@@ -64,7 +64,7 @@
   --text-ztx-caption: var(--ztx-font-size-caption);
   --text-ztx-section-title: var(--ztx-font-size-section-title);
   --text-ztx-page-title: var(--ztx-font-size-page-title);
-  --text-ztx-kpi: 22px;
+  --text-ztx-kpi: var(--ztx-font-size-kpi);
   --text-ztx-nav: var(--ztx-font-size-nav);
   --text-ztx-brand: var(--ztx-font-size-brand);
   --radius-ztx-sm: var(--ztx-radius-sm);
