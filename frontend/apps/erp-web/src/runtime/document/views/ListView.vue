@@ -395,7 +395,7 @@ onUnmounted(() => {
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-wrap items-center gap-2">
       <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1100px]:basis-full">
-        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-[160px] shrink-0" :style="{ width: (item.width ?? 190) + 'px' }">
+        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-0 shrink-0" :style="{ width: (item.width ?? 190) + 'px' }">
           <ZLinkSelect
             v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
             :model-value="quickFilterValues[item.field] ?? ''"
