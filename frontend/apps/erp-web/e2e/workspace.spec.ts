@@ -90,7 +90,7 @@ test('全局错误提示支持长错误编号换行、复制和关闭', async ({
   // When 用户复制错误编号并关闭提示
   await copyButton.click()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(traceId)
-  await notice.getByRole('button', { name: '关闭错误提示' }).click()
+  await notice.getByRole('button', { name: '关闭通知' }).click()
 
   // Then 提示关闭且页面仍可正常操作
   await expect(notice).toBeHidden()
