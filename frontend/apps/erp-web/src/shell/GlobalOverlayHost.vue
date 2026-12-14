@@ -31,21 +31,20 @@ async function copyErrorReference() {
 
 <template>
   <ZDialog
-    v-if="activeConfirmation"
     v-model:open="confirmationOpen"
-    :title="activeConfirmation.title"
-    :description="activeConfirmation.description"
+    :title="activeConfirmation?.title ?? '确认操作'"
+    :description="activeConfirmation?.description"
     size="sm"
   >
     <template #footer>
       <ZButton variant="secondary" @click="finishConfirmation(false)">
-        {{ activeConfirmation.cancelLabel }}
+        {{ activeConfirmation?.cancelLabel ?? '取消' }}
       </ZButton>
       <ZButton
-        :variant="activeConfirmation.tone === 'danger' ? 'danger' : 'primary'"
+        :variant="activeConfirmation?.tone === 'danger' ? 'danger' : 'primary'"
         @click="finishConfirmation(true)"
       >
-        {{ activeConfirmation.confirmLabel }}
+        {{ activeConfirmation?.confirmLabel ?? '确定' }}
       </ZButton>
     </template>
   </ZDialog>
