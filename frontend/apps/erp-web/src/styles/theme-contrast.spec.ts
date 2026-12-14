@@ -1,6 +1,8 @@
-import theme from '../../../../packages/design-tokens/theme.css?raw'
+// @ts-expect-error Vitest runs this spec in Node; the browser app tsconfig intentionally excludes Node built-ins.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+const theme = readFileSync(new URL('../../../../packages/design-tokens/theme.css', import.meta.url), 'utf8')
 const tokens = Object.fromEntries(
   [...theme.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
 )
