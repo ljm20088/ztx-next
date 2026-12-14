@@ -328,10 +328,16 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   await expect(page.getByText('采购管理')).toHaveCount(0)
 
   // Then 平台概览标题使用页面标题令牌
-  const adminTypography = await page.evaluate(() => ({
-    pageTitle: getComputedStyle(document.querySelector('[data-testid="platform-admin-heading"] h1')!).fontSize,
-  }))
-  expect(adminTypography.pageTitle).toBe('22px')
+  const adminTypography = await page.evaluate(() => {
+    const title = document.querySelector('[data-testid="platform-admin-heading"] h1')!
+    const style = getComputedStyle(title)
+    return {
+      pageTitle: style.fontSize,
+      lineHeightRatio: Number((parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toFixed(2)),
+      fontWeight: style.fontWeight,
+    }
+  })
+  expect(adminTypography).toEqual({ pageTitle: '22px', lineHeightRatio: 1.3, fontWeight: '700' })
 })
 
 test('原型模式明确提示身份认证尚未接入', async ({ page }) => {
@@ -408,25 +414,35 @@ test('工作区内容区按统一字号令牌呈现层级', async ({ page }) => 
   await expect(page.getByTestId('quick-panel')).toBeVisible()
 
   // Then 根字号令牌与正文、辅助说明、区块标题和页面标题保持一致
-  const contentTypography = await page.evaluate(() => ({
-    bodyToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-body').trim(),
-    captionToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-caption').trim(),
-    sectionToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-section-title').trim(),
-    pageToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-page-title').trim(),
-    quickTitle: getComputedStyle(document.querySelector('[data-testid="quick-link-title"]')!).fontSize,
-    quickDescription: getComputedStyle(document.querySelector('[data-testid="quick-link-description"]')!).fontSize,
-    sectionTitle: getComputedStyle(document.querySelector('[data-testid="section-title"]')!).fontSize,
-    recentTitle: getComputedStyle(document.querySelector('[data-testid="recent-title"]')!).fontSize,
-  }))
+  const contentTypography = await page.evaluate(() => {
+    const measure = (selector: string) => {
+      const style = getComputedStyle(document.querySelector(selector)!)
+      return {
+        fontSize: style.fontSize,
+        lineHeightRatio: Number((parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toFixed(2)),
+        fontWeight: style.fontWeight,
+      }
+    }
+    return {
+      bodyToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-body').trim(),
+      captionToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-caption').trim(),
+      sectionToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-section-title').trim(),
+      pageToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-page-title').trim(),
+      quickTitle: measure('[data-testid="quick-link-title"]'),
+      quickDescription: measure('[data-testid="quick-link-description"]'),
+      sectionTitle: measure('[data-testid="section-title"]'),
+      recentTitle: measure('[data-testid="recent-title"]'),
+    }
+  })
   expect(contentTypography).toEqual({
     bodyToken: '13px',
     captionToken: '12px',
     sectionToken: '16px',
     pageToken: '22px',
-    quickTitle: '13px',
-    quickDescription: '12px',
-    sectionTitle: '16px',
-    recentTitle: '13px',
+    quickTitle: { fontSize: '13px', lineHeightRatio: 1.5, fontWeight: '600' },
+    quickDescription: { fontSize: '12px', lineHeightRatio: 1.4, fontWeight: '400' },
+    sectionTitle: { fontSize: '16px', lineHeightRatio: 1.35, fontWeight: '700' },
+    recentTitle: { fontSize: '13px', lineHeightRatio: 1.5, fontWeight: '600' },
   })
 })
 
@@ -441,13 +457,27 @@ test('精简后的平台管理员登录页使用统一字号令牌', async ({ pa
   await expect(page.getByTestId('platform-auth-form')).toBeVisible()
 
   // Then 页面标题、表单标签、输入框和按钮使用统一字号
-  const typography = await page.evaluate(() => ({
-    title: getComputedStyle(document.querySelector('[data-testid="platform-auth-heading"] h1')!).fontSize,
-    label: getComputedStyle(document.querySelector('[data-testid="platform-auth-form"] label')!).fontSize,
-    input: getComputedStyle(document.querySelector('[data-testid="platform-auth-form"] input')!).fontSize,
-    submit: getComputedStyle(document.querySelector('[data-testid="platform-auth-submit"]')!).fontSize,
-  }))
-  expect(typography).toEqual({ title: '22px', label: '13px', input: '13px', submit: '13px' })
+  const typography = await page.evaluate(() => {
+    const measure = (selector: string) => {
+      const style = getComputedStyle(document.querySelector(selector)!)
+      return {
+        fontSize: style.fontSize,
+        lineHeightRatio: Number((parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toFixed(2)),
+      }
+    }
+    return {
+      title: measure('[data-testid="platform-auth-heading"] h1'),
+      label: measure('[data-testid="platform-auth-form"] label'),
+      input: measure('[data-testid="platform-auth-form"] input'),
+      submit: measure('[data-testid="platform-auth-submit"]'),
+    }
+  })
+  expect(typography).toEqual({
+    title: { fontSize: '22px', lineHeightRatio: 1.3 },
+    label: { fontSize: '13px', lineHeightRatio: 1.5 },
+    input: { fontSize: '13px', lineHeightRatio: 1.5 },
+    submit: { fontSize: '13px', lineHeightRatio: 1.5 },
+  })
 })
 
 
