@@ -13,7 +13,7 @@ describe('ZDialog', () => {
         stubs: {
           DialogRoot: { template: '<div><slot /></div>' },
           DialogPortal: { template: '<div><slot /></div>' },
-          DialogOverlay: { template: '<div class="dialog-overlay-stub" />' },
+          DialogOverlay: { template: '<div v-bind="$attrs" class="dialog-overlay-stub" />' },
           DialogContent: { template: '<section role="dialog" v-bind="$attrs"><slot /></section>' },
           DialogTitle: { template: '<h2><slot /></h2>' },
           DialogDescription: { template: '<p><slot /></p>' },
@@ -29,6 +29,8 @@ describe('ZDialog', () => {
     expect(wrapper.text()).toContain('采购订单内容')
     expect(wrapper.text()).toContain('取消')
     expect(wrapper.get('button[aria-label="关闭对话框"]').exists()).toBe(true)
+    expect(wrapper.get('[role="dialog"]').attributes('data-ztx-overlay')).toBeDefined()
+    expect(wrapper.get('.dialog-overlay-stub').attributes('data-ztx-overlay')).toBeDefined()
     expect(wrapper.get('[role="dialog"]').classes()).toContain('shadow-ztx-dialog')
   })
 
