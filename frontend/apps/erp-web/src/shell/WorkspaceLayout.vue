@@ -203,8 +203,8 @@ onBeforeUnmount(()=>{
 })
 </script>
 <template>
-  <div class="ztx-shell h-screen overflow-hidden bg-ztx-page font-sans text-ztx-text">
-    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3.5">
+  <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text">
+    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0 max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <div class="brand-mark grid size-[26px] place-items-center rounded-[6px] bg-ztx-primary text-ztx-on-primary">
           <ZCommand :size="18" :stroke-width="2.2" />
@@ -214,28 +214,30 @@ onBeforeUnmount(()=>{
         </div>
       </div>
       <nav class="workspace-tabs flex h-ztx-topbar min-h-ztx-topbar min-w-0 flex-1 items-stretch overflow-x-auto" aria-label="工作区标签">
-        <button
+        <div
           v-for="tab in workspace.tabs"
           :key="tab.path"
-          class="workspace-tab relative inline-flex min-h-11 min-w-[104px] max-w-[180px] flex-none items-center justify-center gap-[9px] whitespace-nowrap px-[11px] text-ztx-body text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text"
-          :class="{ 'is-active': workspace.activePath === tab.path, 'border-x border-b-2 border-ztx-border border-b-ztx-primary bg-ztx-page font-semibold text-ztx-primary-strong': workspace.activePath === tab.path }"
-          :aria-current="workspace.activePath === tab.path ? 'page' : undefined"
-          @click="activateTab(tab.path)"
+          class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-46 flex-none items-stretch"
         >
-          <span class="min-w-0 truncate" :title="tab.title">{{ tab.title }}</span>
-          <span v-if="tab.dirty" class="inline-block size-1.5 shrink-0 rounded-full bg-ztx-warning" aria-label="未保存修改" />
-          <span
+          <button
+            class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text"
+            :class="{ 'is-active': workspace.activePath === tab.path, 'border-x border-b-2 border-ztx-border border-b-ztx-primary bg-ztx-page font-semibold text-ztx-primary-strong': workspace.activePath === tab.path }"
+            :aria-current="workspace.activePath === tab.path ? 'page' : undefined"
+            @click="activateTab(tab.path)"
+          >
+            <span class="min-w-0 truncate" :title="tab.title">{{ tab.title }}</span>
+            <span v-if="tab.dirty" class="inline-block size-1.5 shrink-0 rounded-full bg-ztx-warning" aria-label="未保存修改" />
+          </button>
+          <button
             v-if="tab.closable"
-            class="tab-close grid size-[18px] place-items-center rounded text-ztx-muted hover:bg-ztx-border hover:text-ztx-text"
-            role="button"
+            type="button"
+            class="tab-close absolute right-1 top-1/2 grid h-ztx-icon-button w-ztx-icon-button -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-border hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-soft"
             :aria-label="'关闭 ' + tab.title"
-            tabindex="0"
-            @click="closeTab(tab.path, $event)"
-            @keydown.enter.stop="closeTab(tab.path, $event)"
+            @click.stop="closeTab(tab.path, $event)"
           >
             <ZX :size="12" />
-          </span>
-        </button>
+          </button>
+        </div>
       </nav>
       <div class="header-actions flex shrink-0 items-center gap-1">
         <ZIconButton label="全屏" @click="toggleFullscreen">
@@ -247,14 +249,13 @@ onBeforeUnmount(()=>{
         <div class="account-menu-root relative flex items-center" @pointerenter="clearAccountCloseTimer" @pointerleave="onAccountMenuPointerLeave">
           <ZIconButton
             label="用户账户菜单"
-            button-class="grid size-8 place-items-center rounded-[5px] bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong"
             has-popup="menu"
             :expanded="accountMenuOpen"
             @click="toggleAccountMenu"
           >
             <ZUserRound />
           </ZIconButton>
-          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+7px)] z-[var(--ztx-layer-popover)] w-56 rounded-ztx-md border border-ztx-border bg-ztx-surface p-[7px] shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单">
+          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+8px)] z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] w-56 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单" data-ztx-overlay>
             <div class="account-menu-identity flex flex-col gap-[3px] border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
               <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? '尚未登录' }}</strong>
               <small class="text-ztx-caption text-ztx-muted">{{ account ? (account.kind === 'platform' ? '平台管理员' : '企业用户') : '账户' }}</small>
@@ -264,7 +265,7 @@ onBeforeUnmount(()=>{
         </div>
       </div>
     </header>
-    <div class="workspace-body flex h-[calc(100vh-var(--ztx-topbar-height))] min-h-0 overflow-hidden" :class="{ 'is-nav-collapsed': navCollapsed }">
+    <div class="workspace-body flex h-[calc(100dvh-var(--ztx-topbar-height))] min-h-0 overflow-hidden" :class="{ 'is-nav-collapsed': navCollapsed }">
       <aside
         ref="navRoot"
         class="ztx-sidebar relative z-20 flex h-full min-h-0 w-ztx-sidebar shrink-0 flex-col border-r border-ztx-border bg-ztx-surface transition-[width,flex-basis] duration-200 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile"
@@ -273,7 +274,7 @@ onBeforeUnmount(()=>{
         @pointerenter="clearCloseTimer"
         @pointerleave="onMenuPointerLeave"
       >
-        <nav class="sidebar-navigation min-h-0 flex-1 overflow-y-auto px-[9px] pb-[14px] pt-[10px]" :class="{ 'px-[7px]': navCollapsed }" aria-label="一级菜单">
+        <nav class="sidebar-navigation min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-3" aria-label="一级菜单">
           <div v-for="module in activeMenuModules" :key="module.id" class="module-group mb-[3px] flex flex-col" @pointerleave="navCollapsed && onMenuPointerLeave($event)">
             <button
               class="module-entry flex min-h-11 w-full items-center justify-start gap-3 rounded-[7px] px-3 text-ztx-section-title text-ztx-text hover:bg-ztx-surface-soft"
@@ -321,6 +322,7 @@ onBeforeUnmount(()=>{
         <div
           v-if="navCollapsed && collapsedMenuOpen"
           ref="collapsedMenuRef"
+          data-ztx-overlay
           class="collapsed-category-popover fixed z-[var(--ztx-layer-navigation)] flex w-ztx-collapsed-menu flex-col gap-0.5 rounded-r-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]"
           :style="{ top: collapsedMenuTop + 'px', left: collapsedMenuLeft + 'px' }"
           :aria-label="activeModule.label + '二级菜单'"
@@ -362,6 +364,7 @@ onBeforeUnmount(()=>{
         <Transition name="flyout">
           <div
             v-if="flyoutOpen && activeCategory"
+            data-ztx-overlay
             class="feature-flyout fixed z-[var(--ztx-layer-navigation)] max-h-[calc(100vh-24px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
             :style="{ top: flyoutTop + 'px', left: flyoutLeft + 'px', width: flyoutWidth + 'px' }"
             role="menu"
@@ -386,9 +389,9 @@ onBeforeUnmount(()=>{
         </Transition>
         </Teleport>
       </aside>
-      <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-[26px] pt-4 max-[1050px]:px-[18px] max-[720px]:px-3 max-[720px]:pt-3">
+      <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pt-4 max-[1050px]:px-4 max-[720px]:px-3 max-[720px]:pt-3">
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
-        <footer class="workspace-footer mt-auto flex justify-between gap-3 py-[15px] pb-3 text-ztx-caption text-ztx-muted max-[720px]:flex-col max-[720px]:items-start">
+        <footer class="workspace-footer mt-auto flex justify-between gap-3 py-3 text-ztx-caption text-ztx-muted max-[720px]:flex-col max-[720px]:items-start">
           <span>© 2026 ZTX · 制造业低代码 ERP 平台</span>
           <span class="flex items-center gap-[7px]">{{ isPlatformWorkspace ? '平台工作区' : '企业工作区' }} <i class="size-[5px] rounded-full bg-ztx-success-indicator" /> 安全连接</span>
         </footer>
