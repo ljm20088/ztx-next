@@ -122,7 +122,7 @@
   --ztx-font-size-brand: 19px;
 
   /* 兼容旧页面的语义变量 */
-  --ztx-text-accent-muted-legacy: #9b8066;
+  --ztx-text-accent-muted: #9b8066;
 }
 
 :root { --ztx-sidebar-collapsed-width-active: var(--ztx-sidebar-collapsed-width); }
