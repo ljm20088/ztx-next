@@ -36,7 +36,7 @@ function choose(option: ZSelectOption) {
         aria-haspopup="listbox"
         :aria-expanded="open"
         :disabled="disabled"
-        :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
+        :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
       >
         <span class="min-w-0 truncate text-left">{{ selectedLabel }}</span>
         <ChevronDown :size="14" class="shrink-0 text-ztx-muted" />
@@ -58,7 +58,8 @@ function choose(option: ZSelectOption) {
           role="option"
           :aria-selected="model === option.value"
           :disabled="option.disabled"
-          class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none hover:bg-ztx-surface-warm focus:bg-ztx-surface-warm focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+          class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-ztx-surface-warm focus-visible:bg-ztx-surface-warm focus-visible:outline-none active:bg-ztx-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
+          :class="{ 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong': model === option.value }"
           @click="choose(option)"
         >
           {{ option.label }}
