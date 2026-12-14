@@ -337,7 +337,7 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
       fontWeight: style.fontWeight,
     }
   })
-  expect(adminTypography).toEqual({ pageTitle: '22px', lineHeightRatio: 1.3, fontWeight: '700' })
+  expect(adminTypography).toEqual({ pageTitle: '22px', lineHeightRatio: 1.3, fontWeight: '600' })
 })
 
 test('原型模式明确提示身份认证尚未接入', async ({ page }) => {
@@ -441,7 +441,7 @@ test('工作区内容区按统一字号令牌呈现层级', async ({ page }) => 
     pageToken: '22px',
     quickTitle: { fontSize: '13px', lineHeightRatio: 1.5, fontWeight: '600' },
     quickDescription: { fontSize: '12px', lineHeightRatio: 1.4, fontWeight: '400' },
-    sectionTitle: { fontSize: '16px', lineHeightRatio: 1.35, fontWeight: '700' },
+    sectionTitle: { fontSize: '16px', lineHeightRatio: 1.35, fontWeight: '600' },
     recentTitle: { fontSize: '13px', lineHeightRatio: 1.5, fontWeight: '600' },
   })
 })
