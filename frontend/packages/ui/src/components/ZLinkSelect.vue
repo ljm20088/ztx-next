@@ -140,7 +140,7 @@ function onKeydown(event: KeyboardEvent) {
       :disabled="disabled"
       :placeholder="placeholder"
       class="ztx-link-select-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-[border-color,box-shadow] focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus:outline-none focus-visible:outline-none disabled:bg-ztx-surface-soft"
-      :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
+      :class="invalid ? 'border-ztx-danger focus:border-ztx-danger focus:ring-ztx-danger/15' : 'border-ztx-border-strong'"
       @input="onInput"
       @focus="onFocus"
       @blur="open = false"
