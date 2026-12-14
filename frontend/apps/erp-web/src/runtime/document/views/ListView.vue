@@ -8,7 +8,7 @@ import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
-import { isFilterComplete, type FilterGroup } from '../filter-query'
+import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { createXlsxWorkbook } from './xlsx-export'
 
 const route = useRoute()
@@ -58,11 +58,9 @@ const quickFilterConditions = computed(() => (definition.value?.list.quickFilter
   if (!field) return []
   return [{ type: 'condition' as const, field: item.field, operator: field.type === 'input' ? 'contains' : 'eq', value }]
 }))
-const combinedFilters = computed<FilterGroup>(() => ({
-  type: 'group',
-  logic: 'and',
-  children: [...quickFilterConditions.value, ...appliedFilters.value.children],
-}))
+const combinedFilters = computed<FilterGroup>(() =>
+  combineFilters(quickFilterConditions.value, appliedFilters.value),
+)
 const sortDescription = computed(() => {
   if (!sortField.value) return '最后更新时间 ↓'
   const label = visibleFields.value.find(field => field.name === sortField.value)?.label ?? sortField.value
