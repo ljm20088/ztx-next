@@ -327,10 +327,20 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const filterBounds = await page.getByRole('button', { name: '筛选', exact: true }).boundingBox()
   expect(searchBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
-  expect(Math.abs(
-    (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
-  )).toBeLessThan(3)
-  expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
+  const isPadViewport = await page.evaluate(() => window.innerWidth <= 1100)
+  if (isPadViewport) {
+    // Given Pad 宽度下快速搜索与操作工具栏按设计分行，When 检查布局，Then 工具栏位于搜索区下方且保持右对齐。
+    expect(filterBounds!.y).toBeGreaterThan(searchBounds!.y)
+    const toolbarBounds = await page.getByTestId('list-toolbar-actions').boundingBox()
+    expect(toolbarBounds).not.toBeNull()
+    expect(toolbarBounds!.x + toolbarBounds!.width).toBeLessThanOrEqual(820)
+  } else {
+    // Given 桌面宽度足够，When 检查列表工具栏，Then 搜索字段与操作按钮保持同一行。
+    expect(Math.abs(
+      (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
+    )).toBeLessThan(3)
+    expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
+  }
   const actionBounds = await Promise.all(['筛选', '刷新', '导出', '更多', '新建'].map(async label =>
     page.getByRole('button', { name: label, exact: true }).boundingBox(),
   ))
