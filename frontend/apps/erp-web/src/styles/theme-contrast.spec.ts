@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs'
+import theme from '../../../../packages/design-tokens/theme.css?inline'
 import { describe, expect, it } from 'vitest'
 
-const theme = readFileSync(new URL('../../../../packages/design-tokens/theme.css', import.meta.url), 'utf8')
 const tokens = Object.fromEntries(
   [...theme.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
 )
