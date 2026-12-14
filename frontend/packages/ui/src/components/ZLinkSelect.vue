@@ -188,10 +188,17 @@ function onKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.ztx-link-select-input:focus,
-.ztx-link-select-input:focus-visible {
+.ztx-link-select-input:focus:not([aria-invalid="true"]),
+.ztx-link-select-input:focus-visible:not([aria-invalid="true"]) {
   outline: none !important;
   border-color: var(--ztx-primary) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent) !important;
+}
+
+.ztx-link-select-input[aria-invalid="true"]:focus,
+.ztx-link-select-input[aria-invalid="true"]:focus-visible {
+  outline: none !important;
+  border-color: var(--ztx-danger) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent) !important;
 }
 </style>
