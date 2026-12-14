@@ -201,6 +201,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(gridRegion).toBeVisible()
   await expect(gridRegion).toHaveAttribute('tabindex', '0')
   await expect.poll(() => gridRegion.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  // Given 前面的触屏命中测试可能已滚动到表格右侧，When 验证初始提示，Then 先回到最左侧确保提示状态一致。
+  await gridRegion.evaluate(element => { element.scrollLeft = 0 })
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBe(0)
   await expect(page.getByText('可横向滚动查看全部字段')).toBeVisible()
   await gridRegion.focus()
   await expect(gridRegion).toBeFocused()
@@ -338,11 +341,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: /刷新/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
-  // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码和快速搜索条件。
-  const viewport = page.viewportSize()
-  if (!viewport) throw new Error('浏览器视口尺寸不可用')
-  await page.mouse.click(viewport.width / 2, viewport.height / 2)
+  // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码和快速搜索条件；Escape 已关闭菜单，无需点击页面中央以免误触表格行。
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeVisible()
   const refreshResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
