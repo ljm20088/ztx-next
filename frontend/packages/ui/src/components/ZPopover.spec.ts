@@ -32,12 +32,13 @@ describe('ZPopover', () => {
           PopoverContent: {
             name: 'PopoverContent',
             emits: ['interact-outside'],
-            template: '<div><slot /></div>',
+            template: '<div v-bind="$attrs"><slot /></div>',
           },
         },
       },
     })
     const content = wrapper.findComponent({ name: 'PopoverContent' })
+    expect(content.attributes('data-ztx-overlay')).toBeDefined()
     const nestedOverlay = document.createElement('div')
     nestedOverlay.setAttribute('data-ztx-overlay', '')
     document.body.appendChild(nestedOverlay)
