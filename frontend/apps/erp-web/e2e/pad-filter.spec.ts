@@ -55,6 +55,8 @@ test('Pad 筛选 Popover 在当前方向完整显示、可触控并可通过 Esc
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width)
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height)
   expect(zIndex).toBeGreaterThan(10)
+  // Then 保存筛选浮层的 Pad 实际布局截图，供人工检查遮挡和视口边界。
+  await page.screenshot({ path: `artifacts/frontend-visual-captures/filter-${testInfo.project.name}.png`, fullPage: true })
 
   // When 用户按 Escape。
   await page.keyboard.press('Escape')
