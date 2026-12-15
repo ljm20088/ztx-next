@@ -11,6 +11,7 @@ describe('ZAlert', () => {
     // Then 提示具有错误样式和 alert 语义
     expect(wrapper.classes()).toContain('is-error')
     expect(wrapper.attributes('role')).toBe('alert')
+    expect(wrapper.find('[aria-hidden="true"]').exists()).toBe(true)
   })
 
   // 场景：冲突提示应使用警告语义。
