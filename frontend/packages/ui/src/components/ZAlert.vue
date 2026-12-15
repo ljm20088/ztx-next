@@ -26,7 +26,7 @@ withDefaults(defineProps<{
       <AlertTriangle v-else-if="tone === 'warning'" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
       <CheckCircle2 v-else-if="tone === 'success'" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
       <Info v-else :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
-      <span class="min-w-0"><slot /></span>
+      <span class="min-w-0 break-words [overflow-wrap:anywhere]"><slot /></span>
     </span>
   </div>
 </template>
