@@ -17,11 +17,9 @@ test.beforeEach(async ({ page }) => {
   }))
 })
 
-test.beforeEach(async ({}, testInfo) => {
-  test.skip(testInfo.project.name === 'mobile-chrome', '本次视觉基准只覆盖桌面 Web 与 Pad')
-})
-
 test('工作台视觉基准：桌面 / Pad 横竖屏', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-chrome', '本次视觉基准只覆盖桌面 Web 与 Pad')
+
   const snapshotName = 'workspace.png'
   const baselinePath = testInfo.snapshotPath(snapshotName)
   test.skip(!baselineEnabled && !existsSync(baselinePath), '尚无经用户确认的视觉基准；设置 ZTX_UPDATE_VISUAL_BASELINES=1 后可生成')
@@ -38,6 +36,8 @@ test('工作台视觉基准：桌面 / Pad 横竖屏', async ({ page }, testInfo
 })
 
 test('报表视觉基准：桌面 / Pad 横竖屏', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-chrome', '本次视觉基准只覆盖桌面 Web 与 Pad')
+
   const snapshotName = 'report-overview.png'
   const baselinePath = testInfo.snapshotPath(snapshotName)
   test.skip(!baselineEnabled && !existsSync(baselinePath), '尚无经用户确认的视觉基准；设置 ZTX_UPDATE_VISUAL_BASELINES=1 后可生成')
