@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput, ZStatusTag, ZTable } from '@ztx/ui'
+import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput, ZStatusTag, ZTable } from '@ztx/ui'
 import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
 
 type Tenant = { id: string; code: string; name: string; status: 'PENDING'|'PROVISIONING'|'ACTIVE'|'INACTIVE'|'FAILED'; databaseName: string; lastError: string|null }
@@ -13,6 +13,8 @@ const setupToken=ref('')
 const message=ref('')
 const error=ref('')
 const busy=ref(false)
+const loadingList=ref(true)
+const listLoadError=ref(false)
 
 async function copySetupToken(){
  try{await navigator.clipboard.writeText(setupToken.value);message.value='初始化凭据已复制'}
@@ -32,8 +34,17 @@ async function request<T>(path:string,method='GET',payload?:unknown):Promise<T>{
  }
 }
 async function load(){
- const data=await request<{items:Tenant[]}>('/api/v1/platform/tenants')
- tenants.value=data.items
+ loadingList.value=true
+ listLoadError.value=false
+ try{
+  const data=await request<{items:Tenant[]}>('/api/v1/platform/tenants')
+  tenants.value=data.items??[]
+ }catch(cause){
+  listLoadError.value=true
+  throw cause
+ }finally{
+  loadingList.value=false
+ }
 }
 async function createTenant(){
  busy.value=true;error.value='';message.value='';setupToken.value=''
@@ -68,7 +79,7 @@ onMounted(()=>{void load().catch(cause=>{error.value=formatApiError(cause)})})
   <ZAlert v-if="message" class="mb-3" tone="success">{{message}}</ZAlert><ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{error}}</ZAlert>
   <section class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
    <h2 class="mb-[13px] text-ztx-section-title font-semibold">开通租户</h2>
-   <form class="grid grid-cols-[minmax(0,1fr)_1.5fr_auto] items-end gap-2.5 max-[760px]:grid-cols-1" @submit.prevent="createTenant">
+   <form class="grid grid-cols-[minmax(0,1fr)_1.5fr_auto] items-end gap-2.5 max-[900px]:grid-cols-1" @submit.prevent="createTenant">
     <ZFormField label="租户编码" field-id="tenant-code" required><ZInput id="tenant-code" v-model="code" required minlength="2" maxlength="40" pattern="[a-z][a-z0-9_\-]+" placeholder="例如：acme"/></ZFormField>
     <ZFormField label="租户名称" field-id="tenant-name" required><ZInput id="tenant-name" v-model="name" required minlength="2" maxlength="160" placeholder="企业或客户名称"/></ZFormField>
     <ZButton type="submit" :disabled="busy">创建并开通</ZButton>
@@ -77,13 +88,28 @@ onMounted(()=>{void load().catch(cause=>{error.value=formatApiError(cause)})})
    <div v-if="setupToken" class="mt-3 flex flex-wrap items-center gap-3 bg-ztx-surface-warm p-2.5 text-ztx-caption"><strong>租户管理员一次性初始化凭据（24 小时有效）</strong><code class="break-all">{{setupToken}}</code><ZButton variant="secondary" @click="copySetupToken">复制凭据</ZButton></div>
   </section>
   <section class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
-   <div class="mb-2 flex items-center justify-between gap-3"><h2 class="m-0 text-ztx-section-title font-semibold">租户列表</h2><ZButton variant="secondary" :disabled="busy" @click="load">刷新</ZButton></div>
-   <ZTable><thead><tr><th>租户编码</th><th>租户名称</th><th>状态</th><th>数据库</th><th>操作</th></tr></thead>
-    <tbody><tr v-for="tenant in tenants" :key="tenant.id"><td>{{tenant.code}}</td><td>{{tenant.name}}</td><td><ZStatusTag :status="tenant.status" :label="statusLabel(tenant.status)" /><small v-if="tenant.lastError" class="mt-1 block max-w-[250px] text-ztx-caption text-ztx-danger">{{tenant.lastError}}</small></td><td><code>{{tenant.databaseName}}</code></td><td class="whitespace-nowrap">
-     <ZButton v-if="tenant.status==='ACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'disable')">停用</ZButton>
-     <ZButton v-if="tenant.status==='INACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'enable')">启用</ZButton>
-     <ZButton v-if="tenant.status==='FAILED'||tenant.status==='PROVISIONING'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'retry')">重试开通</ZButton>
-    </td></tr><tr v-if="tenants.length===0"><td colspan="5" class="py-6 text-center text-ztx-muted">暂无租户</td></tr></tbody>
+   <div class="mb-2 flex items-center justify-between gap-3"><h2 class="m-0 text-ztx-section-title font-semibold">租户列表</h2><ZButton variant="secondary" :disabled="busy||loadingList" @click="load">{{loadingList?'正在刷新…':'刷新'}}</ZButton></div>
+   <ZTable>
+    <thead><tr><th>租户编码</th><th>租户名称</th><th>状态</th><th>数据库</th><th>操作</th></tr></thead>
+    <tbody>
+     <tr v-if="loadingList"><td colspan="5"><ZEmptyState kind="loading" title="正在加载租户" description="正在读取平台租户清单。" /></td></tr>
+     <tr v-else-if="listLoadError"><td colspan="5"><ZEmptyState kind="error" title="租户清单暂不可用" description="请检查上方错误信息，并重试读取。" /></td></tr>
+     <tr v-for="tenant in tenants" v-else :key="tenant.id">
+      <td>{{tenant.code}}</td>
+      <td>{{tenant.name}}</td>
+      <td>
+       <ZStatusTag :status="tenant.status" :label="statusLabel(tenant.status)" />
+       <small v-if="tenant.lastError" class="mt-1 block max-w-[250px] break-words [overflow-wrap:anywhere] text-ztx-caption text-ztx-danger">{{tenant.lastError}}</small>
+      </td>
+      <td><code class="break-all">{{tenant.databaseName}}</code></td>
+      <td class="whitespace-nowrap">
+       <ZButton v-if="tenant.status==='ACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'disable')">停用</ZButton>
+       <ZButton v-if="tenant.status==='INACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'enable')">启用</ZButton>
+       <ZButton v-if="tenant.status==='FAILED'||tenant.status==='PROVISIONING'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'retry')">重试开通</ZButton>
+      </td>
+     </tr>
+     <tr v-if="!loadingList&&!listLoadError&&tenants.length===0"><td colspan="5"><ZEmptyState kind="empty" title="暂无租户" description="创建并开通第一个租户后，将在这里显示。" /></td></tr>
+    </tbody>
    </ZTable>
   </section>
  </section>
