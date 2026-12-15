@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput } from '@ztx/ui'
+import { ZAlert, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
 import { requestJson, formatApiError } from '../../shared/api'
 
 const route=useRoute(),router=useRouter()
@@ -38,8 +38,8 @@ async function submit(){
     <ZFormField orientation="vertical" label="企业编码" field-id="tenant-code" required><ZInput id="tenant-code" v-model="tenantCode" required minlength="2" maxlength="40" autocomplete="organization" placeholder="请输入企业编码"/></ZFormField>
     <ZFormField orientation="vertical" v-if="mode==='setup'" label="一次性初始化凭据" field-id="setup-token" required><ZInput id="setup-token" v-model="setupToken" required autocomplete="off" placeholder="由平台管理员提供"/></ZFormField>
     <ZFormField orientation="vertical" label="用户名" field-id="tenant-username" required><ZInput id="tenant-username" v-model="username" required minlength="3" maxlength="80" autocomplete="username" placeholder="请输入用户名"/></ZFormField>
-    <ZFormField orientation="vertical" label="密码" field-id="tenant-password" required><ZInput id="tenant-password" v-model="password" required minlength="8" type="password" :autocomplete="mode==='login'?'current-password':'new-password'" placeholder="至少 8 位，包含字母和数字"/></ZFormField>
-    <ZFormField orientation="vertical" v-if="mode==='setup'" label="确认密码" field-id="confirm-password" required><ZInput id="confirm-password" v-model="confirmPassword" required minlength="8" type="password" autocomplete="new-password"/></ZFormField>
+    <ZFormField orientation="vertical" label="密码" field-id="tenant-password" required><ZPasswordInput id="tenant-password" v-model="password" required minlength="8" :autocomplete="mode==='login'?'current-password':'new-password'" placeholder="至少 8 位，包含字母和数字"/></ZFormField>
+    <ZFormField orientation="vertical" v-if="mode==='setup'" label="确认密码" field-id="confirm-password" required><ZPasswordInput id="confirm-password" v-model="confirmPassword" required minlength="8" autocomplete="new-password"/></ZFormField>
     <ZAlert v-if="error" tone="error" role="alert">{{error}}</ZAlert>
     <ZButton class="mt-0.5 w-full" type="submit" size="lg" :disabled="busy">{{busy?'正在处理…':mode==='login'?'安全登录':'完成账号设置'}}</ZButton>
    </form>
