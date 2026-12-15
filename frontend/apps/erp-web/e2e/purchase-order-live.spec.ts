@@ -821,6 +821,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   )
   await page.getByRole('button', { name: '重试' }).click()
   await retryResponse
-  await expect(page.getByRole('status').filter({ hasText: '暂无数据' })).toBeVisible()
+  // Then 重试恢复真实 API 后应重新显示服务端记录，并清除加载错误。
+  await expect(page.locator('tbody tr').first()).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: '加载失败' })).toHaveCount(0)
 
 })
