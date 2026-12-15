@@ -12,7 +12,14 @@
     {"name": "tasks", "label": "维修任务", "type": "Table", "target": "maintenance_request_task"}
   ],
   "views": {
-    "list": {"fields": ["name", "subject", "needed_date", "status"]},
+    "list": {
+      "fields": ["name", "subject", "needed_date", "status"],
+      "quickFilters": [
+        {"field": "subject", "width": 240},
+        {"field": "needed_date", "width": 160},
+        {"field": "status", "width": 150}
+      ]
+    },
     "form": {"sections": [{"label": "基本信息", "fields": ["subject", "needed_date", "status"]}, {"label": "维修任务", "fields": ["tasks"]}]}
   }
 }
