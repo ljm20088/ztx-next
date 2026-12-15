@@ -16,9 +16,14 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     {
-      // 以触屏设备的输入能力和平板视口验证 Pad 交互，不把桌面鼠标测试误当成触控验收。
+      // Pad 竖屏：桌面浏览器视口 + 触控能力，不启用手机 isMobile 布局。
       name: 'pad-touch-chromium',
-      use: { ...devices['Pixel 7'], viewport: { width: 820, height: 1180 } },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true, isMobile: false },
+    },
+    {
+      // Pad 横屏：与竖屏使用相同浏览器能力，仅改变方向与可用宽度。
+      name: 'pad-landscape-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: false },
     },
   ],
   webServer: {
