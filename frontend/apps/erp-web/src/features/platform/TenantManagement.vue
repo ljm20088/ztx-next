@@ -94,21 +94,23 @@ onMounted(()=>{void load().catch(cause=>{error.value=formatApiError(cause)})})
     <tbody>
      <tr v-if="loadingList"><td colspan="5"><ZEmptyState kind="loading" title="正在加载租户" description="正在读取平台租户清单。" /></td></tr>
      <tr v-else-if="listLoadError"><td colspan="5"><ZEmptyState kind="error" title="租户清单暂不可用" description="请检查上方错误信息，并重试读取。" /></td></tr>
-     <tr v-for="tenant in tenants" v-else :key="tenant.id">
-      <td>{{tenant.code}}</td>
-      <td>{{tenant.name}}</td>
-      <td>
-       <ZStatusTag :status="tenant.status" :label="statusLabel(tenant.status)" />
-       <small v-if="tenant.lastError" class="mt-1 block max-w-[250px] break-words [overflow-wrap:anywhere] text-ztx-caption text-ztx-danger">{{tenant.lastError}}</small>
-      </td>
-      <td><code class="break-all">{{tenant.databaseName}}</code></td>
-      <td class="whitespace-nowrap">
-       <ZButton v-if="tenant.status==='ACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'disable')">停用</ZButton>
-       <ZButton v-if="tenant.status==='INACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'enable')">启用</ZButton>
-       <ZButton v-if="tenant.status==='FAILED'||tenant.status==='PROVISIONING'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'retry')">重试开通</ZButton>
-      </td>
-     </tr>
-     <tr v-if="!loadingList&&!listLoadError&&tenants.length===0"><td colspan="5"><ZEmptyState kind="empty" title="暂无租户" description="创建并开通第一个租户后，将在这里显示。" /></td></tr>
+     <template v-else>
+      <tr v-for="tenant in tenants" :key="tenant.id">
+       <td>{{tenant.code}}</td>
+       <td>{{tenant.name}}</td>
+       <td>
+        <ZStatusTag :status="tenant.status" :label="statusLabel(tenant.status)" />
+        <small v-if="tenant.lastError" class="mt-1 block max-w-[250px] break-words [overflow-wrap:anywhere] text-ztx-caption text-ztx-danger">{{tenant.lastError}}</small>
+       </td>
+       <td><code class="break-all">{{tenant.databaseName}}</code></td>
+       <td class="whitespace-nowrap">
+        <ZButton v-if="tenant.status==='ACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'disable')">停用</ZButton>
+        <ZButton v-if="tenant.status==='INACTIVE'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'enable')">启用</ZButton>
+        <ZButton v-if="tenant.status==='FAILED'||tenant.status==='PROVISIONING'" variant="ghost" size="sm" :disabled="busy" @click="act(tenant,'retry')">重试开通</ZButton>
+       </td>
+      </tr>
+      <tr v-if="tenants.length===0"><td colspan="5"><ZEmptyState kind="empty" title="暂无租户" description="创建并开通第一个租户后，将在这里显示。" /></td></tr>
+     </template>
     </tbody>
    </ZTable>
   </section>
