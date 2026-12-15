@@ -789,4 +789,37 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     expect(narrowButtonBounds[index]!.x).toBeGreaterThan(narrowButtonBounds[index - 1]!.x)
   }
   expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(760)
-})
+
+
+  // Given 供应商列表正常加载，When 服务端返回空集合，Then 显示真正的无数据状态而非无搜索结果。
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const supplierListRoute = '**/api/v1/documents/supplier*'
+  await page.route(supplierListRoute, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ items: [], total: 0 }),
+  }))
+  await page.reload()
+  await expect(page.getByRole('status').filter({ hasText: '暂无数据' })).toBeVisible()
+  await expect(page.getByText('未找到匹配记录')).toHaveCount(0)
+  await page.unroute(supplierListRoute)
+
+  // Given 列表服务暂时不可用，When 加载失败，Then 显示错误状态和可执行的重试操作。
+  await page.route(supplierListRoute, route => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ message: '测试用服务暂不可用' }),
+  }))
+  await page.reload()
+  await expect(page.getByRole('alert').filter({ hasText: '加载失败' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重试' })).toBeVisible()
+  await page.unroute(supplierListRoute)
+  const retryResponse = page.waitForResponse(response =>
+    response.request().method() === 'GET' &&
+    new URL(response.url()).pathname.endsWith('/api/v1/documents/supplier') &&
+    response.ok(),
+  )
+  await page.getByRole('button', { name: '重试' }).click()
+  await retryResponse
+  await expect(page.getByRole('status').filter({ hasText: '暂无数据' })).toBeVisible()
+\n})
