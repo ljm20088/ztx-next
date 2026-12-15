@@ -298,7 +298,9 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
             </td>
           </tr>
           <tr v-if="table.getRowModel().rows.length === 0">
-            <td :colspan="table.getVisibleLeafColumns().length + 1" class="px-ztx-grid-cell-x py-10 text-center text-ztx-caption text-ztx-muted">暂无数据</td>
+            <td :colspan="table.getVisibleLeafColumns().length + 1" class="px-ztx-grid-cell-x">
+              <slot name="empty-state">暂无数据</slot>
+            </td>
           </tr>
         </tbody>
       </table>
