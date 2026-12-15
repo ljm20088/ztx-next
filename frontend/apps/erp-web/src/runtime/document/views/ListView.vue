@@ -2,7 +2,7 @@
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
+import { ZAlert, ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
 import { Download, Filter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
@@ -473,11 +473,26 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <p v-if="error" class="rounded-ztx-sm border border-ztx-danger/30 bg-ztx-danger/5 px-3 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ error }}</p>
+    <ZAlert v-if="error && rows.length" tone="error" role="alert">{{ error }}</ZAlert>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
       :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
-      @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
+      @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event">
+      <template #empty-state>
+        <ZEmptyState v-if="busy" kind="loading" />
+        <ZEmptyState v-else-if="error" kind="error" :description="error">
+          <template #action>
+            <ZButton variant="secondary" size="sm" @click="load">重试</ZButton>
+          </template>
+        </ZEmptyState>
+        <ZEmptyState v-else-if="activeFilterCount" kind="search">
+          <template #action>
+            <ZButton variant="secondary" size="sm" @click="clearQuery">清除搜索条件</ZButton>
+          </template>
+        </ZEmptyState>
+        <ZEmptyState v-else kind="empty" />
+      </template>
+    </ZDataGrid>
 
     <footer data-testid="list-footer" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ztx-caption text-ztx-muted">
       <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1100px]:w-full" aria-live="polite">
