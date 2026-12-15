@@ -399,3 +399,14 @@ onBeforeUnmount(()=>{
     </div>
   </div>
 </template>
+
+
+<style>
+/* Pad 触控菜单项不依赖 Hover，二级与三级入口统一提供至少 40px 命中高度。 */
+@media (pointer: coarse) {
+  .category-entry,
+  .feature-flyout .feature-entry {
+    min-height: 40px;
+  }
+}
+</style>
