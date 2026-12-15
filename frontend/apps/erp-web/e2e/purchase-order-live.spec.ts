@@ -314,13 +314,43 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await dateQuickInput.fill('2026-12-01')
   await debouncedDateResponse
   console.log('Observed purchase-order list requests:', observedListRequests)
-  await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
+  const pagination = page.getByRole('navigation', { name: '列表分页' })
+  const footerSummary = page.getByTestId('list-footer-summary')
+  await expect(pagination).toBeVisible()
+  await expect(footerSummary).toContainText('共 ' + dateFilterResult.total + ' 条')
+  await expect(footerSummary).toContainText('已选 0 条')
+  // Given 当前页有可选记录，When 勾选一行，Then 底部已选数量应即时更新。
+  await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
+  await expect(footerSummary).toContainText('已选 1 条')
+  await expect(page.getByRole('button', { name: '第 2 页' })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
-  await page.getByRole('button', { name: '2', exact: true }).click()
+  await page.getByRole('button', { name: '第 2 页' }).click()
   await pageTwoResponse
-  await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
+  await expect(footerSummary).toContainText('已选 0 条')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
+
+  // Given 分页区已显示，When 检查桌面与 Pad 实际布局，Then 信息分组清楚且页码按钮符合设备触控尺寸。
+  const summaryBounds = await footerSummary.boundingBox()
+  const paginationBounds = await pagination.boundingBox()
+  const pageNumberBounds = await page.getByRole('button', { name: '第 2 页' }).boundingBox()
+  expect(summaryBounds).not.toBeNull()
+  expect(paginationBounds).not.toBeNull()
+  expect(pageNumberBounds).not.toBeNull()
+  if (isCoarsePointer) {
+    // Given Pad 触屏视口，When 查看列表底部，Then 摘要与分页分行，页码目标至少 40×40px。
+    expect(paginationBounds!.y).toBeGreaterThanOrEqual(summaryBounds!.y + summaryBounds!.height - 1)
+    expect(pageNumberBounds!.width).toBeGreaterThanOrEqual(40)
+    expect(pageNumberBounds!.height).toBeGreaterThanOrEqual(40)
+  } else {
+    // Given 桌面宽度充足，When 查看列表底部，Then 摘要与分页保持同一行，页码维持紧凑尺寸。
+    expect(Math.abs(
+      (summaryBounds!.y + summaryBounds!.height / 2) - (paginationBounds!.y + paginationBounds!.height / 2),
+    )).toBeLessThan(3)
+    expect(pageNumberBounds!.width).toBeGreaterThanOrEqual(32)
+    expect(pageNumberBounds!.height).toBeGreaterThanOrEqual(32)
+  }
 
   // Given 快速搜索字段与右侧操作组已呈现，When 查看工具栏，Then 顺序严格为筛选、刷新、导出、更多、新建。
   const searchBounds = await page.locator('input[aria-label="采购日期"]').boundingBox()
