@@ -393,7 +393,7 @@ jobs:
           if [[ "${{ matrix.os }}" == windows-* ]]; then
             test -f /c/Windows/Fonts/msyh.ttc
           else
-            test -f /System/Library/Fonts/PingFang.ttc
+            swift -e 'import AppKit; let candidates = ["PingFang SC", "Hiragino Sans GB", "Heiti SC", "Songti SC"]; let families = NSFontManager.shared.availableFontFamilies; guard let family = candidates.first(where: { families.contains($0) }) else { fatalError("未发现可用的 macOS 简体中文系统字体") }; print("Native Chinese font available: \\(family)")'
           fi
       - name: 安装 Playwright Chromium
         working-directory: frontend
