@@ -8,7 +8,7 @@ test('企业登录页不显示工作区框架并提供平台管理入口', async
   await expect(page.getByRole('heading', { name: '企业登录' })).toBeVisible()
   await expect(page.getByLabel('企业编码')).toBeVisible()
   await expect(page.getByLabel('用户名')).toBeVisible()
-  await expect(page.getByLabel('密码')).toBeVisible()
+  await expect(page.locator('#tenant-password')).toBeVisible()
   await expect(page.getByRole('link', { name: '平台管理登录' })).toHaveAttribute('href', '/platform/login')
 
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toHaveCount(0)
