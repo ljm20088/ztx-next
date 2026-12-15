@@ -98,3 +98,56 @@ test('Pad 未保存保护 Dialog 在竖横屏均完整显示且按钮可触控',
   await expect(dialog).toBeHidden()
   await expect(supplier).toHaveValue('SUP-EDITED')
 })
+
+test('Pad 工作台 KPI、趋势、待办与最近记录按可用宽度清晰呈现', async ({ page }, testInfo) => {
+  // Given 用户在 Pad 横屏或竖屏进入工作台。
+  await page.goto('/workspace')
+  const kpis = page.getByTestId('workspace-kpi')
+  await expect(kpis).toHaveCount(4)
+  await expect(page.getByTestId('business-trend')).toBeVisible()
+  await expect(page.getByTestId('business-trend-unit')).toContainText('金额单位：万元')
+  await expect(page.getByTestId('pending-items')).toBeVisible()
+  await expect(page.getByTestId('recent-business')).toBeVisible()
+  await expect(page.getByText('让协同更高效')).toHaveCount(0)
+
+  // Then 四张 KPI 在 Pad 横竖屏均按两列排列，趋势图由主图承载，不重复堆叠装饰性迷你折线。
+  const boxes = await kpis.evaluateAll(elements => elements.map(element => {
+    const bounds = element.getBoundingClientRect()
+    return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+  }))
+  expect(boxes[0].y).toBeCloseTo(boxes[1].y, 0)
+  expect(boxes[1].x).toBeGreaterThan(boxes[0].x)
+  expect(boxes[2].y).toBeGreaterThan(boxes[0].y)
+  for (const box of boxes) {
+    expect(box.width).toBeGreaterThan(180)
+    expect(box.height).toBeGreaterThanOrEqual(90)
+  }
+  await expect(page.getByTestId('workspace-kpi-value')).toHaveCount(4)
+  await expect(page.getByTestId('workspace-kpi-trend')).toHaveCount(4)
+  await expect(page.getByTestId('workspace-kpi-unit')).toHaveCount(3)
+
+  // And 待办、快捷入口和最近访问在触屏上保持足够大的操作热区。
+  const touchTargets = await Promise.all([
+    ...await page.getByTestId('pending-items').locator('button').all(),
+    ...await page.getByTestId('quick-panel').locator('button').all(),
+    ...await page.locator('section').filter({ has: page.getByRole('heading', { name: '最近访问' }) }).locator('button').all(),
+  ].map(async element => element.boundingBox()))
+  expect(touchTargets.every(Boolean)).toBe(true)
+  for (const bounds of touchTargets) expect(bounds!.height).toBeGreaterThanOrEqual(48)
+
+  // And Pad 竖屏的最近业务表格保留横向滚动与键盘访问，横屏则优先完整展示字段。
+  const records = page.getByRole('region', { name: '最近业务记录表格，可横向滚动查看全部字段' })
+  await expect(records).toBeVisible()
+  await expect(records).toHaveAttribute('tabindex', '0')
+  if (page.viewportSize()!.width < 900) {
+    await expect.poll(() => records.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+    await records.focus()
+    await expect(records).toBeFocused()
+    await records.evaluate(element => { element.scrollLeft = element.scrollWidth })
+    await expect.poll(() => records.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+    await expect(records.locator('tbody tr').first().locator('td').last()).toBeVisible()
+  }
+
+  // Then 保存 Pad 真实视口截图，供人工视觉回归审查。
+  await page.screenshot({ path: `artifacts/frontend-visual-captures/workspace-${testInfo.project.name}.png`, fullPage: true })
+})
