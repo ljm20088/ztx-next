@@ -15,6 +15,26 @@ describe('ZStatusTag', () => {
     expect(wrapper.find('[aria-hidden="true"]').exists()).toBe(true)
   })
 
+  // 场景：采购单据草稿、已关闭和已取消状态应使用不同语义色，并保留文字。
+  it('映射采购单据生命周期状态', () => {
+    // Given 草稿、已关闭和已取消三种单据状态。
+    const cases = [
+      { status: 'Draft', label: '草稿', tone: 'text-ztx-text-secondary' },
+      { status: 'Closed', label: '已关闭', tone: 'text-ztx-success' },
+      { status: 'Cancelled', label: '已取消', tone: 'text-ztx-danger' },
+    ]
+
+    // When 分别渲染状态标签。
+    for (const item of cases) {
+      const wrapper = mount(ZStatusTag, { props: { status: item.status, label: item.label } })
+
+      // Then 标签文字与语义颜色同时表达状态。
+      expect(wrapper.text()).toContain(item.label)
+      expect(wrapper.find('.ztx-badge').classes()).toContain(item.tone)
+      wrapper.unmount()
+    }
+  })
+
   // 场景：业务元数据可显式覆盖状态推断结果。
   it('允许元数据显式指定语义色', () => {
     const wrapper = mount(ZStatusTag, { props: { status: 'pending', label: '待确认', tone: 'info' } })
