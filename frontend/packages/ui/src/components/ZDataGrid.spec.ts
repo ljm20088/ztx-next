@@ -127,7 +127,7 @@ describe('ZDataGrid', () => {
     })
 
     // When DataGrid 渲染该字段。
-    const cell = wrapper.get('td[data-column-id="description"]')
+    const cell = wrapper.get('td[data-column-id="description"] div')
 
     // Then 单元格保留截断样式，并通过 title 暴露完整文本。
     expect(cell.classes()).toContain('truncate')
