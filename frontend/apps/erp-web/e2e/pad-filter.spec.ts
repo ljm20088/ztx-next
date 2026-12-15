@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test.beforeEach(async ({ page }, testInfo) => {
+test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   }))
 })
 
-test('Pad 筛选 Popover 在当前方向完整显示、可触控并可通过 Escape 关闭', async ({ page }) => {
+test('Pad 筛选 Popover 在当前方向完整显示、可触控并可通过 Escape 关闭', async ({ page }, testInfo) => {
   // Given 用户在 Pad 竖屏或横屏打开采购订单列表。
   await page.goto('/developer/lists/purchase_order')
   await expect(page.locator('td[data-column-id="supplier"]')).toContainText('供应商甲')
