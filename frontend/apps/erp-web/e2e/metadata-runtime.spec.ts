@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('Document Runtime 元数据驱动列表、创建和编辑采购订单', async ({ page }) => {
+test('Document Runtime 元数据驱动列表、创建和编辑采购订单', async ({ page }, testInfo) => {
   const metadata = {
     doctype: 'Purchase Order',
     name: 'purchase_order',
