@@ -1,4 +1,3 @@
-<script setup lang="ts">
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ZEmptyState from './ZEmptyState.vue'
