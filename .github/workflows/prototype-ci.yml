@@ -368,6 +368,47 @@ jobs:
           if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
           docker compose down -v
 
+
+  native-font-rendering:
+    name: 中文字体原生回退（${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: 验证操作系统中文字体文件
+        shell: bash
+        run: |
+          if [[ "${{ matrix.os }}" == windows-* ]]; then
+            test -f /c/Windows/Fonts/msyh.ttc
+          else
+            test -f /System/Library/Fonts/PingFang.ttc
+          fi
+      - name: 安装 Playwright Chromium
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright install chromium
+      - name: 验证本地 Inter 与系统中文字体回退
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web exec playwright test e2e/workspace.spec.ts -g "工作区使用本地 Inter 字体资源并保留系统中文回退" --project=chromium
+      - name: 上传原生字体渲染截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-font-rendering-${{ matrix.os }}
+          path: frontend/apps/erp-web/artifacts/frontend-visual-captures/workspace-font-*.png
+          if-no-files-found: ignore
+
   frontend:
     name: 前端验证
     runs-on: ubuntu-latest
