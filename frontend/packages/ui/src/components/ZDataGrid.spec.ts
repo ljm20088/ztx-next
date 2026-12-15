@@ -115,6 +115,25 @@ describe('ZDataGrid', () => {
     expect(wrapper.find('td[data-column-id="emptyValue"]').text()).toBe('')
   })
 
+  // 场景：长文本在表格中截断显示时，仍可通过原生提示查看完整内容。
+  it('为截断的普通文本提供完整 title', () => {
+    // Given 一个超过单元格宽度的普通文本字段。
+    const longText = '这是一个很长的采购订单备注，用于验证表格截断后仍可查看完整内容。'
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ description: longText }],
+        columns: [{ accessorKey: 'description', header: '备注', size: 120 }],
+      },
+    })
+
+    // When DataGrid 渲染该字段。
+    const cell = wrapper.get('td[data-column-id="description"] div')
+
+    // Then 单元格保留截断样式，并通过 title 暴露完整文本。
+    expect(cell.classes()).toContain('truncate')
+    expect(cell.attributes('title')).toBe(longText)
+  })
+
   // 场景：列显式提供自定义 renderer 时，DataGrid 必须继续使用自定义展示。
   it('自定义 cell renderer 优先于默认值渲染', () => {
     // Given：列同时拥有 accessor 值和自定义 cell renderer。
