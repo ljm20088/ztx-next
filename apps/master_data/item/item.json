@@ -13,7 +13,14 @@
     { "name": "description", "label": "描述", "type": "Text" }
   ],
   "views": {
-    "list": { "fields": ["item_code", "item_name", "item_type"] },
+    "list": {
+      "fields": ["item_code", "item_name", "item_type"],
+      "quickFilters": [
+        {"field": "item_code", "width": 180},
+        {"field": "item_name", "width": 220},
+        {"field": "item_type", "width": 160}
+      ]
+    },
     "form": { "sections": [{ "label": "基本信息", "fields": ["item_code", "item_name", "item_type", "description"] }] }
   }
 }
