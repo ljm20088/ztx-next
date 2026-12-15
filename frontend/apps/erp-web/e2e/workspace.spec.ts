@@ -123,6 +123,11 @@ test('工作台展示指标、趋势、待办和最近业务记录区域', async
   await expect(page.getByTestId('business-trend')).toBeVisible()
   await expect(page.getByTestId('pending-items')).toBeVisible()
   await expect(page.getByTestId('recent-business')).toBeVisible()
+  await expect(page.getByTestId('workspace-kpi-value')).toHaveCount(4)
+  await expect(page.getByTestId('workspace-kpi-unit')).toHaveCount(3)
+  await expect(page.getByTestId('workspace-kpi-trend')).toHaveCount(4)
+  await expect(page.getByTestId('business-trend-unit')).toContainText('金额单位：万元')
+  await expect(page.getByText('让协同更高效')).toHaveCount(0)
   await expect(page.getByText('工作台示例数据仅用于界面预览')).toBeVisible()
 })
 
