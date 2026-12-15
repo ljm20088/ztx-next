@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   }))
 })
 
-test.beforeEach(async ({ page }, testInfo) => {
+test.beforeEach(async ({}, testInfo) => {
   test.skip(testInfo.project.name === 'mobile-chrome', '本次视觉基准只覆盖桌面 Web 与 Pad')
 })
 
