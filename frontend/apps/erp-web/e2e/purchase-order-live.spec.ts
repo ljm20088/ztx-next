@@ -50,6 +50,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.goto('/developer/lists/purchase_order')
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
+  // Given 采购订单 Metadata 标记了必填字段，When 表单渲染，Then 可见必填提示并向辅助技术暴露 required 语义。
+  await expect(page.getByLabel('供应商', { exact: true })).toHaveAttribute('required', '')
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
+  await expect(page.getByLabel('币种', { exact: true })).toHaveAttribute('required', '')
 
   await page.getByLabel('供应商', { exact: true }).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
@@ -62,6 +66,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const unitCell = page.locator('[data-grid-cell="items-0-2"]')
   const quantityCell = page.locator('[data-grid-cell="items-0-3"]')
   const priceCell = page.locator('[data-grid-cell="items-0-4"]')
+  // Given 采购明细 Metadata 定义了必填字段，When 新增明细行，Then 关联选择和数值输入均保留原生必填语义。
+  await expect(itemCell).toHaveAttribute('required', '')
+  await expect(unitCell).toHaveAttribute('required', '')
+  await expect(quantityCell).toHaveAttribute('required', '')
+  await expect(priceCell).toHaveAttribute('required', '')
+  await expect(page.getByRole('button', { name: '删除第 1 行' })).toBeVisible()
   await itemCell.fill(itemName)
   await page.getByRole('option', { name: itemName }).click()
   await unitCell.fill('EA')
@@ -81,6 +91,43 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(priceCell).toBeFocused()
   await expect(page.getByText('25.00').first()).toBeVisible()
   await expect(quantityCell).not.toHaveAttribute('aria-invalid', 'true')
+  // Given 明细金额由数量和单价计算，When 显示订单合计，Then 合计数值必须与“含税金额”列垂直对齐且不在底部操作区重复显示。
+  const amountHeader = page.getByRole('columnheader', { name: '含税金额' })
+  const detailSummaryValue = page.getByTestId('detail-summary-value')
+  await expect(detailSummaryValue).toHaveText('25.00')
+  const amountHeaderBounds = await amountHeader.boundingBox()
+  const summaryValueBounds = await detailSummaryValue.boundingBox()
+  expect(amountHeaderBounds).not.toBeNull()
+  expect(summaryValueBounds).not.toBeNull()
+  expect(Math.abs(
+    amountHeaderBounds!.x + amountHeaderBounds!.width / 2 -
+    summaryValueBounds!.x - summaryValueBounds!.width / 2,
+  )).toBeLessThan(2)
+  await expect(page.getByTestId('form-footer').getByText(/订单总金额/)).toHaveCount(0)
+
+  // Given 明细行较多形成长表单，When 滚动到内容底部，Then 底部操作区仍固定可见且不会被内容挤压。
+  const documentForm = page.getByTestId('document-form')
+  const formFooter = page.getByTestId('form-footer')
+  for (let index = 0; index < 20; index++) {
+    await page.getByRole('button', { name: '添加明细' }).click()
+  }
+  const longFormDimensions = await documentForm.evaluate(element => {
+    element.scrollTop = element.scrollHeight
+    return { scrollHeight: element.scrollHeight, clientHeight: element.clientHeight }
+  })
+  expect(longFormDimensions.scrollHeight).toBeGreaterThan(longFormDimensions.clientHeight)
+  await expect(formFooter).toBeInViewport()
+  const formBounds = await documentForm.boundingBox()
+  const footerBounds = await formFooter.boundingBox()
+  expect(formBounds).not.toBeNull()
+  expect(footerBounds).not.toBeNull()
+  expect(footerBounds!.y + footerBounds!.height).toBeLessThanOrEqual(formBounds!.y + formBounds!.height + 1)
+  // Given 长表单验证结束，When 移除测试新增的空明细行，Then 原有有效明细保持不变。
+  for (let rowNumber = 21; rowNumber >= 2; rowNumber--) {
+    await page.getByRole('button', { name: '删除第 ' + rowNumber + ' 行' }).click()
+  }
+  await expect(page.getByRole('button', { name: '删除第 1 行' })).toBeVisible()
+  await expect(detailSummaryValue).toHaveText('25.00')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page).toHaveURL(/\/developer\/documents\/purchase_order\/[0-9a-f-]+/)
