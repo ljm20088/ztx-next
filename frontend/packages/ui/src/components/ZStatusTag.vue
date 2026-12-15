@@ -13,6 +13,7 @@ const inferredTone = computed(() => {
   switch (props.status.trim().toLowerCase().replace(/[ -]/g, '_')) {
     case 'active':
     case 'approved':
+    case 'closed':
     case 'completed':
     case 'success':
     case 'received':
@@ -24,12 +25,15 @@ const inferredTone = computed(() => {
     case 'in_progress':
     case 'processing':
       return 'warning'
+    case 'cancelled':
+    case 'canceled':
     case 'rejected':
     case 'failed':
     case 'error':
     case 'overdue':
       return 'danger'
     case 'submitted':
+    case 'confirmed':
     case 'info':
       return 'info'
     default:
