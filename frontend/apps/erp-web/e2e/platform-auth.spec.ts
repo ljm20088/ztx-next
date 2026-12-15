@@ -18,6 +18,33 @@ test('平台管理员可以登录独立平台工作区', async ({ page }) => {
   // When 管理员从系统入口访问并输入账号密码
   await page.goto('/platform/login')
   await expect(page).toHaveURL(/platform\/login/)
+  // Given 密码字段默认隐藏，When 用户切换显隐，Then 输入值与布局保持不变且按钮名称同步更新。
+  const passwordInput = page.getByLabel('密码', { exact: true })
+  await expect(passwordInput).toHaveAttribute('type', 'password')
+  const passwordBounds = await passwordInput.boundingBox()
+  await page.getByRole('button', { name: '显示密码' }).click()
+  await expect(passwordInput).toHaveAttribute('type', 'text')
+  await expect(page.getByRole('button', { name: '隐藏密码' })).toBeVisible()
+  const visiblePasswordBounds = await passwordInput.boundingBox()
+  expect(visiblePasswordBounds).not.toBeNull()
+  expect(passwordBounds).not.toBeNull()
+  expect(visiblePasswordBounds!.x).toBe(passwordBounds!.x)
+  expect(visiblePasswordBounds!.y).toBe(passwordBounds!.y)
+  expect(visiblePasswordBounds!.width).toBe(passwordBounds!.width)
+  expect(visiblePasswordBounds!.height).toBe(passwordBounds!.height)
+  await page.getByRole('button', { name: '隐藏密码' }).click()
+  await expect(passwordInput).toHaveAttribute('type', 'password')
+  // Given 用户系统启用了减少动态效果，When 登录页渲染，Then 交互过渡被压缩且控件尺寸不发生变化。
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const submitButton = page.getByRole('button', { name: '安全登录' })
+  const submitBefore = await submitButton.boundingBox()
+  const reducedMotionDuration = await submitButton.evaluate(element => getComputedStyle(element).transitionDuration)
+  expect(Number.parseFloat(reducedMotionDuration)).toBeLessThanOrEqual(0.00001)
+  const submitAfter = await submitButton.boundingBox()
+  expect(submitBefore).not.toBeNull()
+  expect(submitAfter).not.toBeNull()
+  expect(submitAfter!.width).toBe(submitBefore!.width)
+  expect(submitAfter!.height).toBe(submitBefore!.height)
   // 平台登录页使用纵向标签布局，标签位于输入框上方。
   const usernameLabel = await page.getByText('用户名', { exact: true }).boundingBox()
   const usernameInput = await page.getByLabel('用户名').boundingBox()
@@ -25,7 +52,7 @@ test('平台管理员可以登录独立平台工作区', async ({ page }) => {
   expect(usernameInput).not.toBeNull()
   expect(usernameLabel!.y + usernameLabel!.height).toBeLessThanOrEqual(usernameInput!.y + 1)
   await page.getByLabel('用户名').fill('platform.admin')
-  await page.getByLabel('密码', { exact: true }).fill('ZtxAdmin123')
+  await passwordInput.fill('ZtxAdmin123')
   await page.getByRole('button', { name: '安全登录' }).click()
 
   // Then 登录后进入平台概览
