@@ -401,7 +401,7 @@ onUnmounted(() => {
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-wrap items-center gap-2">
-      <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1100px]:basis-full">
+      <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1200px]:basis-full">
         <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-0 shrink-0" :style="{ width: (item.width ?? 190) + 'px' }">
           <ZLinkSelect
             v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
@@ -435,7 +435,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-else data-testid="list-quick-search" class="min-w-0 flex-1" />
-      <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1 max-[1100px]:ml-0 max-[1100px]:w-full">
+      <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1 max-[1200px]:ml-0 max-[1200px]:w-full">
         <div class="inline-flex h-ztx-icon-button items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
           <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[440px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
           <template #trigger>
@@ -502,12 +502,12 @@ onUnmounted(() => {
     </ZDataGrid>
 
     <footer data-testid="list-footer" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ztx-caption text-ztx-muted">
-      <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1100px]:w-full" aria-live="polite">
+      <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1200px]:w-full" aria-live="polite">
         <span>共 {{ total }} 条</span>
         <span>已选 {{ selectedCount }} 条</span>
         <span>排序：{{ sortDescription }}</span>
       </div>
-      <nav data-testid="list-pagination" class="ml-auto flex items-center justify-end gap-1 max-[1100px]:ml-0 max-[1100px]:w-full" aria-label="列表分页">
+      <nav data-testid="list-pagination" class="ml-auto flex items-center justify-end gap-1 max-[1200px]:ml-0 max-[1200px]:w-full" aria-label="列表分页">
         <ZButton variant="secondary" size="sm" :disabled="busy || page <= 1" @click="previousPage">上一页</ZButton>
         <button
           v-for="number in pageNumbers"
