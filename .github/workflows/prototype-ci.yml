@@ -456,6 +456,41 @@ jobs:
           name: frontend-visual-captures
           path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
           if-no-files-found: ignore
+      - name: 生成独立视觉回归证据清单
+        if: always()
+        shell: bash
+        run: |
+          capture_dir=frontend/apps/erp-web/artifacts/frontend-visual-captures
+          report=frontend/apps/erp-web/visual-regression-report.md
+          mkdir -p "$(dirname "$report")"
+          {
+            echo "# 前端视觉回归证据"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "- Browser: Chromium"
+            echo "- Viewports: Desktop Web、Pad 横屏（1180×820）、Pad 竖屏（768×1024）"
+            echo
+            echo "## 本次截图"
+            echo
+            if [ -d "$capture_dir" ]; then
+              find "$capture_dir" -maxdepth 1 -type f -name '*.png' -printf '%f\n' | sort | while IFS= read -r file; do
+                echo "- $file"
+              done
+            else
+              echo "未生成截图目录。"
+            fi
+            echo
+            echo "> 本报告用于独立追踪视觉截图证据；截图像素差异门禁尚未启用，基准图需在用户确认设计状态后建立，避免把未验收的页面状态固化为基准。"
+          } > "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+      - name: 上传独立视觉回归报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-regression-report
+          path: frontend/apps/erp-web/visual-regression-report.md
+          if-no-files-found: ignore
       - name: 上传 Playwright 功能测试报告与失败追踪
         if: always()
         uses: actions/upload-artifact@v4
