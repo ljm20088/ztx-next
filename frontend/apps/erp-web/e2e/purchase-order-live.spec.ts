@@ -71,6 +71,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购数量必须大于零').first()).toBeVisible()
   await expect(quantityCell).toHaveAttribute('aria-invalid', 'true')
+  const quantityErrorId = await quantityCell.getAttribute('aria-describedby')
+  expect(quantityErrorId).toBeTruthy()
+  await expect(page.locator('#' + quantityErrorId)).toContainText('采购数量必须大于零')
 
   // Given 服务端返回明细字段错误，When 用户修正数量，Then 错误定位应清除且可继续保存。
   await quantityCell.fill('2')
@@ -92,6 +95,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.reload()
   await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
+  await expect(page.locator('.ztx-badge')).toContainText('草稿')
+  await expect(page.locator('.ztx-badge')).toHaveClass(/text-ztx-text-secondary/)
 
   // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
   for (let index = 0; index < 21; index++) {
@@ -135,6 +140,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
+  await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
 
   // Given 真实 API 列表已渲染采购订单数据，When 检查数值对齐、自定义 renderer 和滚动区域。
   await expect(page.locator('td[data-column-id="total_amount"]').first()).toHaveClass(/text-right/)
@@ -735,6 +741,19 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(clearQueryResponses).toHaveLength(1)
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue('')
   await expect(page.getByText('排序：最后更新时间 ↓')).toBeVisible()
+
+  // Given 当前采购订单列表有数据，When 将日期筛选为不存在的日期，Then 显示区别于真正空列表的无搜索结果状态。
+  const noSearchResults = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      (url.searchParams.get('filters') ?? '').includes('1900-01-01')
+  })
+  await page.locator('input[aria-label="采购日期"]').fill('1900-01-01')
+  await noSearchResults
+  await expect(page.getByRole('status').filter({ hasText: '未找到匹配记录' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '清除搜索条件' })).toBeVisible()
+  await page.getByRole('button', { name: '清除搜索条件' }).click()
+  await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
 
   // Given Supplier Metadata 未声明 views.list.quickFilters，When 打开供应商列表，Then 不应出现快速搜索控件。
   const supplierMetadataResponse = page.waitForResponse(response =>
