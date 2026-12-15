@@ -57,6 +57,12 @@ test('工作区使用本地 Inter 字体资源并保留系统中文回退', asyn
   expect(fontState.family).toContain('Inter')
   expect(fontState.family).toContain('PingFang SC')
   expect(fontState.family).toContain('Microsoft YaHei')
+
+  // Then 在 Windows / macOS CI 中保存真实系统字体回退下的中文界面截图，供人工检查字形与排版。
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    const platform = process.platform === 'win32' ? 'windows' : 'macos'
+    await page.screenshot({ path: `artifacts/frontend-visual-captures/workspace-font-${platform}.png`, fullPage: true })
+  }
 })
 
 test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page }, testInfo) => {
