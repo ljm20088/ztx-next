@@ -118,7 +118,7 @@ describe('ZDataGrid', () => {
   // 场景：长文本在表格中截断显示时，仍可通过原生提示查看完整内容。
   it('为截断的普通文本提供完整 title', () => {
     // Given 一个超过单元格宽度的普通文本字段。
-    const longText = '这是一个很长的采购订单备注，用于验证表格截断后仍可查看完整内容。'
+    const longText = '这是一个很长的采购订单备注，用于验证表格截断后仍可查看完整内容。'.repeat(2)
     const wrapper = mount(ZDataGrid, {
       props: {
         data: [{ description: longText }],
