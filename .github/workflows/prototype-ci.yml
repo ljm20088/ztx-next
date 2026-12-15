@@ -456,3 +456,12 @@ jobs:
           name: frontend-visual-captures
           path: frontend/apps/erp-web/artifacts/frontend-visual-captures/
           if-no-files-found: ignore
+      - name: 上传 Playwright 功能测试报告与失败追踪
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-functional-report
+          path: |
+            frontend/apps/erp-web/playwright-report/
+            frontend/apps/erp-web/test-results/
+          if-no-files-found: ignore
