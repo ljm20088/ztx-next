@@ -14,11 +14,11 @@ test('报表页面使用本地化标题、唯一导出入口和真实空状态',
   await expect(page.getByRole('button', { name: /导出/ })).toHaveCount(1)
 
   // Then 查询参数、KPI、图表和结果区统一显示真实空状态，不展示伪造筛选项、日期或图表曲线。
-  await expect(page.getByText('暂无查询参数')).toBeVisible()
-  await expect(page.getByText('暂无指标定义')).toBeVisible()
-  await expect(page.getByText('暂无趋势图表')).toBeVisible()
-  await expect(page.getByText('暂无结构图表')).toBeVisible()
-  await expect(page.getByText('暂无结果字段')).toBeVisible()
+  await expect(page.getByText('报表尚未配置')).toBeVisible()
+  for (const section of ['查询参数', '关键指标', '图表定义', '结果字段']) {
+    await expect(page.getByText(section, { exact: true })).toBeVisible()
+  }
+  await expect(page.getByText('未配置', { exact: true })).toHaveCount(4)
   await expect(page.locator('input, select')).toHaveCount(0)
   await expect(page.locator('svg[aria-label*="图表"]')).toHaveCount(0)
   // And 保存当前真实报表页截图供桌面 / Pad 人工审查。
