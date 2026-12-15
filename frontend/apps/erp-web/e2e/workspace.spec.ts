@@ -738,3 +738,41 @@ test('报表使用独立的参数与结果视图', async ({ page }, testInfo) =>
   await expect(report.getByText('当前报表尚未配置数据集或查询定义。')).toBeVisible()
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/report-view-desktop.png', fullPage: true })
 })
+
+
+test('本地 Inter 字体真实加载且工作台数字使用等宽数字对齐', async ({ page }) => {
+  // Given 用户打开工作台，页面声明使用本地 Inter 字体资源。
+  await page.goto('/workspace')
+  await expect(page.getByTestId('workspace-kpi-value').first()).toBeVisible()
+
+  // When 浏览器实际加载字体并检查关键数字控件的计算样式。
+  const typography = await page.evaluate(async () => {
+    await document.fonts.load('400 13px Inter', 'ZTX 0123456789')
+    await document.fonts.ready
+    const face = [...document.fonts].find(item => item.family.replaceAll('"', '') === 'Inter')
+    const resource = performance.getEntriesByType('resource')
+      .find(item => item.name.includes('/fonts/InterVariable.woff2'))
+    const metric = document.querySelector<HTMLElement>('[data-testid="workspace-kpi-value"]')
+    const amount = document.querySelector<HTMLElement>('[data-testid="recent-business"] tbody tr td:nth-child(5)')
+    return {
+      faceStatus: face?.status,
+      fontCheck: document.fonts.check('400 13px Inter', 'ZTX 0123456789'),
+      fontFamily: metric ? getComputedStyle(metric).fontFamily : '',
+      metricNumeric: metric ? getComputedStyle(metric).fontVariantNumeric : '',
+      amountAlign: amount ? getComputedStyle(amount).textAlign : '',
+      amountNumeric: amount ? getComputedStyle(amount).fontVariantNumeric : '',
+      fontResource: resource?.name ?? '',
+    }
+  })
+
+  // Then 验证字体文件已由浏览器加载，而不是仅检查 CSS 源码中的 font-family 声明。
+  expect(typography.faceStatus).toBe('loaded')
+  expect(typography.fontCheck).toBe(true)
+  expect(typography.fontFamily).toContain('Inter')
+  expect(typography.fontResource).toContain('/fonts/InterVariable.woff2')
+
+  // Then KPI 和金额列采用 tabular numbers，金额列与表头保持右对齐。
+  expect(typography.metricNumeric).toContain('tabular-nums')
+  expect(typography.amountNumeric).toContain('tabular-nums')
+  expect(typography.amountAlign).toBe('right')
+})
