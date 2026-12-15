@@ -365,6 +365,11 @@ function fieldValue(field: RuntimeField) {
 function summaryField(table: RuntimeField) {
   return calculatedDocumentFields.value.find(field => field.calculation?.table === table.name)
 }
+function summaryColumnIndex(table: RuntimeField) {
+  const target = summaryField(table)?.calculation?.field
+  const index = (table.childFields ?? []).findIndex(child => child.name === target)
+  return index >= 0 ? index : Math.max((table.childFields?.length ?? 1) - 1, 0)
+}
 watch([doctype, documentId], () => {
   if (skipNextRouteLoad) {
     skipNextRouteLoad = false
@@ -397,13 +402,13 @@ onActivated(() => { void load() })
         <template v-for="field in section.fields" :key="field.name">
           <ZFormField v-if="field.type !== 'table'" :label="field.label || field.name" :field-id="'doc-' + field.name"
             :required="field.required" :error="fieldError(field.name)">
-            <ZLinkSelect v-if="field.type === 'link' && field.target" :id="'doc-' + field.name"
+            <ZLinkSelect v-if="field.type === 'link' && field.target" :id="'doc-' + field.name" :required="field.required"
               :model-value="String(document[field.name] ?? '')" :display-value="linkDisplay(field)"
               :options="linkOptions[field.name] ?? []" :loading="linkLoading[field.name]"
               :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)" :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
               @update:model-value="setFieldValue(field.name, $event)"
               @search="searchLink(field.target, field.name, $event)" @select="setLinkLabel(field.name, $event)" />
-            <select v-else-if="field.type === 'select'" :id="'doc-' + field.name"
+            <select v-else-if="field.type === 'select'" :id="'doc-' + field.name" :required="field.required"
               :value="String(document[field.name] ?? '')" :disabled="busy || field.readOnly || !editable"
               :class="{ 'border-ztx-danger': !!fieldError(field.name) }"
               class="h-ztx-control w-full rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body"
@@ -412,7 +417,7 @@ onActivated(() => { void load() })
               <option value="">请选择</option>
               <option v-for="option in field.options ?? []" :key="option" :value="option">{{ option }}</option>
             </select>
-            <ZInput v-else :id="'doc-' + field.name" :model-value="String(fieldValue(field) ?? '')"
+            <ZInput v-else :id="'doc-' + field.name" :required="field.required" :model-value="String(fieldValue(field) ?? '')"
               :type="field.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(field.type) ? 'number' : 'text'"
               :step="['money', 'quantity', 'decimal'].includes(field.type) ? 'any' : undefined"
               :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)"
@@ -441,7 +446,7 @@ onActivated(() => { void load() })
                   <tr v-for="(row, rowIndex) in detailRows(field)" :key="String(row.id ?? rowIndex)" class="border-b border-ztx-border last:border-0">
                     <td class="sticky left-0 z-10 bg-ztx-surface px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
                     <td v-for="(child, childIndex) in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-1.5 align-top">
-                      <ZLinkSelect v-if="child.type === 'link' && child.target"
+                      <ZLinkSelect v-if="child.type === 'link' && child.target" :required="child.required"
                         :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child))"
                         :display-value="childLinkDisplay(field.name, row, Number(rowIndex), child)"
@@ -454,7 +459,7 @@ onActivated(() => { void load() })
                         @search="searchLink(child.target, childLinkKey(field.name, Number(rowIndex), child.name), $event)"
                         @select="setLinkLabel(childLinkKey(field.name, Number(rowIndex), child.name), $event)"
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)" />
-                      <select v-else-if="child.type === 'select'" :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                      <select v-else-if="child.type === 'select'" :required="child.required" :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :value="String(row[child.name] ?? '')" :disabled="busy || child.readOnly || field.readOnly || !editable"
                         :aria-invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name) || undefined"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
@@ -464,7 +469,7 @@ onActivated(() => { void load() })
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)">
                         <option value="">请选择</option><option v-for="option in child.options ?? []" :key="option" :value="option">{{ option }}</option>
                       </select>
-                      <ZInput v-else :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                      <ZInput v-else :required="child.required" :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child) ?? '')"
                         :type="child.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(child.type) ? 'number' : 'text'"
                         :step="['money', 'quantity', 'decimal'].includes(child.type) ? 'any' : undefined"
@@ -488,8 +493,9 @@ onActivated(() => { void load() })
                 </tbody>
                 <tfoot v-if="summaryField(field)">
                   <tr class="bg-ztx-surface-soft font-semibold">
-                    <td :colspan="field.childFields?.length ?? 0" class="px-3 py-2 text-right">{{ summaryField(field)?.label || '合计' }}</td>
-                    <td class="px-2 py-2 text-right tabular-nums">{{ summaryField(field) ? fieldValue(summaryField(field)!) : '' }}</td>
+                    <td :colspan="summaryColumnIndex(field) + 1" class="px-3 py-2 text-right">{{ summaryField(field)?.label || '合计' }}</td>
+                    <td data-testid="detail-summary-value" class="px-2 py-2 text-right tabular-nums">{{ fieldValue(summaryField(field)!) }}</td>
+                    <td v-if="(field.childFields?.length ?? 0) > summaryColumnIndex(field) + 1" :colspan="(field.childFields?.length ?? 0) - summaryColumnIndex(field) - 1" />
                     <td />
                   </tr>
                 </tfoot>
@@ -501,13 +507,12 @@ onActivated(() => { void load() })
       </div>
     </div>
 
-    <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
+    <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
       <span class="text-ztx-caption text-ztx-muted">
         {{ documentId ? '单据 ' + (document.name || documentId) : '新建' + (definition?.label || doctype) }}
         <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
       </span>
       <div class="flex items-center gap-2">
-        <span v-for="field in calculatedDocumentFields" :key="field.name" class="mr-2 text-ztx-body font-semibold tabular-nums">{{ field.label || field.name }}：{{ fieldValue(field) }}</span>
         <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
