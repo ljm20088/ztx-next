@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput } from '@ztx/ui'
+import { ZAlert, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
 import { requestJson, formatApiError } from '../../shared/api'
 
 const route = useRoute()
@@ -74,10 +74,10 @@ async function submit() {
           <ZInput id="platform-username" v-model="username" autocomplete="username" required minlength="3" maxlength="80" placeholder="请输入平台管理员用户名" />
         </ZFormField>
         <ZFormField orientation="vertical" label="密码" field-id="platform-password" required>
-          <ZInput id="platform-password" v-model="password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" type="password" required minlength="8" placeholder="至少 8 位，包含字母和数字" />
+          <ZPasswordInput id="platform-password" v-model="password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" required minlength="8" placeholder="至少 8 位，包含字母和数字" />
         </ZFormField>
         <ZFormField orientation="vertical" v-if="mode === 'initialize'" label="确认密码" field-id="confirm-password" required>
-          <ZInput id="confirm-password" v-model="confirmPassword" autocomplete="new-password" type="password" required minlength="8" placeholder="请再次输入密码" />
+          <ZPasswordInput id="confirm-password" v-model="confirmPassword" autocomplete="new-password" required minlength="8" placeholder="请再次输入密码" />
         </ZFormField>
         <ZFormField orientation="vertical" v-if="mode === 'login' && mfaEnabled" label="动态验证码" field-id="totp">
           <ZInput id="totp" v-model="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位验证码" />
