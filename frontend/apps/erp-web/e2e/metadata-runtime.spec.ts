@@ -114,6 +114,8 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.getByText('共 0 条')).toBeVisible()
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
+  // Then 保存标准表单截图，供桌面视觉回归审查。
+  if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-form-desktop.png', fullPage: true })
 
   await page.getByLabel('供应商').fill('供应商')
   await page.getByRole('option', { name: '供应商甲' }).click()
