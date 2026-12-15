@@ -155,6 +155,8 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then 关联字段继续使用可导航的自定义 renderer，金额字段按数值语义右对齐。
   await expect(page.locator('td[data-column-id="supplier"] button')).toContainText('供应商甲')
   await expect(page.locator('td[data-column-id="total_amount"]')).toHaveClass(/text-right/)
+  // Then 保存标准列表与 DataGrid 截图，供桌面视觉回归审查。
+  if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-desktop.png', fullPage: true })
 
   // Given 列表需要在窄屏查看全部业务字段。
   // When 将视口缩窄到手机宽度并滚动表格区域。
