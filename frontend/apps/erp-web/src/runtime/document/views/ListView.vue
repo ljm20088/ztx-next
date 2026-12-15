@@ -479,14 +479,36 @@ onUnmounted(() => {
       :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
       @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
 
-    <footer class="flex flex-wrap items-center justify-between gap-3 text-ztx-caption text-ztx-muted">
-      <span aria-live="polite">共 {{ total }} 条 · 已选 {{ selectedCount }} 条 · 排序：{{ sortDescription }}</span>
-      <nav class="ml-auto flex items-center gap-1" aria-label="列表分页">
+    <footer data-testid="list-footer" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ztx-caption text-ztx-muted">
+      <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1100px]:w-full" aria-live="polite">
+        <span>共 {{ total }} 条</span>
+        <span>已选 {{ selectedCount }} 条</span>
+        <span>排序：{{ sortDescription }}</span>
+      </div>
+      <nav data-testid="list-pagination" class="ml-auto flex items-center justify-end gap-1 max-[1100px]:ml-0 max-[1100px]:w-full" aria-label="列表分页">
         <ZButton variant="secondary" size="sm" :disabled="busy || page <= 1" @click="previousPage">上一页</ZButton>
-        <button v-for="number in pageNumbers" :key="number" type="button" class="min-w-8 rounded-ztx-sm px-2 py-1.5 tabular-nums" :class="number === page ? 'bg-ztx-primary text-white' : 'hover:bg-ztx-surface-raised'" :aria-current="number === page ? 'page' : undefined" @click="goToPage(number)">{{ number }}</button>
+        <button
+          v-for="number in pageNumbers"
+          :key="number"
+          type="button"
+          class="list-page-number inline-flex min-h-8 min-w-8 items-center justify-center rounded-ztx-sm px-2 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
+          :class="number === page ? 'bg-ztx-primary text-white' : 'hover:bg-ztx-surface-raised'"
+          :aria-label="'第 ' + number + ' 页'"
+          :aria-current="number === page ? 'page' : undefined"
+          @click="goToPage(number)"
+        >{{ number }}</button>
         <ZButton variant="secondary" size="sm" :disabled="busy || page >= pageCount" @click="nextPage">下一页</ZButton>
-        <span class="ml-2 tabular-nums">共 {{ pageCount }} 页</span>
+        <span class="ml-2 inline-flex min-h-8 items-center tabular-nums">共 {{ pageCount }} 页</span>
       </nav>
     </footer>
   </section>
 </template>
+
+<style>
+@media (pointer: coarse) {
+  .list-page-number {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+</style>
