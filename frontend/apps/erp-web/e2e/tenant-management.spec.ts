@@ -98,7 +98,7 @@ test('租户管理中的长错误信息可以完整换行', async ({ page }) => 
     body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', username: 'platform.admin', mfaEnabled: false }),
   }))
   await page.route('**/api/v1/platform/tenants', route => route.fulfill({
-    status: 500,
+    status: 400,
     contentType: 'application/json',
     body: JSON.stringify({ error: { code: 'TENANT_LIST_FAILED', message: longMessage } }),
   }))
