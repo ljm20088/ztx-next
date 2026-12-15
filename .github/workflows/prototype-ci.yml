@@ -469,7 +469,7 @@ jobs:
             echo "- Commit: $GITHUB_SHA"
             echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "- Browser: Chromium"
-            echo "- Viewports: Desktop Web、Pad 横屏（1180×820）、Pad 竖屏（768×1024）"
+            echo "- Target viewports: Desktop Web、Pad 横屏（1180×820）、Pad 竖屏（768×1024）"\n            echo "- Pixel-diff baseline pages: workspace、report overview、tenant login、DocType designer、tenant management"\n            echo "- Pixel-diff viewport matrix: 5 pages × 3 viewports = 15 Playwright cases (mobile excluded)"\n            echo "- Purchase-order list/form/filter screenshots are evidence captures only; they are not pixel-diff baseline cases"
             echo
             echo "## 本次截图"
             echo
@@ -481,7 +481,7 @@ jobs:
               echo "未生成截图目录。"
             fi
             echo
-            echo "> 本报告用于独立追踪视觉截图证据；截图像素差异门禁尚未启用，基准图需在用户确认设计状态后建立，避免把未验收的页面状态固化为基准。"
+            echo "> 本报告中的截图文件仅证明浏览器采集成功，不代表像素差异比较通过。基准缺失时视觉用例会显式 skipped；只有已提交经用户确认的基准图后，Playwright 才会执行像素差异比较。请结合 Playwright 功能报告查看各用例 passed / failed / skipped 状态。"
           } > "$report"
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
       - name: 上传独立视觉回归报告
