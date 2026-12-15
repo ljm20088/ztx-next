@@ -28,7 +28,7 @@ test('工作台视觉基准：桌面 / Pad 横竖屏', async ({ page }, testInfo
 
   await page.goto('/workspace')
   await expect(page.getByTestId('workspace-home')).toBeVisible()
-  await expect(page.locator('.ztx-shell')).toHaveScreenshot(snapshotName, {
+  await expect(page).toHaveScreenshot(snapshotName, {
     fullPage: true,
     animations: 'disabled',
     caret: 'hide',
@@ -44,7 +44,8 @@ test('报表视觉基准：桌面 / Pad 横竖屏', async ({ page }, testInfo) =
 
   await page.goto('/reports/overview')
   await expect(page.getByTestId('report-view')).toBeVisible()
-  await expect(page.getByTestId('report-view')).toHaveScreenshot(snapshotName, {
+  await expect(page).toHaveScreenshot(snapshotName, {
+    fullPage: true,
     animations: 'disabled',
     caret: 'hide',
     scale: 'css',
