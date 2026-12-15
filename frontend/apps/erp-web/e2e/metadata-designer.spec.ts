@@ -16,7 +16,7 @@ const definitions = [
   { name: 'maintenance_request', label: '维修申请', doctype: 'Maintenance Request', fields: [{ name: 'subject', label: '主题', type: 'Text' }] },
 ]
 
-test('DocType 设计器只展示 API 可读取的定义并保持只读', async ({ page }) => {
+test('DocType 设计器只展示 API 可读取的定义并保持只读', async ({ page }, testInfo) => {
   // Given 当前原型只支持读取 JSON Metadata，创建、修改和发布 API 尚未实现。
   for (const definition of definitions) {
     const metadata = {
