@@ -4,6 +4,20 @@ import { mount } from '@vue/test-utils'
 import { ZDataGrid } from '@ztx/ui'
 
 describe('ZDataGrid', () => {
+  // 场景：列表页面可按查询结果提供不同的空状态，而不是固定显示暂无数据。
+  it('在无数据时渲染调用方提供的空状态', () => {
+    // Given 一个没有记录的数据表格，并提供查询无结果状态。
+    const wrapper = mount(ZDataGrid, {
+      props: { data: [], columns: [{ accessorKey: 'name', header: '名称' }] },
+      slots: { 'empty-state': '<div role="status">未找到匹配记录</div>' },
+    })
+
+    // When 表格渲染空数据行。
+    // Then 显示调用方的状态内容，不再固定输出暂无数据。
+    expect(wrapper.get('tbody').text()).toContain('未找到匹配记录')
+    expect(wrapper.get('tbody').text()).not.toContain('暂无数据')
+  })
+
   // 场景：列表搜索应由 TanStack Table 过滤行模型并同步记录数。
   it('使用全局筛选过滤数据并更新记录数', async () => {
     // Given 列表中有 Alpha 与 Beta 两条记录
