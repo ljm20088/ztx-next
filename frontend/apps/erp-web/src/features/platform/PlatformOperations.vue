@@ -12,6 +12,7 @@ const router = useRouter()
 const live = ref<LiveStatus | null>(null)
 const ready = ref<ReadyStatus | null>(null)
 const workers = ref<WorkerInstance[]>([])
+const workersLoaded = ref(false)
 const runningWorkers = computed(() => workers.value.filter(worker => worker.status === 'UP').length)
 const loading = ref(false)
 const error = ref('')
@@ -30,6 +31,7 @@ async function refresh() {
     else ready.value = { status: 'NOT_READY', components: { database: 'DOWN' } }
     const workerStatus = await requestJson<{ workers: WorkerInstance[] }>('/api/v1/platform/operations/status', { cache: 'no-store' })
     workers.value = workerStatus.workers ?? []
+    workersLoaded.value = true
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) await router.replace('/platform/login')
     error.value = formatApiError(cause)
@@ -40,6 +42,7 @@ async function refresh() {
 
 onMounted(() => { void refresh() })
 function stateLabel(value?: string) {
+  if (!value) return loading.value ? '读取中…' : '未知'
   return value === 'UP' || value === 'READY' ? '正常' : value === 'DOWN' || value === 'NOT_READY' ? '异常' : '未知'
 }
 </script>
@@ -51,7 +54,7 @@ function stateLabel(value?: string) {
       <ZButton variant="secondary" :disabled="loading" @click="refresh">{{ loading ? '正在刷新…' : '刷新状态' }}</ZButton>
     </header>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
-    <div class="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+    <div class="grid grid-cols-2 gap-3 max-[900px]:grid-cols-1">
       <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
         <div class="text-ztx-caption text-ztx-muted">API Server</div>
         <div class="mt-2 text-ztx-section-title font-semibold">{{ stateLabel(live?.status) }}</div>
@@ -67,8 +70,9 @@ function stateLabel(value?: string) {
       </section>
       <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
         <div class="text-ztx-caption text-ztx-muted">Worker</div>
-        <div class="mt-2 text-ztx-section-title font-semibold">{{ runningWorkers }} 个运行中</div>
-        <p v-if="!workers.length" class="mt-3 text-ztx-caption text-ztx-muted">最近 24 小时未发现 Worker 实例。</p>
+        <div class="mt-2 text-ztx-section-title font-semibold">{{ workersLoaded ? runningWorkers + ' 个运行中' : loading ? '读取中…' : '未知' }}</div>
+        <p v-if="workersLoaded && !workers.length" class="mt-3 text-ztx-caption text-ztx-muted">最近 24 小时未发现 Worker 实例。</p>
+        <p v-else-if="!workersLoaded" class="mt-3 text-ztx-caption text-ztx-muted">{{ loading ? '正在读取 Worker 状态。' : '暂时无法读取 Worker 状态，请查看上方错误信息。' }}</p>
         <ul v-else class="mt-3 space-y-2 text-ztx-caption">
           <li v-for="worker in workers" :key="worker.workerId" class="flex items-center justify-between gap-2">
             <span class="font-mono">{{ worker.workerId.slice(0, 8) }}</span>
