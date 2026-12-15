@@ -85,7 +85,7 @@ const recentItems = [
       <section data-testid="pending-items" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between">
           <h2 class="m-0 text-ztx-section-title font-bold">待办事项</h2>
-          <button class="text-ztx-caption text-ztx-primary" @click="router.push('/workspace/todo')">更多 <ZArrowUpRight :size="13" /></button>
+          <button data-testid="pending-more" class="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary hover:bg-ztx-surface-hover-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="router.push('/workspace/todo')">更多 <ZArrowUpRight :size="13" /></button>
         </div>
         <button v-for="item in pendingItems" :key="item.title" class="flex min-h-[49px] w-full items-center gap-2.5 border-b border-ztx-border px-1 text-left last:border-0 hover:bg-ztx-surface-hover-warm" @click="router.push('/workspace/todo')">
           <i class="size-2 shrink-0 rounded-full" :class="item.tone" />
