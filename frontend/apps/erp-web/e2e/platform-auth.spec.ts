@@ -219,3 +219,43 @@ test('企业用户会话不能用于访问平台管理工作区', async ({ page 
   // Then：企业会话不能替代平台身份，必须进入平台登录入口
   await expect(page).toHaveURL(/\/platform\/login(?:\?|$)/)
 })
+
+
+test('运维管理等待 Worker API 返回后才显示真实实例数量', async ({ page }) => {
+  // Given 平台服务健康检查可用，但 Worker 状态请求尚未返回。
+  await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', username: 'platform.admin', mfaEnabled: false }),
+  }))
+  await page.route('**/health/live', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'UP', service: 'ztx-server', version: 'test', startedAt: '2026-12-15T00:00:00Z' }),
+  }))
+  await page.route('**/health/ready', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'READY', components: { database: 'UP' } }),
+  }))
+  let releaseStatus!: () => void
+  const statusGate = new Promise<void>(resolve => { releaseStatus = resolve })
+  await page.route('**/api/v1/platform/operations/status', async route => {
+    await statusGate
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ workers: [] }) })
+  })
+
+  // When 运维页面首次加载且 Worker 状态仍在请求中。
+  await page.goto('/platform/operations')
+
+  // Then 不得把尚未返回的空数组误报为零个 Worker。
+  await expect(page.getByText('读取中…').first()).toBeVisible()
+  await expect(page.getByText('0 个运行中')).toHaveCount(0)
+
+  // When API 明确返回空 Worker 列表。
+  releaseStatus()
+
+  // Then 才显示真实的零实例与空状态说明。
+  await expect(page.getByText('0 个运行中')).toBeVisible()
+  await expect(page.getByText('最近 24 小时未发现 Worker 实例。')).toBeVisible()
+})
