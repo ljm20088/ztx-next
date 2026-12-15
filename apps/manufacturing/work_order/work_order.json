@@ -38,18 +38,23 @@
   ],
   "views": {
     "list": {
-      "fields": ["name", "subject", "status", "planned_start_date"],
-      "quickFilters": [
-        {"field": "subject", "width": 240},
-        {"field": "status", "width": 150},
-        {"field": "planned_start_date", "width": 170}
+      "fields": [
+        "name",
+        "subject",
+        "status",
+        "planned_start_date"
       ]
     },
     "form": {
       "sections": [
         {
           "label": "工单信息",
-          "fields": ["subject", "status", "planned_start_date", "tasks"]
+          "fields": [
+            "subject",
+            "status",
+            "planned_start_date",
+            "tasks"
+          ]
         }
       ]
     }
