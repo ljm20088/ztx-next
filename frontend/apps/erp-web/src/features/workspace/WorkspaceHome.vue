@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { ZArrowUpRight, ZClock3, ZCommand, ZLayers3, ZListTodo, ZShieldCheck, ZButton } from '@ztx/ui'
+import { ZArrowUpRight, ZBanknote, ZClock3, ZCommand, ZLayers3, ZListTodo, ZPackage, ZShieldCheck, ZShoppingCart, ZTrendingUp } from '@ztx/ui'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
 const metrics = [
-  { title: '采购订单', value: '1,280', change: '↑ 12.5%', tone: 'text-ztx-primary', points: '0,18 12,15 24,17 36,8 48,11 60,3' },
-  { title: '销售订单', value: '980', change: '↑ 8.2%', tone: 'text-ztx-success-text', points: '0,17 12,12 24,14 36,6 48,9 60,2' },
-  { title: '库存数量', value: '286,000', change: '↑ 6.1%', tone: 'text-ztx-primary', points: '0,16 12,13 24,15 36,7 48,10 60,4' },
-  { title: '销售金额', value: '1,200 万', change: '↑ 10.8%', tone: 'text-ztx-success-text', points: '0,19 12,15 24,17 36,8 48,10 60,2' },
+  { title: '采购订单', value: '1,280', unit: '笔', change: '↑ 12.5%', icon: ZShoppingCart },
+  { title: '销售订单', value: '980', unit: '笔', change: '↑ 8.2%', icon: ZTrendingUp },
+  { title: '库存数量', value: '286,000', unit: '件', change: '↑ 6.1%', icon: ZPackage },
+  { title: '销售金额', value: '1,200 万', unit: '', change: '↑ 10.8%', icon: ZBanknote },
 ]
 const pendingItems = [
   { title: '采购订单待审核', count: 12, tone: 'bg-ztx-warning' },
@@ -43,19 +43,19 @@ const recentItems = [
       </div>
       <span class="text-ztx-caption text-ztx-muted">示例工作区</span>
     </div>
-    <div class="grid grid-cols-4 gap-3 max-[1050px]:grid-cols-2 max-[560px]:grid-cols-1">
+    <div class="grid grid-cols-4 gap-3 max-[1200px]:grid-cols-2 max-[560px]:grid-cols-1">
       <article v-for="metric in metrics" :key="metric.title" data-testid="workspace-kpi" class="flex min-h-[94px] items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
         <span class="grid size-9 shrink-0 place-items-center rounded-ztx-md bg-ztx-surface-warm text-ztx-primary">
-          <ZCommand :size="18" />
+          <component :is="metric.icon" :size="18" :stroke-width="1.8" aria-hidden="true" />
         </span>
         <div class="min-w-0 flex-1">
           <div class="text-ztx-caption text-ztx-muted">{{ metric.title }}</div>
-          <div class="mt-1 text-ztx-kpi font-bold leading-tight tabular-nums text-ztx-text">{{ metric.value }}</div>
-          <div class="mt-1 text-ztx-caption font-semibold" :class="metric.tone">{{ metric.change }}</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <strong data-testid="workspace-kpi-value" class="text-ztx-kpi font-bold leading-tight tabular-nums text-ztx-text">{{ metric.value }}</strong>
+            <span v-if="metric.unit" data-testid="workspace-kpi-unit" class="text-ztx-caption text-ztx-muted">{{ metric.unit }}</span>
+          </div>
+          <div data-testid="workspace-kpi-trend" class="mt-1 text-ztx-caption font-semibold text-ztx-success-text">{{ metric.change }} <span class="font-normal text-ztx-muted">较上期</span></div>
         </div>
-        <svg viewBox="0 0 60 22" class="h-7 w-[68px] shrink-0" :class="metric.tone" role="img" :aria-label="metric.title + '趋势示意'">
-          <polyline :points="metric.points" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
       </article>
     </div>
 
@@ -63,7 +63,7 @@ const recentItems = [
       <section data-testid="business-trend" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between gap-3">
           <h2 class="m-0 text-ztx-section-title font-bold">业务趋势</h2>
-          <span class="text-ztx-caption text-ztx-muted">近 30 天 · 演示数据</span>
+          <span data-testid="business-trend-unit" class="text-ztx-caption text-ztx-muted">近 30 天 · 金额单位：万元 · 演示数据</span>
         </div>
         <div class="mb-2 flex items-center gap-4 text-ztx-caption text-ztx-muted">
           <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full bg-ztx-primary" />采购金额</span>
@@ -98,8 +98,7 @@ const recentItems = [
       </section>
     </div>
 
-    <div class="grid grid-cols-[minmax(0,1.4fr)_minmax(240px,.75fr)] gap-3 max-[900px]:grid-cols-1">
-      <section data-testid="recent-business" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
+    <section data-testid="recent-business" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between gap-2">
           <h2 class="m-0 text-ztx-section-title font-bold">最近业务记录</h2>
           <div class="flex items-center gap-3">
@@ -120,14 +119,7 @@ const recentItems = [
             </tbody>
           </table>
         </div>
-      </section>
-
-      <aside class="flex min-h-[180px] flex-col justify-between overflow-hidden rounded-ztx-md border border-ztx-border bg-gradient-to-br from-ztx-primary to-ztx-primary-hover p-4 text-ztx-on-primary">
-        <div class="flex items-center justify-between"><span class="text-ztx-caption opacity-85">ZTX ERP</span><ZArrowUpRight :size="17" /></div>
-        <div><strong class="block text-ztx-brand font-bold">让协同更高效</strong><p class="mt-1 text-ztx-caption leading-relaxed opacity-85">让业务、数据与组织在同一工作区协同运行。</p></div>
-        <ZButton size="sm" variant="secondary" class="w-fit" @click="router.push('/developer/doctypes')">了解更多 <ZArrowUpRight :size="13" /></ZButton>
-      </aside>
-    </div>
+    </section>
 
     <div class="grid grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)] gap-3 max-[900px]:grid-cols-1">
       <section data-testid="quick-panel" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
