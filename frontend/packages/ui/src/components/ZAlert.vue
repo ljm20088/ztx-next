@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-vue-next'
+
 withDefaults(defineProps<{
   tone?: 'info' | 'success' | 'warning' | 'error'
   role?: 'status' | 'alert'
@@ -18,5 +20,13 @@ withDefaults(defineProps<{
       'is-error border-ztx-danger bg-ztx-surface-warm text-ztx-danger': tone === 'error',
     }"
     :role="role"
-  ><slot /></div>
+  >
+    <span class="flex items-start gap-2">
+      <AlertCircle v-if="tone === 'error'" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
+      <AlertTriangle v-else-if="tone === 'warning'" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
+      <CheckCircle2 v-else-if="tone === 'success'" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
+      <Info v-else :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
+      <span class="min-w-0"><slot /></span>
+    </span>
+  </div>
 </template>
