@@ -48,6 +48,9 @@ function columnAlignmentClass(meta: unknown) {
 function isTabularNumbers(meta: unknown) {
   return columnMeta(meta).tabularNums === true
 }
+function longTextTitle(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 40 ? value : undefined
+}
 
 const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'sort-change': [sorting: SortingState] }>()
 const localSorting = ref<SortingState>([])
@@ -288,7 +291,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
               <div class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }"
-                :title="typeof cell.getValue() === 'string' && cell.getValue().length > 40 ? cell.getValue() : undefined">
+                :title="longTextTitle(cell.getValue())">
                 <FlexRender
                   v-if="cell.column.columnDef.cell"
                   :render="cell.column.columnDef.cell"
