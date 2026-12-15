@@ -41,9 +41,10 @@ test('Pad 筛选 Popover 在当前方向完整显示、可触控并可通过 Esc
   expect(triggerBounds).not.toBeNull()
   expect(triggerBounds!.height).toBeGreaterThanOrEqual(40)
   await trigger.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
   // Then 筛选面板高于固定表头，且完整处于当前 Pad 视口内。
-  const panel = page.getByRole('dialog', { name: '筛选条件' })
+  const panel = page.locator('[role="dialog"]').filter({ has: page.getByTestId('filter-group-actions') })
   await expect(panel).toBeVisible()
   const bounds = await panel.boundingBox()
   const viewport = page.viewportSize()!
