@@ -22,7 +22,7 @@ test('报表页面使用本地化标题、唯一导出入口和真实空状态',
   await expect(page.locator('input, select')).toHaveCount(0)
   await expect(page.locator('svg[aria-label*="图表"]')).toHaveCount(0)
   // And 保存当前真实报表页截图供桌面 / Pad 人工审查。
-  if (testInfo.project.name.includes('desktop') || testInfo.project.name.includes('pad')) {
+  if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) {
     await page.screenshot({
       path: 'artifacts/frontend-visual-captures/report-' + testInfo.project.name + '.png',
       fullPage: true,
