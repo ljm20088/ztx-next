@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
