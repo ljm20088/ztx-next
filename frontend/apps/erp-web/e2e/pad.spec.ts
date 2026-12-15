@@ -148,6 +148,12 @@ test('Pad 工作台 KPI、趋势、待办与最近记录按可用宽度清晰呈
     await expect(records.locator('tbody tr').first().locator('td').last()).toBeVisible()
   }
 
-  // Then 保存 Pad 真实视口截图，供人工视觉回归审查。
+  // Given 验收过程中可能聚焦并横向滚动了最近业务记录区域。
+  // When 保存视觉基准截图前恢复页面初始阅读位置并移除测试焦点。
+  await records.evaluate(element => { element.scrollLeft = 0; element.blur() })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+
+  // Then 截图应从页面首屏开始，不把测试用的焦点环或横向滚动位置误当作设计状态。
   await page.screenshot({ path: `artifacts/frontend-visual-captures/workspace-${testInfo.project.name}.png`, fullPage: true })
 })
