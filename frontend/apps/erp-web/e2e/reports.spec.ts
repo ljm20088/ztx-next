@@ -21,6 +21,13 @@ test('报表页面使用本地化标题、唯一导出入口和真实空状态',
   await expect(page.getByText('暂无结果字段')).toBeVisible()
   await expect(page.locator('input, select')).toHaveCount(0)
   await expect(page.locator('svg[aria-label*="图表"]')).toHaveCount(0)
+  // And 保存当前真实报表页截图供桌面 / Pad 人工审查。
+  if (testInfo.project.name.includes('desktop') || testInfo.project.name.includes('pad')) {
+    await page.screenshot({
+      path: 'artifacts/frontend-visual-captures/report-' + testInfo.project.name + '.png',
+      fullPage: true,
+    })
+  }
 
   // When 用户打开自定义报表与未知内部标识。
   await page.goto('/reports/custom')
@@ -31,11 +38,4 @@ test('报表页面使用本地化标题、唯一导出入口和真实空状态',
   await expect(page.getByRole('heading', { name: '报表详情', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'internal_report_code', exact: true })).toHaveCount(0)
 
-  // And 保留可供桌面 / Pad 人工审查的实际页面截图。
-  if (testInfo.project.name.includes('desktop') || testInfo.project.name.includes('pad')) {
-    await page.screenshot({
-      path: 'artifacts/frontend-visual-captures/report-' + testInfo.project.name + '.png',
-      fullPage: true,
-    })
-  }
 })
