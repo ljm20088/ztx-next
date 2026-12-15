@@ -14,5 +14,7 @@ describe('ZFormField', () => {
     expect(wrapper.text()).toContain('企业编码')
     expect(wrapper.text()).toContain('请输入企业编码')
     expect(wrapper.find('[role="alert"]').text()).toBe('编码已存在')
+    expect(wrapper.find('[role="alert"]').attributes('id')).toBe('tenant-code-error')
+    expect(wrapper.find('[role="alert"] [aria-hidden="true"]').exists()).toBe(true)
   })
 })
