@@ -51,6 +51,10 @@ test('DocType 设计器只展示 API 可读取的定义并保持只读', async (
     await expect(page.getByRole('button', { name: definition.label })).toBeVisible()
   }
   await expect(page.getByText('v1 · 2 个字段')).toBeVisible()
+  // Then 保存桌面 / Pad 真实设计器页面截图，供跨视口人工审查。
+  if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) {
+    await page.screenshot({ path: `artifacts/frontend-visual-captures/metadata-designer-${testInfo.project.name}.png`, fullPage: true })
+  }
   await expect(page.getByRole('button', { name: '保存草稿' })).toHaveCount(0)
 
   // When 用户选择已接入的采购订单
