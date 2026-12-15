@@ -29,7 +29,7 @@ withDefaults(defineProps<{
     <div class="min-w-0 flex-1">
       <slot />
       <small v-if="hint" class="ztx-form-field__hint mt-1 block text-ztx-caption text-ztx-muted">{{ hint }}</small>
-      <small v-if="error" class="ztx-form-field__error mt-1 flex items-start gap-1.5 text-ztx-caption text-ztx-danger" role="alert">
+      <small v-if="error" :id="fieldId ? fieldId + '-error' : undefined" class="ztx-form-field__error mt-1 flex items-start gap-1.5 text-ztx-caption text-ztx-danger" role="alert">
         <AlertCircle :size="14" class="mt-0.5 shrink-0" aria-hidden="true" />
         <span>{{ error }}</span>
       </small>
