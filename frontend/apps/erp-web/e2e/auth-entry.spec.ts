@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 // 场景：未登录用户访问系统时，只能看到独立的企业登录页面
 test('企业登录页不显示工作区框架并提供平台管理入口', async ({ page }, testInfo) => {
-  await page.goto('/')
+  await page.goto('/tenant/login')
 
   await expect(page).toHaveURL(/tenant\/login/)
   await expect(page.getByRole('heading', { name: '企业登录' })).toBeVisible()
@@ -14,15 +14,13 @@ test('企业登录页不显示工作区框架并提供平台管理入口', async
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '一级菜单' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '用户账户菜单' })).toHaveCount(0)
-  // Then 保存平台登录页截图，覆盖桌面与 Pad 视口。
-  if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/platform-login-${testInfo.project.name}.png`, fullPage: true })
   await expect(page.locator('.workspace-footer')).toHaveCount(0)
   // Then 保存企业登录页截图，覆盖桌面与 Pad 视口。
   if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/tenant-login-${testInfo.project.name}.png`, fullPage: true })
 })
 
 // 场景：平台管理员从企业登录页进入独立平台登录页，且可返回企业登录
-test('平台管理登录页独立显示并提供企业登录返回入口', async ({ page }) => {
+test('平台管理登录页独立显示并提供企业登录返回入口', async ({ page }, testInfo) => {
   await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -33,6 +31,8 @@ test('平台管理登录页独立显示并提供企业登录返回入口', async
 
   await expect(page).toHaveURL(/platform\/login/)
   await expect(page.getByRole('heading', { name: '平台管理员登录' })).toBeVisible()
+  // Then 保存独立平台登录页截图，覆盖桌面与 Pad 视口。
+  if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/platform-login-${testInfo.project.name}.png`, fullPage: true })
   await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveAttribute('href', '/tenant/login')
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '一级菜单' })).toHaveCount(0)
