@@ -2,7 +2,7 @@
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
-import { ZAlert, ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
+import { ZAlert, ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag } from '@ztx/ui'
 import { Download, Filter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
@@ -163,6 +163,7 @@ const columns = computed(() => visibleFields.value.map(field => {
   const option = definition.value?.list.columnOptions[field.name]
   const isPrimary = definition.value?.list.primaryField === field.name
   const canNavigate = isPrimary || (field.type === 'link' && !!field.target)
+  const isStatusField = definition.value?.form.statusField === field.name
   const numeric = ['money', 'quantity', 'decimal'].includes(field.type)
   return {
     id: field.name,
@@ -173,19 +174,25 @@ const columns = computed(() => visibleFields.value.map(field => {
     minSize: option?.minWidth ?? (field.type === 'link' ? 160 : 100),
     maxSize: option?.maxWidth ?? 520,
     enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
-    cell: canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
-      const record = row.original
-      const targetDoctype = isPrimary ? doctype.value : field.target
-      const targetId = isPrimary ? record.id : record[field.name]
-      const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
-      return targetDoctype && typeof targetId === 'string' && targetId
-        ? h('button', {
-            type: 'button',
-            class: 'text-ztx-primary-strong hover:underline',
-            onClick: () => openDocument(targetDoctype, targetId),
-          }, value)
-        : value
-    } : undefined,
+    cell: isStatusField
+      ? ({ row }: { row: { original: DocumentRecord } }) => {
+          const status = String(row.original[field.name] ?? '')
+          const label = definition.value?.form.statusLabels[status] ?? String(row.original[field.name + '_display'] ?? status)
+          return status ? h(ZStatusTag, { status, label }) : ''
+        }
+      : canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
+          const record = row.original
+          const targetDoctype = isPrimary ? doctype.value : field.target
+          const targetId = isPrimary ? record.id : record[field.name]
+          const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
+          return targetDoctype && typeof targetId === 'string' && targetId
+            ? h('button', {
+                type: 'button',
+                class: 'text-ztx-primary-strong hover:underline',
+                onClick: () => openDocument(targetDoctype, targetId),
+              }, value)
+            : value
+        } : undefined,
   }
 }))
 
