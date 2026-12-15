@@ -232,6 +232,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(liveResizeHandle).toBeVisible()
   const isCoarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
   await expect(liveResizeHandle).toHaveCSS('width', isCoarsePointer ? '40px' : '12px')
+  // Given Pad 没有稳定 Hover 状态，When 显示列宽调整手柄，Then 触屏设备仍应看到可操作的视觉分隔线。
+  const resizeIndicatorOpacity = await liveResizeHandle.evaluate(element => getComputedStyle(element, '::after').opacity)
+  expect(resizeIndicatorOpacity).toBe(isCoarsePointer ? '1' : '0')
   const originalColumnWidth = Number(await liveResizeHandle.getAttribute('aria-valuenow'))
   await liveResizeHandle.focus()
   await page.keyboard.press('ArrowRight')
