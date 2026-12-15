@@ -120,7 +120,7 @@ onMounted(() => { void load() })
           v-for="doctype in doctypes"
           :key="doctype.name"
           variant="secondary"
-          button-class="min-h-14 w-full justify-between gap-3"
+          class="min-h-14 w-full justify-between gap-3"
           @click="openList(doctype.name)"
         >
           <span class="font-semibold">{{ doctype.label }}</span>
