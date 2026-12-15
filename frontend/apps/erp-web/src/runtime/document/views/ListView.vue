@@ -178,7 +178,7 @@ const columns = computed(() => visibleFields.value.map(field => {
       ? ({ row }: { row: { original: DocumentRecord } }) => {
           const status = String(row.original[field.name] ?? '')
           const label = definition.value?.form.statusLabels[status] ?? String(row.original[field.name + '_display'] ?? status)
-          return status ? h(ZStatusTag, { status, label }) : ''
+          return status ? h(ZStatusTag, { status, label, class: '!min-h-5 !py-0' }) : ''
         }
       : canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
           const record = row.original
