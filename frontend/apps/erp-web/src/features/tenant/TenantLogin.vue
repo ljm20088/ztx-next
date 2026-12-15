@@ -30,8 +30,12 @@ async function submit(){
  <main class="grid min-h-screen place-items-center bg-ztx-page px-4 py-8">
   <section class="w-full max-w-[440px] rounded-[9px] border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)] max-[520px]:px-5 max-[520px]:py-6">
    <div class="mb-7 flex items-center gap-3">
-    <span class="grid size-[38px] place-items-center rounded-ztx-md bg-ztx-primary text-ztx-brand font-ztx-extrabold text-white">Z</span>
-    <strong class="text-ztx-section-title tracking-ztx-brand">ZTX</strong>
+    <span class="grid size-[38px] shrink-0 place-items-center rounded-ztx-md bg-ztx-primary text-ztx-brand font-ztx-extrabold text-white">Z</span>
+    <div class="min-w-0">
+     <strong class="block text-ztx-section-title tracking-ztx-brand">ZTX</strong>
+     <span class="mt-0.5 block text-ztx-caption text-ztx-muted">企业工作区入口</span>
+    </div>
+    <span class="ml-auto shrink-0 rounded-ztx-pill border border-ztx-border bg-ztx-surface-soft px-2.5 py-1 text-ztx-caption text-ztx-text-secondary">TENANT</span>
    </div>
    <div class="mb-6"><h1 class="text-ztx-page-title text-ztx-text">{{mode==='login'?'企业登录':'设置企业管理员账号'}}</h1></div>
    <form class="flex flex-col gap-[13px]" @submit.prevent="submit">
