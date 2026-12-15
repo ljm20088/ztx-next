@@ -376,7 +376,7 @@ onActivated(() => { void load() })
 </script>
 
 <template>
-  <section class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto pb-20 text-ztx-text">
+  <section data-testid="document-form" class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto text-ztx-text">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
@@ -393,7 +393,7 @@ onActivated(() => { void load() })
 
     <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 mt-0 border-b border-ztx-border pb-2 text-ztx-section-title font-semibold">{{ section.label }}</h2>
-      <div class="grid grid-cols-2 gap-x-5 gap-y-3 max-[760px]:grid-cols-1">
+      <div data-testid="form-field-grid" class="grid grid-cols-2 gap-x-5 gap-y-3 max-[900px]:grid-cols-1">
         <template v-for="field in section.fields" :key="field.name">
           <ZFormField v-if="field.type !== 'table'" :label="field.label || field.name" :field-id="'doc-' + field.name"
             :required="field.required" :error="fieldError(field.name)">
@@ -420,7 +420,7 @@ onActivated(() => { void load() })
               @update:model-value="setFieldValue(field.name, $event)" />
           </ZFormField>
 
-          <div v-else class="col-span-2 min-w-0 max-[760px]:col-span-1">
+          <div v-else class="col-span-2 min-w-0 max-[900px]:col-span-1">
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 class="m-0 text-ztx-body font-semibold">{{ field.label || field.name }}</h3>
@@ -428,18 +428,18 @@ onActivated(() => { void load() })
               </div>
               <ZButton variant="secondary" size="sm" :disabled="busy || field.readOnly || !editable" @click="addDetailRow(field)">添加明细</ZButton>
             </div>
-            <div class="overflow-x-auto rounded-ztx-sm border border-ztx-border">
+            <div data-testid="detail-table-scroll" role="region" :aria-label="(field.label || field.name) + '明细表格，可横向滚动查看全部字段'" tabindex="0" class="overflow-x-auto rounded-ztx-sm border border-ztx-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30">
               <table class="w-full min-w-[850px] border-collapse text-left text-ztx-body">
                 <thead class="bg-ztx-surface-soft text-ztx-caption text-ztx-muted">
                   <tr class="border-b border-ztx-border">
-                    <th class="w-10 px-2 py-2">#</th>
-                    <th v-for="child in field.childFields ?? []" :key="child.name" class="px-2 py-2">{{ child.label || child.name }}</th>
-                    <th class="w-14 px-2 py-2" />
+                    <th class="sticky left-0 z-20 w-10 bg-ztx-surface-soft px-2 py-2">#</th>
+                    <th v-for="child in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-2">{{ child.label || child.name }}</th>
+                    <th class="sticky right-0 z-20 w-14 bg-ztx-surface-soft px-2 py-2" />
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="(row, rowIndex) in detailRows(field)" :key="String(row.id ?? rowIndex)" class="border-b border-ztx-border last:border-0">
-                    <td class="px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
+                    <td class="sticky left-0 z-10 bg-ztx-surface px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
                     <td v-for="(child, childIndex) in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-1.5 align-top">
                       <ZLinkSelect v-if="child.type === 'link' && child.target"
                         :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
@@ -477,8 +477,8 @@ onActivated(() => { void load() })
                         {{ fieldError(field.name + '[' + rowIndex + '].' + child.name) }}
                       </small>
                     </td>
-                    <td class="px-2 py-2 text-right">
-                      <button type="button" class="text-ztx-danger disabled:opacity-40" :disabled="busy || field.readOnly || !editable"
+                    <td class="sticky right-0 z-10 bg-ztx-surface px-2 py-2 text-right">
+                      <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || field.readOnly || !editable"
                         @click="removeDetailRow(field, Number(rowIndex))">删除</button>
                     </td>
                   </tr>
@@ -501,7 +501,7 @@ onActivated(() => { void load() })
       </div>
     </div>
 
-    <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 py-3 backdrop-blur">
+    <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
       <span class="text-ztx-caption text-ztx-muted">
         {{ documentId ? '单据 ' + (document.name || documentId) : '新建' + (definition?.label || doctype) }}
         <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
