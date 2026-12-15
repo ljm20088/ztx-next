@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // 场景：未登录用户访问系统时，只能看到独立的企业登录页面
-test('企业登录页不显示工作区框架并提供平台管理入口', async ({ page }) => {
+test('企业登录页不显示工作区框架并提供平台管理入口', async ({ page }, testInfo) => {
   await page.goto('/')
 
   await expect(page).toHaveURL(/tenant\/login/)
@@ -14,7 +14,11 @@ test('企业登录页不显示工作区框架并提供平台管理入口', async
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '一级菜单' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '用户账户菜单' })).toHaveCount(0)
+  // Then 保存平台登录页截图，覆盖桌面与 Pad 视口。
+  if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/platform-login-${testInfo.project.name}.png`, fullPage: true })
   await expect(page.locator('.workspace-footer')).toHaveCount(0)
+  // Then 保存企业登录页截图，覆盖桌面与 Pad 视口。
+  if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/tenant-login-${testInfo.project.name}.png`, fullPage: true })
 })
 
 // 场景：平台管理员从企业登录页进入独立平台登录页，且可返回企业登录
