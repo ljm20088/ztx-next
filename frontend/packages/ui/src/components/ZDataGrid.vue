@@ -288,7 +288,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
               <div class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }"
-                :title="cell.column.columnDef.cell || cell.renderValue() == null ? undefined : String(cell.renderValue())">
+                :title="cell.renderValue() == null ? undefined : String(cell.renderValue())">
                 <FlexRender
                   v-if="cell.column.columnDef.cell"
                   :render="cell.column.columnDef.cell"
