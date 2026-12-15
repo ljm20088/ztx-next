@@ -724,19 +724,25 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
 })
 
 
-test('报表使用独立的参数与结果视图', async ({ page }, testInfo) => {
-  // Given 用户打开一个报表 Tab
+test('未配置的报表显示紧凑且诚实的配置空状态', async ({ page }, testInfo) => {
+  // Given 用户打开一个尚未配置数据集的报表 Tab。
   await page.goto('/reports/inventory-summary')
 
-  // When 报表视图渲染
+  // When 报表视图渲染。
   const report = page.getByTestId('report-view')
 
-  // Then 参数区和结果区独立存在，不复用 Document Form 或 List View
+  // Then 页面明确说明尚未配置，不伪造独立查询控件、KPI 或结果表格。
   await expect(report).toBeVisible()
-  await expect(report.getByRole('region', { name: '报表参数' })).toBeVisible()
-  await expect(report.getByRole('region', { name: '报表结果' })).toBeVisible()
-  await expect(report.getByText('当前报表尚未配置数据集或查询定义。')).toBeVisible()
-  if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/report-view-desktop.png', fullPage: true })
+  await expect(report.getByRole('heading', { name: '报表详情', exact: true })).toBeVisible()
+  await expect(report.getByText('报表尚未配置')).toBeVisible()
+  await expect(report.getByText('查询参数', { exact: true })).toBeVisible()
+  await expect(report.getByText('关键指标', { exact: true })).toBeVisible()
+  await expect(report.getByText('图表定义', { exact: true })).toBeVisible()
+  await expect(report.getByText('结果字段', { exact: true })).toBeVisible()
+  await expect(report.getByRole('button', { name: '导出报表' })).toBeDisabled()
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: 'artifacts/frontend-visual-captures/report-view-desktop.png', fullPage: true })
+  }
 })
 
 
