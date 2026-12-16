@@ -152,7 +152,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.locator('tbody').getByLabel('要求到货日期', { exact: true }).fill('2026-02-30')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
-  await expect(page.getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
+  await expect(page.getByTestId('detail-table-scroll').getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
   expect(saved?.version).toBe(versionBeforeInvalidChildDate)
   expect((saved?.items as Record<string, unknown>[])[0].required_date).toBe('2026-12-05')
 
@@ -162,7 +162,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
   // Then 表单显示 ZTX 字段错误并阻止请求，服务端版本和值均不得被旧模型值覆盖。
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
-  await expect(page.getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
+  await expect(page.locator('#doc-order_date-error').getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
   expect(saved?.version).toBe(versionBeforeInvalidDate)
   expect(saved?.order_date).toBe('2026-12-02')
 
