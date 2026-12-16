@@ -265,20 +265,21 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(quickSearchRegion.locator('label')).toHaveCount(0)
   const padSearchBounds = await quickSearchRegion.boundingBox()
   const padToolbarBounds = await toolbarRegion.boundingBox()
-  const padQuickFieldBounds = await Promise.all([
-    page.getByRole('combobox', { name: '供应商' }).boundingBox(),
-    page.locator('input[aria-label="采购日期"]').boundingBox(),
-    page.getByRole('button', { name: '状态', exact: true }).first().boundingBox(),
+  const padQuickFields = await Promise.all([
+    page.getByRole('combobox', { name: '供应商' }).boundingBox().then(bounds => ({ label: '供应商', bounds })),
+    page.locator('input[aria-label="采购日期"]').boundingBox().then(bounds => ({ label: '采购日期', bounds })),
+    page.getByRole('button', { name: '状态', exact: true }).first().boundingBox().then(bounds => ({ label: '状态', bounds })),
   ])
+  console.log('[Pad quick-search field bounds]', JSON.stringify(padQuickFields))
   expect(padSearchBounds).not.toBeNull()
   expect(padToolbarBounds).not.toBeNull()
   expect(padToolbarBounds!.y).toBeGreaterThanOrEqual(padSearchBounds!.y + padSearchBounds!.height - 1)
   expect(padToolbarBounds!.x + padToolbarBounds!.width).toBeLessThanOrEqual(768)
-  for (const bounds of padQuickFieldBounds) {
-    expect(bounds).not.toBeNull()
-    expect(bounds!.width).toBeGreaterThanOrEqual(140)
-    expect(bounds!.x).toBeGreaterThanOrEqual(0)
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(768)
+  for (const field of padQuickFields) {
+    expect(field.bounds, field.label + ' 快速搜索控件').not.toBeNull()
+    expect(field.bounds!.width, field.label + ' 快速搜索控件宽度').toBeGreaterThanOrEqual(140)
+    expect(field.bounds!.x, field.label + ' 快速搜索控件左边界').toBeGreaterThanOrEqual(0)
+    expect(field.bounds!.x + field.bounds!.width, field.label + ' 快速搜索控件右边界').toBeLessThanOrEqual(768)
   }
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-pad-portrait.png', fullPage: true })
