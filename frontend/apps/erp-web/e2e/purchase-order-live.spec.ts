@@ -619,11 +619,16 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 1, '供应商')
   await chooseZSelect(page, '筛选操作符', 1, '等于')
+  // Given 第二个嵌套条件是 Supplier Link，When 输入供应商名称，Then 只定位该组内真实的 Link combobox，避免与普通枚举 ZSelect 的同名可访问标签混淆。
+  const advancedSupplierInput = nestedGroups.nth(0).locator('input[role="combobox"][aria-label="筛选值"]')
+  await expect(advancedSupplierInput).toBeVisible()
   const advancedSupplierSearchResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
-    return url.pathname.endsWith('/api/v1/references/Supplier') && url.searchParams.get('q') === supplierName
+    return url.pathname.endsWith('/api/v1/references/Supplier') &&
+      url.searchParams.get('q') === supplierName
   })
-  await page.getByLabel('筛选值').nth(1).fill(supplierName)
+  await advancedSupplierInput.fill(supplierName)
+  await expect(advancedSupplierInput).toHaveValue(supplierName)
   expect((await advancedSupplierSearchResponse).ok()).toBeTruthy()
   await expect(page.getByRole('option', { name: supplierName })).toBeVisible()
   await page.getByRole('option', { name: supplierName }).click()
