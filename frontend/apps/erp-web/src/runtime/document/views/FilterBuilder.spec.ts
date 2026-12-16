@@ -128,13 +128,14 @@ describe('FilterBuilder', () => {
         fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
       },
     })
-    // When 打开日期快捷范围并选择本周。
-    await wrapper.get('[aria-label="日期快捷范围"]').trigger('click')
+    // When 使用键盘打开快捷日期选择器并选择本周。
+    const preset = wrapper.get('[aria-label="日期快捷范围"]')
+    await preset.trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
     const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
       .find(element => element.textContent?.includes('本周'))
     expect(option).toBeDefined()
-    option?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    option?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
     option?.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
     option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
