@@ -11,7 +11,7 @@ describe('ZStatusTag', () => {
     // When 组件完成渲染。
     // Then 使用成功色、状态点和用户可读文本。
     expect(wrapper.text()).toContain('已完成')
-    expect(wrapper.find('.ztx-badge').classes()).toContain('text-ztx-success')
+    expect(wrapper.find('.ztx-badge').classes()).toContain('text-ztx-success-text')
     expect(wrapper.find('[aria-hidden="true"]').exists()).toBe(true)
   })
 
@@ -21,7 +21,7 @@ describe('ZStatusTag', () => {
     const cases = [
       { status: 'Draft', label: '草稿', tone: 'text-ztx-text-secondary' },
       { status: 'Closed', label: '已关闭', tone: 'text-ztx-text-secondary' },
-      { status: 'Cancelled', label: '已取消', tone: 'text-ztx-danger' },
+      { status: 'Cancelled', label: '已取消', tone: 'text-ztx-danger-text' },
     ]
 
     // When 分别渲染状态标签。
