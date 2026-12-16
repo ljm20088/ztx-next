@@ -821,3 +821,27 @@ test('工作区标签激活态克制且导航入口悬停过渡一致', async ({
   expect(transitions[0]).toContain('color')
   expect(transitions[1]).toContain('color')
 })
+
+
+test('工作台与报表使用语义化宽内容档位', async ({ page }) => {
+  // Given 主题定义标准与宽内容两档宽度 Token。
+  await page.goto('/workspace')
+  const workspace = page.getByTestId('workspace-home')
+  await expect(workspace).toBeVisible()
+
+  // When 检查工作台和报表容器的实际计算宽度。
+  const workspaceMaxWidth = await workspace.evaluate(element => getComputedStyle(element).maxWidth)
+  await page.goto('/reports/inventory-summary')
+  const report = page.getByTestId('report-view')
+  await expect(report).toBeVisible()
+  const reportMaxWidth = await report.evaluate(element => getComputedStyle(element).maxWidth)
+  const contentTokens = await page.evaluate(() => ({
+    standard: getComputedStyle(document.documentElement).getPropertyValue('--ztx-content-max-width').trim(),
+    wide: getComputedStyle(document.documentElement).getPropertyValue('--ztx-content-wide-max-width').trim(),
+  }))
+
+  // Then 两个宽内容页面都使用 1440px 语义档，标准内容 Token 保持 1180px。
+  expect(workspaceMaxWidth).toBe('1440px')
+  expect(reportMaxWidth).toBe('1440px')
+  expect(contentTokens).toEqual({ standard: '1180px', wide: '1440px' })
+})
