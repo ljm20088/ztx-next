@@ -170,7 +170,9 @@ describe('FilterBuilder', () => {
         fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
       },
     })
-    const rangeToggle = wrapper.findAll('button').find(button => button.text().trim() === '自定义区间')\n    expect(rangeToggle).toBeDefined()\n    await rangeToggle!.trigger('click')
+    const rangeToggle = wrapper.findAll('button').find(button => button.text().trim() === '自定义区间')
+    expect(rangeToggle).toBeDefined()
+    await rangeToggle!.trigger('click')
     const rangeInputs = wrapper.findAll('input')
     expect(rangeInputs).toHaveLength(2)
     await rangeInputs[0].setValue('2026-12-01')
