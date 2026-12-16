@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
+import { ZAlert, ZBrandMark, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
 import { requestJson, formatApiError } from '../../shared/api'
 
 const route=useRoute(),router=useRouter()
@@ -28,9 +28,9 @@ async function submit(){
 
 <template>
  <main class="grid min-h-screen place-items-center bg-ztx-page px-4 py-8">
-  <section class="w-full max-w-[440px] rounded-[9px] border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)]">
+  <section class="w-full max-w-[440px] rounded-ztx-lg border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)]">
    <div class="mb-7 flex items-center gap-3">
-    <span class="grid size-[38px] shrink-0 place-items-center rounded-ztx-md bg-ztx-primary text-ztx-brand font-ztx-extrabold text-white">Z</span>
+    <ZBrandMark size="lg" />
     <div class="min-w-0">
      <strong class="block text-ztx-section-title tracking-ztx-brand">ZTX</strong>
      <span class="mt-0.5 block text-ztx-caption text-ztx-muted">企业工作区入口</span>
@@ -38,7 +38,7 @@ async function submit(){
     <span class="ml-auto shrink-0 rounded-ztx-pill border border-ztx-border bg-ztx-surface-soft px-2.5 py-1 text-ztx-caption text-ztx-text-secondary">TENANT</span>
    </div>
    <div class="mb-6"><h1 class="text-ztx-page-title text-ztx-text">{{mode==='login'?'企业登录':'设置企业管理员账号'}}</h1></div>
-   <form class="flex flex-col gap-[13px]" @submit.prevent="submit">
+   <form class="flex flex-col gap-3" @submit.prevent="submit">
     <ZFormField orientation="vertical" label="企业编码" field-id="tenant-code" required><ZInput id="tenant-code" v-model="tenantCode" required minlength="2" maxlength="40" autocomplete="organization" placeholder="请输入企业编码"/></ZFormField>
     <ZFormField orientation="vertical" v-if="mode==='setup'" label="一次性初始化凭据" field-id="setup-token" required><ZInput id="setup-token" v-model="setupToken" required autocomplete="off" placeholder="由平台管理员提供"/></ZFormField>
     <ZFormField orientation="vertical" label="用户名" field-id="tenant-username" required><ZInput id="tenant-username" v-model="username" required minlength="3" maxlength="80" autocomplete="username" placeholder="请输入用户名"/></ZFormField>
