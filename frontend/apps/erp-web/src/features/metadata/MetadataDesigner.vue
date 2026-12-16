@@ -80,7 +80,7 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <section class="mx-auto flex w-full max-w-[1180px] flex-col gap-3 text-ztx-text">
+  <section class="mx-auto flex w-full max-w-ztx-content flex-col gap-3 text-ztx-text">
     <header>
       <h1 class="m-0 text-ztx-page-title">DocType 元数据设计器</h1>
       <p class="mt-1 text-ztx-caption text-ztx-muted">查看当前环境可读取的 JSON Metadata，并打开对应的动态列表与单据表单</p>
