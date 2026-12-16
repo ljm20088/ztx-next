@@ -133,6 +133,8 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-font-family-sans']).toContain('Segoe UI')
     expect(tokens['ztx-brand-mark-sm-size']).toBe('26px')
     expect(tokens['ztx-brand-mark-lg-size']).toBe('38px')
+    expect(tokens['ztx-content-max-width']).toBe('1180px')
+    expect(tokens['ztx-auth-panel-max-width']).toBe('440px')
     expect(tokens['ztx-font-size-micro']).toBeUndefined()
     expect(tokens['ztx-font-size-tiny']).toBeUndefined()
     expect(tokens['ztx-font-size-small']).toBeUndefined()
