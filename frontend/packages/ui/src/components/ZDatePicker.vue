@@ -249,7 +249,7 @@ watch(open, value => {
         >
         <button
           type="button"
-          :aria-label="ariaLabel + '日历'"
+          :aria-label="'打开' + ariaLabel + '日历'"
           :aria-expanded="open"
           :disabled="disabled"
           class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:opacity-[var(--ztx-disabled-opacity)]"
