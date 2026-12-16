@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const theme = readFileSync('../../packages/design-tokens/theme.css', 'utf8')
+const appStyles = readFileSync('src/styles/styles.css', 'utf8')
 const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\s*:/g)].map(([, name]) => name)
 const baseTheme = theme.split('@media (pointer: coarse)')[0] ?? theme
 const touchTheme = theme.split('@media (pointer: coarse)')[1] ?? ''
@@ -54,6 +55,8 @@ describe('ZTX Design Tokens', () => {
       ['ztx-status-muted', 'ztx-surface'],
       ['ztx-number-muted', 'ztx-surface'],
       ['ztx-number-accent', 'ztx-surface'],
+      ['ztx-chart-series-1', 'ztx-surface'],
+      ['ztx-chart-series-2', 'ztx-surface'],
     ]
     const iconPairs: Array<[string, string]> = [['ztx-icon-muted', 'ztx-surface']]
 
@@ -78,6 +81,17 @@ describe('ZTX Design Tokens', () => {
     }
   })
 
+  // 场景：原生枚举选择控件也必须复用统一的视觉基础样式与状态反馈。
+  it('统一原生枚举选择控件的基础样式', () => {
+    // Given 应用共享样式表中的原生选择控件规则。
+    // When 检查基础、焦点、错误和禁用状态。
+    // Then 四种状态均由同一基础类维护。
+    expect(appStyles).toContain('.ztx-native-select {')
+    expect(appStyles).toContain('.ztx-native-select:focus-visible')
+    expect(appStyles).toContain('.ztx-native-select[aria-invalid="true"]')
+    expect(appStyles).toContain('.ztx-native-select:disabled')
+  })
+
   // 场景：触屏指针下常用控件热区提高到 40px，大型控件提高到 44px。
   it('为触屏指针定义独立的响应式控件尺寸', () => {
     // Given 主题中的 coarse pointer 响应式覆盖。
@@ -99,7 +113,7 @@ describe('ZTX Design Tokens', () => {
     // When 读取主题变量。
     // Then 常用层级固定为 22 / 16 / 13 / 12px。
     expect(tokens['ztx-font-size-page-title']).toBe('22px')
-    expect(tokens['ztx-font-size-kpi']).toBe('22px')
+    expect(tokens['ztx-font-size-kpi']).toBe('20px')
     expect(tokens['ztx-font-size-section-title']).toBe('16px')
     expect(tokens['ztx-font-size-body']).toBe('13px')
     expect(tokens['ztx-font-size-caption']).toBe('12px')
@@ -117,6 +131,8 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-letter-spacing-brand']).toBe('0.1em')
     expect(tokens['ztx-font-family-sans']).toContain('PingFang SC')
     expect(tokens['ztx-font-family-sans']).toContain('Segoe UI')
+    expect(tokens['ztx-brand-mark-sm-size']).toBe('26px')
+    expect(tokens['ztx-brand-mark-lg-size']).toBe('38px')
     expect(tokens['ztx-font-size-micro']).toBeUndefined()
     expect(tokens['ztx-font-size-tiny']).toBeUndefined()
     expect(tokens['ztx-font-size-small']).toBeUndefined()
