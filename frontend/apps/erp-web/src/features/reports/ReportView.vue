@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { ZButton, ZEmptyState } from '@ztx/ui'
+import { ZButton, ZEmptyState, ZTooltip } from '@ztx/ui'
 
 const route = useRoute()
 const reportId = computed(() => String(route.params.reportId ?? ''))
@@ -30,7 +30,11 @@ const exportDisabledReason = '当前报表尚未配置数据集和结果字段�
         <h1 class="m-0 text-ztx-page-title">{{ currentReport.title }}</h1>
         <p class="mt-1 text-ztx-caption text-ztx-muted">{{ currentReport.description }}</p>
       </div>
-      <ZButton variant="secondary" disabled :title="exportDisabledReason">导出报表</ZButton>
+      <ZTooltip :text="exportDisabledReason">
+        <span tabindex="0" class="inline-flex rounded-ztx-sm" aria-label="导出报表暂不可用">
+          <ZButton variant="secondary" disabled>导出报表</ZButton>
+        </span>
+      </ZTooltip>
     </header>
 
     <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4" aria-label="报表配置状态">
