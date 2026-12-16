@@ -34,7 +34,7 @@ const recentItems = [
 </script>
 
 <template>
-  <section data-testid="workspace-home" class="mx-auto flex w-full max-w-[1440px] flex-col gap-3 text-ztx-text">
+  <section data-testid="workspace-home" class="mx-auto flex w-full max-w-ztx-content-wide flex-col gap-3 text-ztx-text">
     <div class="flex items-center gap-3 rounded-ztx-md border border-ztx-border-accent bg-ztx-welcome-middle px-3 py-2.5">
       <span class="grid size-8 shrink-0 place-items-center rounded-ztx-md bg-ztx-primary text-ztx-on-primary"><ZCommand :size="17" /></span>
       <div data-testid="workspace-hero-copy" class="min-w-0 flex-1">
