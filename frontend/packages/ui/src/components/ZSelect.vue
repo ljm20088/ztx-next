@@ -38,6 +38,11 @@ const selectModel = computed({
 const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
+const triggerStyle = computed(() =>
+  props.triggerClass?.split(/\\s+/).some(className => className === 'w-full' || className === '!w-full')
+    ? { width: '100%' }
+    : undefined,
+)
 function handleContentKeydown(event: KeyboardEvent) {
   if (event.key !== 'Home' && event.key !== 'End') return
   const content = event.currentTarget as HTMLElement
@@ -55,6 +60,7 @@ function handleContentKeydown(event: KeyboardEvent) {
     <SelectTrigger
       type="button"
       :aria-label="ariaLabel"
+      :style="triggerStyle"
       :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
     >
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
