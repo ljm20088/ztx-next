@@ -43,7 +43,7 @@ describe('ZSelect', () => {
       },
     })
     const trigger = wrapper.get('button[aria-label="单据状态"]')
-    const formValue = wrapper.get('input[type="hidden"][name="status"]')
+    const formValue = wrapper.get('select[name="status"]')
 
     // When 读取可访问触发器和随表单提交的原始字段值。
     // Then ID、required、invalid、错误说明和表单值都保持原始字段语义。
@@ -51,8 +51,9 @@ describe('ZSelect', () => {
     expect(trigger.attributes('aria-required')).toBe('true')
     expect(trigger.attributes('aria-invalid')).toBe('true')
     expect(trigger.attributes('aria-describedby')).toBe('doc-status-error')
-    expect(formValue.element.getAttribute('value')).toBe('Draft')
-    expect(formValue.attributes('disabled')).toBeUndefined()
+    expect((formValue.element as HTMLSelectElement).value).toBe('Draft')
+    expect((formValue.element as HTMLSelectElement).required).toBe(true)
+    expect((formValue.element as HTMLSelectElement).disabled).toBe(false)
     wrapper.unmount()
   })
 
@@ -75,7 +76,7 @@ describe('ZSelect', () => {
 
     // Then 触发器不可操作，隐藏字段也不参与表单提交。
     expect(trigger.attributes('disabled')).toBeDefined()
-    expect(formValue.attributes('disabled')).toBeDefined()
+    expect((formValue.element as HTMLSelectElement).disabled).toBe(true)
     wrapper.unmount()
   })
 
@@ -178,6 +179,7 @@ describe('ZSelect', () => {
       attachTo: document.body,
       props: {
         modelValue: '',
+        name: 'filter-field',
         ariaLabel: '搜索字段范围',
         options: [
           { value: '', label: '全部字段' },
@@ -186,6 +188,7 @@ describe('ZSelect', () => {
       },
     })
     const trigger = wrapper.get('button[aria-label="搜索字段范围"]')
+    const formValue = wrapper.get('input[type="hidden"][name="filter-field"]')
 
     // When 初始空值映射到内部选项，再用 End / Enter 选择普通值。
     expect(trigger.text()).toContain('全部字段')
@@ -199,6 +202,7 @@ describe('ZSelect', () => {
 
     // Then 对外 v-model 仍输出原始业务值。
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['supplier'])
+    expect((formValue.element as HTMLInputElement).value).toBe('supplier')
 
     // When 再次打开并用 Home / Enter 选择空值项。
     await trigger.trigger('keydown', { key: 'ArrowDown' })
