@@ -24,7 +24,7 @@ withDefaults(defineProps<{
       :for="fieldId"
     >
       <span>{{ label }}</span>
-      <span v-if="required" class="ztx-form-field__required text-ztx-danger" aria-hidden="true">*</span>
+      <span v-if="required" class="ztx-form-field__required text-ztx-danger before:content-['*']" aria-hidden="true"></span>
     </label>
     <div class="min-w-0 flex-1">
       <slot />
