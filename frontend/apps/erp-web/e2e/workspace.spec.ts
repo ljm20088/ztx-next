@@ -295,9 +295,8 @@ test('键盘方向键可以展开三级菜单并移动焦点', async ({ page }) 
   await expect(page.getByRole('menuitem', { name: /DocType 管理/ })).toBeFocused()
 })
 
-test('Pad 竖屏下可点击展开三级菜单', async ({ page }) => {
-  // Given 用户使用 Pad 竖屏视口与触控输入
-  await page.setViewportSize({ width: 768, height: 1024 })
+test('Pad 触控下可点击展开三级菜单', async ({ page }) => {
+  // Given 用户使用当前 Pad 横屏或竖屏项目的视口与触控输入
   await page.goto('/workspace')
 
   // When 点击一级与二级菜单

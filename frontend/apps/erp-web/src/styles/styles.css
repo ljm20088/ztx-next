@@ -87,8 +87,6 @@
   --spacing-ztx-topbar: var(--ztx-topbar-height);
   --spacing-ztx-sidebar: var(--ztx-sidebar-width);
   --spacing-ztx-sidebar-collapsed: var(--ztx-sidebar-collapsed-width);
-  --spacing-ztx-sidebar-mobile: var(--ztx-sidebar-width-mobile);
-  --spacing-ztx-sidebar-collapsed-mobile: var(--ztx-sidebar-collapsed-width-mobile);
   --spacing-ztx-collapsed-menu: var(--ztx-collapsed-menu-width);
   --spacing-ztx-table-header: var(--ztx-table-header-height);
   --spacing-ztx-table-row-compact: var(--ztx-table-row-compact-height);
