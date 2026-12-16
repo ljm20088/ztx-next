@@ -16,6 +16,15 @@ describe('ZButton', () => {
     expect(wrapper.attributes('disabled')).toBeDefined()
   })
 
+  // 场景：主按钮文字颜色必须引用 on-primary Token，不能硬编码纯白。
+  it('主按钮使用统一的 on-primary 文字色 Token', () => {
+    // Given 一个主按钮。
+    const wrapper = mount(ZButton, { props: { variant: 'primary' }, slots: { default: '保存' } })
+    // When 主按钮渲染。
+    // Then 前景色由主题 Token 决定。
+    expect(wrapper.classes()).toContain('text-ztx-on-primary')
+  })
+
   // 场景：不同尺寸按钮应映射到统一控件高度 Token。
   it('按尺寸使用小、中、大控件高度 Token', () => {
     // Given 小、中、大三种按钮。
