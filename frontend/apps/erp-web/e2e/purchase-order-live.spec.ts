@@ -650,7 +650,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')
   // 日期条件现在由独立的 ZDatePicker 提供名称“筛选日期”，因此这里只剩三个“筛选值”控件（含关联输入）。
-  await chooseZSelect(page, '筛选值', 2, 'Draft')
+  // Given 状态条件位于第二个嵌套条件组，When 选择草稿状态，Then 只操作该组内真实的 ZSelect，避免全页重复 aria-label 导致定位漂移。
+  const nestedStatusValue = nestedGroups.nth(1).getByLabel('筛选值', { exact: true }).last()
+  await nestedStatusValue.click()
+  const nestedStatusOptions = page.getByRole('listbox')
+  await expect(nestedStatusOptions).toBeVisible()
+  await nestedStatusOptions.getByRole('option', { name: 'Draft', exact: true }).click()
   // Given 两个嵌套 AND 条件组已填写，When 保存视觉证据，Then 可检查完整高级筛选布局。
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
   await page.getByRole('button', { name: '应用筛选' }).click()
