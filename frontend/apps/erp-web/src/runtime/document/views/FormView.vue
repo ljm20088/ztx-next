@@ -510,7 +510,6 @@ onActivated(() => { void load() })
                         :aria-label="child.label || child.name"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
-                        @validation-change="setDateValidation(field.name + '[' + rowIndex + '].' + child.name, $event)"
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
                       />
                       <ZDatePicker
@@ -524,6 +523,7 @@ onActivated(() => { void load() })
                         :aria-label="child.label || child.name"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
+                        @validation-change="setDateValidation(field.name + '[' + rowIndex + '].' + child.name, $event)"
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
                       />
                       <ZInput
