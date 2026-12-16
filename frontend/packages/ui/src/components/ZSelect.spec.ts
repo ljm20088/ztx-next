@@ -89,25 +89,26 @@ describe('ZSelect', () => {
     })
     const trigger = wrapper.get('button[aria-label="搜索字段范围"]')
 
-    // When 初始空值映射到内部选项，再选择普通值。
+    // When 初始空值映射到内部选项，再用 End / Enter 选择普通值。
     expect(trigger.text()).toContain('全部字段')
-    await trigger.trigger('click')
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
-    const options = wrapper.findAll('[role="option"]')
-    const supplierOption = options.find(option => option.text().includes('供应商'))
-    expect(supplierOption).toBeDefined()
-    await supplierOption!.trigger('click')
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).textContent).toContain('供应商')
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
 
     // Then 对外 v-model 仍输出原始业务值。
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['supplier'])
 
-    // When 再次选择空值项。
-    await trigger.trigger('click')
+    // When 再次打开并用 Home / Enter 选择空值项。
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
-    const emptyOption = wrapper.findAll('[role="option"]').find(option => option.text().includes('全部字段'))
-    expect(emptyOption).toBeDefined()
-    await emptyOption!.trigger('click')
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).textContent).toContain('全部字段')
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
 
     // Then 组件将内部哨兵值还原为空字符串。
