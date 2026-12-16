@@ -134,7 +134,7 @@ const recentItems = [
       <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between"><h2 class="m-0 text-ztx-section-title">最近访问</h2><ZClock3 :size="16" class="text-ztx-muted" /></div>
         <div class="flex flex-col">
-          <button v-for="(item, index) in recentItems" :key="item.path" class="flex min-h-[48px] items-center gap-2.5 border-b border-ztx-border px-0.5 py-1.5 text-left last:border-0 hover:[&_.recent-title]:text-ztx-primary" @click="router.push(item.path)">
+          <button v-for="(item, index) in recentItems" :key="item.path" class="flex min-h-12 items-center gap-2.5 border-b border-ztx-border px-0.5 py-1.5 text-left last:border-0 hover:[&_.recent-title]:text-ztx-primary" @click="router.push(item.path)">
             <span class="text-ztx-caption tabular-nums text-ztx-number-muted">0{{ index + 1 }}</span>
             <span class="flex min-w-0 flex-1 flex-col gap-1"><strong data-testid="recent-title" class="text-ztx-body font-semibold text-ztx-text">{{ item.title }}</strong><small class="text-ztx-caption text-ztx-muted">{{ item.area }}</small></span>
             <time class="whitespace-nowrap text-ztx-caption text-ztx-muted">{{ item.time }}</time>
