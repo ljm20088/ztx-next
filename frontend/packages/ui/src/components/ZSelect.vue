@@ -24,6 +24,17 @@ const props = withDefaults(defineProps<{
   ariaLabel: '选择',
 })
 const model = defineModel<string>({ default: '' })
+const emptyOptionValue = computed(() => {
+  let value = '__ztx_internal_empty_option__'
+  while (props.options.some(option => option.value === value)) value += '_'
+  return value
+})
+const selectModel = computed({
+  get: () => model.value === '' ? emptyOptionValue.value : model.value,
+  set: (value: string) => {
+    model.value = value === emptyOptionValue.value ? '' : value
+  },
+})
 const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
@@ -40,7 +51,7 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <SelectRoot v-model="model" :disabled="disabled" :loop="true">
+  <SelectRoot v-model="selectModel" :disabled="disabled" :loop="true">
     <SelectTrigger
       type="button"
       :aria-label="ariaLabel"
@@ -62,7 +73,7 @@ function handleContentKeydown(event: KeyboardEvent) {
           <SelectItem
             v-for="option in options"
             :key="option.value"
-            :value="option.value"
+            :value="option.value === '' ? emptyOptionValue : option.value"
             :disabled="option.disabled"
             class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors data-[highlighted]:bg-ztx-surface-warm data-[state=checked]:bg-ztx-accent-soft data-[state=checked]:font-semibold data-[state=checked]:text-ztx-primary-strong data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40"
           >
