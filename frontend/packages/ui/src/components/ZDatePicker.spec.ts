@@ -41,7 +41,7 @@ describe('ZDatePicker', () => {
       props: { modelValue: '2024-02-01', ariaLabel: '采购日期' },
     })
     // When 打开日历并选择闰日。
-    await wrapper.get('button[aria-label="采购日期日历"]').trigger('click')
+    await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
     await flushPromises()
     const leapDay = document.querySelector<HTMLButtonElement>('[data-date="2024-02-29"]')
     expect(leapDay).not.toBeNull()
@@ -107,7 +107,7 @@ describe('ZDatePicker', () => {
       props: { modelValue: '2024-02-29', ariaLabel: '采购日期' },
     })
     // When 打开日历并展开月份 / 年份选择器。
-    await wrapper.get('button[aria-label="采购日期日历"]').trigger('click')
+    await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
     await flushPromises()
     await wrapper.get('button[aria-label="选择月份和年份"]').trigger('click')
     expect(document.querySelector('[data-ztx-month-year-picker]')).not.toBeNull()
