@@ -190,7 +190,7 @@ describe('ZSelect', () => {
       },
     })
     const trigger = wrapper.get('button[aria-label="搜索字段范围"]')
-    const formValue = wrapper.get('input[type="hidden"][name="filter-field"]')
+    const formValue = wrapper.get('select[name="filter-field"]')
 
     // When 初始空值映射到内部选项，再用 End / Enter 选择普通值。
     expect(trigger.text()).toContain('全部字段')
@@ -204,7 +204,7 @@ describe('ZSelect', () => {
 
     // Then 对外 v-model 仍输出原始业务值。
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['supplier'])
-    expect((formValue.element as HTMLInputElement).value).toBe('supplier')
+    expect((formValue.element as HTMLSelectElement).value).toBe('supplier')
 
     // When 再次打开并用 Home / Enter 选择空值项。
     await trigger.trigger('keydown', { key: 'ArrowDown' })
@@ -238,10 +238,8 @@ describe('ZSelect', () => {
     ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
-    // Then 列表进入关闭状态但仍保持挂载以支持原生表单提交，焦点返回触发按钮。
-    const listbox = document.querySelector('[role="listbox"]')
-    expect(listbox).not.toBeNull()
-    expect(listbox?.getAttribute('data-state')).toBe('closed')
+    // Then 列表关闭并从弹层 DOM 卸载，焦点返回触发按钮。
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
     expect(trigger.element).toBe(document.activeElement)
     wrapper.unmount()
   })
