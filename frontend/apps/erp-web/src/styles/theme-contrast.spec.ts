@@ -29,10 +29,9 @@ describe('ZTX Design Tokens', () => {
   it('每个自定义属性只声明一次', () => {
     // Given 主题文件中的全部自定义属性声明。
     // When 统计唯一 Token 名称。
-    // Then 只允许侧栏折叠宽度和触屏控件尺寸在对应媒体查询中进行响应式覆写。
+    // Then 只允许触屏控件尺寸在 coarse pointer 媒体查询中进行响应式覆写。
     const duplicates = [...new Set(tokenNames.filter((name, index) => tokenNames.indexOf(name) !== index))]
     expect(duplicates).toEqual([
-      'ztx-sidebar-collapsed-width-active',
       'ztx-control-height-sm',
       'ztx-control-height',
       'ztx-control-height-lg',
