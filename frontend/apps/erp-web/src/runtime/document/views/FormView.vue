@@ -318,8 +318,6 @@ function handleSaveError(cause: unknown) {
 async function save() {
   if (busy.value || !definition.value) return
   const identity = { generation: loadGeneration, path: route.path, doctype: doctype.value, id: documentId.value }
-  busy.value = true
-  writePending.value = true
   error.value = ''
   message.value = ''
   conflict.value = false
@@ -330,6 +328,8 @@ async function save() {
     error.value = '请先修正日期字段后再保存。'
     return
   }
+  busy.value = true
+  writePending.value = true
   try {
     const payload = preparePayload()
     const saved: DocumentRecord = identity.id
