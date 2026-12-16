@@ -1,4 +1,5 @@
 export { default as ZDropdownMenuItem } from './components/ZDropdownMenuItem.vue'
+export { default as ZBrandMark } from './components/ZBrandMark.vue'
 export { default as ZPopover } from './components/ZPopover.vue'
 export { default as ZDropdownMenu } from './components/ZDropdownMenu.vue'
 export { default as ZSelect } from './components/ZSelect.vue'
