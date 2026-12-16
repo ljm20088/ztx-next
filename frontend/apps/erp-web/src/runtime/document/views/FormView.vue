@@ -360,10 +360,7 @@ function detailFieldValue(row: DocumentData, field: RuntimeField) {
   return calculatedFieldValue(field, document, row, definition.value?.fields ?? [])
 }
 function selectOptions(field: RuntimeField) {
-  return [
-    { value: '', label: '请选择' },
-    ...(field.options ?? []).filter(option => option !== '').map(option => ({ value: option, label: option })),
-  ]
+  return (field.options ?? []).filter(option => option !== '').map(option => ({ value: option, label: option }))
 }
 function fieldValue(field: RuntimeField) {
   return calculatedFieldValue(field, document, undefined, definition.value?.fields ?? [])
@@ -415,7 +412,7 @@ onActivated(() => { void load() })
               @update:model-value="setFieldValue(field.name, $event)"
               @search="searchLink(field.target, field.name, $event)" @select="setLinkLabel(field.name, $event)" />
             <ZSelect v-else-if="field.type === 'select'" :id="'doc-' + field.name" :name="field.name"
-              :required="field.required" :model-value="String(document[field.name] ?? '')" :options="selectOptions(field)"
+               :required="field.required" :model-value="String(document[field.name] ?? '')" :options="selectOptions(field)" placeholder="请选择"
               :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)"
               :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
               trigger-class="w-full min-w-0"
@@ -465,7 +462,7 @@ onActivated(() => { void load() })
                       <ZSelect v-else-if="child.type === 'select'" :id="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :name="field.name + '[' + rowIndex + '].' + child.name" :required="child.required"
-                        :model-value="String(row[child.name] ?? '')" :options="selectOptions(child)"
+                         :model-value="String(row[child.name] ?? '')" :options="selectOptions(child)" placeholder="请选择"
                         :disabled="busy || child.readOnly || field.readOnly || !editable"
                         :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
