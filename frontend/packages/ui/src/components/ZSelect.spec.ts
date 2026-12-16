@@ -27,6 +27,83 @@ describe('ZSelect', () => {
     wrapper.unmount()
   })
 
+  // 场景：主题化选择器必须保留字段 ID、表单名称、必填、禁用与错误关联语义。
+  it('保留原生表单字段契约与可访问属性', () => {
+    // Given 一个带名称、必填和错误关联的主题化选择器。
+    const wrapper = mount(ZSelect, {
+      props: {
+        id: 'doc-status',
+        name: 'status',
+        modelValue: 'Draft',
+        required: true,
+        invalid: true,
+        ariaLabel: '单据状态',
+        ariaDescribedby: 'doc-status-error',
+        options: [{ value: 'Draft', label: '草稿' }, { value: 'Submitted', label: '已提交' }],
+      },
+    })
+    const trigger = wrapper.get('button[aria-label="单据状态"]')
+    const formValue = wrapper.get('input[type="hidden"][name="status"]')
+
+    // When 读取可访问触发器和随表单提交的原始字段值。
+    // Then ID、required、invalid、错误说明和表单值都保持原始字段语义。
+    expect(trigger.attributes('id')).toBe('doc-status')
+    expect(trigger.attributes('aria-required')).toBe('true')
+    expect(trigger.attributes('aria-invalid')).toBe('true')
+    expect(trigger.attributes('aria-describedby')).toBe('doc-status-error')
+    expect(formValue.element.getAttribute('value')).toBe('Draft')
+    expect(formValue.attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  // 场景：禁用选择器不得向所属表单提交该字段。
+  it('禁用状态同步到触发器和表单值代理', () => {
+    // Given 一个已禁用的命名选择器。
+    const wrapper = mount(ZSelect, {
+      props: {
+        name: 'status',
+        modelValue: 'Draft',
+        disabled: true,
+        ariaLabel: '单据状态',
+        options: [{ value: 'Draft', label: '草稿' }],
+      },
+    })
+
+    // When 读取交互控件和隐藏表单字段。
+    const trigger = wrapper.get('button[aria-label="单据状态"]')
+    const formValue = wrapper.get('input[type="hidden"][name="status"]')
+
+    // Then 触发器不可操作，隐藏字段也不参与表单提交。
+    expect(trigger.attributes('disabled')).toBeDefined()
+    expect(formValue.attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  // 场景：明细表传入的键盘处理器和数据网格定位属性必须落到真实触发按钮。
+  it('向触发按钮透传网格定位与键盘事件', async () => {
+    // Given 一个明细表单元格选择器和单元格键盘处理器。
+    const onKeydown = vi.fn()
+    const wrapper = mount(ZSelect, {
+      props: {
+        ariaLabel: '明细状态',
+        options: [{ value: 'Draft', label: '草稿' }],
+      },
+      attrs: {
+        'data-grid-cell': 'items-0-2',
+        onKeydown,
+      },
+    })
+    const trigger = wrapper.get('button[aria-label="明细状态"]')
+
+    // When 用户在单元格选择器上按方向键。
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+
+    // Then 表格导航可从实际 SelectTrigger 收到事件和定位标识。
+    expect(trigger.attributes('data-grid-cell')).toBe('items-0-2')
+    expect(onKeydown).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   // 场景：调用方要求填满快速筛选字段容器时，触发按钮必须有真实的 100% 宽度。
   it('兑现 full-width 触发器布局约定', () => {
     // Given 一个要求填满父容器的选择器。
