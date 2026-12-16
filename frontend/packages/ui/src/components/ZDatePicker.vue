@@ -197,7 +197,7 @@ watch(open, value => {
 <template>
   <PopoverRoot v-model:open="open" :modal="false">
     <PopoverAnchor as-child>
-      <div class="flex min-w-0 items-center gap-1">
+      <div class="flex w-full min-w-0 items-center gap-1">
         <input
           v-bind="$attrs"
           :id="id"
