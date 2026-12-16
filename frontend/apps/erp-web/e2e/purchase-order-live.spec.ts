@@ -851,8 +851,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(supplierToolbar.locator('input, [role="combobox"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeVisible()
 
-  // Given 列表操作栏处于桌面宽度，When 缩窄浏览器窗口，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
-  await page.setViewportSize({ width: 760, height: 900 })
+  // Given 列表操作栏处于桌面宽度，When 切换到 Pad 竖屏最小目标宽度，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
+  await page.setViewportSize({ width: 768, height: 900 })
   const narrowHeader = page.locator('header').first()
   const narrowSearch = narrowHeader.locator('> div').first()
   const narrowActions = narrowHeader.locator('> div').last()
@@ -871,7 +871,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     expect(Math.abs(currentCenter - firstCenter)).toBeLessThan(3)
     expect(narrowButtonBounds[index]!.x).toBeGreaterThan(narrowButtonBounds[index - 1]!.x)
   }
-  expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(760)
+  expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(768)
 
 
   // Given 供应商列表正常加载，When 服务端返回空集合，Then 显示真正的无数据状态而非无搜索结果。

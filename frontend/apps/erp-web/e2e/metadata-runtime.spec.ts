@@ -158,9 +158,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then 保存标准列表与 DataGrid 截图，供桌面视觉回归审查。
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-desktop.png', fullPage: true })
 
-  // Given 列表需要在窄屏查看全部业务字段。
-  // When 将视口缩窄到手机宽度并滚动表格区域。
-  await page.setViewportSize({ width: 390, height: 844 })
+  // Given 用户在 Pad 竖屏查看采购订单列表。
+  // When 在 768px 可用宽度下滚动表格区域查看全部业务字段。
+  await page.setViewportSize({ width: 768, height: 1024 })
   const gridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(gridRegion).toBeVisible()
   const gridDimensions = await gridRegion.evaluate(element => ({
