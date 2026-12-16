@@ -1,4 +1,5 @@
 import { mkdir, readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
@@ -33,7 +34,8 @@ async function chooseZSelect(page: import('@playwright/test').Page, label: strin
 }
 
 test('真实 API：浏览器创建、保存、重新打开并查询采购订单', async ({ page, request }) => {
-  const suffix = Date.now().toString()
+  // 项目矩阵会并行执行同一用例；使用 UUID 后缀避免不同视口共享数据库时发生编码冲突。
+  const suffix = randomUUID().replaceAll('-', '')
   const supplierName = 'Live UI Supplier ' + suffix
   const itemName = 'Live UI Item ' + suffix
   const supplierResponse = await request.post(api + '/api/v1/documents/supplier', {
@@ -663,7 +665,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 当前列表按默认最后更新时间排序，When 点击采购日期表头，Then 服务端收到升序排序请求。
   const sortedResponse = page.waitForResponse(response =>
     response.url().includes('sortField=order_date') && response.url().includes('sortDirection=asc'))
-  await page.getByRole('button', { name: /采购日期/ }).click()
+  await liveGridRegion.getByRole('button', { name: '采购日期', exact: true }).click()
   await sortedResponse
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list.png', fullPage: true })
