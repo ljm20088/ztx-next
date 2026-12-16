@@ -647,9 +647,13 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   }))
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
-  const statusSelect = page.locator('#doc-status')
-  await expect(statusSelect).toHaveValue('Draft')
-  await expect(statusSelect).toHaveClass(/ztx-native-select/)
+  const statusSelect = page.getByRole('combobox', { name: '状态', exact: true })
+  await expect(statusSelect).toContainText('草稿')
+  await expect(statusSelect).toHaveAttribute('id', 'doc-status')
+  await expect(statusSelect).toBeDisabled()
+  const statusFormValue = page.locator('input[type="hidden"][name="status"]')
+  await expect(statusFormValue).toHaveValue('Draft')
+  await expect(statusFormValue).toBeDisabled()
   const statusSelectStyle = await statusSelect.evaluate(element => ({
     height: getComputedStyle(element).height,
     fontSize: getComputedStyle(element).fontSize,
