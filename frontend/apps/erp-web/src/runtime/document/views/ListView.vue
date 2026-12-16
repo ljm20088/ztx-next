@@ -3,7 +3,7 @@ import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
 import { ZAlert, ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag } from '@ztx/ui'
-import { Download, Filter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-vue-next'
+import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
@@ -514,7 +514,7 @@ onUnmounted(() => {
           :key="number"
           type="button"
           class="list-page-number inline-flex min-h-8 min-w-8 items-center justify-center rounded-ztx-sm px-2 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
-          :class="number === page ? 'bg-ztx-primary text-white' : 'hover:bg-ztx-surface-raised'"
+          :class="number === page ? 'bg-ztx-primary text-ztx-on-primary' : 'hover:bg-ztx-surface-raised'"
           :aria-label="'第 ' + number + ' 页'"
           :aria-current="number === page ? 'page' : undefined"
           @click="goToPage(number)"
