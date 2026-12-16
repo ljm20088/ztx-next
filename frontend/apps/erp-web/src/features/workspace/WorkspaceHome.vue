@@ -66,8 +66,8 @@ const recentItems = [
           <span data-testid="business-trend-unit" class="text-ztx-caption text-ztx-muted">近 30 天 · 金额单位：万元</span>
         </div>
         <div class="mb-2 flex items-center gap-4 text-ztx-caption text-ztx-muted">
-          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full " style="background-color: var(--ztx-chart-series-1)" />采购金额</span>
-          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full " style="background-color: var(--ztx-chart-series-2)" />销售金额</span>
+          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full" style="background-color: var(--ztx-chart-series-1)" />采购金额</span>
+          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full" style="background-color: var(--ztx-chart-series-2)" />销售金额</span>
         </div>
         <svg viewBox="0 0 640 190" class="h-[190px] w-full" role="img" aria-label="采购金额与销售金额趋势示意图">
           <g stroke="var(--ztx-border)" stroke-width="1">
@@ -84,7 +84,7 @@ const recentItems = [
 
       <section data-testid="pending-items" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between">
-          <h2 class="m-0 text-ztx-section-title font-bold">待办事项</h2>
+          <h2 class="m-0 text-ztx-section-title">待办事项</h2>
           <button data-testid="pending-more" class="inline-flex min-h-12 items-center justify-center gap-1 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary hover:bg-ztx-surface-hover-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="router.push('/workspace/todo')">更多 <ZArrowUpRight :size="13" /></button>
         </div>
         <button v-for="item in pendingItems" :key="item.title" class="flex min-h-12 w-full items-center gap-2.5 border-b border-ztx-border px-1 text-left last:border-0 hover:bg-ztx-surface-hover-warm" @click="router.push('/workspace/todo')">
@@ -98,7 +98,7 @@ const recentItems = [
 
     <section data-testid="recent-business" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between gap-2">
-          <h2 class="m-0 text-ztx-section-title font-bold">最近业务记录</h2>
+          <h2 class="m-0 text-ztx-section-title">最近业务记录</h2>
           <div class="flex items-center gap-3">
             <span class="hidden text-ztx-caption text-ztx-muted max-[900px]:inline">可横向滚动查看全部字段</span>
             <span class="text-ztx-caption text-ztx-muted">最近 3 条</span>
@@ -121,7 +121,7 @@ const recentItems = [
 
     <div class="grid grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)] gap-3 max-[900px]:grid-cols-1">
       <section data-testid="quick-panel" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
-        <div class="mb-3 flex items-center justify-between"><h2 data-testid="section-title" class="m-0 text-ztx-section-title font-bold">常用功能</h2></div>
+        <div class="mb-3 flex items-center justify-between"><h2 data-testid="section-title" class="m-0 text-ztx-section-title">常用功能</h2></div>
         <div class="grid grid-cols-2 gap-2">
           <button v-for="item in quickLinks" :key="item.path" class="grid min-h-[72px] grid-cols-[34px_minmax(0,1fr)_14px] grid-rows-[1fr_auto] items-center gap-x-2.5 rounded-ztx-md border border-ztx-border bg-ztx-surface-raised p-2.5 text-left hover:border-ztx-border-hover hover:bg-ztx-surface-hover-warm" @click="router.push(item.path)">
             <span class="row-span-1 grid size-8 place-items-center rounded-ztx-md bg-ztx-surface-warm text-ztx-primary"><component :is="item.icon" :size="18" /></span>
@@ -132,7 +132,7 @@ const recentItems = [
         </div>
       </section>
       <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
-        <div class="mb-2 flex items-center justify-between"><h2 class="m-0 text-ztx-section-title font-bold">最近访问</h2><ZClock3 :size="16" class="text-ztx-muted" /></div>
+        <div class="mb-2 flex items-center justify-between"><h2 class="m-0 text-ztx-section-title">最近访问</h2><ZClock3 :size="16" class="text-ztx-muted" /></div>
         <div class="flex flex-col">
           <button v-for="(item, index) in recentItems" :key="item.path" class="flex min-h-[48px] items-center gap-2.5 border-b border-ztx-border px-0.5 py-1.5 text-left last:border-0 hover:[&_.recent-title]:text-ztx-primary" @click="router.push(item.path)">
             <span class="text-ztx-caption tabular-nums text-ztx-number-muted">0{{ index + 1 }}</span>
