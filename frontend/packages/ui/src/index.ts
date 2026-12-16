@@ -5,6 +5,7 @@ export { default as ZDropdownMenu } from './components/ZDropdownMenu.vue'
 export { default as ZSelect } from './components/ZSelect.vue'
 export type { ZSelectOption } from './components/ZSelect.vue'
 export { default as ZDatePicker } from './components/ZDatePicker.vue'
+export { default as ZDateRangePicker } from './components/ZDateRangePicker.vue'
 export {
   addIsoDateDays,
   addIsoDateMonths,
