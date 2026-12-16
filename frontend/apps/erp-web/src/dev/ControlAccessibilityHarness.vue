@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ZCheckbox, ZRadio } from '@ztx/ui'
+import { ZCheckbox, ZInput, ZRadio } from '@ztx/ui'
 
 const accepted = ref(false)
 const enabled = ref(true)
 const scope = ref('all')
+const amount = ref('12.34')
+const quantity = ref('1.234')
 </script>
 
 <template>
@@ -24,6 +26,23 @@ const scope = ref('all')
         <ZRadio v-model="scope" name="scope" value="disabled" aria-label="禁用选项" disabled>禁用选项</ZRadio>
       </fieldset>
       <output data-testid="radio-value">{{ scope }}</output>
+    </section>
+    <section aria-labelledby="number-heading" class="flex flex-col gap-3">
+      <h2 id="number-heading" class="text-ztx-title">数字输入步进验收</h2>
+      <label class="flex flex-col gap-1 text-ztx-body">
+        金额（两位精度）
+        <ZInput v-model="amount" type="number" step="0.01" aria-label="金额" />
+      </label>
+      <label class="flex flex-col gap-1 text-ztx-body">
+        数量（不限制精度）
+        <ZInput v-model="quantity" type="number" step="any" aria-label="数量" />
+      </label>
+      <label class="flex flex-col gap-1 text-ztx-body">
+        重量（三位精度，显示步进）
+        <ZInput v-model="quantity" type="number" step="0.001" :show-stepper="true" aria-label="重量" />
+      </label>
+      <output data-testid="amount-value">{{ amount }}</output>
+      <output data-testid="quantity-value">{{ quantity }}</output>
     </section>
   </main>
 </template>
