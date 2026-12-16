@@ -3,6 +3,8 @@
 
   /* 品牌与交互色 */
   --ztx-primary: #955b3d;
+  --ztx-brand-mark-sm-size: 26px;
+  --ztx-brand-mark-lg-size: 38px;
   --ztx-primary-hover: #824b31;
   --ztx-primary-strong: #75432d;
   --ztx-on-primary: #fffaf5;
@@ -52,6 +54,10 @@
   --ztx-danger-soft: #f7e8e4;
   --ztx-status-muted: #77634d;
   --ztx-status-soft: #f1eadf;
+
+  /* 图表分类色与业务状态色分离，不能用 success / danger 表达数据系列。 */
+  --ztx-chart-series-1: #986b4a;
+  --ztx-chart-series-2: #537d79;
 
   /* 图标与数字强调色 */
   --ztx-icon-muted: #7e858d;
@@ -108,7 +114,7 @@
 
   /* 常用字号层级：页面标题 / 区块标题 / 正文 / 辅助文字 */
   --ztx-font-size-page-title: 22px;
-  --ztx-font-size-kpi: 22px;
+  --ztx-font-size-kpi: 20px;
   --ztx-font-size-section-title: 16px;
   --ztx-font-size-body: 13px;
   --ztx-font-size-caption: 12px;
