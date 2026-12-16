@@ -33,6 +33,23 @@ describe('ZDatePicker', () => {
     wrapper.unmount()
   })
 
+  // 场景：非法输入必须向表单报告校验状态，修正后清除该状态。
+  it('向父表单报告日期草稿校验状态', async () => {
+    // Given 一个已有有效日期的控件。
+    const wrapper = mount(ZDatePicker, { props: { modelValue: '2026-12-16' } })
+    // When 用户输入不存在的日期。
+    await wrapper.get('input').setValue('2026-02-30')
+    // Then 只报告无效状态，不覆盖原有业务模型。
+    expect(wrapper.emitted('validationChange')).toContainEqual([true])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    // When 用户修正为合法日期。
+    await wrapper.get('input').setValue('2026-02-28')
+    // Then 父表单收到有效状态并得到新日期。
+    expect(wrapper.emitted('validationChange')).toContainEqual([false])
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-02-28'])
+    wrapper.unmount()
+  })
+
   // 场景：日历弹层由 ZTX 主题控制，且可以选择日期。
   it('打开主题化日历并选择日期', async () => {
     // Given 一个定位到 2024 年 2 月的日期控件。
