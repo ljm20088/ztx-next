@@ -642,7 +642,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')
-  await chooseZSelect(page, '筛选值', 3, 'Draft')
+  // 日期条件现在由独立的 ZDatePicker 提供名称“筛选日期”，因此这里只剩三个“筛选值”控件（含关联输入）。
+  await chooseZSelect(page, '筛选值', 2, 'Draft')
   // Given 两个嵌套 AND 条件组已填写，When 保存视觉证据，Then 可检查完整高级筛选布局。
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
   await page.getByRole('button', { name: '应用筛选' }).click()
