@@ -73,7 +73,7 @@ describe('ZSelect', () => {
 
     // When 读取交互控件和原生隐藏表单字段。
     const trigger = wrapper.get('button[aria-label="单据状态"]')
-    const formValue = wrapper.get('input[type="hidden"][name="status"]')
+    const formValue = wrapper.get('select[name="status"]')
 
     // Then 触发器不可操作，隐藏字段也不参与表单提交。
     expect(trigger.attributes('disabled')).toBeDefined()
@@ -237,8 +237,10 @@ describe('ZSelect', () => {
     ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
-    // Then 列表关闭，焦点返回触发按钮。
-    expect(document.querySelector('[role="listbox"]')).toBeNull()
+    // Then 列表进入关闭状态但仍保持挂载以支持原生表单提交，焦点返回触发按钮。
+    const listbox = document.querySelector('[role="listbox"]')
+    expect(listbox).not.toBeNull()
+    expect(listbox?.getAttribute('data-state')).toBe('closed')
     expect(trigger.element).toBe(document.activeElement)
     wrapper.unmount()
   })
