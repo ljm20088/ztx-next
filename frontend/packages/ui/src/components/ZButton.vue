@@ -20,10 +20,10 @@ withDefaults(defineProps<{
     :class="[
       'is-' + variant,
       'size-' + size,
-      size === 'sm' ? 'h-ztx-control-sm px-[9px]' : '',
-      size === 'md' ? 'h-ztx-control px-[13px]' : '',
+      size === 'sm' ? 'h-ztx-control-sm px-2.5' : '',
+      size === 'md' ? 'h-ztx-control px-3' : '',
       size === 'lg' ? 'h-ztx-control-lg px-4' : '',
-      variant === 'primary' ? 'bg-ztx-primary text-white hover:bg-ztx-primary-hover' : '',
+      variant === 'primary' ? 'bg-ztx-primary text-ztx-on-primary hover:bg-ztx-primary-hover' : '',
       variant === 'secondary' ? 'border-ztx-border-strong bg-ztx-surface text-ztx-text hover:bg-ztx-surface-warm' : '',
       variant === 'ghost' ? 'bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-soft' : '',
       variant === 'danger' ? 'bg-ztx-danger text-white hover:bg-ztx-danger/90' : '',
