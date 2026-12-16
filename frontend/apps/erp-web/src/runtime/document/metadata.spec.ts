@@ -110,6 +110,7 @@ describe('normalizeMetadata', () => {
         { name: 'quantity', type: 'Quantity' },
         { name: 'weight', type: 'Decimal', precision: 3, showStepper: true },
         { name: 'ratio', type: 'Decimal', precision: 0 },
+        { name: 'step_quantity', type: 'Quantity', showStepper: true },
       ],
     })
     // When 计算输入步进并读取 Metadata 配置。
@@ -118,6 +119,7 @@ describe('normalizeMetadata', () => {
     expect(numberInputStep(definition.fields[1])).toBe('any')
     expect(numberInputStep(definition.fields[2])).toBe('0.001')
     expect(numberInputStep(definition.fields[3])).toBe('1')
+    expect(numberInputStep(definition.fields[4])).toBe('1')
     expect(definition.fields[2]?.showStepper).toBe(true)
     expect(numberInputStep({ type: 'input' })).toBeUndefined()
     expect(numberInputStep({ type: 'decimal' })).toBe('any')

@@ -113,10 +113,14 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
 }
 
 /** 依据字段类型和可配置精度生成明确的数字步进间隔。 */
-export function numberInputStep(field?: Pick<RuntimeField, 'type' | 'precision'>): string | undefined {
+export function numberInputStep(field?: Pick<RuntimeField, 'type' | 'precision' | 'showStepper'>): string | undefined {
   if (!field || !['money', 'quantity', 'decimal'].includes(field.type)) return undefined
   // 金额默认两位小数；数量 / 小数未配置精度时不擅自限制制造计量精度。
-  if (field.precision === undefined) return field.type === 'money' ? '0.01' : 'any'
+  // 明确启用原生 spinner 时，为无精度字段提供有效步长，避免 step="any" 导致步进不可用。
+  if (field.precision === undefined) {
+    if (field.type === 'money') return '0.01'
+    return field.showStepper ? '1' : 'any'
+  }
   return String(10 ** -field.precision)
 }
 

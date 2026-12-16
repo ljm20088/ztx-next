@@ -236,7 +236,7 @@ watch(open, value => {
           type="button"
           aria-label="清除日期"
           :disabled="disabled"
-          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed"
+          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:opacity-[var(--ztx-disabled-opacity)]"
           @click="clearDate"
         >
           <X :size="14" aria-hidden="true" />
