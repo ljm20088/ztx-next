@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput, ZLinkSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
+import { ZAlert, ZButton, ZFormField, ZInput, ZLinkSelect, ZSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
@@ -359,6 +359,12 @@ function childLinkDisplay(tableName: string, row: DocumentData, rowIndex: number
 function detailFieldValue(row: DocumentData, field: RuntimeField) {
   return calculatedFieldValue(field, document, row, definition.value?.fields ?? [])
 }
+function selectOptions(field: RuntimeField) {
+  return [
+    { value: '', label: '请选择' },
+    ...(field.options ?? []).filter(option => option !== '').map(option => ({ value: option, label: option })),
+  ]
+}
 function fieldValue(field: RuntimeField) {
   return calculatedFieldValue(field, document, undefined, definition.value?.fields ?? [])
 }
@@ -408,14 +414,12 @@ onActivated(() => { void load() })
               :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)" :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
               @update:model-value="setFieldValue(field.name, $event)"
               @search="searchLink(field.target, field.name, $event)" @select="setLinkLabel(field.name, $event)" />
-            <select v-else-if="field.type === 'select'" :id="'doc-' + field.name" :required="field.required"
-              :value="String(document[field.name] ?? '')" :disabled="busy || field.readOnly || !editable"
-              class="ztx-native-select"
-              :aria-invalid="!!fieldError(field.name) || undefined" :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
-              @change="setFieldValue(field.name, ($event.target as HTMLSelectElement).value)">
-              <option value="">请选择</option>
-              <option v-for="option in field.options ?? []" :key="option" :value="option">{{ option }}</option>
-            </select>
+            <ZSelect v-else-if="field.type === 'select'" :id="'doc-' + field.name" :name="field.name"
+              :required="field.required" :model-value="String(document[field.name] ?? '')" :options="selectOptions(field)"
+              :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)"
+              :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
+              trigger-class="w-full min-w-0"
+              @update:model-value="setFieldValue(field.name, $event)" />
             <ZInput v-else :id="'doc-' + field.name" :required="field.required" :model-value="String(fieldValue(field) ?? '')"
               :type="field.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(field.type) ? 'number' : 'text'"
               :step="['money', 'quantity', 'decimal'].includes(field.type) ? 'any' : undefined"
@@ -458,15 +462,17 @@ onActivated(() => { void load() })
                         @search="searchLink(child.target, childLinkKey(field.name, Number(rowIndex), child.name), $event)"
                         @select="setLinkLabel(childLinkKey(field.name, Number(rowIndex), child.name), $event)"
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)" />
-                      <select v-else-if="child.type === 'select'" :required="child.required" :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
-                        :value="String(row[child.name] ?? '')" :disabled="busy || child.readOnly || field.readOnly || !editable"
-                        :aria-invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name) || undefined"
+                      <ZSelect v-else-if="child.type === 'select'" :id="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :name="field.name + '[' + rowIndex + '].' + child.name" :required="child.required"
+                        :model-value="String(row[child.name] ?? '')" :options="selectOptions(child)"
+                        :disabled="busy || child.readOnly || field.readOnly || !editable"
+                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        class="ztx-native-select"
-                        @change="setChildValue(field.name, Number(rowIndex), child.name, ($event.target as HTMLSelectElement).value)"
-                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)">
-                        <option value="">请选择</option><option v-for="option in child.options ?? []" :key="option" :value="option">{{ option }}</option>
-                      </select>
+                        :aria-label="(child.label || child.name) + '，第 ' + (Number(rowIndex) + 1) + ' 行'"
+                        trigger-class="w-full min-w-0"
+                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
+                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)" />
                       <ZInput v-else :required="child.required" :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child) ?? '')"
                         :type="child.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(child.type) ? 'number' : 'text'"
