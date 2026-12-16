@@ -410,8 +410,7 @@ onActivated(() => { void load() })
               @search="searchLink(field.target, field.name, $event)" @select="setLinkLabel(field.name, $event)" />
             <select v-else-if="field.type === 'select'" :id="'doc-' + field.name" :required="field.required"
               :value="String(document[field.name] ?? '')" :disabled="busy || field.readOnly || !editable"
-              :class="{ 'border-ztx-danger': !!fieldError(field.name) }"
-              class="h-ztx-control w-full rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body"
+              class="ztx-native-select"
               :aria-invalid="!!fieldError(field.name) || undefined" :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
               @change="setFieldValue(field.name, ($event.target as HTMLSelectElement).value)">
               <option value="">请选择</option>
