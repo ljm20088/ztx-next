@@ -99,4 +99,30 @@ describe('ZDatePicker', () => {
     wrapper.unmount()
   })
 
+  // 场景：用户可直接跳转到指定年份和月份，而不必逐月翻页。
+  it('支持月份和年份快速切换', async () => {
+    // Given 一个打开后定位到 2024 年 2 月的日期控件。
+    const wrapper = mount(ZDatePicker, {
+      attachTo: document.body,
+      props: { modelValue: '2024-02-29', ariaLabel: '采购日期' },
+    })
+    // When 打开日历并展开月份 / 年份选择器。
+    await wrapper.get('button[aria-label="采购日期日历"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('button[aria-label="选择月份和年份"]').trigger('click')
+    expect(document.querySelector('[data-ztx-month-year-picker]')).not.toBeNull()
+    // When 切换到下一年并选择 3 月。
+    document.querySelector<HTMLButtonElement>('button[aria-label="下一年"]')!.click()
+    await flushPromises()
+    const march = [...document.querySelectorAll<HTMLButtonElement>('[data-ztx-month-year-picker] button')]
+      .find(button => button.textContent?.trim() === '3 月')
+    expect(march).toBeDefined()
+    march!.click()
+    await flushPromises()
+    // Then 日历定位到 2025 年 3 月，且保留原日期的日序。
+    expect(document.querySelector('[data-ztx-date-calendar]')?.textContent).toContain('2025 年 3 月')
+    expect(document.querySelector('[data-date="2025-03-29"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
 })
