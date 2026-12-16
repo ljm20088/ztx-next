@@ -109,7 +109,8 @@ describe('ZDatePicker', () => {
     // When 打开日历并展开月份 / 年份选择器。
     await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
     await flushPromises()
-    await wrapper.get('button[aria-label="选择月份和年份"]').trigger('click')
+    document.querySelector<HTMLButtonElement>('[data-ztx-date-calendar] button[aria-label="选择月份和年份"]')!.click()
+    await flushPromises()
     expect(document.querySelector('[data-ztx-month-year-picker]')).not.toBeNull()
     // When 切换到下一年并选择 3 月。
     document.querySelector<HTMLButtonElement>('button[aria-label="下一年"]')!.click()
