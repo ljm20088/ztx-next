@@ -89,14 +89,15 @@ function handleContentKeydown(event: KeyboardEvent) {
       <ChevronDown :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
     </SelectTrigger>
     <input v-if="name && hasEmptyOption" type="hidden" :name="name" :value="model" :disabled="disabled">
-    <SelectPortal>
+    <SelectPortal :force-mount="true">
       <SelectContent
+        :force-mount="true"
         position="popper"
         side="bottom"
         align="start"
         :side-offset="4"
         @keydown="handleContentKeydown"
-        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none data-[state=closed]:hidden"
       >
         <SelectViewport>
           <SelectItem
