@@ -20,6 +20,7 @@ const linkOptions = reactive<Record<string, ZLinkOption[]>>({})
 const linkLabels = reactive<Record<string, string>>({})
 const linkLoading = reactive<Record<string, boolean>>({})
 const fieldErrors = reactive<Record<string, string>>({})
+const invalidDateFields = reactive<Record<string, boolean>>({})
 const busy = ref(false)
 const writePending = ref(false)
 const error = ref('')
@@ -184,6 +185,13 @@ async function load() {
   }
 }
 
+function setDateValidation(path: string, invalid: boolean) {
+  if (invalid) invalidDateFields[path] = true
+  else {
+    delete invalidDateFields[path]
+    clearFieldError(path)
+  }
+}
 function clearFieldError(path: string) {
   delete fieldErrors[path]
   error.value = ''
@@ -316,6 +324,12 @@ async function save() {
   message.value = ''
   conflict.value = false
   Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  const invalidDatePaths = Object.keys(invalidDateFields)
+  if (invalidDatePaths.length) {
+    for (const path of invalidDatePaths) fieldErrors[path] = '请输入有效日期（YYYY-MM-DD）'
+    error.value = '请先修正日期字段后再保存。'
+    return
+  }
   try {
     const payload = preparePayload()
     const saved: DocumentRecord = identity.id
@@ -432,6 +446,7 @@ onActivated(() => { void load() })
               :aria-label="field.label || field.name"
               :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
               @update:model-value="setFieldValue(field.name, $event)"
+              @validation-change="setDateValidation(field.name, $event)"
             />
             <ZInput
               v-else
@@ -494,6 +509,7 @@ onActivated(() => { void load() })
                         :aria-label="child.label || child.name"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
+                        @validation-change="setDateValidation(field.name + '[' + rowIndex + '].' + child.name, $event)"
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
                       />
                       <ZDatePicker
