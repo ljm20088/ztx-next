@@ -93,7 +93,10 @@ describe('ZSelect', () => {
     expect(trigger.text()).toContain('全部字段')
     await trigger.trigger('click')
     await flushPromises()
-    await wrapper.get('[role="option"][data-value="supplier"]').trigger('click')
+    const options = wrapper.findAll('[role="option"]')
+    const supplierOption = options.find(option => option.text().includes('供应商'))
+    expect(supplierOption).toBeDefined()
+    await supplierOption!.trigger('click')
     await flushPromises()
 
     // Then 对外 v-model 仍输出原始业务值。
@@ -102,7 +105,9 @@ describe('ZSelect', () => {
     // When 再次选择空值项。
     await trigger.trigger('click')
     await flushPromises()
-    await wrapper.get('[role="option"]').trigger('click')
+    const emptyOption = wrapper.findAll('[role="option"]').find(option => option.text().includes('全部字段'))
+    expect(emptyOption).toBeDefined()
+    await emptyOption!.trigger('click')
     await flushPromises()
 
     // Then 组件将内部哨兵值还原为空字符串。
