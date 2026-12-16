@@ -144,6 +144,16 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(saved?.version).toBe(2)
   expect(saved?.order_date).toBe('2026-12-02')
 
+  // Given 已保存的采购订单，When 日期字段输入日历中不存在的日期并尝试保存。
+  const versionBeforeInvalidDate = saved?.version
+  await page.getByLabel('采购日期', { exact: true }).fill('2026-02-30')
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
+  // Then 表单显示 ZTX 字段错误并阻止请求，服务端版本和值均不得被旧模型值覆盖。
+  await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
+  await expect(page.getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
+  expect(saved?.version).toBe(versionBeforeInvalidDate)
+  expect(saved?.order_date).toBe('2026-12-02')
+
   // Given：采购订单已保存，列表接口返回普通 accessor 字段。
   // When：用户返回采购订单列表。
   await page.goto('/developer/lists/purchase_order')
