@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ZButton, ZDatePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
+import { ZButton, ZDatePicker, ZDateRangePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRange, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
 import { numberInputStep, type RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
@@ -14,6 +14,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: FilterGroup] }>()
 const isRoot = computed(() => props.depth === 0)
 const advancedOpen = ref(false)
+const customRangeOpen = ref<Record<number, boolean>>({})
+const customRanges = ref<Record<number, DateRange>>({})
 const linkOptions = ref<Record<number, ZLinkOption[]>>({})
 const linkLabels = ref<Record<number, string>>({})
 const linkLoading = ref<Record<number, boolean>>({})
@@ -100,6 +102,24 @@ function applyDatePreset(index: number, preset: DateRangePreset) {
       { type: 'condition', field: current.field, operator: 'lte', value: range.end },
     ],
   })
+}
+function updateCustomRange(index: number, range: DateRange) {
+  customRanges.value = { ...customRanges.value, [index]: range }
+}
+function applyCustomRange(index: number) {
+  const current = props.modelValue.children[index]
+  const range = customRanges.value[index]
+  if (current?.type !== 'condition' || fieldFor(current)?.type !== 'date' || !range?.start || !range?.end) return
+  // Given 用户输入自定义日期区间，When 应用区间，Then 仍保存为同字段嵌套 AND 闭区间。
+  updateNode(index, {
+    type: 'group',
+    logic: 'and',
+    children: [
+      { type: 'condition', field: current.field, operator: 'gte', value: range.start },
+      { type: 'condition', field: current.field, operator: 'lte', value: range.end },
+    ],
+  })
+  customRangeOpen.value = { ...customRangeOpen.value, [index]: false }
 }
 function updateValue(index: number, value: string) {
   linkRequestGeneration[index] = (linkRequestGeneration[index] ?? 0) + 1
@@ -203,6 +223,24 @@ watch(
               placeholder="YYYY-MM-DD"
               @update:modelValue="updateValue(index, $event)"
             />
+            <ZButton
+              variant="ghost"
+              size="sm"
+              :aria-expanded="customRangeOpen[index] ?? false"
+              @click="customRangeOpen = { ...customRangeOpen, [index]: !(customRangeOpen[index] ?? false) }"
+            >自定义区间</ZButton>
+          </div>
+          <div v-if="fieldFor(node)?.type === 'date' && customRangeOpen[index]" class="flex min-w-0 flex-wrap items-center gap-2">
+            <ZDateRangePicker
+              :model-value="customRanges[index] ?? { start: '', end: '' }"
+              class="min-w-0 flex-1"
+              @update:modelValue="updateCustomRange(index, $event)"
+            />
+            <ZButton
+              size="sm"
+              :disabled="!(customRanges[index]?.start && customRanges[index]?.end)"
+              @click="applyCustomRange(index)"
+            >应用区间</ZButton>
           </div>
           <ZInput
             v-else
