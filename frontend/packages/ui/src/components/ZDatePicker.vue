@@ -42,6 +42,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   valueChange: [value: string]
+  validationChange: [invalid: boolean]
   enter: []
 }>()
 
@@ -59,6 +60,7 @@ const monthLabel = computed(() => {
   return `${year} 年 ${Number(month)} 月`
 })
 const effectiveInvalid = computed(() => props.invalid || draftInvalid.value)
+watch(draftInvalid, invalid => emit('validationChange', invalid))
 
 function isOutOfRange(value: string): boolean {
   return (!!props.min && value < props.min) || (!!props.max && value > props.max)
