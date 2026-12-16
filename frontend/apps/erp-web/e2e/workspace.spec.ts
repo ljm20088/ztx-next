@@ -553,6 +553,8 @@ test('工作区内容区按统一字号令牌呈现层级', async ({ page }) => 
     }
     return {
       bodyToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-body').trim(),
+      kpiToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-kpi').trim(),
+      kpiValue: measure('[data-testid="workspace-kpi-value"]').fontSize,
       captionToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-caption').trim(),
       sectionToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-section-title').trim(),
       pageToken: getComputedStyle(document.documentElement).getPropertyValue('--ztx-font-size-page-title').trim(),
@@ -564,6 +566,8 @@ test('工作区内容区按统一字号令牌呈现层级', async ({ page }) => 
   })
   expect(contentTypography).toEqual({
     bodyToken: '13px',
+    kpiToken: '20px',
+    kpiValue: '20px',
     captionToken: '12px',
     sectionToken: '16px',
     pageToken: '22px',
@@ -620,8 +624,9 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
+      { name: 'status', label: '状态', type: 'Select', options: ['Draft', 'Submitted'] },
     ],
-    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date'] }] } },
+    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }] } },
   }
   const original = {
     id: documentId,
@@ -642,6 +647,19 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   }))
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
+  const statusSelect = page.locator('#doc-status')
+  await expect(statusSelect).toHaveValue('Draft')
+  await expect(statusSelect).toHaveClass(/ztx-native-select/)
+  const statusSelectStyle = await statusSelect.evaluate(element => ({
+    height: getComputedStyle(element).height,
+    fontSize: getComputedStyle(element).fontSize,
+    borderRadius: getComputedStyle(element).borderRadius,
+  }))
+  expect(statusSelectStyle).toEqual({
+    height: await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches ? '40px' : '32px'),
+    fontSize: '13px',
+    borderRadius: '4px',
+  })
 
   // When 修改单据后尝试切换到工作台，并在统一确认对话框中选择继续编辑
   await page.locator('#doc-supplier').fill('SUP-EDITED')
@@ -769,4 +787,37 @@ test('本地 Inter 字体真实加载且工作台数字使用等宽数字对齐'
   expect(typography.metricNumeric).toContain('tabular-nums')
   expect(typography.amountNumeric).toContain('tabular-nums')
   expect(typography.amountAlign).toBe('right')
+})
+
+
+test('工作区标签激活态克制且导航入口悬停过渡一致', async ({ page }) => {
+  // Given 用户进入工作区并查看当前活动标签。
+  await page.goto('/workspace')
+  const activeTab = page.locator('.workspace-tab.is-active')
+  await expect(activeTab).toBeVisible()
+
+  // When 检查激活标签的边框与字体样式。
+  const tabStyle = await activeTab.evaluate(element => ({
+    bottomWidth: getComputedStyle(element).borderBottomWidth,
+    leftWidth: getComputedStyle(element).borderLeftWidth,
+    rightWidth: getComputedStyle(element).borderRightWidth,
+    fontWeight: getComputedStyle(element).fontWeight,
+  }))
+  // Then 仅保留底部强调线，不再叠加左右边框与过重字重。
+  expect(tabStyle).toEqual({ bottomWidth: '2px', leftWidth: '0px', rightWidth: '0px', fontWeight: '500' })
+
+  // When 展开三级菜单并比较一级入口与三级入口的 hover 过渡。
+  await page.getByRole('button', { name: '管理中心', exact: true }).click()
+  const category = page.getByRole('button', { name: '低代码开发', exact: true })
+  if (await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)) await category.click()
+  else await category.hover()
+  const feature = page.locator('.feature-flyout .feature-entry').first()
+  await expect(feature).toBeVisible()
+  const transitions = await Promise.all([
+    page.locator('.module-entry').first().evaluate(element => getComputedStyle(element).transitionProperty),
+    feature.evaluate(element => getComputedStyle(element).transitionProperty),
+  ])
+  // Then 两类导航入口均提供颜色过渡，避免只有模块入口具有 hover 动效。
+  expect(transitions[0]).toContain('color')
+  expect(transitions[1]).toContain('color')
 })
