@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
+import { ZAlert, ZBrandMark, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
 import { requestJson, formatApiError } from '../../shared/api'
 
 const route = useRoute()
@@ -61,9 +61,9 @@ async function submit() {
 
 <template>
   <main class="grid min-h-screen place-items-center bg-ztx-page px-4 py-8">
-    <section class="w-full max-w-[440px] rounded-[9px] border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)]">
+    <section class="w-full max-w-[440px] rounded-ztx-lg border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)]">
       <div class="mb-7 flex items-center gap-3">
-        <span class="grid size-[38px] shrink-0 place-items-center rounded-ztx-md bg-ztx-primary text-ztx-brand font-ztx-extrabold text-white">Z</span>
+        <ZBrandMark size="lg" />
         <div class="min-w-0">
           <strong class="block text-ztx-section-title tracking-ztx-brand">ZTX</strong>
           <span class="mt-0.5 block text-ztx-caption text-ztx-muted">平台管理控制台</span>
@@ -73,7 +73,7 @@ async function submit() {
       <div data-testid="platform-auth-heading" class="mb-6">
         <h1 class="my-2 text-ztx-page-title text-ztx-text">{{ mode === 'login' ? '平台管理员登录' : '创建平台管理员' }}</h1>
       </div>
-      <form v-if="mode === 'login' || canInitialize" data-testid="platform-auth-form" class="flex flex-col gap-[15px]" @submit.prevent="submit">
+      <form v-if="mode === 'login' || canInitialize" data-testid="platform-auth-form" class="flex flex-col gap-4" @submit.prevent="submit">
         <ZFormField orientation="vertical" label="用户名" field-id="platform-username" required>
           <ZInput id="platform-username" v-model="username" autocomplete="username" required minlength="3" maxlength="80" placeholder="请输入平台管理员用户名" />
         </ZFormField>
