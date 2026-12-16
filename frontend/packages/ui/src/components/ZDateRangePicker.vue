@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ZDatePicker from './ZDatePicker.vue'
 import { isIsoDate, type DateRange } from '../date'
 
@@ -20,12 +20,15 @@ const emit = defineEmits<{
   'update:modelValue': [value: DateRange]
   valueChange: [value: DateRange]
 }>()
-const start = computed(() => props.modelValue.start ?? '')
-const end = computed(() => props.modelValue.end ?? '')
+const draft = ref<DateRange>({ start: props.modelValue.start ?? '', end: props.modelValue.end ?? '' })
+const start = computed(() => draft.value.start)
+const end = computed(() => draft.value.end)
+watch(() => props.modelValue, value => { draft.value = { start: value.start ?? '', end: value.end ?? '' } }, { deep: true })
 const rangeInvalid = computed(() => props.invalid || (!!start.value && !!end.value && start.value > end.value))
 function update(which: 'start' | 'end', value: string) {
-  const next = { start: start.value, end: end.value, [which]: value }
+  const next = { ...draft.value, [which]: value }
   if (next.start && next.end && (!isIsoDate(next.start) || !isIsoDate(next.end) || next.start > next.end)) return
+  draft.value = next
   emit('update:modelValue', next)
   emit('valueChange', next)
 }
