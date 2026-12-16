@@ -124,7 +124,7 @@ const recentItems = [
     <div class="grid grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)] gap-3 max-[900px]:grid-cols-1">
       <section data-testid="quick-panel" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-3 flex items-center justify-between"><h2 data-testid="section-title" class="m-0 text-ztx-section-title font-bold">常用功能</h2></div>
-        <div class="grid grid-cols-2 gap-2 max-[720px]:grid-cols-1">
+        <div class="grid grid-cols-2 gap-2">
           <button v-for="item in quickLinks" :key="item.path" class="grid min-h-[72px] grid-cols-[34px_minmax(0,1fr)_14px] grid-rows-[1fr_auto] items-center gap-x-2.5 rounded-[6px] border border-ztx-border bg-ztx-surface-raised p-2.5 text-left hover:border-ztx-border-hover hover:bg-ztx-surface-hover-warm" @click="router.push(item.path)">
             <span class="row-span-1 grid size-8 place-items-center rounded-ztx-md bg-ztx-surface-warm text-ztx-primary"><component :is="item.icon" :size="18" /></span>
             <span class="flex min-w-0 flex-col gap-1"><strong data-testid="quick-link-title" class="text-ztx-body font-semibold">{{ item.title }}</strong><small data-testid="quick-link-description" class="truncate text-ztx-caption text-ztx-muted">{{ item.description }}</small></span>

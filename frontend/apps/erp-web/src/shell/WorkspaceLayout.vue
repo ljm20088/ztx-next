@@ -269,7 +269,7 @@ onBeforeUnmount(()=>{
       <aside
         ref="navRoot"
         class="ztx-sidebar relative z-20 flex h-full min-h-0 w-ztx-sidebar shrink-0 flex-col border-r border-ztx-border bg-ztx-surface transition-[width,flex-basis] duration-200"
-        :class="{ 'is-collapsed': navCollapsed, 'has-collapsed-menu': collapsedMenuOpen, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed': navCollapsed, 'max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }"
+        :class="{ 'is-collapsed': navCollapsed, 'has-collapsed-menu': collapsedMenuOpen, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed': navCollapsed }"
         aria-label="一级菜单"
         @pointerenter="clearCloseTimer"
         @pointerleave="onMenuPointerLeave"

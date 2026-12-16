@@ -67,7 +67,7 @@ test('工作区使用本地 Inter 字体资源并保留系统中文回退', asyn
 
 test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page }, testInfo) => {
   // Given 该用例在触屏指针环境运行，模拟 Pad / 触屏控件热区策略
-  test.skip(testInfo.project.name !== 'mobile-chrome', '桌面鼠标指针保留紧凑控件尺寸')
+  test.skip(!testInfo.project.name.startsWith('pad-'), '桌面鼠标指针保留紧凑控件尺寸')
   await page.goto('/workspace')
 
   // When 读取触屏设备的设计 Token 与顶部图标按钮尺寸
@@ -228,29 +228,11 @@ test('工作区首屏与页面截图', async ({ page }, testInfo) => {
   expect(Math.abs(headerLayout.brandBottom - headerLayout.sidebarTop)).toBeLessThan(1)
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/workspace-desktop.png', fullPage: true })
 
-  // And 窄屏下品牌区仍与导航区同宽对齐，收起侧栏后保留可用的内容宽度
-  await page.setViewportSize({ width: 390, height: 844 })
-  const mobileLayout = await page.evaluate(() => ({
-    headerHeight: document.querySelector('.workspace-header')!.getBoundingClientRect().height,
-    brandWidth: document.querySelector('.workspace-header .brand-lockup')!.getBoundingClientRect().width,
-    sidebarWidth: document.querySelector('.ztx-sidebar')!.getBoundingClientRect().width,
-  }))
-  expect(mobileLayout.headerHeight).toBe(44)
-  expect(mobileLayout.brandWidth).toBe(mobileLayout.sidebarWidth)
-  await page.getByRole('button', { name: '折叠导航栏' }).click()
-  await expect(page.getByRole('button', { name: '展开导航栏' })).toBeVisible()
-  await expect.poll(async () => page.evaluate(() => Math.abs(
-    document.querySelector('.workspace-header .brand-lockup')!.getBoundingClientRect().width -
-    document.querySelector('.ztx-sidebar')!.getBoundingClientRect().width
-  ))).toBeLessThan(1)
-  await expect.poll(async () => page.getByTestId('workspace-hero-copy').evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThan(160)
-  await page.evaluate(() => window.scrollTo(0, 0))
-  if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/workspace-mobile.png', fullPage: true })
 })
 
 test('一级点击、二级悬停后指针可移入三级浮层', async ({ page }, testInfo) => {
   // Given 该场景验证桌面端 hover；触屏端由点击交互用例覆盖
-  test.skip(testInfo.project.name === 'mobile-chrome', '触屏端不依赖 hover，使用点击交互')
+  test.skip(testInfo.project.name.startsWith('pad-'), 'Pad 触控端不依赖 hover，使用点击交互')
 
   // Given 用户位于工作台，并为新接入的元数据设计器提供空定义列表
   await page.route('**/api/v1/tenant/metadata/doctypes', route => route.fulfill({
@@ -313,9 +295,9 @@ test('键盘方向键可以展开三级菜单并移动焦点', async ({ page }) 
   await expect(page.getByRole('menuitem', { name: /DocType 管理/ })).toBeFocused()
 })
 
-test('触屏尺寸下可点击展开三级菜单', async ({ page }) => {
-  // Given 用户使用触屏尺寸
-  await page.setViewportSize({ width: 390, height: 844 })
+test('Pad 竖屏下可点击展开三级菜单', async ({ page }) => {
+  // Given 用户使用 Pad 竖屏视口与触控输入
+  await page.setViewportSize({ width: 768, height: 1024 })
   await page.goto('/workspace')
 
   // When 点击一级与二级菜单
@@ -382,7 +364,7 @@ test('左侧导航可整体折叠、展开并记住状态', async ({ page }) => 
 
 test('折叠导航下悬停菜单跟随一级图标，鼠标离开后关闭', async ({ page }, testInfo) => {
   // Given 桌面端用户已折叠导航栏
-  test.skip(testInfo.project.name === 'mobile-chrome', '触屏端使用点击展开，不验证悬停行为')
+  test.skip(testInfo.project.name.startsWith('pad-'), 'Pad 触控端使用点击展开，不验证悬停行为')
   await page.goto('/workspace')
   await page.getByRole('button', { name: '折叠导航栏' }).click()
 
