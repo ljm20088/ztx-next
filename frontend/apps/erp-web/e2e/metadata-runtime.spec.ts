@@ -24,6 +24,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
         { name: 'unit', label: '单位', type: 'Link', target: 'Unit' },
         { name: 'unit_price', label: '单价', type: 'Money', required: true },
         { name: 'amount', label: '金额', type: 'Money', readOnly: true, calculation: { operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 } },
+        { name: 'required_date', label: '要求到货日期', type: 'Date' },
       ],
     }],
     views: {
@@ -131,6 +132,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await detailInputs.nth(2).fill('EA')
   await page.getByRole('option', { name: 'EA' }).click()
   await detailInputs.nth(3).fill('12.5')
+  await page.locator('tbody').getByLabel('要求到货日期', { exact: true }).fill('2026-12-05')
 
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
@@ -143,6 +145,16 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   expect(saved?.version).toBe(2)
   expect(saved?.order_date).toBe('2026-12-02')
+  expect((saved?.items as Record<string, unknown>[])[0].required_date).toBe('2026-12-05')
+
+  // Given 已保存的采购订单，When 明细日期输入日历中不存在的日期并尝试保存。
+  const versionBeforeInvalidChildDate = saved?.version
+  await page.locator('tbody').getByLabel('要求到货日期', { exact: true }).fill('2026-02-30')
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
+  await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
+  await expect(page.getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
+  expect(saved?.version).toBe(versionBeforeInvalidChildDate)
+  expect((saved?.items as Record<string, unknown>[])[0].required_date).toBe('2026-12-05')
 
   // Given 已保存的采购订单，When 日期字段输入日历中不存在的日期并尝试保存。
   const versionBeforeInvalidDate = saved?.version
