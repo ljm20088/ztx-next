@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   SelectContent,
   SelectItem,
@@ -50,19 +50,31 @@ const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
 const triggerElement = ref<HTMLElement | null>(null)
+function syncTriggerAccessibility() {
+  const element = triggerElement.value
+  if (!element) return
+  if (props.required) element.setAttribute('aria-required', 'true')
+  else element.removeAttribute('aria-required')
+  if (props.invalid) element.setAttribute('aria-invalid', 'true')
+  else element.removeAttribute('aria-invalid')
+  if (props.ariaDescribedby) element.setAttribute('aria-describedby', props.ariaDescribedby)
+  else element.removeAttribute('aria-describedby')
+}
 function setTriggerElement(instance: unknown) {
   if (typeof HTMLElement === 'undefined') return
-  if (instance instanceof HTMLElement) {
-    triggerElement.value = instance
-    return
+  let element: HTMLElement | null = null
+  if (instance instanceof HTMLElement) element = instance
+  else if (instance && typeof instance === 'object' && '$el' in instance) {
+    const root = (instance as { $el?: unknown }).$el
+    if (root instanceof HTMLElement) element = root
   }
-  if (instance && typeof instance === 'object' && '$el' in instance) {
-    const element = (instance as { $el?: unknown }).$el
-    triggerElement.value = element instanceof HTMLElement ? element : null
-    return
-  }
-  triggerElement.value = null
+  triggerElement.value = element
+  void nextTick(syncTriggerAccessibility)
 }
+watch(
+  () => [props.required, props.invalid, props.ariaDescribedby] as const,
+  () => { void nextTick(syncTriggerAccessibility) },
+)
 const triggerStyle = computed(() => {
   const classes = props.triggerClass?.split(' ') ?? []
   return classes.includes('w-full') || classes.includes('!w-full')
@@ -72,7 +84,10 @@ const triggerStyle = computed(() => {
 function handleContentKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     // Escape 关闭 Popover 后，焦点必须回到真实的 SelectTrigger。
-    void nextTick(() => triggerElement.value?.focus())
+    void nextTick(() => {
+      const focus = triggerElement.value?.focus
+      if (typeof focus === 'function') focus.call(triggerElement.value)
+    })
     return
   }
   if (event.key !== 'Home' && event.key !== 'End') return
@@ -87,7 +102,7 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <SelectRoot v-model="selectModel" :disabled="disabled" :required="required" :loop="true">
+  <SelectRoot v-model="selectModel" :disabled="disabled" :required="false" :loop="true">
     <SelectTrigger
       :ref="setTriggerElement"
       v-bind="$attrs"
