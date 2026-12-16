@@ -16,9 +16,9 @@ const pendingItems = [
   { title: '库存盘点待执行', count: 3, tone: 'bg-ztx-success' },
 ]
 const businessRecords = [
-  { type: '采购订单', code: 'PO20261110001', date: '11-10', partner: '上海XX公司', amount: '128,000.00', status: '已审核', tone: 'bg-ztx-success-soft text-ztx-success-text' },
-  { type: '销售订单', code: 'SO20261110001', date: '11-10', partner: '深圳XX公司', amount: '96,000.00', status: '待审核', tone: 'bg-ztx-status-soft text-ztx-status-muted' },
-  { type: '入库单', code: 'IC20261110001', date: '11-10', partner: '华东仓库', amount: '64,800.00', status: '已审核', tone: 'bg-ztx-success-soft text-ztx-success-text' },
+  { type: '采购订单', code: 'PO20261110001', date: '2026-11-10', partner: '上海XX公司', amount: '128,000.00', status: '已审核', tone: 'bg-ztx-success-soft text-ztx-success-text' },
+  { type: '销售订单', code: 'SO20261110001', date: '2026-11-10', partner: '深圳XX公司', amount: '96,000.00', status: '待审核', tone: 'bg-ztx-status-soft text-ztx-status-muted' },
+  { type: '入库单', code: 'IC20261110001', date: '2026-11-10', partner: '华东仓库', amount: '64,800.00', status: '已审核', tone: 'bg-ztx-success-soft text-ztx-success-text' },
 ]
 const quickLinks = [
   { title: '租户管理', description: '管理租户开通与运行状态', icon: ZShieldCheck, path: '/platform/tenants', group: '平台管理' },

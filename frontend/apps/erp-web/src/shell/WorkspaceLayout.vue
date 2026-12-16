@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZBell, ZChevronRight, ZBrandMark, ZMaximize2, ZUserRound, ZX, ZIconButton } from '@ztx/ui'
+import { ZBell, ZChevronRight, ZBrandMark, ZMaximize2, ZUserRound, ZX, ZIconButton, ZTooltip } from '@ztx/ui'
 import { menuModules, platformMenuModules, findFeature } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
 import { confirmAction } from '../shared/overlays'
@@ -217,15 +217,17 @@ onBeforeUnmount(()=>{
           :key="tab.path"
           class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-44 flex-none items-stretch"
         >
-          <button
-            class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted border-b-2 border-b-transparent transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text"
-            :class="{ 'is-active': workspace.activePath === tab.path, 'border-b-ztx-primary font-medium text-ztx-primary-strong': workspace.activePath === tab.path }"
-            :aria-current="workspace.activePath === tab.path ? 'page' : undefined"
-            @click="activateTab(tab.path)"
-          >
-            <span class="min-w-0 truncate" :title="tab.title">{{ tab.title }}</span>
-            <span v-if="tab.dirty" class="inline-block size-1.5 shrink-0 rounded-full bg-ztx-warning" aria-label="未保存修改" />
-          </button>
+          <ZTooltip :text="tab.title">
+            <button
+              class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted border-b-2 border-b-transparent transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text"
+              :class="{ 'is-active': workspace.activePath === tab.path, 'border-b-ztx-primary font-medium text-ztx-primary-strong': workspace.activePath === tab.path }"
+              :aria-current="workspace.activePath === tab.path ? 'page' : undefined"
+              @click="activateTab(tab.path)"
+            >
+              <span class="min-w-0 truncate">{{ tab.title }}</span>
+              <span v-if="tab.dirty" class="inline-block size-1.5 shrink-0 rounded-full bg-ztx-warning" aria-label="未保存修改" />
+            </button>
+          </ZTooltip>
           <button
             v-if="tab.closable"
             type="button"
@@ -274,25 +276,26 @@ onBeforeUnmount(()=>{
       >
         <nav class="sidebar-navigation min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-3" aria-label="一级菜单">
           <div v-for="module in activeMenuModules" :key="module.id" class="module-group mb-[3px] flex flex-col" @pointerleave="navCollapsed && onMenuPointerLeave($event)">
-            <button
-              class="module-entry flex min-h-11 transition-colors w-full items-center justify-start gap-3 rounded-ztx-md px-3 text-ztx-section-title text-ztx-text hover:bg-ztx-surface-soft"
-              :aria-label="module.label"
-              :title="navCollapsed ? module.label : undefined"
-              :class="{ 'is-active': activeModuleId === module.id, 'bg-ztx-surface-warm font-semibold text-ztx-primary-strong': activeModuleId === module.id, '!min-h-[46px] justify-center px-0': navCollapsed }"
-              :ref="element => setModuleButton(module.id, element as HTMLButtonElement | null)"
-              :aria-expanded="navCollapsed ? activeModuleId === module.id && collapsedMenuOpen : activeModuleId === module.id"
-              @pointerenter="onModulePointerEnter(module.id)"
-              @click="onModuleClick(module.id, $event)"
-            >
-              <component :is="module.icon" :size="19" :stroke-width="1.8" />
-              <span :class="{ hidden: navCollapsed }">{{ module.label }}</span>
-              <ZChevronRight
-                v-if="!navCollapsed"
-                class="module-chevron text-ztx-muted transition-transform duration-150"
-                :class="{ 'is-expanded rotate-90': activeModuleId === module.id }"
-                :size="15"
-              />
-            </button>
+            <ZTooltip :text="module.label" :disabled="!navCollapsed">
+              <button
+                class="module-entry flex min-h-11 transition-colors w-full items-center justify-start gap-3 rounded-ztx-md px-3 text-ztx-section-title text-ztx-text hover:bg-ztx-surface-soft"
+                :aria-label="module.label"
+                :class="{ 'is-active': activeModuleId === module.id, 'bg-ztx-surface-warm font-semibold text-ztx-primary-strong': activeModuleId === module.id, '!min-h-[46px] justify-center px-0': navCollapsed }"
+                :ref="element => setModuleButton(module.id, element as HTMLButtonElement | null)"
+                :aria-expanded="navCollapsed ? activeModuleId === module.id && collapsedMenuOpen : activeModuleId === module.id"
+                @pointerenter="onModulePointerEnter(module.id)"
+                @click="onModuleClick(module.id, $event)"
+              >
+                <component :is="module.icon" :size="19" :stroke-width="1.8" />
+                <span :class="{ hidden: navCollapsed }">{{ module.label }}</span>
+                <ZChevronRight
+                  v-if="!navCollapsed"
+                  class="module-chevron text-ztx-muted transition-transform duration-150"
+                  :class="{ 'is-expanded rotate-90': activeModuleId === module.id }"
+                  :size="15"
+                />
+              </button>
+            </ZTooltip>
             <div
               v-if="activeModuleId === module.id && !navCollapsed"
               class="inline-category-list flex flex-col gap-px pb-1.5 pl-[38px] pt-[3px]"

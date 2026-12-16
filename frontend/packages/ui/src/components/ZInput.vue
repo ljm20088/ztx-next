@@ -3,10 +3,12 @@ withDefaults(defineProps<{
   modelValue?: string
   type?: string
   invalid?: boolean
+  showStepper?: boolean
 }>(), {
   modelValue: '',
   type: 'text',
   invalid: false,
+  showStepper: false,
 })
 
 const emit = defineEmits<{
@@ -36,8 +38,13 @@ defineOptions({ inheritAttrs: false })
 <template>
   <input
     v-bind="$attrs"
-    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-55"
-    :class="[invalid ? 'border-ztx-danger focus:border-ztx-danger' : 'border-ztx-border-strong', { 'tabular-nums': type === 'date' || type === 'number' } ]"
+    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-[var(--ztx-disabled-opacity)]"
+    :class="[
+      invalid ? 'border-ztx-danger focus:border-ztx-danger' : 'border-ztx-border-strong',
+      { 'tabular-nums': type === 'date' || type === 'number' },
+      type === 'number' ? 'ztx-input-number' : '',
+    ]"
+    :data-show-stepper="showStepper ? 'true' : undefined"
     :type="type"
     :value="modelValue"
     :aria-invalid="invalid || undefined"

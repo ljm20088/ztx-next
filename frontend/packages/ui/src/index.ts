@@ -4,6 +4,18 @@ export { default as ZPopover } from './components/ZPopover.vue'
 export { default as ZDropdownMenu } from './components/ZDropdownMenu.vue'
 export { default as ZSelect } from './components/ZSelect.vue'
 export type { ZSelectOption } from './components/ZSelect.vue'
+export { default as ZDatePicker } from './components/ZDatePicker.vue'
+export {
+  addIsoDateDays,
+  addIsoDateMonths,
+  formatDateValue,
+  getCalendarDates,
+  getDateRangeForPreset,
+  getLocalTodayIsoDate,
+  isIsoDate,
+  parseIsoDate,
+} from './date'
+export type { DateRange, DateRangePreset, IsoDateParts } from './date'
 export { default as ZButton } from './components/ZButton.vue'
 export { default as ZInput } from './components/ZInput.vue'
 export { default as ZPasswordInput } from './components/ZPasswordInput.vue'

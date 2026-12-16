@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
+import ZTooltip from './ZTooltip.vue'
 import {
   FlexRender,
   functionalUpdate,
@@ -216,7 +217,8 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 aria-label="选择当前页全部行"
                 :checked="table.getIsAllPageRowsSelected()"
                 :aria-checked="table.getIsSomePageRowsSelected() ? 'mixed' : table.getIsAllPageRowsSelected()"
-                class="size-4 cursor-pointer accent-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface"
+                :indeterminate="table.getIsSomePageRowsSelected()"
+                class="ztx-checkbox-input"
                 @change="togglePage"
               >
             </th>
@@ -279,7 +281,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 type="checkbox"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
                 :checked="row.getIsSelected()"
-                class="size-4 cursor-pointer accent-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface"
+                class="ztx-checkbox-input"
                 @change="toggleRow(row.id, $event)"
               >
             </td>
@@ -290,8 +292,17 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :class="['px-3 py-1.5', columnAlignmentClass(cell.column.columnDef.meta)]"
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
-              <div class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }"
-                :title="longTextTitle(cell.getValue())">
+              <ZTooltip v-if="longTextTitle(cell.getValue())" :text="longTextTitle(cell.getValue())!">
+                <div :tabindex="cell.column.columnDef.cell ? undefined : 0" class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
+                  <FlexRender
+                    v-if="cell.column.columnDef.cell"
+                    :render="cell.column.columnDef.cell"
+                    :props="cell.getContext()"
+                  />
+                  <span v-else>{{ cell.renderValue() }}</span>
+                </div>
+              </ZTooltip>
+              <div v-else class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
                 <FlexRender
                   v-if="cell.column.columnDef.cell"
                   :render="cell.column.columnDef.cell"

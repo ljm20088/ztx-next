@@ -3,9 +3,11 @@ withDefaults(defineProps<{
   value: string
   name?: string
   disabled?: boolean
+  invalid?: boolean
   ariaLabel?: string
 }>(), {
   disabled: false,
+  invalid: false,
 })
 const model = defineModel<string>({ default: '' })
 </script>
@@ -18,6 +20,7 @@ const model = defineModel<string>({ default: '' })
       :value="value"
       :checked="model === value"
       :aria-label="ariaLabel"
+      :aria-invalid="invalid || undefined"
       :disabled="disabled"
       class="h-4 w-4 shrink-0 cursor-pointer accent-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface disabled:cursor-not-allowed"
       @change="model = value"

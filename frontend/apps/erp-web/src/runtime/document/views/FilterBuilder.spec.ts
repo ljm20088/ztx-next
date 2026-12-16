@@ -113,4 +113,46 @@ describe('FilterBuilder', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('id=supplier-1')
   })
 
+  // 场景：日期快捷范围必须保留为同一字段的嵌套 AND 闭区间，而不是展平到根组。
+  it('将本周快捷日期转换为嵌套 gte / lte 条件', async () => {
+    // Given 一个采购日期条件。
+    const wrapper = mount(FilterBuilder, {
+      attachTo: document.body,
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'and',
+          children: [{ type: 'condition', field: 'order_date', operator: 'eq', value: '' }],
+        },
+        fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
+      },
+    })
+    // When 打开日期快捷范围并选择本周。
+    await wrapper.get('[aria-label="日期快捷范围"]').trigger('click')
+    await flushPromises()
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(element => element.textContent?.includes('本周'))
+    expect(option).toBeDefined()
+    option?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    option?.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+    option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    // Then 根组保持 AND，日期区间仍作为一个子 AND 组，字段和值均可追溯。
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
+    expect(emitted.logic).toBe('and')
+    expect(emitted.children).toHaveLength(1)
+    expect(emitted.children[0]).toMatchObject({
+      type: 'group',
+      logic: 'and',
+      children: [
+        { type: 'condition', field: 'order_date', operator: 'gte' },
+        { type: 'condition', field: 'order_date', operator: 'lte' },
+      ],
+    })
+    const range = emitted.children[0] as FilterGroup
+    expect(range.children[0]).toMatchObject({ value: expect.stringMatching(/^\\d{4}-\\d{2}-\\d{2}$/) })
+    expect(range.children[1]).toMatchObject({ value: expect.stringMatching(/^\\d{4}-\\d{2}-\\d{2}$/) })
+    wrapper.unmount()
+  })
+
 })

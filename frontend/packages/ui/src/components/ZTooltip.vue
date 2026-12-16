@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { TooltipArrow, TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTrigger } from 'reka-ui'
-defineProps<{ text: string }>()
+withDefaults(defineProps<{ text: string; disabled?: boolean }>(), { disabled: false })
 </script>
 
 <template>
   <TooltipProvider :delay-duration="350">
-    <TooltipRoot>
+    <TooltipRoot :disabled="disabled">
       <TooltipTrigger as-child><slot /></TooltipTrigger>
       <TooltipPortal>
         <TooltipContent

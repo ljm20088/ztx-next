@@ -16,7 +16,7 @@ withDefaults(defineProps<{
 
 <template>
   <button
-    class="ztx-button inline-flex items-center justify-center gap-2 rounded-ztx-sm border border-transparent px-3 text-ztx-body font-semibold transition-[background-color,box-shadow,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0"
+    class="ztx-button inline-flex items-center justify-center gap-2 rounded-ztx-sm border border-transparent px-3 text-ztx-body font-semibold transition-[background-color,box-shadow,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface active:translate-y-px disabled:cursor-not-allowed disabled:opacity-[var(--ztx-disabled-opacity)] disabled:active:translate-y-0"
     :class="[
       'is-' + variant,
       'size-' + size,

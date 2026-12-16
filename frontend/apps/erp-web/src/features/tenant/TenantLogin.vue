@@ -11,6 +11,10 @@ const busy=ref(false),error=ref('')
 
 async function submit(){
  error.value=''
+ if(tenantCode.value.trim().length<2||tenantCode.value.trim().length>40){error.value='企业编码长度必须为 2–40 个字符。';return}
+ if(username.value.trim().length<3||username.value.trim().length>80){error.value='用户名长度必须为 3–80 个字符。';return}
+ if(password.value.length<8){error.value='密码至少需要 8 位。';return}
+ if(mode.value==='setup'&&!setupToken.value.trim()){error.value='请输入一次性初始化凭据。';return}
  if(mode.value==='setup'&&password.value!==confirmPassword.value){error.value='两次输入的密码不一致。';return}
  busy.value=true
  try{
@@ -38,7 +42,7 @@ async function submit(){
     <span class="ml-auto shrink-0 rounded-ztx-pill border border-ztx-border bg-ztx-surface-soft px-2.5 py-1 text-ztx-caption text-ztx-text-secondary">TENANT</span>
    </div>
    <div class="mb-6"><h1 class="text-ztx-page-title text-ztx-text">{{mode==='login'?'企业登录':'设置企业管理员账号'}}</h1></div>
-   <form class="flex flex-col gap-3" @submit.prevent="submit">
+   <form class="flex flex-col gap-3" novalidate @submit.prevent="submit">
     <ZFormField orientation="vertical" label="企业编码" field-id="tenant-code" required><ZInput id="tenant-code" v-model="tenantCode" required minlength="2" maxlength="40" autocomplete="organization" placeholder="请输入企业编码"/></ZFormField>
     <ZFormField orientation="vertical" v-if="mode==='setup'" label="一次性初始化凭据" field-id="setup-token" required><ZInput id="setup-token" v-model="setupToken" required autocomplete="off" placeholder="由平台管理员提供"/></ZFormField>
     <ZFormField orientation="vertical" label="用户名" field-id="tenant-username" required><ZInput id="tenant-username" v-model="username" required minlength="3" maxlength="80" autocomplete="username" placeholder="请输入用户名"/></ZFormField>

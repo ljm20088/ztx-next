@@ -17,6 +17,8 @@ export interface RuntimeField {
   options?: string[]
   childFields?: RuntimeField[]
   calculation?: RuntimeCalculation
+  precision?: number
+  showStepper?: boolean
 }
 
 export interface RuntimeSection {
@@ -105,7 +107,17 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     options: Array.isArray(value.options) ? value.options.map(String) : [],
     childFields: childFields?.map(child => normalizeField(child as Record<string, unknown>)),
     calculation: normalizeCalculation(value.calculation),
+    precision: typeof value.precision === 'number' ? Math.max(0, Math.min(8, Math.trunc(value.precision))) : undefined,
+    showStepper: value.showStepper === true,
   }
+}
+
+/** 依据字段类型和可配置精度生成明确的数字步进间隔。 */
+export function numberInputStep(field?: Pick<RuntimeField, 'type' | 'precision'>): string | undefined {
+  if (!field || !['money', 'quantity', 'decimal'].includes(field.type)) return undefined
+  // 金额默认两位小数；数量 / 小数未配置精度时不擅自限制制造计量精度。
+  if (field.precision === undefined) return field.type === 'money' ? '0.01' : 'any'
+  return String(10 ** -field.precision)
 }
 
 function fieldNames(values: unknown, fallback: string[] = []): string[] {

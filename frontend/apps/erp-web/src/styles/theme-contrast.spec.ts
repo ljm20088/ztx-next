@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest'
 const theme = readFileSync('../../packages/design-tokens/theme.css', 'utf8')
 const appStyles = readFileSync('src/styles/styles.css', 'utf8')
 const workspaceHome = readFileSync('src/features/workspace/WorkspaceHome.vue', 'utf8')
+const formView = readFileSync('src/runtime/document/views/FormView.vue', 'utf8')
+const listView = readFileSync('src/runtime/document/views/ListView.vue', 'utf8')
+const filterBuilder = readFileSync('src/runtime/document/views/FilterBuilder.vue', 'utf8')
 const reportView = readFileSync('src/features/reports/ReportView.vue', 'utf8')
 const standardContentPages = [
   ['MetadataDesigner', readFileSync('src/features/metadata/MetadataDesigner.vue', 'utf8')],
@@ -91,15 +94,35 @@ describe('ZTX Design Tokens', () => {
     }
   })
 
-  // 场景：原生枚举选择控件也必须复用统一的视觉基础样式与状态反馈。
-  it('统一原生枚举选择控件的基础样式', () => {
-    // Given 应用共享样式表中的原生选择控件规则。
-    // When 检查基础、焦点、错误和禁用状态。
-    // Then 四种状态均由同一基础类维护。
-    expect(appStyles).toContain('.ztx-native-select {')
-    expect(appStyles).toContain('.ztx-native-select:focus-visible')
-    expect(appStyles).toContain('.ztx-native-select[aria-invalid="true"]')
-    expect(appStyles).toContain('.ztx-native-select:disabled')
+  // 场景：业务枚举与日期字段必须使用 ZTX 主题控件，禁止退回浏览器原生展开面板。
+  it('业务枚举和日期字段统一使用 ZTX 主题组件', () => {
+    // Given 表单、明细表、列表快速筛选及高级筛选中的字段实现。
+    // When 检查消费者与全局样式。
+    // Then 不再依赖原生 select / input[type=date] 的 UA 面板。
+    expect(formView).toContain('<ZSelect')
+    expect(formView).toContain('<ZDatePicker')
+    expect(formView).not.toContain('<select')
+    expect(listView).toContain('<ZDatePicker')
+    expect(filterBuilder).toContain('<ZDatePicker')
+    expect(formView).not.toContain('type="date"')
+    expect(listView).not.toContain('type="date"')
+    expect(filterBuilder).not.toContain("return 'date'")
+    expect(appStyles).not.toContain('.ztx-native-select')
+  })
+
+  // 场景：原生表单装饰、文本选中和滚动条样式必须由 ZTX 主题管理。
+  it('主题化复选框、单选框、数字步进、文本选中和滚动条', () => {
+    // Given 全局样式与主题 Token。
+    // When 检查主题化规则及禁用状态语义。
+    // Then 所有规则有明确的 Token 来源。
+    expect(appStyles).toContain('.ztx-checkbox-input')
+    expect(appStyles).toContain('.ztx-radio-input')
+    expect(appStyles).toContain('::-webkit-inner-spin-button')
+    expect(appStyles).toContain('*::selection')
+    expect(appStyles).toContain('scrollbar-color')
+    expect(theme).toContain('--ztx-disabled-opacity:')
+    expect(theme).toContain('--ztx-scrollbar-thumb:')
+    expect(theme).toContain('--ztx-selection-background:')
   })
 
   // 场景：触屏指针下常用控件热区提高到 40px，大型控件提高到 44px。

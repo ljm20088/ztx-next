@@ -39,6 +39,18 @@ describe('ZInput', () => {
   })
 
   // 场景：无效输入聚焦时必须保留错误语义，不能被普通焦点色覆盖。
+  // 场景：数字输入默认隐藏浏览器 spinner，但可按字段配置显式保留。
+  it('数字 spinner 采用显式字段策略', () => {
+    // Given 默认数字输入与启用步进控件的数字输入。
+    const plain = mount(ZInput, { props: { type: 'number' } })
+    const stepped = mount(ZInput, { props: { type: 'number', showStepper: true } })
+    // When 读取输入装饰配置。
+    // Then 默认不显示 UA spinner，只有明确启用时才保留原生步进装饰。
+    expect(plain.classes()).toContain('ztx-input-number')
+    expect(plain.attributes('data-show-stepper')).toBeUndefined()
+    expect(stepped.attributes('data-show-stepper')).toBe('true')
+  })
+
   it('无效状态在键盘聚焦时仍使用错误边框和错误焦点环', () => {
     // Given 一个校验失败的输入框。
     const wrapper = mount(ZInput, { props: { invalid: true } })

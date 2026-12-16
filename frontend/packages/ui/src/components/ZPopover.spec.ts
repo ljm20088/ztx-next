@@ -13,6 +13,7 @@ describe('ZPopover', () => {
 
     // Then 触发器名称、弹层语义和焦点反馈符合组件规范。
     expect(trigger.attributes('aria-label')).toBe('列设置')
+    expect(trigger.attributes('title')).toBeUndefined()
     expect(trigger.attributes('aria-haspopup')).toBe('dialog')
     expect(trigger.attributes('aria-expanded')).toBe('false')
     expect(trigger.classes()).toContain('focus-visible:ring-2')

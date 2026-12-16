@@ -19,7 +19,6 @@ const model = defineModel<boolean>({ default: false })
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
       class="h-4 w-4 shrink-0 cursor-pointer rounded border-ztx-border-strong accent-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface disabled:cursor-not-allowed"
-      :class="{ 'outline outline-1 outline-ztx-danger': invalid }"
     >
     <span v-if="$slots.default" class="min-w-0"><slot /></span>
   </label>

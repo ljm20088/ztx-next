@@ -129,33 +129,103 @@
   body { min-height: 100vh; font-size: var(--ztx-font-size-body); line-height: var(--ztx-line-height-body); }
   button { font: inherit; }
   button:focus-visible { outline: 2px solid var(--ztx-primary); outline-offset: 2px; }
+  *::selection {
+    color: var(--ztx-text);
+    background: var(--ztx-selection-background);
+  }
+  html {
+    scrollbar-color: var(--ztx-scrollbar-thumb) var(--ztx-scrollbar-track);
+    scrollbar-width: auto;
+  }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track { background: var(--ztx-scrollbar-track); }
+  *::-webkit-scrollbar-thumb {
+    border: 2px solid var(--ztx-scrollbar-track);
+    border-radius: 9999px;
+    background: var(--ztx-scrollbar-thumb);
+  }
+  *::-webkit-scrollbar-thumb:hover { background: var(--ztx-scrollbar-thumb-hover); }
 }
 
 @layer components {
-
-  .ztx-native-select {
-    display: block;
-    width: 100%;
-    height: var(--ztx-control-height);
+  /* 使用原生 checkbox / radio 的表单语义，但由 ZTX 绘制勾选与选中符号。 */
+  .ztx-checkbox-input,
+  .ztx-radio-input {
+    appearance: none;
+    display: inline-grid;
+    flex: none;
+    place-content: center;
+    width: 16px;
+    height: 16px;
+    margin: 0;
     border: 1px solid var(--ztx-border-strong);
-    border-radius: var(--ztx-radius-sm);
-    background-color: var(--ztx-surface);
-    padding-inline: var(--ztx-space-2);
-    color: var(--ztx-text);
-    font: inherit;
-    transition: border-color .12s ease, box-shadow .12s ease, background-color .12s ease;
+    background: var(--ztx-surface);
+    color: var(--ztx-on-primary);
+    cursor: pointer;
+    transition: border-color .12s ease, background-color .12s ease, box-shadow .12s ease;
   }
-  .ztx-native-select:focus-visible {
+  .ztx-checkbox-input { border-radius: var(--ztx-radius-sm); }
+  .ztx-radio-input { border-radius: 50%; }
+  .ztx-checkbox-input::before {
+    content: "";
+    width: 8px;
+    height: 4px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg) scale(0);
+    transition: transform .12s ease;
+  }
+  .ztx-checkbox-input:checked,
+  .ztx-radio-input:checked {
     border-color: var(--ztx-primary);
+    background: var(--ztx-primary);
+  }
+  .ztx-checkbox-input:checked::before { transform: translateY(-1px) rotate(-45deg) scale(1); }
+  .ztx-checkbox-input:indeterminate {
+    border-color: var(--ztx-primary);
+    background: var(--ztx-primary);
+  }
+  .ztx-checkbox-input:indeterminate::before {
+    width: 8px;
+    height: 2px;
+    border: 0;
+    border-radius: 1px;
+    background: currentColor;
+    transform: none;
+  }
+  .ztx-radio-input::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: scale(0);
+    transition: transform .12s ease;
+  }
+  .ztx-radio-input:checked::before { transform: scale(1); }
+  .ztx-checkbox-input:focus-visible,
+  .ztx-radio-input:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px var(--ztx-focus-ring);
   }
-  .ztx-native-select[aria-invalid="true"] {
-    border-color: var(--ztx-danger);
-  }
-  .ztx-native-select:disabled {
+  .ztx-checkbox-input[aria-invalid="true"],
+  .ztx-radio-input[aria-invalid="true"] { border-color: var(--ztx-danger); }
+  .ztx-checkbox-input:disabled,
+  .ztx-radio-input:disabled {
+    border-color: var(--ztx-border);
+    background: var(--ztx-surface-soft);
+    color: var(--ztx-disabled-text);
     cursor: not-allowed;
-    opacity: .55;
+    opacity: var(--ztx-disabled-opacity);
+  }
+  .ztx-input[type="number"]:not([data-show-stepper="true"]) {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  .ztx-input[type="number"]:not([data-show-stepper="true"])::-webkit-inner-spin-button,
+  .ztx-input[type="number"]:not([data-show-stepper="true"])::-webkit-outer-spin-button {
+    display: none;
+    margin: 0;
   }
 
   .flyout-enter-active, .flyout-leave-active { transition: opacity .12s ease; }

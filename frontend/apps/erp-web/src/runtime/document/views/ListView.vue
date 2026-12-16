@@ -2,11 +2,11 @@
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
-import { ZAlert, ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag } from '@ztx/ui'
+import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag } from '@ztx/ui'
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
-import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { createXlsxWorkbook } from './xlsx-export'
@@ -159,6 +159,14 @@ function defaultColumnWidth(field: RuntimeField) {
   return widths[field.type] ?? 180
 }
 
+function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown {
+  if (field.type === 'date') {
+    const value = record[field.name]
+    return typeof value === 'string' ? formatDateValue(value) : ''
+  }
+  return record[field.name + '_display'] ?? record[field.name] ?? ''
+}
+
 const columns = computed(() => visibleFields.value.map(field => {
   const option = definition.value?.list.columnOptions[field.name]
   const isPrimary = definition.value?.list.primaryField === field.name
@@ -168,13 +176,15 @@ const columns = computed(() => visibleFields.value.map(field => {
   return {
     id: field.name,
     meta: { align: numeric ? 'right' : field.type === 'date' ? 'center' : 'left', tabularNums: numeric || field.type === 'date' },
-    accessorFn: (row: DocumentRecord) => row[field.name + '_display'] ?? row[field.name] ?? '',
+    accessorFn: (row: DocumentRecord) => displayFieldValue(row, field),
     header: field.label || field.name,
     size: option?.width ?? defaultColumnWidth(field),
     minSize: option?.minWidth ?? (field.type === 'link' ? 160 : 100),
     maxSize: option?.maxWidth ?? 520,
     enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
-    cell: isStatusField
+    cell: field.type === 'date'
+      ? ({ row }: { row: { original: DocumentRecord } }) => displayFieldValue(row.original, field)
+      : isStatusField
       ? ({ row }: { row: { original: DocumentRecord } }) => {
           const status = String(row.original[field.name] ?? '')
           const label = definition.value?.form.statusLabels[status] ?? String(row.original[field.name + '_display'] ?? status)
@@ -297,7 +307,7 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
   const fields = visibleFields.value
   const workbook = createXlsxWorkbook(
     fields.map(field => field.label || field.name),
-    source.map(row => fields.map(field => row[field.name + '_display'] ?? row[field.name])),
+    source.map(row => fields.map(field => displayFieldValue(row, field))),
     definition.value?.label || doctype.value,
   )
   const blob = new Blob([workbook.buffer as ArrayBuffer], {
@@ -422,12 +432,21 @@ onUnmounted(() => {
             trigger-class="w-full"
             @update:modelValue="setQuickFilter(item.field, $event)"
           />
+          <ZDatePicker
+            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'date'"
+            class="w-full"
+            :model-value="quickFilterValues[item.field] ?? ''"
+            :placeholder="item.placeholder ?? 'YYYY-MM-DD'"
+            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            @update:modelValue="setQuickFilter(item.field, $event)"
+          />
           <ZInput
             v-else
             class="w-full"
             :model-value="quickFilterValues[item.field] ?? ''"
-            :type="definition.fields.find(field => field.name === item.field)?.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
-            :step="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
+            :type="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
+            :step="numberInputStep(definition.fields.find(field => field.name === item.field))"
+            :show-stepper="definition.fields.find(field => field.name === item.field)?.showStepper"
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @input="setQuickFilter(item.field, $event)"
@@ -457,7 +476,7 @@ onUnmounted(() => {
             </div>
           </template>
           </ZPopover>
-          <button v-if="activeFilterCount" type="button" aria-label="清除所有筛选条件" title="清除所有筛选条件" class="grid size-7 place-items-center border-l border-ztx-border text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none" :disabled="busy" @click="clearAllFilters">
+          <button v-if="activeFilterCount" type="button" aria-label="清除所有筛选条件"  class="grid size-7 place-items-center border-l border-ztx-border text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none" :disabled="busy" @click="clearAllFilters">
             <X :size="14" />
           </button>
         </div>

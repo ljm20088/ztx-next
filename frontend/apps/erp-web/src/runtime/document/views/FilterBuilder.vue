@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ZButton, ZInput, ZLinkSelect, ZSelect, ZX as X, type ZLinkOption } from '@ztx/ui'
-import type { RuntimeField } from '../metadata'
+import { ZButton, ZDatePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
+import { numberInputStep, type RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
 
@@ -73,10 +73,33 @@ function changeField(index: number, fieldName: string) {
   linkOptions.value = options
   patchCondition(index, { field: fieldName, operator, value: '' })
 }
+const datePresetOptions: Array<{ value: DateRangePreset; label: string }> = [
+  { value: 'today', label: '今天' },
+  { value: 'yesterday', label: '昨天' },
+  { value: 'this_week', label: '本周' },
+  { value: 'last_week', label: '上周' },
+  { value: 'this_month', label: '本月' },
+  { value: 'last_month', label: '上月' },
+  { value: 'last_7_days', label: '近 7 天' },
+  { value: 'last_30_days', label: '近 30 天' },
+]
 function valueInputType(field?: RuntimeField) {
-  if (field?.type === 'date') return 'date'
   if (['money', 'quantity', 'decimal'].includes(field?.type ?? '')) return 'number'
   return 'text'
+}
+function applyDatePreset(index: number, preset: DateRangePreset) {
+  const current = props.modelValue.children[index]
+  if (current?.type !== 'condition' || fieldFor(current)?.type !== 'date') return
+  const range = getDateRangeForPreset(preset)
+  // Given 用户在日期条件中选择一个相对日期快捷项，When 转换为查询条件，Then 以嵌套 AND 组保留闭区间语义。
+  updateNode(index, {
+    type: 'group',
+    logic: 'and',
+    children: [
+      { type: 'condition', field: current.field, operator: 'gte', value: range.start },
+      { type: 'condition', field: current.field, operator: 'lte', value: range.end },
+    ],
+  })
 }
 function updateValue(index: number, value: string) {
   linkRequestGeneration[index] = (linkRequestGeneration[index] ?? 0) + 1
@@ -165,11 +188,37 @@ watch(
             @search="searchLink(index, fieldFor(node)?.target ?? '', $event)"
             @select="selectLink(index, $event)"
           />
-          <ZInput v-else :model-value="String(node.value ?? '')" :type="valueInputType(fieldFor(node))" :step="valueInputType(fieldFor(node)) === 'number' ? 'any' : undefined" class="min-w-32 flex-[2]" aria-label="筛选值" placeholder="输入筛选值" @value-change="updateValue(index, $event)" />
+          <div v-else-if="fieldFor(node)?.type === 'date'" class="flex min-w-0 flex-[2] items-center gap-1">
+            <ZSelect
+              :options="datePresetOptions"
+              placeholder="快捷日期"
+              aria-label="日期快捷范围"
+              trigger-class="w-28 shrink-0"
+              @update:modelValue="applyDatePreset(index, $event as DateRangePreset)"
+            />
+            <ZDatePicker
+              :model-value="String(node.value ?? '')"
+              class="min-w-0 flex-1"
+              aria-label="筛选日期"
+              placeholder="YYYY-MM-DD"
+              @update:modelValue="updateValue(index, $event)"
+            />
+          </div>
+          <ZInput
+            v-else
+            :model-value="String(node.value ?? '')"
+            :type="valueInputType(fieldFor(node))"
+            :step="numberInputStep(fieldFor(node))"
+            :show-stepper="fieldFor(node)?.showStepper"
+            class="min-w-32 flex-[2]"
+            aria-label="筛选值"
+            placeholder="输入筛选值"
+            @value-change="updateValue(index, $event)"
+          />
         </template>
       </template>
       <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:modelValue="updateNode(index, $event)" />
-      <button type="button" class="grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" title="删除条件" @click="removeNode(index)"><X :size="14" /></button>
+      <button type="button" class="grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" @click="removeNode(index)"><X :size="14" /></button>
     </div>
     <div data-testid="filter-group-actions" class="flex flex-wrap items-center gap-2">
       <ZButton variant="ghost" size="sm" @click="addCondition">+ 添加条件</ZButton>
