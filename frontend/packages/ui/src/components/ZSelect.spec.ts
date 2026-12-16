@@ -72,6 +72,44 @@ describe('ZSelect', () => {
     wrapper.unmount()
   })
 
+
+  // 场景：空字符串是业务层合法的选择值，不能直接传给 Reka UI 的 SelectItem。
+  it('保留空字符串选项的 v-model 契约', async () => {
+    // Given 一个包含“全部字段”空值选项和普通选项的选择器。
+    const wrapper = mount(ZSelect, {
+      attachTo: document.body,
+      props: {
+        modelValue: '',
+        ariaLabel: '搜索字段范围',
+        options: [
+          { value: '', label: '全部字段' },
+          { value: 'supplier', label: '供应商' },
+        ],
+      },
+    })
+    const trigger = wrapper.get('button[aria-label="搜索字段范围"]')
+
+    // When 初始空值映射到内部选项，再选择普通值。
+    expect(trigger.text()).toContain('全部字段')
+    await trigger.trigger('click')
+    await flushPromises()
+    await wrapper.get('[role="option"][data-value="supplier"]').trigger('click')
+    await flushPromises()
+
+    // Then 对外 v-model 仍输出原始业务值。
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['supplier'])
+
+    // When 再次选择空值项。
+    await trigger.trigger('click')
+    await flushPromises()
+    await wrapper.get('[role="option"]').trigger('click')
+    await flushPromises()
+
+    // Then 组件将内部哨兵值还原为空字符串。
+    expect(wrapper.emitted('update:modelValue')).toContainEqual([''])
+    wrapper.unmount()
+  })
+
   // 场景：Escape 应关闭选择器并将焦点还给触发按钮。
   it('Escape 关闭列表并恢复触发按钮焦点', async () => {
     // Given 已打开的选择器列表。
