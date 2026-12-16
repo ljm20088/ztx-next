@@ -217,7 +217,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 列表已完成 Metadata 和首屏数据加载，When Metadata 配置的快速搜索字段显示，Then 各字段独立呈现。
   await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
-  await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '状态', exact: true })).toBeVisible()
   await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
 
   // Given 真实 API 列表已渲染采购订单数据，When 检查数值对齐、自定义 renderer 和滚动区域。
@@ -268,7 +268,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const padQuickFields = await Promise.all([
     page.getByRole('combobox', { name: '供应商' }).boundingBox().then(bounds => ({ label: '供应商', bounds })),
     page.locator('input[aria-label="采购日期"]').boundingBox().then(bounds => ({ label: '采购日期', bounds })),
-    page.getByRole('button', { name: '状态', exact: true }).first().boundingBox().then(bounds => ({ label: '状态', bounds })),
+    quickSearchRegion.getByRole('combobox', { name: '状态', exact: true }).boundingBox().then(bounds => ({ label: '状态', bounds })),
   ])
   console.log('[Pad quick-search field bounds]', JSON.stringify(padQuickFields))
   expect(padSearchBounds).not.toBeNull()
