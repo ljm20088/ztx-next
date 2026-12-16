@@ -74,7 +74,7 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <SelectRoot v-model="selectModel" :name="hasEmptyOption ? undefined : name" :disabled="disabled" :required="required" :loop="true">
+  <SelectRoot v-model="selectModel" :disabled="disabled" :required="false" :loop="true">
     <SelectTrigger
       ref="triggerElement"
       v-bind="$attrs"
@@ -95,16 +95,30 @@ function handleContentKeydown(event: KeyboardEvent) {
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
       <ChevronDown :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
     </SelectTrigger>
-    <input v-if="name && hasEmptyOption" type="hidden" :name="name" :value="model" :disabled="disabled">
-    <SelectPortal :force-mount="true">
+    <select
+      v-if="name"
+      class="ztx-select-form-value"
+      :name="name"
+      :value="model"
+      :required="required"
+      :disabled="disabled"
+      tabindex="-1"
+      aria-hidden="true"
+      @change="model = ($event.target as HTMLSelectElement).value"
+    >
+      <option v-if="!hasEmptyOption" value="" disabled>{{ placeholder }}</option>
+      <option v-for="option in options" :key="option.value" :value="option.value" :disabled="option.disabled">
+        {{ option.label }}
+      </option>
+    </select>
+    <SelectPortal>
       <SelectContent
-        :force-mount="true"
         position="popper"
         side="bottom"
         align="start"
         :side-offset="4"
         @keydown="handleContentKeydown"
-        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none data-[state=closed]:hidden"
+        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <SelectViewport>
           <SelectItem
@@ -121,3 +135,17 @@ function handleContentKeydown(event: KeyboardEvent) {
     </SelectPortal>
   </SelectRoot>
 </template>
+
+<style scoped>
+.ztx-select-form-value {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+</style>
