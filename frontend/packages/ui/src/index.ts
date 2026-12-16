@@ -25,6 +25,7 @@ export {
   ArrowLeft as ZArrowLeft, ArrowUpRight as ZArrowUpRight, Banknote as ZBanknote, Bell as ZBell,
   Building2 as ZBuilding2, ChevronRight as ZChevronRight, Clock3 as ZClock3,
   Code2 as ZCode2, Command as ZCommand, Construction as ZConstruction,
+  Download as ZDownload, Filter as ZFilter, MoreHorizontal as ZMoreHorizontal, Plus as ZPlus, RefreshCw as ZRefreshCw,
   House as ZHouse, Layers3 as ZLayers3, ListTodo as ZListTodo, Package as ZPackage,
   Maximize2 as ZMaximize2, Settings2 as ZSettings2, ShieldCheck as ZShieldCheck,
   ShoppingCart as ZShoppingCart, TrendingUp as ZTrendingUp, UserRound as ZUserRound, X as ZX,
