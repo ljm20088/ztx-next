@@ -267,7 +267,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const padToolbarBounds = await toolbarRegion.boundingBox()
   const padQuickFields = await Promise.all([
     page.getByRole('combobox', { name: '供应商' }).boundingBox().then(bounds => ({ label: '供应商', bounds })),
-    page.locator('input[aria-label="采购日期"]').boundingBox().then(bounds => ({ label: '采购日期', bounds })),
+    page.locator('input[aria-label="采购日期"]').locator('..').boundingBox().then(bounds => ({ label: '采购日期', bounds })),
     quickSearchRegion.getByRole('combobox', { name: '状态', exact: true }).boundingBox().then(bounds => ({ label: '状态', bounds })),
   ])
   console.log('[Pad quick-search field bounds]', JSON.stringify(padQuickFields))

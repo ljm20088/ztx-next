@@ -648,7 +648,7 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
   const statusSelect = page.getByRole('combobox', { name: '状态', exact: true })
-  await expect(statusSelect).toContainText('草稿')
+  await expect(statusSelect).toContainText('Draft')
   await expect(statusSelect).toHaveAttribute('id', 'doc-status')
   await expect(statusSelect).toBeDisabled()
   const statusFormValue = page.locator('select[name="status"]')

@@ -119,8 +119,8 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
 
   await page.getByLabel('供应商').fill('供应商')
   await page.getByRole('option', { name: '供应商甲' }).click()
-  await page.getByLabel('采购日期').fill('2026-12-01')
-  await page.getByLabel('要求交货日期').fill('2026-12-03')
+  await page.getByLabel('采购日期', { exact: true }).fill('2026-12-01')
+  await page.getByLabel('要求交货日期', { exact: true }).fill('2026-12-03')
   await page.getByLabel('币种').fill('CNY')
   await page.getByRole('option', { name: 'CNY' }).click()
   await page.getByRole('button', { name: '添加明细' }).click()
@@ -138,7 +138,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(saved?.supplier).toBe('supplier-id')
   expect(saved?.version).toBe(1)
 
-  await page.getByLabel('采购日期').fill('2026-12-02')
+  await page.getByLabel('采购日期', { exact: true }).fill('2026-12-02')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   expect(saved?.version).toBe(2)
