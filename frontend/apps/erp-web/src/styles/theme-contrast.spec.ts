@@ -5,6 +5,15 @@ import { describe, expect, it } from 'vitest'
 const theme = readFileSync('../../packages/design-tokens/theme.css', 'utf8')
 const appStyles = readFileSync('src/styles/styles.css', 'utf8')
 const workspaceHome = readFileSync('src/features/workspace/WorkspaceHome.vue', 'utf8')
+const reportView = readFileSync('src/features/reports/ReportView.vue', 'utf8')
+const standardContentPages = [
+  ['MetadataDesigner', readFileSync('src/features/metadata/MetadataDesigner.vue', 'utf8')],
+  ['PlatformAudit', readFileSync('src/features/platform/PlatformAudit.vue', 'utf8')],
+  ['PlatformOperations', readFileSync('src/features/platform/PlatformOperations.vue', 'utf8')],
+  ['PlatformAdmin', readFileSync('src/features/platform/PlatformAdmin.vue', 'utf8')],
+  ['TenantManagement', readFileSync('src/features/platform/TenantManagement.vue', 'utf8')],
+  ['TenantOrganization', readFileSync('src/features/tenant/TenantOrganization.vue', 'utf8')],
+] as const
 const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\s*:/g)].map(([, name]) => name)
 const baseTheme = theme.split('@media (pointer: coarse)')[0] ?? theme
 const touchTheme = theme.split('@media (pointer: coarse)')[1] ?? ''
@@ -180,6 +189,23 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-shadow-tooltip']).toContain('rgba')
     expect(layers).toEqual([0, 10, 30, 1000, 1100, 1200])
     expect(layers.every((value, index) => index === 0 || value > layers[index - 1])).toBe(true)
+  })
+
+  // 场景：标准管理页面与宽内容页面使用语义化宽度档位，不再各自散落裸像素宽度。
+  it('页面内容宽度统一引用标准与宽内容 Token', () => {
+    // Given 标准管理页面和宽屏信息页面的 Vue 源码。
+    // When 检查容器宽度类名。
+    // Then 标准页面使用 1180px Token，工作台 / 报表使用 1440px Token。
+    for (const [page, source] of standardContentPages) {
+      expect(source, page).toContain('max-w-ztx-content')
+      expect(source, page).not.toMatch(/max-w-\\[(?:1180|1280|1440)px\\]/)
+    }
+    for (const [page, source] of [['WorkspaceHome', workspaceHome], ['ReportView', reportView]] as const) {
+      expect(source, page).toContain('max-w-ztx-content-wide')
+      expect(source, page).not.toMatch(/max-w-\\[(?:1180|1280|1440)px\\]/)
+    }
+    expect(tokens['ztx-content-max-width']).toBe('1180px')
+    expect(tokens['ztx-content-wide-max-width']).toBe('1440px')
   })
 
   // 场景：工作台 SVG 坐标轴只能引用主题中真实定义的辅助文字颜色 Token。
