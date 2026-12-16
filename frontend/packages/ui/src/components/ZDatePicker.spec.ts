@@ -73,4 +73,29 @@ describe('ZDatePicker', () => {
     expect(wrapper.get('input').attributes('disabled')).toBeDefined()
     expect(wrapper.get('button[aria-expanded]').attributes('disabled')).toBeDefined()
   })
+  // 场景：键盘日期导航不能将焦点移动到 min / max 范围之外。
+  it('键盘导航遵守日期范围并支持 Enter 确认', async () => {
+    // Given 只能选择 2026-12-16 到 2026-12-17 的日期控件。
+    const wrapper = mount(ZDatePicker, {
+      attachTo: document.body,
+      props: { modelValue: '2026-12-16', min: '2026-12-16', max: '2026-12-17' },
+    })
+    // When 打开日历并尝试向范围外移动。
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    await flushPromises()
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    await flushPromises()
+    // Then 焦点仍停留在最小允许日期。
+    expect((document.activeElement as HTMLElement).dataset.date).toBe('2026-12-16')
+    // When 向范围内移动一天并确认。
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).dataset.date).toBe('2026-12-17')
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    // Then 组件提交最大允许日期。
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-17'])
+    wrapper.unmount()
+  })
+
 })
