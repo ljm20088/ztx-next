@@ -73,8 +73,6 @@
   --ztx-topbar-height: 44px;
   --ztx-sidebar-width: 270px;
   --ztx-sidebar-collapsed-width: 64px;
-  --ztx-sidebar-width-mobile: 160px;
-  --ztx-sidebar-collapsed-width-mobile: 56px;
   --ztx-collapsed-menu-width: 206px;
   --ztx-popover-overlap: 8px;
 
@@ -131,12 +129,6 @@
   --ztx-font-size-nav: 14px;
   --ztx-font-size-brand: 19px;
 
-}
-
-:root { --ztx-sidebar-collapsed-width-active: var(--ztx-sidebar-collapsed-width); }
-
-@media (max-width: 720px) {
-  :root { --ztx-sidebar-collapsed-width-active: var(--ztx-sidebar-collapsed-width-mobile); }
 }
 
 

@@ -205,7 +205,7 @@ onBeforeUnmount(()=>{
 <template>
   <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text">
     <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
-      <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0 max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
+      <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <div class="brand-mark grid size-[26px] place-items-center rounded-[6px] bg-ztx-primary text-ztx-on-primary">
           <ZCommand :size="18" :stroke-width="2.2" />
         </div>
@@ -268,7 +268,7 @@ onBeforeUnmount(()=>{
     <div class="workspace-body flex h-[calc(100dvh-var(--ztx-topbar-height))] min-h-0 overflow-hidden" :class="{ 'is-nav-collapsed': navCollapsed }">
       <aside
         ref="navRoot"
-        class="ztx-sidebar relative z-20 flex h-full min-h-0 w-ztx-sidebar shrink-0 flex-col border-r border-ztx-border bg-ztx-surface transition-[width,flex-basis] duration-200 max-[720px]:w-ztx-sidebar-mobile max-[720px]:basis-ztx-sidebar-mobile"
+        class="ztx-sidebar relative z-20 flex h-full min-h-0 w-ztx-sidebar shrink-0 flex-col border-r border-ztx-border bg-ztx-surface transition-[width,flex-basis] duration-200"
         :class="{ 'is-collapsed': navCollapsed, 'has-collapsed-menu': collapsedMenuOpen, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed': navCollapsed, 'max-[720px]:!w-ztx-sidebar-collapsed-mobile max-[720px]:!basis-ztx-sidebar-collapsed-mobile': navCollapsed }"
         aria-label="一级菜单"
         @pointerenter="clearCloseTimer"
@@ -389,9 +389,9 @@ onBeforeUnmount(()=>{
         </Transition>
         </Teleport>
       </aside>
-      <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pt-4 max-[1050px]:px-4 max-[720px]:px-3 max-[720px]:pt-3">
+      <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pt-4 max-[1050px]:px-4">
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
-        <footer class="workspace-footer mt-auto flex justify-between gap-3 py-3 text-ztx-caption text-ztx-muted max-[720px]:flex-col max-[720px]:items-start">
+        <footer class="workspace-footer mt-auto flex justify-between gap-3 py-3 text-ztx-caption text-ztx-muted">
           <span>© 2026 ZTX · 制造业低代码 ERP 平台</span>
           <span class="flex items-center gap-[7px]">{{ isPlatformWorkspace ? '平台工作区' : '企业工作区' }} <i class="size-[5px] rounded-full bg-ztx-success-indicator" /> 安全连接</span>
         </footer>

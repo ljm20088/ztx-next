@@ -121,7 +121,7 @@
     -moz-osx-font-smoothing: grayscale;
   }
   * { box-sizing: border-box; }
-  html, body, #app { width: 100%; min-width: 320px; min-height: 100%; margin: 0; }
+  html, body, #app { width: 100%; min-width: 768px; min-height: 100%; margin: 0; }
   body { min-height: 100vh; font-size: var(--ztx-font-size-body); line-height: var(--ztx-line-height-body); }
   button { font: inherit; }
   button:focus-visible { outline: 2px solid var(--ztx-primary); outline-offset: 2px; }
