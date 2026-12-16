@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { computed } from 'vue'
+import {
+  SelectContent,
+  SelectItem,
+  SelectItemText,
+  SelectPortal,
+  SelectRoot,
+  SelectTrigger,
+  SelectViewport,
+} from 'reka-ui'
 import { ChevronDown } from 'lucide-vue-next'
 
 export type ZSelectOption = { value: string; label: string; disabled?: boolean }
@@ -16,55 +24,52 @@ const props = withDefaults(defineProps<{
   ariaLabel: '选择',
 })
 const model = defineModel<string>({ default: '' })
-const open = ref(false)
 const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
-function choose(option: ZSelectOption) {
-  if (option.disabled) return
-  model.value = option.value
-  open.value = false
+function handleContentKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Home' && event.key !== 'End') return
+  const content = event.currentTarget as HTMLElement
+  const options = [...content.querySelectorAll<HTMLElement>('[role="option"]:not([data-disabled])')]
+  const target = event.key === 'Home' ? options[0] : options.at(-1)
+  if (!target) return
+  event.preventDefault()
+  event.stopPropagation()
+  target.focus()
 }
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child>
-      <button
-        type="button"
-        :aria-label="ariaLabel"
-        aria-haspopup="listbox"
-        :aria-expanded="open"
-        :disabled="disabled"
-        :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
-      >
-        <span class="min-w-0 truncate text-left">{{ selectedLabel }}</span>
-        <ChevronDown :size="14" class="shrink-0 text-ztx-muted" />
-      </button>
-    </PopoverTrigger>
-    <PopoverPortal>
-      <PopoverContent
-        :align="'start'"
+  <SelectRoot v-model="model" :disabled="disabled" :loop="true">
+    <SelectTrigger
+      type="button"
+      :aria-label="ariaLabel"
+      :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
+    >
+      <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
+      <ChevronDown :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
+    </SelectTrigger>
+    <SelectPortal>
+      <SelectContent
+        position="popper"
         side="bottom"
+        align="start"
         :side-offset="4"
-        role="listbox"
-        :aria-label="ariaLabel"
-        class="z-[var(--ztx-layer-popover)] max-h-64 min-w-[var(--reka-popover-trigger-width)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        @keydown="handleContentKeydown"
+        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
-        <button
-          v-for="option in options"
-          :key="option.value"
-          type="button"
-          role="option"
-          :aria-selected="model === option.value"
-          :disabled="option.disabled"
-          class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-ztx-surface-warm focus-visible:bg-ztx-surface-warm focus-visible:outline-none active:bg-ztx-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
-          :class="{ 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong': model === option.value }"
-          @click="choose(option)"
-        >
-          {{ option.label }}
-        </button>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+        <SelectViewport>
+          <SelectItem
+            v-for="option in options"
+            :key="option.value"
+            :value="option.value"
+            :disabled="option.disabled"
+            class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors data-[highlighted]:bg-ztx-surface-warm data-[state=checked]:bg-ztx-accent-soft data-[state=checked]:font-semibold data-[state=checked]:text-ztx-primary-strong data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40"
+          >
+            <SelectItemText>{{ option.label }}</SelectItemText>
+          </SelectItem>
+        </SelectViewport>
+      </SelectContent>
+    </SelectPortal>
+  </SelectRoot>
 </template>

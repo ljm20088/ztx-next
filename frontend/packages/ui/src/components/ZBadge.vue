@@ -18,9 +18,9 @@ withDefaults(defineProps<{
       {
         'border-ztx-border bg-ztx-surface-soft text-ztx-text-secondary': tone === 'neutral',
         'border-ztx-border bg-ztx-accent-soft text-ztx-primary-strong': tone === 'info',
-        'border-ztx-success/30 bg-ztx-success/10 text-ztx-success': tone === 'success',
-        'border-ztx-warning/30 bg-ztx-warning/10 text-ztx-warning': tone === 'warning',
-        'border-ztx-danger/30 bg-ztx-danger/10 text-ztx-danger': tone === 'danger',
+        'border-ztx-success/30 bg-ztx-success-soft text-ztx-success-text': tone === 'success',
+        'border-ztx-warning/30 bg-ztx-warning-soft text-ztx-warning-text': tone === 'warning',
+        'border-ztx-danger/30 bg-ztx-danger-soft text-ztx-danger-text': tone === 'danger',
       },
     ]"
   >

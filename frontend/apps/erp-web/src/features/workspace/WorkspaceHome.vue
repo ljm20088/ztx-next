@@ -73,7 +73,7 @@ const recentItems = [
           <g stroke="var(--ztx-border)" stroke-width="1">
             <path d="M48 22H625 M48 62H625 M48 102H625 M48 142H625 M48 174H625" />
           </g>
-          <g fill="var(--ztx-text-muted)" font-size="12">
+          <g fill="var(--ztx-muted)" font-size="12">
             <text x="8" y="26">150万</text><text x="8" y="66">100万</text><text x="18" y="106">50万</text><text x="25" y="178">0</text>
             <text x="48" y="188">10-01</text><text x="180" y="188">10-08</text><text x="320" y="188">10-15</text><text x="455" y="188">10-22</text><text x="585" y="188">10-31</text>
           </g>

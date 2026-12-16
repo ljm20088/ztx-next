@@ -24,7 +24,7 @@ const exportDisabledReason = '当前报表尚未配置数据集和结果字段�
 </script>
 
 <template>
-  <section data-testid="report-view" class="mx-auto flex w-full max-w-[1440px] flex-col gap-3 text-ztx-text">
+  <section data-testid="report-view" class="mx-auto flex w-full max-w-ztx-content-wide flex-col gap-3 text-ztx-text">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h1 class="m-0 text-ztx-page-title">{{ currentReport.title }}</h1>

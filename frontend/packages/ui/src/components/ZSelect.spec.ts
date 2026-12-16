@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import ZSelect from './ZSelect.vue'
 
 describe('ZSelect', () => {
@@ -24,5 +24,75 @@ describe('ZSelect', () => {
     expect(trigger.classes()).toContain('focus:border-ztx-primary')
     expect(trigger.classes()).toContain('focus-visible:outline-none')
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
+    wrapper.unmount()
+  })
+
+  // 场景：选择器通过方向键打开、Home / End 定位，并能用 Enter 确认选项。
+  it('提供完整的键盘选项导航', async () => {
+    // Given 一个含有禁用项和多个可选项的选择器。
+    const wrapper = mount(ZSelect, {
+      attachTo: document.body,
+      props: {
+        modelValue: 'supplier',
+        ariaLabel: '搜索字段范围',
+        options: [
+          { value: 'all', label: '全部字段' },
+          { value: 'supplier', label: '供应商' },
+          { value: 'disabled', label: '不可用', disabled: true },
+          { value: 'status', label: '状态' },
+        ],
+      },
+    })
+    const trigger = wrapper.get('button[aria-label="搜索字段范围"]')
+
+    // When 用 ArrowDown 打开列表，再用 End 跳到最后一个可用选项。
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect(document.querySelector('[role="listbox"]')).not.toBeNull()
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).textContent).toContain('状态')
+
+    // Then Enter 选择末尾可用选项，并通过 v-model 发出更新。
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['status'])
+
+    // When 再次打开列表并使用 Home 定位第一个选项。
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    await flushPromises()
+
+    // Then 第一个可用选项获得焦点，Enter 可以选择它。
+    expect((document.activeElement as HTMLElement).textContent).toContain('全部字段')
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['all'])
+    wrapper.unmount()
+  })
+
+  // 场景：Escape 应关闭选择器并将焦点还给触发按钮。
+  it('Escape 关闭列表并恢复触发按钮焦点', async () => {
+    // Given 已打开的选择器列表。
+    const wrapper = mount(ZSelect, {
+      attachTo: document.body,
+      props: {
+        ariaLabel: '状态',
+        options: [{ value: 'draft', label: '草稿' }, { value: 'submitted', label: '已提交' }],
+      },
+    })
+    const trigger = wrapper.get('button[aria-label="状态"]')
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+
+    // When 用户按 Escape。
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+
+    // Then 列表关闭，焦点返回触发按钮。
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
+    expect(trigger.element).toBe(document.activeElement)
+    wrapper.unmount()
   })
 })

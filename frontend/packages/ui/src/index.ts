@@ -22,12 +22,14 @@ export { default as ZDialog } from './components/ZDialog.vue'
 export { default as ZToast } from './components/ZToast.vue'
 export { default as ZToastViewport } from './components/ZToastViewport.vue'
 export {
-  ArrowLeft as ZArrowLeft, ArrowUpRight as ZArrowUpRight, Banknote as ZBanknote, Bell as ZBell,
-  Building2 as ZBuilding2, ChevronRight as ZChevronRight, Clock3 as ZClock3,
-  Code2 as ZCode2, Command as ZCommand, Construction as ZConstruction,
-  Download as ZDownload, Filter as ZFilter, MoreHorizontal as ZMoreHorizontal, Plus as ZPlus, RefreshCw as ZRefreshCw,
+  ArrowLeft as ZArrowLeft, ArrowUpRight as ZArrowUpRight, Banknote as ZBanknote, BarChart3 as ZBarChart3,
+  Bell as ZBell, Boxes as ZBoxes, Building2 as ZBuilding2, Calculator as ZCalculator,
+  ChevronRight as ZChevronRight, ClipboardCheck as ZClipboardCheck, Clock3 as ZClock3,
+  Code2 as ZCode2, Command as ZCommand, Construction as ZConstruction, Factory as ZFactory,
+  Download as ZDownload, Filter as ZFilter, Handshake as ZHandshake,
+  MoreHorizontal as ZMoreHorizontal, Plus as ZPlus, RefreshCw as ZRefreshCw,
   House as ZHouse, Layers3 as ZLayers3, ListTodo as ZListTodo, Package as ZPackage,
-  Maximize2 as ZMaximize2, Settings2 as ZSettings2, ShieldCheck as ZShieldCheck,
+  Maximize2 as ZMaximize2, Settings as ZSettings, Settings2 as ZSettings2, ShieldCheck as ZShieldCheck,
   ShoppingCart as ZShoppingCart, TrendingUp as ZTrendingUp, UserRound as ZUserRound, X as ZX,
 } from 'lucide-vue-next'
 export { default as ZDataGrid } from './components/ZDataGrid.vue'

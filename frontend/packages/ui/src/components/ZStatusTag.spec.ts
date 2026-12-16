@@ -20,7 +20,7 @@ describe('ZStatusTag', () => {
     // Given 草稿、已关闭和已取消三种单据状态。
     const cases = [
       { status: 'Draft', label: '草稿', tone: 'text-ztx-text-secondary' },
-      { status: 'Closed', label: '已关闭', tone: 'text-ztx-success' },
+      { status: 'Closed', label: '已关闭', tone: 'text-ztx-text-secondary' },
       { status: 'Cancelled', label: '已取消', tone: 'text-ztx-danger' },
     ]
 
@@ -31,6 +31,9 @@ describe('ZStatusTag', () => {
       // Then 标签文字与语义颜色同时表达状态。
       expect(wrapper.text()).toContain(item.label)
       expect(wrapper.find('.ztx-badge').classes()).toContain(item.tone)
+      if (item.status === 'Closed') {
+        expect(wrapper.find('.ztx-badge').classes()).toContain('bg-ztx-surface-soft')
+      }
       wrapper.unmount()
     }
   })

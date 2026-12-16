@@ -57,6 +57,7 @@
   --color-ztx-icon-muted: var(--ztx-icon-muted);
   --color-ztx-tooltip: var(--ztx-tooltip-background);
   --font-sans: var(--ztx-font-family-sans);
+  --font-mono: var(--ztx-font-family-mono);
   --text-ztx-page-title--line-height: var(--ztx-line-height-page-title);
   --text-ztx-section-title--line-height: var(--ztx-line-height-section-title);
   --text-ztx-body--line-height: var(--ztx-line-height-body);
@@ -87,6 +88,7 @@
   --spacing-ztx-brand-mark-sm: var(--ztx-brand-mark-sm-size);
   --spacing-ztx-brand-mark-lg: var(--ztx-brand-mark-lg-size);
   --container-ztx-content: var(--ztx-content-max-width);
+  --container-ztx-content-wide: var(--ztx-content-wide-max-width);
   --container-ztx-auth-panel: var(--ztx-auth-panel-max-width);
   --spacing-ztx-topbar: var(--ztx-topbar-height);
   --spacing-ztx-sidebar: var(--ztx-sidebar-width);

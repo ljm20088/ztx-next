@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const theme = readFileSync('../../packages/design-tokens/theme.css', 'utf8')
 const appStyles = readFileSync('src/styles/styles.css', 'utf8')
+const workspaceHome = readFileSync('src/features/workspace/WorkspaceHome.vue', 'utf8')
 const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\s*:/g)].map(([, name]) => name)
 const baseTheme = theme.split('@media (pointer: coarse)')[0] ?? theme
 const touchTheme = theme.split('@media (pointer: coarse)')[1] ?? ''
@@ -134,14 +135,28 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-brand-mark-sm-size']).toBe('26px')
     expect(tokens['ztx-brand-mark-lg-size']).toBe('38px')
     expect(tokens['ztx-content-max-width']).toBe('1180px')
+    expect(tokens['ztx-content-wide-max-width']).toBe('1440px')
     expect(tokens['ztx-auth-panel-max-width']).toBe('440px')
+    expect(tokens['ztx-font-family-mono']).toContain('monospace')
     expect(tokens['ztx-font-size-micro']).toBeUndefined()
     expect(tokens['ztx-font-size-tiny']).toBeUndefined()
     expect(tokens['ztx-font-size-small']).toBeUndefined()
     expect(tokens['ztx-font-size-compact']).toBeUndefined()
   })
 
-  // 场景：控件与表格高度必须由统一尺寸 Token 管理。\n  it('统一控件和表格的实际高度 Token', () => {\n    // Given 小、中、大控件及表头、紧凑行高。\n    // When 读取主题尺寸。\n    // Then 高度保持明确的紧凑尺寸档位。\n    expect(tokens['ztx-control-height-sm']).toBe('28px')\n    expect(tokens['ztx-control-height']).toBe('32px')\n    expect(tokens['ztx-control-height-lg']).toBe('36px')\n    expect(tokens['ztx-table-header-height']).toBe('36px')\n    expect(tokens['ztx-table-row-compact-height']).toBe('32px')\n  })\n\n  // 场景：圆角、阴影和全局浮层层级应有统一且有序的 Token。
+  // 场景：控件与表格高度必须由统一尺寸 Token 管理。
+  it('统一控件和表格的实际高度 Token', () => {
+    // Given 小、中、大控件及表头、紧凑行高。
+    // When 读取主题尺寸。
+    // Then 高度保持明确的紧凑尺寸档位。
+    expect(tokens['ztx-control-height-sm']).toBe('28px')
+    expect(tokens['ztx-control-height']).toBe('32px')
+    expect(tokens['ztx-control-height-lg']).toBe('36px')
+    expect(tokens['ztx-table-header-height']).toBe('36px')
+    expect(tokens['ztx-table-row-compact-height']).toBe('32px')
+  })
+
+  // 场景：圆角、阴影和全局浮层层级应有统一且有序的 Token。
   it('统一圆角、阴影和全局浮层层级', () => {
     // Given 圆角、阴影和浮层层级 Token。
     const layers = [
@@ -165,6 +180,15 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-shadow-tooltip']).toContain('rgba')
     expect(layers).toEqual([0, 10, 30, 1000, 1100, 1200])
     expect(layers.every((value, index) => index === 0 || value > layers[index - 1])).toBe(true)
+  })
+
+  // 场景：工作台 SVG 坐标轴只能引用主题中真实定义的辅助文字颜色 Token。
+  it('工作台 SVG 轴标签使用已定义的辅助文字色', () => {
+    // Given 工作台中的 SVG 轴标签颜色声明。
+    // When 检查引用的 CSS 自定义属性。
+    // Then 轴标签应使用主题正式定义的 --ztx-muted。
+    expect(workspaceHome).toContain('fill="var(--ztx-muted)"')
+    expect(workspaceHome).not.toContain('--ztx-text-muted')
   })
 
   // 场景：常用间距档位必须遵循 4px 基础倍数。

@@ -141,8 +141,8 @@ onMounted(()=>{resetForm();void load()})
 </script>
 
 <template>
-  <section class="mx-auto w-full max-w-[1280px] text-ztx-text">
-    <div class="mb-[14px] flex items-center justify-end gap-2">
+  <section class="mx-auto w-full max-w-ztx-content text-ztx-text">
+    <div class="mb-4 flex items-center justify-end gap-2">
       <ZButton v-if="fields.length" variant="secondary" @click="showCreateForm=!showCreateForm">{{showCreateForm?'收起新增':'新增'}}</ZButton>
       <ZButton variant="secondary" :disabled="loading" @click="load">刷新</ZButton>
     </div>
@@ -159,7 +159,7 @@ onMounted(()=>{resetForm();void load()})
       </form>
     </section>
 
-    <section v-if="resource==='group-master'||resource==='group-master-usage'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='group-master'||resource==='group-master-usage'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-2 text-ztx-section-title font-semibold">企业启用范围</h2>
       <div class="flex flex-wrap items-end gap-2">
         <ZFormField label="企业 ID" field-id="group-company-id"><ZInput id="group-company-id" v-model="companyId" placeholder="输入企业 UUID"/></ZFormField>
@@ -176,7 +176,7 @@ onMounted(()=>{resetForm();void load()})
       <p class="mt-1 text-ztx-caption text-ztx-muted">企业补充信息与集团控制字段分开保存，集团控制字段不可被企业覆盖。</p>
     </section>
 
-    <section v-if="resource==='group-master-requests'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='group-master-requests'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-2 text-ztx-section-title font-semibold">审批集团档案申请</h2>
       <div class="flex flex-wrap items-end gap-2">
         <ZFormField label="申请 ID" field-id="group-request-id"><ZInput id="group-request-id" v-model="requestId" placeholder="输入待审批申请 UUID"/></ZFormField>
@@ -184,7 +184,7 @@ onMounted(()=>{resetForm();void load()})
       </div>
     </section>
 
-    <section v-if="resource==='positions'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='positions'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">岗位组合模块角色</h2>
       <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2">
         <ZFormField label="岗位 ID" field-id="position-id"><ZInput id="position-id" v-model="positionId"/></ZFormField>
@@ -193,7 +193,7 @@ onMounted(()=>{resetForm();void load()})
       </div>
     </section>
 
-    <section v-if="resource==='employments'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='employments'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">任职岗位与有效权限</h2>
       <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2">
         <ZFormField label="任职 ID" field-id="employment-id"><ZInput id="employment-id" v-model="employmentId"/></ZFormField>
@@ -203,7 +203,7 @@ onMounted(()=>{resetForm();void load()})
       <div class="mt-3 flex flex-wrap items-center gap-2"><ZButton variant="secondary" @click="inspectEffective">查看合并权限</ZButton><pre v-if="effectiveResult" class="max-h-64 w-full overflow-auto rounded bg-ztx-page p-3 text-xs">{{effectiveResult}}</pre></div>
     </section>
 
-    <section v-if="resource==='roles'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='roles'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">角色功能、数据和字段权限</h2>
       <div class="grid grid-cols-3 items-end gap-2 max-[800px]:grid-cols-2">
         <ZFormField label="角色 ID" field-id="permission-role-id"><ZInput id="permission-role-id" v-model="roleId"/></ZFormField>

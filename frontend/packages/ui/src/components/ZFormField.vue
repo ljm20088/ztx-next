@@ -19,12 +19,12 @@ withDefaults(defineProps<{
     <label
       class="ztx-form-field__label flex items-center gap-1 text-ztx-body font-semibold text-ztx-text-secondary"
       :class="orientation === 'horizontal'
-        ? 'min-[761px]:w-28 min-[761px]:shrink-0 min-[761px]:justify-end min-[761px]:text-right after:content-[\':\']'
+        ? 'min-[761px]:w-28 min-[761px]:shrink-0 min-[761px]:justify-end min-[761px]:text-right'
         : 'justify-start text-left'"
       :for="fieldId"
     >
       <span>{{ label }}</span>
-      <span v-if="required" class="text-ztx-danger before:content-['*']" aria-hidden="true"></span>
+      <span v-if="required" class="ztx-form-field__required text-ztx-danger" aria-hidden="true">*</span>
     </label>
     <div class="min-w-0 flex-1">
       <slot />

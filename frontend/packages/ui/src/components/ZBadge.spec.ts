@@ -18,13 +18,14 @@ describe('ZBadge', () => {
   // 场景：成功、警告和危险徽标均使用明确的文字语义色。
   it('支持成功、警告和危险状态', () => {
     const tones = [
-      ['success', 'text-ztx-success'],
-      ['warning', 'text-ztx-warning'],
-      ['danger', 'text-ztx-danger'],
+      ['success', 'text-ztx-success-text', 'bg-ztx-success-soft'],
+      ['warning', 'text-ztx-warning-text', 'bg-ztx-warning-soft'],
+      ['danger', 'text-ztx-danger-text', 'bg-ztx-danger-soft'],
     ] as const
-    tones.forEach(([tone, className]) => {
+    tones.forEach(([tone, className, backgroundClass]) => {
       const wrapper = mount(ZBadge, { props: { tone, size: 'md', dot: true }, slots: { default: '状态' } })
       expect(wrapper.classes()).toContain(className)
+      expect(wrapper.classes()).toContain(backgroundClass)
       expect(wrapper.classes()).toContain('min-h-6')
       expect(wrapper.find('[aria-hidden="true"]').exists()).toBe(true)
     })

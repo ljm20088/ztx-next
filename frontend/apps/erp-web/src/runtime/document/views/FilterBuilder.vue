@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { X } from 'lucide-vue-next'
-import { ZButton, ZInput, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
+import { ZButton, ZInput, ZLinkSelect, ZSelect, ZX as X, type ZLinkOption } from '@ztx/ui'
 import type { RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'

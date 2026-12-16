@@ -302,7 +302,7 @@ onBeforeUnmount(()=>{
                 v-for="(category, index) in module.categories"
                 :key="category.id"
                 :ref="element => setCategoryButton(category.id, element as HTMLButtonElement | null)"
-                class="category-entry flex transition-colors min-h-[37px] w-full items-center justify-between gap-2 rounded-md px-2.5 text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
+                class="category-entry flex transition-colors min-h-9 w-full items-center justify-between gap-2 rounded-ztx-sm px-2.5 text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
                  :class="{ 'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen }"
                 :aria-expanded="openCategoryId === category.id && flyoutOpen"
                 aria-haspopup="menu"

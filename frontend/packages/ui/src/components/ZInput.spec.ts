@@ -49,6 +49,7 @@ describe('ZInput', () => {
     expect(wrapper.classes()).toContain('border-ztx-danger')
     expect(wrapper.classes()).toContain('focus-visible:outline-none')
     expect(wrapper.classes()).toContain('focus:border-ztx-danger')
-    expect(wrapper.classes()).toContain('focus:ring-ztx-danger/15')
+    expect(wrapper.classes()).not.toContain('focus:ring-ztx-danger/15')
+    expect(wrapper.classes().some(className => className.startsWith('focus:ring-'))).toBe(false)
   })
 })

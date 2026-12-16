@@ -36,8 +36,8 @@ defineOptions({ inheritAttrs: false })
 <template>
   <input
     v-bind="$attrs"
-    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-55"
-    :class="[invalid ? 'border-ztx-danger focus:border-ztx-danger focus:ring-ztx-danger/15' : 'border-ztx-border-strong', { 'tabular-nums': type === 'date' || type === 'number' } ]"
+    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-55"
+    :class="[invalid ? 'border-ztx-danger focus:border-ztx-danger' : 'border-ztx-border-strong', { 'tabular-nums': type === 'date' || type === 'number' } ]"
     :type="type"
     :value="modelValue"
     :aria-invalid="invalid || undefined"
