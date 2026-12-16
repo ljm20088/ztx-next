@@ -210,6 +210,10 @@
   }
   .ztx-checkbox-input[aria-invalid="true"],
   .ztx-radio-input[aria-invalid="true"] { border-color: var(--ztx-danger); }
+  .ztx-checkbox-input[aria-invalid="true"]:focus-visible,
+  .ztx-radio-input[aria-invalid="true"]:focus-visible {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
+  }
   .ztx-checkbox-input:disabled,
   .ztx-radio-input:disabled {
     border-color: var(--ztx-border);

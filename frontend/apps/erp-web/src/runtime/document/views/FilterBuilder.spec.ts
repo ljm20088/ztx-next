@@ -75,8 +75,9 @@ describe('FilterBuilder', () => {
     // When 搜索并选择供应商。
     await wrapper.get('[aria-label="筛选值"]').setValue('供应商')
     await flushPromises()
-    const option = document.body.querySelector('[role="option"]')
-    expect(option).not.toBeNull()
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(element => element.textContent?.includes('供应商甲'))
+    expect(option).toBeDefined()
     option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
     option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     // Then 条件值保存供应商 ID。
@@ -150,8 +151,8 @@ describe('FilterBuilder', () => {
       ],
     })
     const range = emitted.children[0] as FilterGroup
-    expect(range.children[0]).toMatchObject({ value: expect.stringMatching(/^\\d{4}-\\d{2}-\\d{2}$/) })
-    expect(range.children[1]).toMatchObject({ value: expect.stringMatching(/^\\d{4}-\\d{2}-\\d{2}$/) })
+    expect(range.children[0]).toMatchObject({ value: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+    expect(range.children[1]).toMatchObject({ value: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     wrapper.unmount()
   })
 

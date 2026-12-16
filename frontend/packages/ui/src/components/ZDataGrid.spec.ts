@@ -115,8 +115,8 @@ describe('ZDataGrid', () => {
     expect(wrapper.find('td[data-column-id="emptyValue"]').text()).toBe('')
   })
 
-  // 场景：长文本在表格中截断显示时，仍可通过原生提示查看完整内容。
-  it('为截断的普通文本提供完整 title', () => {
+  // 场景：长文本在表格中截断显示时，通过可聚焦触发器接入统一 ZTooltip。
+  it('为截断的普通文本提供可访问的主题化提示', () => {
     // Given 一个超过单元格宽度的普通文本字段。
     const longText = '这是一个很长的采购订单备注，用于验证表格截断后仍可查看完整内容。'.repeat(2)
     const wrapper = mount(ZDataGrid, {
@@ -129,9 +129,11 @@ describe('ZDataGrid', () => {
     // When DataGrid 渲染该字段。
     const cell = wrapper.get('td[data-column-id="description"] div')
 
-    // Then 单元格保留截断样式，并通过 title 暴露完整文本。
+    // Then 单元格保留截断样式、键盘可聚焦且不再依赖原生 title 提示。
     expect(cell.classes()).toContain('truncate')
-    expect(cell.attributes('title')).toBe(longText)
+    expect(cell.attributes('tabindex')).toBe('0')
+    expect(cell.attributes('title')).toBeUndefined()
+    expect(wrapper.get('td[data-column-id="description"]').text()).toBe(longText)
   })
 
   // 场景：列显式提供自定义 renderer 时，DataGrid 必须继续使用自定义展示。
@@ -249,9 +251,9 @@ describe('ZDataGrid', () => {
     const row = wrapper.get('tbody tr')
     expect(row.attributes('data-selected')).toBe('true')
     expect(row.classes()).toContain('bg-ztx-accent-soft')
-    expect(checkbox.classes()).toContain('accent-ztx-primary')
+    expect(checkbox.classes()).toContain('ztx-checkbox-input')
     expect(checkbox.classes()).toContain('focus-visible:ring-2')
-    expect(wrapper.get('thead input[type="checkbox"]').classes()).toContain('accent-ztx-primary')
+    expect(wrapper.get('thead input[type="checkbox"]').classes()).toContain('ztx-checkbox-input')
   })
 
   // 场景：排序列应以强调色区分当前方向，未排序列保持低强调提示。

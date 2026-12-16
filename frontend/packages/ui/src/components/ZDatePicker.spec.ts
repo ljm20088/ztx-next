@@ -46,7 +46,8 @@ describe('ZDatePicker', () => {
     const leapDay = document.querySelector<HTMLButtonElement>('[data-date="2024-02-29"]')
     expect(leapDay).not.toBeNull()
     expect(document.querySelector('[data-ztx-date-calendar]')?.classList.contains('shadow-[var(--ztx-shadow-popover)]')).toBe(true)
-    await leapDay!.trigger('click')
+    leapDay!.click()
+    await flushPromises()
     await flushPromises()
     // Then 控件提交正确的日期值并关闭日历。
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['2024-02-29'])

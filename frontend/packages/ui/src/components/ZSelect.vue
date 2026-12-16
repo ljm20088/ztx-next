@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import {
   SelectContent,
   SelectItem,
@@ -49,6 +49,7 @@ const selectModel = computed({
 const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
+const triggerElement = ref<HTMLButtonElement | null>(null)
 const triggerStyle = computed(() => {
   const classes = props.triggerClass?.split(' ') ?? []
   return classes.includes('w-full') || classes.includes('!w-full')
@@ -56,6 +57,11 @@ const triggerStyle = computed(() => {
     : undefined
 })
 function handleContentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    // Escape 关闭 Popover 后，焦点必须回到真实的 SelectTrigger。
+    void nextTick(() => triggerElement.value?.focus())
+    return
+  }
   if (event.key !== 'Home' && event.key !== 'End') return
   const content = event.currentTarget as HTMLElement
   const options = [...content.querySelectorAll<HTMLElement>('[role="option"]:not([data-disabled])')]
@@ -70,6 +76,7 @@ function handleContentKeydown(event: KeyboardEvent) {
 <template>
   <SelectRoot v-model="selectModel" :name="hasEmptyOption ? undefined : name" :disabled="disabled" :required="required" :loop="true">
     <SelectTrigger
+      ref="triggerElement"
       v-bind="$attrs"
       type="button"
       :id="id"

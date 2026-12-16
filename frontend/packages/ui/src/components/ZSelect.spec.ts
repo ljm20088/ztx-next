@@ -28,7 +28,7 @@ describe('ZSelect', () => {
   })
 
   // 场景：主题化选择器必须保留字段 ID、表单名称、必填、禁用与错误关联语义。
-  it('保留原生表单字段契约与可访问属性', () => {
+  it('保留原生表单字段契约与可访问属性', async () => {
     // Given 一个带名称、必填和错误关联的主题化选择器。
     const wrapper = mount(ZSelect, {
       props: {
@@ -43,6 +43,7 @@ describe('ZSelect', () => {
       },
     })
     const trigger = wrapper.get('button[aria-label="单据状态"]')
+    await flushPromises()
     const formValue = wrapper.get('select[name="status"]')
 
     // When 读取可访问触发器和随表单提交的原始字段值。
