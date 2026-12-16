@@ -424,6 +424,7 @@ onUnmounted(() => {
           />
           <ZInput
             v-else
+            class="w-full"
             :model-value="quickFilterValues[item.field] ?? ''"
             :type="definition.fields.find(field => field.name === item.field)?.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
             :step="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
