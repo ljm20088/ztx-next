@@ -31,7 +31,7 @@ let loadGeneration = 0
 let skipNextRouteLoad = false
 const linkRequestGeneration: Record<string, number> = {}
 const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels }))
-const isDirty = computed(() => savedSnapshot.value !== '' && savedSnapshot.value !== currentSnapshot.value)
+const isDirty = computed(() => savedSnapshot.value !== '' && (savedSnapshot.value !== currentSnapshot.value || Object.keys(invalidDateFields).length > 0))
 const doctype = computed(() => String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
