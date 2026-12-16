@@ -173,7 +173,7 @@ describe('FilterBuilder', () => {
     const rangeToggle = wrapper.findAll('button').find(button => button.text().trim() === '自定义区间')
     expect(rangeToggle).toBeDefined()
     await rangeToggle!.trigger('click')
-    const rangeInputs = wrapper.findAll('input')
+    const rangeInputs = wrapper.findAll('[aria-label="日期范围"] input')
     expect(rangeInputs).toHaveLength(2)
     await rangeInputs[0].setValue('2026-12-01')
     await rangeInputs[1].setValue('2026-12-16')
