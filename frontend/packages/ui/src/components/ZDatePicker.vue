@@ -46,6 +46,7 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
+const selectingMonthYear = ref(false)
 const draft = ref(props.modelValue)
 const draftInvalid = ref(false)
 const today = getLocalTodayIsoDate()
@@ -119,6 +120,30 @@ function selectDate(value: string) {
   open.value = false
 }
 
+function toggleMonthYearPicker() {
+  selectingMonthYear.value = !selectingMonthYear.value
+}
+
+function changePickerYear(amount: number) {
+  const [year, month] = visibleMonth.value.split('-').map(Number)
+  const nextYear = Math.min(9999, Math.max(1, year + amount))
+  const target = `${nextYear}-${String(month).padStart(2, '0')}-01`
+  const monthDelta = (nextYear - year) * 12
+  activeDate.value = addIsoDateMonths(activeDate.value, monthDelta)
+  visibleMonth.value = target
+}
+
+function selectMonth(month: number) {
+  const [year] = visibleMonth.value.split('-').map(Number)
+  const target = `${year}-${String(month).padStart(2, '0')}-01`
+  const currentMonthIndex = Number(visibleMonth.value.slice(0, 4)) * 12 + Number(visibleMonth.value.slice(5, 7)) - 1
+  const targetMonthIndex = year * 12 + month - 1
+  activeDate.value = addIsoDateMonths(activeDate.value, targetMonthIndex - currentMonthIndex)
+  visibleMonth.value = target
+  selectingMonthYear.value = false
+  focusActiveDate()
+}
+
 function changeMonth(amount: number) {
   const next = clampDate(addIsoDateMonths(activeDate.value, amount))
   activeDate.value = next
@@ -139,6 +164,7 @@ function moveActiveDate(days: number) {
   if (isOutOfRange(next)) return
   activeDate.value = next
   visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
+  selectingMonthYear.value = false
   focusActiveDate()
 }
 
@@ -263,7 +289,13 @@ watch(open, value => {
           >
             <ChevronLeft :size="16" aria-hidden="true" />
           </button>
-          <strong class="text-ztx-body font-semibold" aria-live="polite">{{ monthLabel }}</strong>
+          <button
+            type="button"
+            class="min-h-10 rounded-ztx-sm px-2 text-ztx-body font-semibold hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+            aria-label="选择月份和年份"
+            :aria-expanded="selectingMonthYear"
+            @click="toggleMonthYearPicker"
+          >{{ monthLabel }}</button>
           <button
             type="button"
             aria-label="下个月"
@@ -273,7 +305,17 @@ watch(open, value => {
             <ChevronRight :size="16" aria-hidden="true" />
           </button>
         </div>
-        <div ref="calendarGrid" data-ztx-date-grid class="grid grid-cols-7 gap-1" role="group" aria-label="日期">
+        <div v-if="selectingMonthYear" data-ztx-month-year-picker class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" aria-label="上一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="changePickerYear(-1)">‹</button>
+            <strong aria-live="polite" class="text-ztx-body font-semibold">{{ visibleMonth.slice(0, 4) }} 年</strong>
+            <button type="button" aria-label="下一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="changePickerYear(1)">›</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2" role="group" aria-label="月份">
+            <button v-for="month in 12" :key="month" type="button" class="min-h-10 rounded-ztx-sm text-ztx-body hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" :class="Number(visibleMonth.slice(5, 7)) === month ? 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong' : 'text-ztx-text'" :aria-pressed="Number(visibleMonth.slice(5, 7)) === month" @click="selectMonth(month)">{{ month }} 月</button>
+          </div>
+        </div>
+        <div v-else ref="calendarGrid" data-ztx-date-grid class="grid grid-cols-7 gap-1" role="group" aria-label="日期">
           <span
             v-for="weekday in ['一', '二', '三', '四', '五', '六', '日']"
             :key="weekday"
@@ -297,7 +339,7 @@ watch(open, value => {
             @click="selectDate(item.date)"
           >{{ item.day }}</button>
         </div>
-        <div class="mt-3 flex items-center justify-between border-t border-ztx-border pt-2">
+        <div v-if="!selectingMonthYear" class="mt-3 flex items-center justify-between border-t border-ztx-border pt-2">
           <button
             type="button"
             class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary-strong hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-[var(--ztx-disabled-opacity)]"
