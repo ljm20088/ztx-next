@@ -39,7 +39,7 @@ test('ZCheckbox 与 ZRadio 保留原生键盘和焦点行为', async ({ page }) 
 })
 
 
-test('ZInput 数字精度、步进和 spinner 策略在真实浏览器中生效', async ({ page }) => {
+test('ZInput 数字精度、步进、spinner 和触控热区在真实浏览器中生效', async ({ page }, testInfo) => {
   await page.goto('/__test/controls')
 
   const amount = page.getByRole('spinbutton', { name: '金额' })
@@ -53,6 +53,25 @@ test('ZInput 数字精度、步进和 spinner 策略在真实浏览器中生效'
   await expect(amount).not.toHaveAttribute('data-show-stepper', 'true')
   await expect(quantity).not.toHaveAttribute('data-show-stepper', 'true')
   await expect(weight).toHaveAttribute('data-show-stepper', 'true')
+
+  // Then 默认隐藏 UA spinner，字段显式启用时保留原生 spinner。
+  const spinnerDisplay = await page.evaluate(() => {
+    const hidden = document.querySelector<HTMLInputElement>('[aria-label="金额"]')!
+    const visible = document.querySelector<HTMLInputElement>('[aria-label="重量"]')!
+    return {
+      hidden: getComputedStyle(hidden, '::-webkit-inner-spin-button').display,
+      visible: getComputedStyle(visible, '::-webkit-inner-spin-button').display,
+    }
+  })
+  expect(spinnerDisplay.hidden).toBe('none')
+  expect(spinnerDisplay.visible).not.toBe('none')
+
+  // Then Pad 的 coarse pointer 使用更大的触控热区，桌面仍保持紧凑尺寸。
+  const isCoarsePointer = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+  if (testInfo.project.name.startsWith('pad-')) expect(isCoarsePointer).toBe(true)
+  const amountBox = await amount.boundingBox()
+  expect(amountBox).not.toBeNull()
+  expect(amountBox!.height).toBeGreaterThanOrEqual(isCoarsePointer ? 40 : 32)
 
   // When 使用键盘方向键执行浏览器原生步进。
   await amount.fill('12.34')
