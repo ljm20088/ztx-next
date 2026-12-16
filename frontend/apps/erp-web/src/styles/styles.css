@@ -86,6 +86,8 @@
   --spacing-ztx-icon-button: var(--ztx-icon-button-size);
   --spacing-ztx-brand-mark-sm: var(--ztx-brand-mark-sm-size);
   --spacing-ztx-brand-mark-lg: var(--ztx-brand-mark-lg-size);
+  --container-ztx-content: var(--ztx-content-max-width);
+  --container-ztx-auth-panel: var(--ztx-auth-panel-max-width);
   --spacing-ztx-topbar: var(--ztx-topbar-height);
   --spacing-ztx-sidebar: var(--ztx-sidebar-width);
   --spacing-ztx-sidebar-collapsed: var(--ztx-sidebar-collapsed-width);
