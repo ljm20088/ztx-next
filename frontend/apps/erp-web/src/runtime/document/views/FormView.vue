@@ -462,8 +462,7 @@ onActivated(() => { void load() })
                         :value="String(row[child.name] ?? '')" :disabled="busy || child.readOnly || field.readOnly || !editable"
                         :aria-invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name) || undefined"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        :class="{ 'border-ztx-danger': !!fieldError(field.name + '[' + rowIndex + '].' + child.name) }"
-                        class="h-ztx-control w-full rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2 text-ztx-body"
+                        class="ztx-native-select"
                         @change="setChildValue(field.name, Number(rowIndex), child.name, ($event.target as HTMLSelectElement).value)"
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)">
                         <option value="">请选择</option><option v-for="option in child.options ?? []" :key="option" :value="option">{{ option }}</option>
