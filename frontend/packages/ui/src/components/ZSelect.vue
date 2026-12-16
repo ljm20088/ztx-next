@@ -49,11 +49,12 @@ const selectModel = computed({
 const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
-const triggerStyle = computed(() =>
-  props.triggerClass?.split(/\\s+/).some(className => className === 'w-full' || className === '!w-full')
+const triggerStyle = computed(() => {
+  const classes = props.triggerClass?.split(' ') ?? []
+  return classes.includes('w-full') || classes.includes('!w-full')
     ? { width: '100%' }
-    : undefined,
-)
+    : undefined
+})
 function handleContentKeydown(event: KeyboardEvent) {
   if (event.key !== 'Home' && event.key !== 'End') return
   const content = event.currentTarget as HTMLElement
