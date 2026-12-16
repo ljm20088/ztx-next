@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZBell, ZChevronRight, ZCommand, ZMaximize2, ZUserRound, ZX, ZIconButton } from '@ztx/ui'
+import { ZBell, ZChevronRight, ZBrandMark, ZMaximize2, ZUserRound, ZX, ZIconButton } from '@ztx/ui'
 import { menuModules, platformMenuModules, findFeature } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
 import { confirmAction } from '../shared/overlays'
@@ -206,9 +206,7 @@ onBeforeUnmount(()=>{
   <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text">
     <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
-        <div class="brand-mark grid size-[26px] place-items-center rounded-[6px] bg-ztx-primary text-ztx-on-primary">
-          <ZCommand :size="18" :stroke-width="2.2" />
-        </div>
+        <ZBrandMark />
         <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-[3px] leading-none">
           <strong class="text-ztx-nav font-bold tracking-ztx-brand">ZTX ERP</strong>
         </div>
@@ -220,8 +218,8 @@ onBeforeUnmount(()=>{
           class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-44 flex-none items-stretch"
         >
           <button
-            class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text"
-            :class="{ 'is-active': workspace.activePath === tab.path, 'border-x border-b-2 border-ztx-border border-b-ztx-primary bg-ztx-page font-semibold text-ztx-primary-strong': workspace.activePath === tab.path }"
+            class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted border-b-2 border-b-transparent transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text"
+            :class="{ 'is-active': workspace.activePath === tab.path, 'border-b-ztx-primary font-medium text-ztx-primary-strong': workspace.activePath === tab.path }"
             :aria-current="workspace.activePath === tab.path ? 'page' : undefined"
             @click="activateTab(tab.path)"
           >
@@ -277,7 +275,7 @@ onBeforeUnmount(()=>{
         <nav class="sidebar-navigation min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-3" aria-label="一级菜单">
           <div v-for="module in activeMenuModules" :key="module.id" class="module-group mb-[3px] flex flex-col" @pointerleave="navCollapsed && onMenuPointerLeave($event)">
             <button
-              class="module-entry flex min-h-11 w-full items-center justify-start gap-3 rounded-[7px] px-3 text-ztx-section-title text-ztx-text hover:bg-ztx-surface-soft"
+              class="module-entry flex min-h-11 transition-colors w-full items-center justify-start gap-3 rounded-ztx-md px-3 text-ztx-section-title text-ztx-text hover:bg-ztx-surface-soft"
               :aria-label="module.label"
               :title="navCollapsed ? module.label : undefined"
               :class="{ 'is-active': activeModuleId === module.id, 'bg-ztx-surface-warm font-semibold text-ztx-primary-strong': activeModuleId === module.id, '!min-h-[46px] justify-center px-0': navCollapsed }"
@@ -304,7 +302,7 @@ onBeforeUnmount(()=>{
                 v-for="(category, index) in module.categories"
                 :key="category.id"
                 :ref="element => setCategoryButton(category.id, element as HTMLButtonElement | null)"
-                class="category-entry flex min-h-[37px] w-full items-center justify-between gap-2 rounded-md px-[10px] text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
+                class="category-entry flex transition-colors min-h-[37px] w-full items-center justify-between gap-2 rounded-md px-[10px] text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
                  :class="{ 'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen }"
                 :aria-expanded="openCategoryId === category.id && flyoutOpen"
                 aria-haspopup="menu"
@@ -351,7 +349,7 @@ onBeforeUnmount(()=>{
           <span class="environment-dot size-[7px] shrink-0 rounded-full bg-ztx-success-indicator shadow-[0_0_0_3px_rgba(108,148,110,0.12)]" />
           <span class="environment-label" :class="{ hidden: navCollapsed }">演示环境</span>
           <button
-            class="nav-collapse-toggle ml-auto grid size-[30px] place-items-center rounded-[5px] border border-ztx-border bg-ztx-surface text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary-strong"
+            class="nav-collapse-toggle ml-auto grid size-ztx-icon-button place-items-center rounded-ztx-sm border border-ztx-border bg-ztx-surface text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary-strong"
             type="button"
             :aria-label="navCollapsed ? '展开导航栏' : '折叠导航栏'"
             :aria-expanded="!navCollapsed"
@@ -376,7 +374,7 @@ onBeforeUnmount(()=>{
             <button
               v-for="(feature, index) in activeCategory.features"
               :key="feature.id"
-              class="feature-entry flex min-h-9 w-full items-center justify-start rounded px-2.5 py-2 text-left text-ztx-nav text-ztx-text hover:bg-ztx-surface-warm hover:text-ztx-primary-strong"
+              class="feature-entry flex transition-colors min-h-9 w-full items-center justify-start rounded px-2.5 py-2 text-left text-ztx-nav text-ztx-text hover:bg-ztx-surface-warm hover:text-ztx-primary-strong"
               role="menuitem"
               :data-feature-first="index === 0 ? 'true' : undefined"
               @click="navigateTo(feature.path)"
@@ -393,7 +391,7 @@ onBeforeUnmount(()=>{
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
         <footer class="workspace-footer mt-auto flex justify-between gap-3 py-3 text-ztx-caption text-ztx-muted">
           <span>© 2026 ZTX · 制造业低代码 ERP 平台</span>
-          <span class="flex items-center gap-[7px]">{{ isPlatformWorkspace ? '平台工作区' : '企业工作区' }} <i class="size-[5px] rounded-full bg-ztx-success-indicator" /> 安全连接</span>
+          <span>{{ isPlatformWorkspace ? '平台工作区' : '企业工作区' }}</span>
         </footer>
       </main>
     </div>
