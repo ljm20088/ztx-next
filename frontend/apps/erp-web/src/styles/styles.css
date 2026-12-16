@@ -84,6 +84,8 @@
   --spacing-ztx-control: var(--ztx-control-height);
   --spacing-ztx-control-lg: var(--ztx-control-height-lg);
   --spacing-ztx-icon-button: var(--ztx-icon-button-size);
+  --spacing-ztx-brand-mark-sm: var(--ztx-brand-mark-sm-size);
+  --spacing-ztx-brand-mark-lg: var(--ztx-brand-mark-lg-size);
   --spacing-ztx-topbar: var(--ztx-topbar-height);
   --spacing-ztx-sidebar: var(--ztx-sidebar-width);
   --spacing-ztx-sidebar-collapsed: var(--ztx-sidebar-collapsed-width);
@@ -126,6 +128,32 @@
 }
 
 @layer components {
+
+  .ztx-native-select {
+    display: block;
+    width: 100%;
+    height: var(--ztx-control-height);
+    border: 1px solid var(--ztx-border-strong);
+    border-radius: var(--ztx-radius-sm);
+    background-color: var(--ztx-surface);
+    padding-inline: var(--ztx-space-2);
+    color: var(--ztx-text);
+    font: inherit;
+    transition: border-color .12s ease, box-shadow .12s ease, background-color .12s ease;
+  }
+  .ztx-native-select:focus-visible {
+    border-color: var(--ztx-primary);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--ztx-focus-ring);
+  }
+  .ztx-native-select[aria-invalid="true"] {
+    border-color: var(--ztx-danger);
+  }
+  .ztx-native-select:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+  }
+
   .flyout-enter-active, .flyout-leave-active { transition: opacity .12s ease; }
   .flyout-enter-from, .flyout-leave-to { opacity: 0; }
 }
