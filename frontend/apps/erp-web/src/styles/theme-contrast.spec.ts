@@ -198,11 +198,11 @@ describe('ZTX Design Tokens', () => {
     // Then 标准页面使用 1180px Token，工作台 / 报表使用 1440px Token。
     for (const [page, source] of standardContentPages) {
       expect(source, page).toContain('max-w-ztx-content')
-      expect(source, page).not.toMatch(/max-w-\\[(?:1180|1280|1440)px\\]/)
+      expect(source, page).not.toMatch(/max-w-\[(?:1180|1280|1440)px\]/)
     }
     for (const [page, source] of [['WorkspaceHome', workspaceHome], ['ReportView', reportView]] as const) {
       expect(source, page).toContain('max-w-ztx-content-wide')
-      expect(source, page).not.toMatch(/max-w-\\[(?:1180|1280|1440)px\\]/)
+      expect(source, page).not.toMatch(/max-w-\[(?:1180|1280|1440)px\]/)
     }
     expect(tokens['ztx-content-max-width']).toBe('1180px')
     expect(tokens['ztx-content-wide-max-width']).toBe('1440px')
