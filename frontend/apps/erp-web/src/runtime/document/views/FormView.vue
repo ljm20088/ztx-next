@@ -106,6 +106,7 @@ function initializeDefaults() {
   Object.keys(linkLabels).forEach(key => delete linkLabels[key])
   Object.keys(linkOptions).forEach(key => delete linkOptions[key])
   Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  Object.keys(invalidDateFields).forEach(key => delete invalidDateFields[key])
   Object.keys(linkRequestGeneration).forEach(key => { linkRequestGeneration[key]++ })
   Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
   for (const field of definition.value?.fields ?? []) {
