@@ -83,7 +83,7 @@ function handleContentKeydown(event: KeyboardEvent) {
         'inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-[var(--ztx-disabled-opacity)]',
         invalid ? 'border-ztx-danger focus:border-ztx-danger focus:ring-ztx-danger/15' : 'border-ztx-border-strong',
         triggerClass,
-      ]
+      ]"
     >
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
       <ChevronDown :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
