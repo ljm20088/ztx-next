@@ -34,13 +34,14 @@ const emit = defineEmits<{
   keydown: [event: KeyboardEvent]
 }>()
 const model = defineModel<string>({ default: '' })
+const hasEmptyOption = computed(() => props.options.some(option => option.value === ''))
 const emptyOptionValue = computed(() => {
   let value = '__ztx_internal_empty_option__'
   while (props.options.some(option => option.value === value)) value += '_'
   return value
 })
 const selectModel = computed({
-  get: () => model.value === '' ? emptyOptionValue.value : model.value,
+  get: () => model.value === '' && hasEmptyOption.value ? emptyOptionValue.value : model.value,
   set: (value: string) => {
     model.value = value === emptyOptionValue.value ? '' : value
   },
@@ -66,7 +67,7 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <SelectRoot v-model="selectModel" :disabled="disabled" :required="required" :loop="true">
+  <SelectRoot v-model="selectModel" :name="hasEmptyOption ? undefined : name" :disabled="disabled" :required="required" :loop="true">
     <SelectTrigger
       v-bind="$attrs"
       type="button"
@@ -82,7 +83,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
       <ChevronDown :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
     </SelectTrigger>
-    <input v-if="name" type="hidden" :name="name" :value="model" :disabled="disabled">
+    <input v-if="name && hasEmptyOption" type="hidden" :name="name" :value="model" :disabled="disabled">
     <SelectPortal>
       <SelectContent
         position="popper"
