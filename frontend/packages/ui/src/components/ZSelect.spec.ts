@@ -58,7 +58,7 @@ describe('ZSelect', () => {
   })
 
   // 场景：禁用选择器不得向所属表单提交该字段。
-  it('禁用状态同步到触发器和表单值代理', () => {
+  it('禁用状态同步到触发器和原生表单字段', () => {
     // Given 一个已禁用的命名选择器。
     const wrapper = mount(ZSelect, {
       props: {
@@ -70,7 +70,7 @@ describe('ZSelect', () => {
       },
     })
 
-    // When 读取交互控件和隐藏表单字段。
+    // When 读取交互控件和原生隐藏表单字段。
     const trigger = wrapper.get('button[aria-label="单据状态"]')
     const formValue = wrapper.get('input[type="hidden"][name="status"]')
 
