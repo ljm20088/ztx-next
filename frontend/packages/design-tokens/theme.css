@@ -80,6 +80,8 @@
   --ztx-sidebar-width: 270px;
   --ztx-sidebar-collapsed-width: 64px;
   --ztx-collapsed-menu-width: 206px;
+  --ztx-content-max-width: 1180px;
+  --ztx-auth-panel-max-width: 440px;
   --ztx-popover-overlap: 8px;
 
   /* 控件与表格尺寸 */
