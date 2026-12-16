@@ -13,16 +13,26 @@ import { ChevronDown } from 'lucide-vue-next'
 
 export type ZSelectOption = { value: string; label: string; disabled?: boolean }
 const props = withDefaults(defineProps<{
+  id?: string
+  name?: string
   options: ZSelectOption[]
   placeholder?: string
+  required?: boolean
   disabled?: boolean
+  invalid?: boolean
   ariaLabel?: string
+  ariaDescribedby?: string
   triggerClass?: string
 }>(), {
   placeholder: '请选择',
+  required: false,
   disabled: false,
-  ariaLabel: '选择',
+  invalid: false,
 })
+defineOptions({ inheritAttrs: false })
+const emit = defineEmits<{
+  keydown: [event: KeyboardEvent]
+}>()
 const model = defineModel<string>({ default: '' })
 const emptyOptionValue = computed(() => {
   let value = '__ztx_internal_empty_option__'
@@ -56,16 +66,23 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <SelectRoot v-model="selectModel" :disabled="disabled" :loop="true">
+  <SelectRoot v-model="selectModel" :disabled="disabled" :required="required" :loop="true">
     <SelectTrigger
+      v-bind="$attrs"
       type="button"
+      :id="id"
       :aria-label="ariaLabel"
+      :aria-invalid="invalid || undefined"
+      :aria-describedby="ariaDescribedby || undefined"
+      :aria-required="required || undefined"
       :style="triggerStyle"
+      @keydown="emit('keydown', $event)"
       :class="['inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-50', triggerClass]"
     >
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
       <ChevronDown :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
     </SelectTrigger>
+    <input v-if="name" type="hidden" :name="name" :value="model" :disabled="disabled">
     <SelectPortal>
       <SelectContent
         position="popper"
