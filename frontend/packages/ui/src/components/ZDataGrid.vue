@@ -293,7 +293,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
               <ZTooltip v-if="longTextTitle(cell.getValue())" :text="longTextTitle(cell.getValue())!">
-                <div :tabindex="cell.column.columnDef.cell ? undefined : 0" class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
+                <div :tabindex="cell.column.columnDef.cell ? undefined : 0" :title="longTextTitle(cell.getValue()) || undefined" class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
                   <FlexRender
                     v-if="cell.column.columnDef.cell"
                     :render="cell.column.columnDef.cell"
