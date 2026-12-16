@@ -157,4 +157,36 @@ describe('FilterBuilder', () => {
     wrapper.unmount()
   })
 
+
+  // 场景：用户可输入自定义日期闭区间，并映射为同字段嵌套 AND 条件。
+  it('应用自定义日期区间并保留闭区间语义', async () => {
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'and',
+          children: [{ type: 'condition', field: 'order_date', operator: 'eq', value: '' }],
+        },
+        fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
+      },
+    })
+    await wrapper.get('button[aria-expanded="false"]').trigger('click')
+    const rangeInputs = wrapper.findAll('input')
+    expect(rangeInputs).toHaveLength(2)
+    await rangeInputs[0].setValue('2026-12-01')
+    await rangeInputs[1].setValue('2026-12-16')
+    const apply = wrapper.findAll('button').find(button => button.text().trim() === '应用区间')
+    expect(apply).toBeDefined()
+    await apply!.trigger('click')
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
+    expect(emitted.children[0]).toMatchObject({
+      type: 'group',
+      logic: 'and',
+      children: [
+        { type: 'condition', field: 'order_date', operator: 'gte', value: '2026-12-01' },
+        { type: 'condition', field: 'order_date', operator: 'lte', value: '2026-12-16' },
+      ],
+    })
+  })
+
 })
