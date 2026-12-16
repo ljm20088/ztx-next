@@ -49,7 +49,20 @@ const selectModel = computed({
 const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
-const triggerElement = ref<HTMLButtonElement | null>(null)
+const triggerElement = ref<HTMLElement | null>(null)
+function setTriggerElement(instance: unknown) {
+  if (typeof HTMLElement === 'undefined') return
+  if (instance instanceof HTMLElement) {
+    triggerElement.value = instance
+    return
+  }
+  if (instance && typeof instance === 'object' && '$el' in instance) {
+    const element = (instance as { $el?: unknown }).$el
+    triggerElement.value = element instanceof HTMLElement ? element : null
+    return
+  }
+  triggerElement.value = null
+}
 const triggerStyle = computed(() => {
   const classes = props.triggerClass?.split(' ') ?? []
   return classes.includes('w-full') || classes.includes('!w-full')
@@ -74,9 +87,9 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <SelectRoot v-model="selectModel" :disabled="disabled" :required="false" :loop="true">
+  <SelectRoot v-model="selectModel" :disabled="disabled" :required="required" :loop="true">
     <SelectTrigger
-      ref="triggerElement"
+      :ref="setTriggerElement"
       v-bind="$attrs"
       type="button"
       :id="id"
