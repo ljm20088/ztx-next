@@ -43,7 +43,7 @@ const recentItems = [
       </div>
       <span class="text-ztx-caption text-ztx-muted">示例工作区</span>
     </div>
-    <div class="grid grid-cols-4 gap-3 max-[1200px]:grid-cols-2 max-[560px]:grid-cols-1">
+    <div class="grid grid-cols-4 gap-3 max-[1200px]:grid-cols-2">
       <article v-for="metric in metrics" :key="metric.title" data-testid="workspace-kpi" class="flex min-h-[94px] items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
         <span class="grid size-9 shrink-0 place-items-center rounded-ztx-md bg-ztx-surface-warm text-ztx-primary">
           <component :is="metric.icon" :size="18" :stroke-width="1.8" aria-hidden="true" />

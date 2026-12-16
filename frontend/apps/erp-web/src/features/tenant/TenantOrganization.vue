@@ -151,7 +151,7 @@ onMounted(()=>{resetForm();void load()})
 
     <section v-if="fields.length && showCreateForm" class="mb-[14px rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">新增{{pageTitle}}</h2>
-      <form class="grid grid-cols-3 items-end gap-3 max-[900px]:grid-cols-2 max-[640px]:grid-cols-1" @submit.prevent="create">
+      <form class="grid grid-cols-3 items-end gap-3 max-[900px]:grid-cols-2" @submit.prevent="create">
         <ZFormField v-for="field in fields" :key="field.key" :label="field.label" :field-id="'org-'+field.key">
           <ZInput :id="'org-'+field.key" v-model="form[field.key]" :placeholder="field.hint??field.label" :type="field.key==='password'?'password':'text'" :required="field.key==='password'"/>
         </ZFormField>
@@ -186,7 +186,7 @@ onMounted(()=>{resetForm();void load()})
 
     <section v-if="resource==='positions'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">岗位组合模块角色</h2>
-      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2 max-[700px]:grid-cols-1">
+      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2">
         <ZFormField label="岗位 ID" field-id="position-id"><ZInput id="position-id" v-model="positionId"/></ZFormField>
         <ZFormField label="模块角色 ID（多个用逗号分隔）" field-id="role-ids"><ZInput id="role-ids" v-model="roleIds"/></ZFormField>
         <ZButton @click="assignPositionRoles">保存岗位组合</ZButton>
@@ -195,7 +195,7 @@ onMounted(()=>{resetForm();void load()})
 
     <section v-if="resource==='employments'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">任职岗位与有效权限</h2>
-      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2 max-[700px]:grid-cols-1">
+      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2">
         <ZFormField label="任职 ID" field-id="employment-id"><ZInput id="employment-id" v-model="employmentId"/></ZFormField>
         <ZFormField label="岗位 ID（多个用逗号分隔）" field-id="employment-position-ids"><ZInput id="employment-position-ids" v-model="positionIds"/></ZFormField>
         <ZButton @click="assignEmploymentPositions">分配岗位</ZButton>
@@ -205,7 +205,7 @@ onMounted(()=>{resetForm();void load()})
 
     <section v-if="resource==='roles'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">角色功能、数据和字段权限</h2>
-      <div class="grid grid-cols-3 items-end gap-2 max-[800px]:grid-cols-2 max-[600px]:grid-cols-1">
+      <div class="grid grid-cols-3 items-end gap-2 max-[800px]:grid-cols-2">
         <ZFormField label="角色 ID" field-id="permission-role-id"><ZInput id="permission-role-id" v-model="roleId"/></ZFormField>
         <ZFormField label="权限标识" field-id="permission-key"><ZInput id="permission-key" v-model="permissionKey" placeholder="例如 purchase.order.approve"/></ZFormField>
         <ZFormField label="授权效果" field-id="permission-effect"><ZInput id="permission-effect" v-model="effect" placeholder="ALLOW / DENY"/></ZFormField>

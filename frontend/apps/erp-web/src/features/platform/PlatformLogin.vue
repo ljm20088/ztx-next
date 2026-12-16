@@ -61,7 +61,7 @@ async function submit() {
 
 <template>
   <main class="grid min-h-screen place-items-center bg-ztx-page px-4 py-8">
-    <section class="w-full max-w-[440px] rounded-[9px] border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)] max-[520px]:px-5 max-[520px]:py-6">
+    <section class="w-full max-w-[440px] rounded-[9px] border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)]">
       <div class="mb-7 flex items-center gap-3">
         <span class="grid size-[38px] shrink-0 place-items-center rounded-ztx-md bg-ztx-primary text-ztx-brand font-ztx-extrabold text-white">Z</span>
         <div class="min-w-0">
