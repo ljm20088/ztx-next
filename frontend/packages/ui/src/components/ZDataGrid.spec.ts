@@ -127,7 +127,7 @@ describe('ZDataGrid', () => {
     })
 
     // When DataGrid 渲染该字段。
-    const cell = wrapper.get('td[data-column-id="description"] div')
+    const cell = wrapper.get('td[data-column-id="description"] [tabindex="0"]')
 
     // Then 单元格保留截断样式、键盘可聚焦且不再依赖原生 title 提示。
     expect(cell.classes()).toContain('truncate')
@@ -252,7 +252,8 @@ describe('ZDataGrid', () => {
     expect(row.attributes('data-selected')).toBe('true')
     expect(row.classes()).toContain('bg-ztx-accent-soft')
     expect(checkbox.classes()).toContain('ztx-checkbox-input')
-    expect(checkbox.classes()).toContain('focus-visible:ring-2')
+    expect(checkbox.classes()).not.toContain('accent-ztx-primary')
+    expect(checkbox.classes()).not.toContain('focus-visible:ring-2')
     expect(wrapper.get('thead input[type="checkbox"]').classes()).toContain('ztx-checkbox-input')
   })
 
