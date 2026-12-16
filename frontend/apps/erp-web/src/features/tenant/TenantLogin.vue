@@ -28,7 +28,7 @@ async function submit(){
 
 <template>
  <main class="grid min-h-screen place-items-center bg-ztx-page px-4 py-8">
-  <section class="w-full max-w-[440px] rounded-ztx-lg border border-ztx-border bg-ztx-surface px-8 py-[30px] shadow-[var(--ztx-shadow-popover)]">
+  <section class="w-full max-w-ztx-auth-panel rounded-ztx-lg border border-ztx-border bg-ztx-surface px-8 py-8 shadow-[var(--ztx-shadow-popover)]">
    <div class="mb-7 flex items-center gap-3">
     <ZBrandMark size="lg" />
     <div class="min-w-0">
