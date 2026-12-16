@@ -37,3 +37,30 @@ test('ZCheckbox 与 ZRadio 保留原生键盘和焦点行为', async ({ page }) 
   // Then 方向键仍按组内可用选项循环。
   await expect(mine).toBeChecked()
 })
+
+
+test('ZInput 数字精度、步进和 spinner 策略在真实浏览器中生效', async ({ page }) => {
+  await page.goto('/__test/controls')
+
+  const amount = page.getByRole('spinbutton', { name: '金额' })
+  const quantity = page.getByRole('spinbutton', { name: '数量' })
+  const weight = page.getByRole('spinbutton', { name: '重量' })
+
+  // Given 金额、自由精度数量和显式启用 spinner 的三位精度重量字段。
+  await expect(amount).toHaveAttribute('step', '0.01')
+  await expect(quantity).toHaveAttribute('step', 'any')
+  await expect(weight).toHaveAttribute('step', '0.001')
+  await expect(amount).not.toHaveAttribute('data-show-stepper', 'true')
+  await expect(quantity).not.toHaveAttribute('data-show-stepper', 'true')
+  await expect(weight).toHaveAttribute('data-show-stepper', 'true')
+
+  // When 使用键盘方向键执行浏览器原生步进。
+  await amount.fill('12.34')
+  await amount.press('ArrowUp')
+  await weight.fill('1.234')
+  await weight.press('ArrowUp')
+
+  // Then 步进遵守字段精度，并同步到 Vue 表单模型。
+  await expect(page.getByTestId('amount-value')).toHaveText('12.35')
+  await expect(page.getByTestId('weight-value')).toHaveText('1.235')
+})
