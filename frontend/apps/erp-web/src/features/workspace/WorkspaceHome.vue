@@ -41,7 +41,7 @@ const recentItems = [
         <strong class="block text-ztx-body font-bold">欢迎进入 ZTX 工作台</strong>
         <span class="text-ztx-caption text-ztx-muted">业务指标、待办事项与最近单据集中呈现。</span>
       </div>
-      <span class="text-ztx-caption text-ztx-muted">示例工作区</span>
+      
     </div>
     <div class="grid grid-cols-4 gap-3 max-[1200px]:grid-cols-2">
       <article v-for="metric in metrics" :key="metric.title" data-testid="workspace-kpi" class="flex min-h-[94px] items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface p-3">
@@ -54,7 +54,7 @@ const recentItems = [
             <strong data-testid="workspace-kpi-value" class="text-ztx-kpi font-bold leading-tight tabular-nums text-ztx-text">{{ metric.value }}</strong>
             <span v-if="metric.unit" data-testid="workspace-kpi-unit" class="text-ztx-caption text-ztx-muted">{{ metric.unit }}</span>
           </div>
-          <div data-testid="workspace-kpi-trend" class="mt-1 text-ztx-caption font-semibold text-ztx-success-text">{{ metric.change }} <span class="font-normal text-ztx-muted">较上期</span></div>
+          <div data-testid="workspace-kpi-trend" class="mt-1 text-ztx-caption font-semibold text-ztx-text-secondary">{{ metric.change }} <span class="font-normal text-ztx-muted">较上期</span></div>
         </div>
       </article>
     </div>
@@ -62,12 +62,12 @@ const recentItems = [
     <div class="grid grid-cols-[minmax(0,1.45fr)_minmax(260px,.8fr)] gap-3 max-[900px]:grid-cols-1">
       <section data-testid="business-trend" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between gap-3">
-          <h2 class="m-0 text-ztx-section-title font-bold">业务趋势</h2>
-          <span data-testid="business-trend-unit" class="text-ztx-caption text-ztx-muted">近 30 天 · 金额单位：万元 · 演示数据</span>
+          <h2 class="m-0 text-ztx-section-title">业务趋势</h2>
+          <span data-testid="business-trend-unit" class="text-ztx-caption text-ztx-muted">近 30 天 · 金额单位：万元</span>
         </div>
         <div class="mb-2 flex items-center gap-4 text-ztx-caption text-ztx-muted">
-          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full bg-ztx-primary" />采购金额</span>
-          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full bg-ztx-success" />销售金额</span>
+          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full " style="background-color: var(--ztx-chart-series-1)" />采购金额</span>
+          <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-full " style="background-color: var(--ztx-chart-series-2)" />销售金额</span>
         </div>
         <svg viewBox="0 0 640 190" class="h-[190px] w-full" role="img" aria-label="采购金额与销售金额趋势示意图">
           <g stroke="var(--ztx-border)" stroke-width="1">
@@ -77,24 +77,22 @@ const recentItems = [
             <text x="8" y="26">150万</text><text x="8" y="66">100万</text><text x="18" y="106">50万</text><text x="25" y="178">0</text>
             <text x="48" y="188">10-01</text><text x="180" y="188">10-08</text><text x="320" y="188">10-15</text><text x="455" y="188">10-22</text><text x="585" y="188">10-31</text>
           </g>
-          <polyline points="48,112 95,93 140,101 188,56 235,83 282,72 330,91 377,55 425,76 472,39 520,65 570,30 625,58" fill="none" stroke="var(--ztx-primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-          <polyline points="48,132 95,118 140,129 188,93 235,111 282,86 330,123 377,83 425,108 472,67 520,118 570,84 625,102" fill="none" stroke="var(--ztx-success)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="48,112 95,93 140,101 188,56 235,83 282,72 330,91 377,55 425,76 472,39 520,65 570,30 625,58" fill="none" stroke="var(--ztx-chart-series-1)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="48,132 95,118 140,129 188,93 235,111 282,86 330,123 377,83 425,108 472,67 520,118 570,84 625,102" fill="none" stroke="var(--ztx-chart-series-2)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </section>
 
       <section data-testid="pending-items" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-2 flex items-center justify-between">
           <h2 class="m-0 text-ztx-section-title font-bold">待办事项</h2>
-          <button data-testid="pending-more" class="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary hover:bg-ztx-surface-hover-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="router.push('/workspace/todo')">更多 <ZArrowUpRight :size="13" /></button>
+          <button data-testid="pending-more" class="inline-flex min-h-12 items-center justify-center gap-1 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary hover:bg-ztx-surface-hover-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="router.push('/workspace/todo')">更多 <ZArrowUpRight :size="13" /></button>
         </div>
-        <button v-for="item in pendingItems" :key="item.title" class="flex min-h-[49px] w-full items-center gap-2.5 border-b border-ztx-border px-1 text-left last:border-0 hover:bg-ztx-surface-hover-warm" @click="router.push('/workspace/todo')">
+        <button v-for="item in pendingItems" :key="item.title" class="flex min-h-12 w-full items-center gap-2.5 border-b border-ztx-border px-1 text-left last:border-0 hover:bg-ztx-surface-hover-warm" @click="router.push('/workspace/todo')">
           <i class="size-2 shrink-0 rounded-full" :class="item.tone" />
           <span class="min-w-0 flex-1 text-ztx-body">{{ item.title }}</span>
           <strong class="text-ztx-body tabular-nums">{{ item.count }}</strong>
         </button>
-        <div class="mt-3 flex items-center gap-2 rounded-ztx-sm bg-ztx-surface-raised px-2.5 py-2 text-ztx-caption text-ztx-muted">
-          <ZClock3 :size="14" /> 待办数量为界面示例，尚未接入业务任务
-        </div>
+        
       </section>
     </div>
 
@@ -103,7 +101,7 @@ const recentItems = [
           <h2 class="m-0 text-ztx-section-title font-bold">最近业务记录</h2>
           <div class="flex items-center gap-3">
             <span class="hidden text-ztx-caption text-ztx-muted max-[900px]:inline">可横向滚动查看全部字段</span>
-            <span class="text-ztx-caption text-ztx-muted">最近 3 条 · 演示数据</span>
+            <span class="text-ztx-caption text-ztx-muted">最近 3 条</span>
           </div>
         </div>
         <div class="overflow-x-auto" role="region" aria-label="最近业务记录表格，可横向滚动查看全部字段" tabindex="0">
@@ -125,7 +123,7 @@ const recentItems = [
       <section data-testid="quick-panel" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-3.5">
         <div class="mb-3 flex items-center justify-between"><h2 data-testid="section-title" class="m-0 text-ztx-section-title font-bold">常用功能</h2></div>
         <div class="grid grid-cols-2 gap-2">
-          <button v-for="item in quickLinks" :key="item.path" class="grid min-h-[72px] grid-cols-[34px_minmax(0,1fr)_14px] grid-rows-[1fr_auto] items-center gap-x-2.5 rounded-[6px] border border-ztx-border bg-ztx-surface-raised p-2.5 text-left hover:border-ztx-border-hover hover:bg-ztx-surface-hover-warm" @click="router.push(item.path)">
+          <button v-for="item in quickLinks" :key="item.path" class="grid min-h-[72px] grid-cols-[34px_minmax(0,1fr)_14px] grid-rows-[1fr_auto] items-center gap-x-2.5 rounded-ztx-md border border-ztx-border bg-ztx-surface-raised p-2.5 text-left hover:border-ztx-border-hover hover:bg-ztx-surface-hover-warm" @click="router.push(item.path)">
             <span class="row-span-1 grid size-8 place-items-center rounded-ztx-md bg-ztx-surface-warm text-ztx-primary"><component :is="item.icon" :size="18" /></span>
             <span class="flex min-w-0 flex-col gap-1"><strong data-testid="quick-link-title" class="text-ztx-body font-semibold">{{ item.title }}</strong><small data-testid="quick-link-description" class="truncate text-ztx-caption text-ztx-muted">{{ item.description }}</small></span>
             <ZArrowUpRight :size="14" class="text-ztx-muted" />
