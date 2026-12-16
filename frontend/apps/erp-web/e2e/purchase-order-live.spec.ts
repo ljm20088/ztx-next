@@ -634,10 +634,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 2, '采购日期')
   await chooseZSelect(page, '筛选操作符', 2, '等于')
-  await page.getByLabel('筛选值').nth(2).fill('2026-12-02')
-  // Given 高级筛选的日期值由 ZInput 渲染，When 聚焦，Then 焦点样式与快速搜索保持一致。
-  await expectZtxFocus(page.getByLabel('筛选值').nth(2))
-  await page.getByLabel('筛选值').nth(2).screenshot({ path: 'artifacts/frontend-visual-captures/filter-date-focused.png' })
+  const advancedDateInput = page.getByLabel('筛选日期', { exact: true })
+  await advancedDateInput.fill('2026-12-02')
+  // Given 高级筛选的日期值由 ZDatePicker 渲染，When 聚焦，Then 焦点样式与快速搜索保持一致。
+  await expectZtxFocus(advancedDateInput)
+  await advancedDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/filter-date-focused.png' })
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')

@@ -624,7 +624,7 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
-      { name: 'status', label: '状态', type: 'Select', options: ['Draft', 'Submitted'] },
+      { name: 'status', label: '状态', type: 'Select', readOnly: true, options: ['Draft', 'Submitted'] },
     ],
     views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }] } },
   }
