@@ -651,7 +651,7 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
   await expect(statusSelect).toContainText('草稿')
   await expect(statusSelect).toHaveAttribute('id', 'doc-status')
   await expect(statusSelect).toBeDisabled()
-  const statusFormValue = page.locator('input[type="hidden"][name="status"]')
+  const statusFormValue = page.locator('select[name="status"]')
   await expect(statusFormValue).toHaveValue('Draft')
   await expect(statusFormValue).toBeDisabled()
   const statusSelectStyle = await statusSelect.evaluate(element => ({
