@@ -207,7 +207,7 @@ onBeforeUnmount(()=>{
     <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <ZBrandMark />
-        <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-[3px] leading-none">
+        <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-1 leading-none">
           <strong class="text-ztx-nav font-bold tracking-ztx-brand">ZTX ERP</strong>
         </div>
       </div>
@@ -254,7 +254,7 @@ onBeforeUnmount(()=>{
             <ZUserRound />
           </ZIconButton>
           <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+8px)] z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] w-56 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单" data-ztx-overlay>
-            <div class="account-menu-identity flex flex-col gap-[3px] border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
+            <div class="account-menu-identity flex flex-col gap-1 border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
               <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? '尚未登录' }}</strong>
               <small class="text-ztx-caption text-ztx-muted">{{ account ? (account.kind === 'platform' ? '平台管理员' : '企业用户') : '账户' }}</small>
             </div>
@@ -302,7 +302,7 @@ onBeforeUnmount(()=>{
                 v-for="(category, index) in module.categories"
                 :key="category.id"
                 :ref="element => setCategoryButton(category.id, element as HTMLButtonElement | null)"
-                class="category-entry flex transition-colors min-h-[37px] w-full items-center justify-between gap-2 rounded-md px-[10px] text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
+                class="category-entry flex transition-colors min-h-[37px] w-full items-center justify-between gap-2 rounded-md px-2.5 text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
                  :class="{ 'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen }"
                 :aria-expanded="openCategoryId === category.id && flyoutOpen"
                 aria-haspopup="menu"
@@ -327,12 +327,12 @@ onBeforeUnmount(()=>{
           @pointerenter="clearCloseTimer"
           @pointerleave="onMenuPointerLeave"
         >
-          <div class="collapsed-menu-heading flex min-h-9 items-center border-b border-ztx-border px-[9px] pb-[7px] text-ztx-text"><strong>{{ activeModule.label }}</strong></div>
+          <div class="collapsed-menu-heading flex min-h-9 items-center border-b border-ztx-border px-2.5 pb-[7px] text-ztx-text"><strong>{{ activeModule.label }}</strong></div>
           <button
             v-for="(category, index) in activeModule.categories"
             :key="category.id"
             :ref="element => setCategoryButton(category.id, element as HTMLButtonElement | null)"
-            class="category-entry flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-[9px] text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
+            class="category-entry flex min-h-9 transition-colors w-full items-center justify-between gap-2 rounded-md px-2.5 text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
             :class="{ 'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen }"
             :aria-expanded="openCategoryId === category.id && flyoutOpen"
             aria-haspopup="menu"
