@@ -626,7 +626,7 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
       { name: 'order_date', label: '采购日期', type: 'Date' },
       { name: 'status', label: '状态', type: 'Select', readOnly: true, options: ['Draft', 'Submitted'] },
     ],
-    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }], statusField: 'status', statusLabels: { Draft: '草稿', Submitted: '已提交' } } },
+    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }], statusField: 'status', editableValues: ['Draft'], statusLabels: { Draft: '草稿', Submitted: '已提交' } } },
   }
   const original = {
     id: documentId,
