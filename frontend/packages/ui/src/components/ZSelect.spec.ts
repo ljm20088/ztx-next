@@ -27,6 +27,27 @@ describe('ZSelect', () => {
     wrapper.unmount()
   })
 
+  // 场景：调用方要求填满快速筛选字段容器时，触发按钮必须有真实的 100% 宽度。
+  it('兑现 full-width 触发器布局约定', () => {
+    // Given 一个要求填满父容器的选择器。
+    const wrapper = mount(ZSelect, {
+      props: {
+        modelValue: '',
+        ariaLabel: '状态',
+        triggerClass: 'w-full',
+        options: [{ value: '', label: '全部状态' }, { value: 'Draft', label: '草稿' }],
+      },
+    })
+
+    // When 读取实际触发按钮样式。
+    const trigger = wrapper.get('button[aria-label="状态"]')
+
+    // Then 除 Tailwind 类之外，组件还明确设置真实宽度，避免按钮退化为内容宽度。
+    expect(trigger.classes()).toContain('w-full')
+    expect(trigger.attributes('style')).toContain('width: 100%')
+    wrapper.unmount()
+  })
+
   // 场景：选择器通过方向键打开、Home / End 定位，并能用 Enter 确认选项。
   it('提供完整的键盘选项导航', async () => {
     // Given 一个含有禁用项和多个可选项的选择器。
