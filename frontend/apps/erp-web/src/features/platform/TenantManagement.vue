@@ -72,7 +72,7 @@ onMounted(()=>{void load().catch(cause=>{error.value=formatApiError(cause)})})
 
 <template>
  <section class="mx-auto w-full max-w-[1180px] text-ztx-text">
-  <header class="mb-[14px] flex items-center justify-between gap-3 max-[760px]:items-start">
+  <header class="mb-[14px] flex items-center justify-between gap-3">
    <div><h1 class="m-0 text-ztx-page-title">租户管理</h1><p class="mt-1.5 text-ztx-caption text-ztx-muted">由平台管理员创建和管理租户；每个租户使用独立 PostgreSQL 数据库。</p></div>
    <ZButton variant="secondary" @click="router.push('/platform/admin')">返回平台控制台</ZButton>
   </header>
