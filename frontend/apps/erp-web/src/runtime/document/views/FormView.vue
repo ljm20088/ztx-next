@@ -414,7 +414,7 @@ onActivated(() => { void load() })
               :name="field.name"
               :required="field.required"
               :model-value="String(document[field.name] ?? '')"
-              :options="[{ value: '', label: '请选择' }, ...(field.options ?? []).map(option => ({ value: option, label: option }))]"
+              :options="[{ value: '', label: '请选择' }, ...(field.options ?? []).map(option => ({ value: option, label: field.name === definition?.form.statusField ? (definition?.form.statusLabels[option] ?? option) : option }))]"
               :disabled="busy || field.readOnly || !editable"
               :invalid="!!fieldError(field.name)"
               :aria-label="field.label || field.name"
