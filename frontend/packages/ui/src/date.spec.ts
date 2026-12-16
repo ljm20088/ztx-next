@@ -4,6 +4,8 @@ import {
   addIsoDateMonths,
   getCalendarDates,
   getDateRangeForPreset,
+  formatDateValue,
+  getLocalTodayIsoDate,
   isIsoDate,
   parseIsoDate,
 } from './date'
@@ -19,6 +21,17 @@ describe('ZTX ISO date utilities', () => {
     expect(isIsoDate('2025-02-29')).toBe(false)
     expect(isIsoDate('2026/12/16')).toBe(false)
     expect(isIsoDate('12/16/2026')).toBe(false)
+  })
+
+  // 场景：纯日期的展示必须原样保留 ISO 日历值，不得经 UTC / 本地时区转换而偏移一天。
+  it('展示纯日期时不进行时区转换', () => {
+    // Given 纯日期字符串，不代表某个 UTC 时间点。
+    const values = ['2026-01-01', '2026-12-31', '2024-02-29']
+    // When 通过共享日期格式化工具展示。
+    // Then 所有日期均保持原始 ISO 值，且本地“今天”按本地日历字段生成。
+    expect(values.map(formatDateValue)).toEqual(values)
+    const localDate = new Date(2026, 11, 16, 23, 59, 0)
+    expect(getLocalTodayIsoDate(localDate)).toBe('2026-12-16')
   })
 
   // 场景：日期加减必须按公历日历计算，不能受到本地时区和夏令时影响。
