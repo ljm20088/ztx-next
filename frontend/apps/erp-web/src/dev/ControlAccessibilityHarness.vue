@@ -7,6 +7,7 @@ const enabled = ref(true)
 const scope = ref('all')
 const amount = ref('12.34')
 const quantity = ref('1.234')
+const weight = ref('1.234')
 </script>
 
 <template>
@@ -39,10 +40,11 @@ const quantity = ref('1.234')
       </label>
       <label class="flex flex-col gap-1 text-ztx-body">
         重量（三位精度，显示步进）
-        <ZInput v-model="quantity" type="number" step="0.001" :show-stepper="true" aria-label="重量" />
+        <ZInput v-model="weight" type="number" step="0.001" :show-stepper="true" aria-label="重量" />
       </label>
       <output data-testid="amount-value">{{ amount }}</output>
       <output data-testid="quantity-value">{{ quantity }}</output>
+      <output data-testid="weight-value">{{ weight }}</output>
     </section>
   </main>
 </template>
