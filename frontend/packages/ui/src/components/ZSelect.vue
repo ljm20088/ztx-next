@@ -57,8 +57,10 @@ function handleCloseAutoFocus(event: Event) {
   if (!tabbingOut) return
   // 先阻止 Select 默认焦点恢复，再在关闭阶段移动焦点，避免抢焦点竞态。
   event.preventDefault()
+  const backward = tabbingOutBackward
   tabbingOut = false
-  focusAdjacentTabbableElement(tabbingOutBackward)
+  // 等 Select Portal 完成关闭和焦点守卫清理后再移动焦点，避免关闭动画期间焦点被覆盖。
+  requestAnimationFrame(() => focusAdjacentTabbableElement(backward))
 }
 function syncTriggerAccessibility() {
   const element = triggerElement.value
@@ -202,9 +204,9 @@ function handleContentKeydown(event: KeyboardEvent) {
         :side-offset="4"
         @keydown.capture="handleContentKeydown"
         @close-auto-focus="handleCloseAutoFocus"
-        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
-        <SelectViewport>
+        <SelectViewport data-ztx-select-scrollport class="max-h-[var(--reka-select-content-available-height)] overflow-y-auto">
           <SelectItem
             v-for="option in options"
             :key="option.value"
