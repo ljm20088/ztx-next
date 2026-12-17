@@ -21,14 +21,20 @@ const emit = defineEmits<{
   valueChange: [value: DateRange]
 }>()
 const draft = ref<DateRange>({ start: props.modelValue.start ?? '', end: props.modelValue.end ?? '' })
+const invalidEndpoints = ref({ start: false, end: false })
 const start = computed(() => draft.value.start)
 const end = computed(() => draft.value.end)
 watch(() => props.modelValue, value => { draft.value = { start: value.start ?? '', end: value.end ?? '' } }, { deep: true })
-const rangeInvalid = computed(() => props.invalid || (!!start.value && !!end.value && start.value > end.value))
+const rangeOrderInvalid = computed(() => !!start.value && !!end.value && start.value > end.value)
+const rangeInvalid = computed(() => props.invalid || invalidEndpoints.value.start || invalidEndpoints.value.end || rangeOrderInvalid.value)
+watch(rangeInvalid, invalid => emit('validationChange', invalid), { immediate: true })
+function setEndpointValidation(which: 'start' | 'end', invalid: boolean) {
+  invalidEndpoints.value = { ...invalidEndpoints.value, [which]: invalid }
+}
 function update(which: 'start' | 'end', value: string) {
   const next = { ...draft.value, [which]: value }
-  if (next.start && next.end && (!isIsoDate(next.start) || !isIsoDate(next.end) || next.start > next.end)) return
   draft.value = next
+  if (rangeOrderInvalid.value) return
   emit('update:modelValue', next)
   emit('valueChange', next)
 }
@@ -47,6 +53,7 @@ function update(which: 'start' | 'end', value: string) {
       placeholder="开始日期"
       class="min-w-0 flex-1"
       @update:model-value="update('start', $event)"
+      @validation-change="setEndpointValidation('start', $event)"
     />
     <span class="shrink-0 text-ztx-muted" aria-hidden="true">至</span>
     <ZDatePicker
@@ -60,6 +67,7 @@ function update(which: 'start' | 'end', value: string) {
       placeholder="结束日期"
       class="min-w-0 flex-1"
       @update:model-value="update('end', $event)"
+      @validation-change="setEndpointValidation('end', $event)"
     />
   </div>
 </template>
