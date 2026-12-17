@@ -118,6 +118,8 @@ function focusAdjacentTabbableElement(backward: boolean) {
       element.tabIndex >= 0
       && !element.hasAttribute('hidden')
       && element.getAttribute('aria-hidden') !== 'true'
+      // Select 弹层中的选项属于 Portal，关闭时会被卸载，不能作为 Tab 的下一个目标。
+      && !element.closest('[role="listbox"]')
       && !element.closest('[inert]')
       && getComputedStyle(element).visibility !== 'hidden'
       && element.getClientRects().length > 0,
