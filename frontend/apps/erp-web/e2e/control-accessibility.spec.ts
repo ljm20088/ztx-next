@@ -83,3 +83,56 @@ test('ZInput 数字精度、步进、spinner 和触控热区在真实浏览器�
   await expect(page.getByTestId('amount-value')).toHaveText('12.35')
   await expect(page.getByTestId('weight-value')).toHaveText('1.235')
 })
+
+
+test('禁用控件统一使用状态 Token 且不整体降低透明度', async ({ page }) => {
+  await page.goto('/__test/controls')
+
+  const input = page.getByRole('textbox', { name: '禁用输入框' })
+  const select = page.getByRole('button', { name: '禁用选择器' })
+  const checkbox = page.getByRole('checkbox', { name: '禁用复选框' })
+  const radio = page.getByRole('radio', { name: '禁用选项' })
+
+  // Given 输入框、选择器、复选框和单选框均处于原生 disabled 状态。
+  await expect(input).toBeDisabled()
+  await expect(select).toBeDisabled()
+  await expect(checkbox).toBeDisabled()
+  await expect(radio).toBeDisabled()
+
+  // When 读取浏览器最终计算样式。
+  const styles = await page.evaluate(() => {
+    const get = (selector: string) => {
+      const element = document.querySelector<HTMLElement>(selector)!
+      const style = getComputedStyle(element)
+      return {
+        background: style.backgroundColor,
+        border: style.borderColor,
+        color: style.color,
+        opacity: style.opacity,
+      }
+    }
+    const root = getComputedStyle(document.documentElement)
+    return {
+      input: get('[aria-label="禁用输入框"]'),
+      select: get('[aria-label="禁用选择器"]'),
+      checkbox: get('[aria-label="禁用复选框"]'),
+      radio: get('[aria-label="禁用选项"]'),
+      tokens: {
+        background: root.getPropertyValue('--ztx-disabled-bg').trim(),
+        border: root.getPropertyValue('--ztx-disabled-border').trim(),
+        text: root.getPropertyValue('--ztx-disabled-text').trim(),
+      },
+    }
+  })
+
+  // Then 所有控件共享禁用底色和边框色，不通过整体透明度制造灰化。
+  for (const control of [styles.input, styles.select, styles.checkbox, styles.radio]) {
+    expect(control.opacity).toBe('1')
+    expect(control.background).toBe('rgb(240, 235, 227)')
+    expect(control.border).toBe('rgb(229, 221, 211)')
+  }
+  expect(styles.input.color).toBe('rgb(113, 104, 95)')
+  expect(styles.select.color).toBe('rgb(113, 104, 95)')
+  expect(styles.checkbox.color).toBe('rgb(113, 104, 95)')
+  expect(styles.radio.color).toBe('rgb(113, 104, 95)')
+})
