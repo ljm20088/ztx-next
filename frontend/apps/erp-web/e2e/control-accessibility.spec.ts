@@ -192,3 +192,59 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
   expect(styles.scrollbar.track).toBe('rgb(240, 235, 227)')
   expect(styles.scrollbar.thumb).toBe('rgb(216, 203, 189)')
 })
+
+
+test('ZSelect 在真实浏览器中支持方向键、Space、Tab、Escape 和禁用项', async ({ page }) => {
+  await page.goto('/__test/controls')
+
+  // Given 一个有两个可用项和一个禁用项的主题化选择器。
+  const trigger = page.getByRole('combobox', { name: '键盘选择器' })
+  const nextButton = page.getByRole('button', { name: '选择器之后的按钮' })
+  const listbox = page.getByRole('listbox')
+
+  // When 用 ArrowDown 打开列表并移动到下一项，再按 Enter。
+  await trigger.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(listbox).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  // Then 当前值同步，禁用项不会被选中。
+  await expect(page.getByTestId('keyboard-select-value')).toHaveText('second')
+
+  // When 用 ArrowUp 打开并回到上一项，再按 Enter。
+  await trigger.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(listbox).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  // Then 值更新为第一项。
+  await expect(page.getByTestId('keyboard-select-value')).toHaveText('first')
+
+  // When 检查禁用选项的真实计算样式。
+  await trigger.focus()
+  await page.keyboard.press('ArrowDown')
+  const disabledOption = page.getByRole('option', { name: '禁用项' })
+  await expect(disabledOption).toBeVisible()
+  await expect(disabledOption).toBeDisabled()
+  const disabledOptionStyle = await disabledOption.evaluate(element => ({
+    color: getComputedStyle(element).color,
+    opacity: getComputedStyle(element).opacity,
+  }))
+  // Then 禁用项使用统一禁用文字色，透明度保持 1。
+  expect(disabledOptionStyle.color).toBe('rgb(113, 104, 95)')
+  expect(disabledOptionStyle.opacity).toBe('1')
+
+  // When 用 Escape 关闭列表。
+  await page.keyboard.press('Escape')
+  // Then 焦点返回触发器。
+  await expect(listbox).toBeHidden()
+  await expect(trigger).toBeFocused()
+
+  // When 用 Space 打开，再用 Tab 离开选择器。
+  await page.keyboard.press('Space')
+  await expect(listbox).toBeVisible()
+  await page.keyboard.press('Tab')
+  // Then 列表关闭且焦点按文档顺序移动到下一个控件。
+  await expect(listbox).toBeHidden()
+  await expect(nextButton).toBeFocused()
+})
