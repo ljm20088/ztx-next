@@ -30,7 +30,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     views: {
       list: {
         fields: ['supplier', 'order_date', 'delivery_date', 'status', 'total_amount'],
-        filters: ['supplier', 'status'],
+        filters: ['supplier', 'status', 'order_date'],
       },
       form: { sections: [
         { label: '基本信息', fields: ['supplier', 'order_date', 'delivery_date', 'currency'] },
