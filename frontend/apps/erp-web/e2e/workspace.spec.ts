@@ -129,6 +129,14 @@ test('工作台展示指标、趋势、待办和最近业务记录区域', async
   await expect(page.getByTestId('business-trend')).toBeVisible()
   await expect(page.getByTestId('pending-items')).toBeVisible()
   await expect(page.getByTestId('recent-business')).toBeVisible()
+  // Given 工作台最近业务记录包含日期列。
+  const dateCell = page.getByTestId('workspace-date-cell').first()
+  const dateHeader = page.getByRole('columnheader', { name: '日期' })
+  // Then 日期列居中并使用等宽数字，桌面与 Pad 保持同一日期排版规则。
+  await expect(dateCell).toHaveCSS('text-align', 'center')
+  await expect(dateCell).toHaveClass(/tabular-nums/)
+  await expect(dateHeader).toHaveCSS('text-align', 'center')
+  await expect(dateCell).toHaveText('2026-11-10')
   await expect(page.getByTestId('workspace-kpi-value')).toHaveCount(4)
   await expect(page.getByTestId('workspace-kpi-unit')).toHaveCount(3)
   await expect(page.getByTestId('workspace-kpi-trend')).toHaveCount(4)
