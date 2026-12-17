@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ZDatePicker from './ZDatePicker.vue'
-import { isIsoDate, type DateRange } from '../date'
+import type { DateRange } from '../date'
 
 const props = withDefaults(defineProps<{
   modelValue?: DateRange
@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: DateRange]
   valueChange: [value: DateRange]
+  validationChange: [invalid: boolean]
 }>()
 const draft = ref<DateRange>({ start: props.modelValue.start ?? '', end: props.modelValue.end ?? '' })
 const invalidEndpoints = ref({ start: false, end: false })
