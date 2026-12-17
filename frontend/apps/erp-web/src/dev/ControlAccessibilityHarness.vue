@@ -11,6 +11,7 @@ const weight = ref('1.234')
 const disabledSelectValue = ref('locked')
 const disabledOptions = [{ value: 'locked', label: '已锁定' }]
 const keyboardSelectValue = ref('first')
+const keyboardDateValue = ref('2026-12-16')
 const keyboardOptions = [
   { value: 'first', label: '第一项' },
   { value: 'second', label: '第二项' },
@@ -41,6 +42,11 @@ const keyboardOptions = [
       <ZSelect v-model="keyboardSelectValue" :options="keyboardOptions" aria-label="键盘选择器" />
       <output data-testid="keyboard-select-value">{{ keyboardSelectValue }}</output>
       <ZButton aria-label="选择器之后的按钮">下一个控件</ZButton>
+    </section>
+    <section aria-labelledby="date-keyboard-heading" class="flex flex-col gap-3">
+      <h2 id="date-keyboard-heading" class="text-ztx-title">日期选择器真实浏览器键盘验收</h2>
+      <ZDatePicker v-model="keyboardDateValue" aria-label="键盘日期" />
+      <output data-testid="keyboard-date-value">{{ keyboardDateValue }}</output>
     </section>
     <section aria-labelledby="disabled-heading" class="flex flex-col gap-3">
       <h2 id="disabled-heading" class="text-ztx-title">禁用控件主题验收</h2>
