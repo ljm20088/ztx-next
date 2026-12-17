@@ -157,7 +157,7 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
     const read = (selector: string) => {
       const element = document.querySelector<HTMLElement>(selector)!
       const style = getComputedStyle(element)
-      return { background: style.backgroundColor, border: style.borderColor, color: style.color, opacity: style.opacity }
+      return { background: style.backgroundColor, border: style.borderColor, borderWidth: style.borderWidth, color: style.color, opacity: style.opacity }
     }
     const selection = getComputedStyle(document.querySelector('[data-testid="selection-sample"]')!, '::selection')
     const scroll = document.querySelector<HTMLElement>('[data-testid="theme-scroll-region"]')!
@@ -182,7 +182,8 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
     expect(control.color).toBe('rgb(113, 104, 95)')
   }
   expect(styles.date.border).toBe('rgb(229, 221, 211)')
-  expect(styles.dateTrigger.border).toBe('rgb(229, 221, 211)')
+  // 日历图标已嵌入输入框尾部，不再绘制独立边框；外层输入框统一承担边框。
+  expect(styles.dateTrigger.borderWidth).toBe('0px')
   expect(styles.icon.opacity).toBe('1')
   expect(styles.icon.color).toBe('rgb(113, 104, 95)')
 
