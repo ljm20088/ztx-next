@@ -283,19 +283,21 @@ test('ZSelect 长列表弹层保持在视口内并支持内部滚动', async ({ 
   expect(bounds!.y).toBeGreaterThanOrEqual(0)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport!.width)
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport!.height)
-  const overlayStyle = await listbox.evaluate(element => ({
-    zIndex: Number.parseInt(getComputedStyle(element).zIndex, 10),
+  const overlayStyle = await listbox.evaluate(element => Number.parseInt(getComputedStyle(element).zIndex, 10))
+  expect(overlayStyle).toBeGreaterThan(10)
+  const scrollport = listbox.locator('[data-ztx-select-scrollport]')
+  await expect(scrollport).toBeVisible()
+  const scrollStyle = await scrollport.evaluate(element => ({
     overflowY: getComputedStyle(element).overflowY,
     scrollHeight: element.scrollHeight,
     clientHeight: element.clientHeight,
   }))
-  expect(overlayStyle.zIndex).toBeGreaterThan(10)
-  expect(['auto', 'scroll']).toContain(overlayStyle.overflowY)
-  expect(overlayStyle.scrollHeight).toBeGreaterThan(overlayStyle.clientHeight)
+  expect(['auto', 'scroll']).toContain(scrollStyle.overflowY)
+  expect(scrollStyle.scrollHeight).toBeGreaterThan(scrollStyle.clientHeight)
 
   // When 用户滚动长列表至底部，Then 列表在自身弹层内滚动，末项可见且未被外层裁切。
-  await listbox.evaluate(element => { element.scrollTop = element.scrollHeight })
-  await expect.poll(() => listbox.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  await scrollport.evaluate(element => { element.scrollTop = element.scrollHeight })
+  await expect.poll(() => scrollport.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   const lastOption = page.getByRole('option', { name: '第 24 项', exact: true })
   await expect(lastOption).toBeVisible()
   const lastBounds = await lastOption.boundingBox()
