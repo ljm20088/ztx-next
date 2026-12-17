@@ -68,4 +68,22 @@ describe('ZDateRangePicker', () => {
     wrapper.unmount()
   })
 
+
+  // 场景：父级重置或切换日期区间后，不得残留旧端点的非法状态。
+  it('外部更新有效区间时清除旧草稿校验状态', async () => {
+    const wrapper = mount(ZDateRangePicker, {
+      props: { modelValue: { start: '2026-12-01', end: '2026-12-16' } },
+    })
+    // Given 用户在结束日期输入非法值，区间进入无效状态。
+    await wrapper.findAll('input')[1].setValue('2026-02-30')
+    expect(wrapper.emitted('validationChange')).toContainEqual([true])
+    // When 父级加载或重置为另一组有效日期。
+    await wrapper.setProps({ modelValue: { start: '2027-01-01', end: '2027-01-31' } })
+    // Then 新区间有效，旧草稿错误不再阻止筛选。
+    expect(wrapper.emitted('validationChange')?.at(-1)).toEqual([false])
+    expect((wrapper.findAll('input')[0].element as HTMLInputElement).value).toBe('2027-01-01')
+    expect((wrapper.findAll('input')[1].element as HTMLInputElement).value).toBe('2027-01-31')
+    wrapper.unmount()
+  })
+
 })
