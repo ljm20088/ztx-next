@@ -16,6 +16,7 @@ const isRoot = computed(() => props.depth === 0)
 const advancedOpen = ref(false)
 const customRangeOpen = ref<Record<number, boolean>>({})
 const customRanges = ref<Record<number, DateRange>>({})
+const customRangeInvalid = ref<Record<number, boolean>>({})
 const linkOptions = ref<Record<number, ZLinkOption[]>>({})
 const linkLabels = ref<Record<number, string>>({})
 const linkLoading = ref<Record<number, boolean>>({})
@@ -106,10 +107,13 @@ function applyDatePreset(index: number, preset: DateRangePreset) {
 function updateCustomRange(index: number, range: DateRange) {
   customRanges.value = { ...customRanges.value, [index]: range }
 }
+function setCustomRangeValidation(index: number, invalid: boolean) {
+  customRangeInvalid.value = { ...customRangeInvalid.value, [index]: invalid }
+}
 function applyCustomRange(index: number) {
   const current = props.modelValue.children[index]
   const range = customRanges.value[index]
-  if (current?.type !== 'condition' || fieldFor(current)?.type !== 'date' || !range?.start || !range?.end) return
+  if (customRangeInvalid.value[index] || current?.type !== 'condition' || fieldFor(current)?.type !== 'date' || !range?.start || !range?.end) return
   // Given 用户输入自定义日期区间，When 应用区间，Then 仍保存为同字段嵌套 AND 闭区间。
   updateNode(index, {
     type: 'group',
@@ -236,10 +240,11 @@ watch(
               :model-value="customRanges[index] ?? { start: '', end: '' }"
               class="min-w-0 flex-1"
               @update:modelValue="updateCustomRange(index, $event)"
+              @validation-change="setCustomRangeValidation(index, $event)"
             />
             <ZButton
               size="sm"
-              :disabled="!(customRanges[index]?.start && customRanges[index]?.end)"
+              :disabled="customRangeInvalid[index] || !(customRanges[index]?.start && customRanges[index]?.end)"
               @click="applyCustomRange(index)"
             >应用区间</ZButton>
           </div>
