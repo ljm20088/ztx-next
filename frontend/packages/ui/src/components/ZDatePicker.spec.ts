@@ -82,6 +82,7 @@ describe('ZDatePicker', () => {
       '清除日期',
       '打开选择日期日历',
     ])
+    expect(wrapper.get('input').classes()).toContain('pe-24')
     expect(control.element.contains(wrapper.get('input').element)).toBe(true)
     expect(buttons.every(button => control.element.contains(button.element))).toBe(true)
     wrapper.unmount()
