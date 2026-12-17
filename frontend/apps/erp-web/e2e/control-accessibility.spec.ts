@@ -268,6 +268,11 @@ test('ZSelect 长列表弹层保持在视口内并支持内部滚动', async ({ 
   await trigger.click()
   const listbox = page.getByRole('listbox')
   await expect(listbox).toBeVisible()
+  const firstOption = page.getByRole('option').first()
+  const firstOptionBounds = await firstOption.boundingBox()
+  expect(firstOptionBounds).not.toBeNull()
+  const coarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
+  if (coarsePointer) expect(firstOptionBounds!.height).toBeGreaterThanOrEqual(40)
 
   // Then 选择弹层位于当前桌面 / Pad 视口内，并高于普通页面内容。
   const bounds = await listbox.boundingBox()
