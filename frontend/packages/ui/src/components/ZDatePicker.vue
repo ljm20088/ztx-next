@@ -46,6 +46,8 @@ const emit = defineEmits<{
   enter: []
 }>()
 
+defineSlots<{ shortcuts?: () => unknown }>()
+
 const open = ref(false)
 const selectingMonthYear = ref(false)
 const draft = ref(props.modelValue)
@@ -225,7 +227,7 @@ watch(open, value => {
 <template>
   <PopoverRoot v-model:open="open" :modal="false">
     <PopoverAnchor as-child>
-      <div class="flex w-full min-w-0 items-center gap-1">
+      <div data-ztx-date-control class="ztx-date-control relative flex w-full min-w-0 items-center">
         <input
           v-bind="$attrs"
           :id="id"
@@ -242,34 +244,36 @@ watch(open, value => {
           :aria-invalid="effectiveInvalid || undefined"
           :disabled="disabled"
           :data-ztx-date-input="true"
-          class="ztx-date-input h-ztx-control min-w-0 flex-1 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body tabular-nums text-ztx-text outline-none transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-          :class="effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
+          class="ztx-date-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text outline-none transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+          :class="[effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong', clearable && draft ? 'pe-20' : 'pe-10']"
           @input="handleInput"
           @change="validateDraft"
           @blur="validateDraft"
           @keydown.enter.prevent="commitDraft"
           @keydown.alt.down.prevent="open = true"
         >
-        <button
-          type="button"
-          :aria-label="'打开' + ariaLabel + '日历'"
-          :aria-expanded="open"
-          :disabled="disabled"
-          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
-          @click="open = !open"
-        >
-          <CalendarDays :size="15" aria-hidden="true" />
-        </button>
-        <button
-          v-if="clearable && draft"
-          type="button"
-          aria-label="清除日期"
-          :disabled="disabled"
-          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
-          @click="clearDate"
-        >
-          <X :size="14" aria-hidden="true" />
-        </button>
+        <div class="pointer-events-none absolute inset-y-0 end-0 flex items-center gap-0.5 px-1">
+          <button
+            v-if="clearable && draft"
+            type="button"
+            aria-label="清除日期"
+            :disabled="disabled"
+            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
+            @click="clearDate"
+          >
+            <X :size="14" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            :aria-label="'打开' + ariaLabel + '日历'"
+            :aria-expanded="open"
+            :disabled="disabled"
+            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
+            @click="open = !open"
+          >
+            <CalendarDays :size="15" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </PopoverAnchor>
     <PopoverPortal>
@@ -342,6 +346,9 @@ watch(open, value => {
             @click="selectDate(item.date)"
           >{{ item.day }}</button>
         </div>
+        <div v-if="$slots.shortcuts && !selectingMonthYear" class="mt-2 border-t border-ztx-border pt-2">
+          <slot name="shortcuts" />
+        </div>
         <div v-if="!selectingMonthYear" class="mt-3 flex items-center justify-between border-t border-ztx-border pt-2">
           <button
             type="button"
@@ -362,6 +369,12 @@ watch(open, value => {
 </template>
 
 <style scoped>
+@media (pointer: coarse) {
+  .ztx-date-input,
+  .ztx-date-action {
+    min-height: 40px;
+  }
+}
 .ztx-date-input:focus-visible:not([aria-invalid="true"]) {
   border-color: var(--ztx-primary);
   box-shadow: 0 0 0 2px var(--ztx-focus-ring);
