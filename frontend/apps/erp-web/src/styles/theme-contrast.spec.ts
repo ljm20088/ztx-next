@@ -13,6 +13,14 @@ const zInput = readFileSync('../../packages/ui/src/components/ZInput.vue', 'utf8
 const zSelect = readFileSync('../../packages/ui/src/components/ZSelect.vue', 'utf8')
 const zCheckbox = readFileSync('../../packages/ui/src/components/ZCheckbox.vue', 'utf8')
 const zRadio = readFileSync('../../packages/ui/src/components/ZRadio.vue', 'utf8')
+const zButton = readFileSync('../../packages/ui/src/components/ZButton.vue', 'utf8')
+const zIconButton = readFileSync('../../packages/ui/src/components/ZIconButton.vue', 'utf8')
+const zPopover = readFileSync('../../packages/ui/src/components/ZPopover.vue', 'utf8')
+const zDropdownMenu = readFileSync('../../packages/ui/src/components/ZDropdownMenu.vue', 'utf8')
+const zDropdownMenuItem = readFileSync('../../packages/ui/src/components/ZDropdownMenuItem.vue', 'utf8')
+const zDataGrid = readFileSync('../../packages/ui/src/components/ZDataGrid.vue', 'utf8')
+const zDatePicker = readFileSync('../../packages/ui/src/components/ZDatePicker.vue', 'utf8')
+const zLinkSelect = readFileSync('../../packages/ui/src/components/ZLinkSelect.vue', 'utf8')
 const standardContentPages = [
   ['MetadataDesigner', readFileSync('src/features/metadata/MetadataDesigner.vue', 'utf8')],
   ['PlatformAudit', readFileSync('src/features/platform/PlatformAudit.vue', 'utf8')],
@@ -282,4 +290,27 @@ describe('ZTX Design Tokens', () => {
     expect(values).toEqual([4, 8, 12, 16, 20, 24, 32])
     expect(values.every(value => value % 4 === 0)).toBe(true)
   })
+
+  // 场景：所有基础控件的禁用状态使用统一 Token，禁止残留独立 opacity 灰化。
+  it('全组件库禁用状态不再使用分散的 opacity 数值', () => {
+    // Given 所有包含 disabled 状态的基础交互组件源码。
+    const sources = [
+      zButton, zIconButton, zPopover, zDropdownMenu, zDropdownMenuItem,
+      zDataGrid, zDatePicker, zLinkSelect, zInput, zSelect, zCheckbox, zRadio,
+    ]
+    // When 检查禁用态透明度与颜色 Token。
+    // Then 禁用态透明度固定为 1，颜色由统一语义 Token 表达。
+    for (const source of sources) {
+      expect(source).not.toMatch(/(?:disabled|data-\\[disabled\\]):opacity-(?!100(?:\\s|$))/)
+    }
+    expect(zButton).toContain('disabled:bg-ztx-disabled-bg')
+    expect(zIconButton).toContain('disabled:text-ztx-disabled-icon')
+    expect(zPopover).toContain('disabled:text-ztx-disabled-icon')
+    expect(zDropdownMenu).toContain('disabled:text-ztx-disabled-icon')
+    expect(zDropdownMenuItem).toContain('data-[disabled]:text-ztx-disabled-text')
+    expect(zDataGrid).toContain('disabled:border-ztx-disabled-border')
+    expect(zDatePicker).toContain('disabled:bg-ztx-disabled-bg')
+    expect(zLinkSelect).toContain('disabled:bg-ztx-disabled-bg')
+  })
+
 })
