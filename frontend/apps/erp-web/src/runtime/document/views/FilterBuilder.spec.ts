@@ -138,6 +138,7 @@ describe('FilterBuilder', () => {
     await flushPromises()
     const option = document.querySelector<HTMLButtonElement>('[data-ztx-date-calendar] button[aria-label="快捷范围：本周"]')
     expect(option).not.toBeNull()
+    expect(option!.className).toContain('min-h-10')
     option!.click()
     await flushPromises()
     // Then 快捷范围仍生成同一字段的 AND 闭区间，便于用户继续编辑两个普通条件。
