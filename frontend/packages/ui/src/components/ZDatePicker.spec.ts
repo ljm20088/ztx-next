@@ -73,6 +73,20 @@ describe('ZDatePicker', () => {
     wrapper.unmount()
   })
 
+  // 场景：日历和清除操作收纳在日期输入框右侧，避免形成额外并列控件。
+  it('将清除与日历入口放在日期输入框尾部', () => {
+    const wrapper = mount(ZDatePicker, { props: { modelValue: '2026-12-16' } })
+    const control = wrapper.get('[data-ztx-date-control]')
+    const buttons = control.findAll('button')
+    expect(buttons.map(button => button.attributes('aria-label'))).toEqual([
+      '清除日期',
+      '打开选择日期日历',
+    ])
+    expect(control.element.contains(wrapper.get('input').element)).toBe(true)
+    expect(buttons.every(button => control.element.contains(button.element))).toBe(true)
+    wrapper.unmount()
+  })
+
   // 场景：必填日期被清空后应继续呈现错误状态，不能静默清除必填约束。
   it('清空必填日期后仍标记无效', async () => {
     // Given 一个已填写且必填的日期控件。
