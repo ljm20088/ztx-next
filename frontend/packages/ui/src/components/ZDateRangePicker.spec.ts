@@ -28,4 +28,44 @@ describe('ZDateRangePicker', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
     wrapper.unmount()
   })
+
+  // 场景：日期区间任一端输入非法日期时，必须向筛选面板报告无效状态。
+  it('向父级报告区间端点的非法日期并在修正后恢复', async () => {
+    // Given 一个已有有效开始日期的区间控件。
+    const wrapper = mount(ZDateRangePicker, {
+      props: { modelValue: { start: '2026-12-01', end: '2026-12-16' } },
+    })
+    // When 用户将结束日期改为不存在的日期。
+    await wrapper.findAll('input')[1].setValue('2026-02-30')
+    // Then 父级收到无效状态，且原有效区间不会被非法输入覆盖。
+    expect(wrapper.emitted('validationChange')).toContainEqual([true])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    // When 用户修正结束日期。
+    await wrapper.findAll('input')[1].setValue('2026-12-20')
+    // Then 父级收到恢复状态并获得新的有效区间。
+    expect(wrapper.emitted('validationChange')?.at(-1)).toEqual([false])
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({
+      start: '2026-12-01',
+      end: '2026-12-20',
+    })
+    wrapper.unmount()
+  })
+
+  // 场景：结束日期早于开始日期时，区间必须保持无效且不得提交。
+  it('将开始日期之后的结束日期标记为无效，修正后才提交', async () => {
+    const wrapper = mount(ZDateRangePicker, {
+      props: { modelValue: { start: '2026-12-16', end: '2026-12-20' } },
+    })
+    await wrapper.findAll('input')[1].setValue('2026-12-01')
+    expect(wrapper.emitted('validationChange')).toContainEqual([true])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    await wrapper.findAll('input')[1].setValue('2026-12-18')
+    expect(wrapper.emitted('validationChange')?.at(-1)).toEqual([false])
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({
+      start: '2026-12-16',
+      end: '2026-12-18',
+    })
+    wrapper.unmount()
+  })
+
 })
