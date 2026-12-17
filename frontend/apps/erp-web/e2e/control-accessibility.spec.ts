@@ -247,4 +247,13 @@ test('ZSelect 在真实浏览器中支持方向键、Space、Tab、Escape 和禁
   // Then 列表关闭且焦点按文档顺序移动到下一个控件。
   await expect(listbox).toBeHidden()
   await expect(nextButton).toBeFocused()
+
+  // When 再次打开列表并按 Shift+Tab。
+  await trigger.focus()
+  await page.keyboard.press('Space')
+  await expect(listbox).toBeVisible()
+  await page.keyboard.press('Shift+Tab')
+  // Then 列表关闭且焦点移动到触发器之前的可用控件。
+  await expect(listbox).toBeHidden()
+  await expect(page.getByRole('radio', { name: '仅看我的' })).toBeFocused()
 })
