@@ -6,15 +6,22 @@ describe('ZDatePicker', () => {
   // 场景：日期选择控件始终展示 ISO 日期并仅提交有效的纯日期字符串。
   it('输入有效 ISO 日期并同步模型', async () => {
     // Given 一个空值日期控件。
-    const wrapper = mount(ZDatePicker, { props: { modelValue: '', ariaLabel: '采购日期' } })
+    const wrapper = mount(ZDatePicker, {
+      attachTo: document.body,
+      props: { modelValue: '', ariaLabel: '采购日期' },
+    })
     // When 用户输入合法日期。
     await wrapper.get('input').setValue('2026-12-16')
     // Then 控件显示统一格式并提交 ISO 日期值。
     expect(wrapper.get('input').element.getAttribute('placeholder')).toBe('YYYY-MM-DD')
     expect(wrapper.get('input').attributes('maxlength')).toBe('10')
-    const calendar = wrapper.find('[data-ztx-date-calendar]')
-    expect(calendar.classes()).toContain('max-h-[var(--reka-popover-content-available-height)]')
-    expect(calendar.classes()).toContain('overflow-y-auto')
+    // When 打开日历，Then 弹层按触发器剩余可用高度限高，并在自身内部滚动。
+    await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
+    await flushPromises()
+    const calendar = document.querySelector<HTMLElement>('[data-ztx-date-calendar]')
+    expect(calendar).not.toBeNull()
+    expect(calendar!.className).toContain('max-h-[var(--reka-popover-content-available-height)]')
+    expect(calendar!.className).toContain('overflow-y-auto')
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-16'])
     expect(wrapper.get('input').attributes('aria-invalid')).toBeUndefined()
     wrapper.unmount()
