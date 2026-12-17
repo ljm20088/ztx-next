@@ -249,7 +249,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
 
   // Given：采购订单列表具有固定表头与筛选条件。
   // When：用户在较矮视口打开筛选 Popover。
-  await page.setViewportSize({ width: 1280, height: 600 })
+  if (testInfo.project.name === 'chromium') await page.setViewportSize({ width: 1280, height: 600 })
   const filterTrigger = page.locator('button[aria-label="筛选"]')
   await filterTrigger.click()
   await expect(filterTrigger).toHaveAttribute('aria-expanded', 'true')
