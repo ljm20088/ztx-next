@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ZCheckbox, ZInput, ZRadio } from '@ztx/ui'
+import { ZCheckbox, ZInput, ZRadio, ZSelect } from '@ztx/ui'
 
 const accepted = ref(false)
 const enabled = ref(true)
@@ -8,6 +8,8 @@ const scope = ref('all')
 const amount = ref('12.34')
 const quantity = ref('1.234')
 const weight = ref('1.234')
+const disabledSelectValue = ref('locked')
+const disabledOptions = [{ value: 'locked', label: '已锁定' }]
 </script>
 
 <template>
@@ -27,6 +29,14 @@ const weight = ref('1.234')
         <ZRadio v-model="scope" name="scope" value="disabled" aria-label="禁用选项" disabled>禁用选项</ZRadio>
       </fieldset>
       <output data-testid="radio-value">{{ scope }}</output>
+    </section>
+    <section aria-labelledby="disabled-heading" class="flex flex-col gap-3">
+      <h2 id="disabled-heading" class="text-ztx-title">禁用控件主题验收</h2>
+      <label class="flex flex-col gap-1 text-ztx-body">
+        禁用输入框
+        <ZInput model-value="不可编辑" disabled aria-label="禁用输入框" />
+      </label>
+      <ZSelect v-model="disabledSelectValue" :options="disabledOptions" disabled aria-label="禁用选择器" />
     </section>
     <section aria-labelledby="number-heading" class="flex flex-col gap-3">
       <h2 id="number-heading" class="text-ztx-title">数字输入步进验收</h2>
