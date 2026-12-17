@@ -202,20 +202,20 @@ test('ZSelect 在真实浏览器中支持方向键、Space、Tab、Escape 和禁
   const nextButton = page.getByRole('button', { name: '选择器之后的按钮' })
   const listbox = page.getByRole('listbox')
 
-  // When 用 ArrowDown 打开列表并移动到下一项，再按 Enter。
+  // When 用 ArrowDown 打开列表并用 End 定位最后一个可用项，再按 Enter。
   await trigger.focus()
   await page.keyboard.press('ArrowDown')
   await expect(listbox).toBeVisible()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('End')
   await page.keyboard.press('Enter')
   // Then 当前值同步，禁用项不会被选中。
   await expect(page.getByTestId('keyboard-select-value')).toHaveText('second')
 
-  // When 用 ArrowUp 打开并回到上一项，再按 Enter。
+  // When 用 ArrowUp 打开列表并用 Home 定位第一个可用项，再按 Enter。
   await trigger.focus()
   await page.keyboard.press('ArrowUp')
   await expect(listbox).toBeVisible()
-  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Home')
   await page.keyboard.press('Enter')
   // Then 值更新为第一项。
   await expect(page.getByTestId('keyboard-select-value')).toHaveText('first')
