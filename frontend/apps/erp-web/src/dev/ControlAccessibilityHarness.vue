@@ -11,6 +11,8 @@ const weight = ref('1.234')
 const disabledSelectValue = ref('locked')
 const disabledOptions = [{ value: 'locked', label: '已锁定' }]
 const keyboardSelectValue = ref('first')
+const scrollSelectValue = ref('option-1')
+const scrollOptions = Array.from({ length: 24 }, (_, index) => ({ value: 'option-' + (index + 1), label: '第 ' + (index + 1) + ' 项' }))
 const keyboardDateValue = ref('2026-12-16')
 const keyboardOptions = [
   { value: 'first', label: '第一项' },
@@ -41,6 +43,7 @@ const keyboardOptions = [
       <h2 id="select-keyboard-heading" class="text-ztx-title">选择器真实浏览器键盘验收</h2>
       <ZSelect v-model="keyboardSelectValue" :options="keyboardOptions" aria-label="键盘选择器" />
       <output data-testid="keyboard-select-value">{{ keyboardSelectValue }}</output>
+      <ZSelect v-model="scrollSelectValue" :options="scrollOptions" aria-label="长列表选择器" />
       <ZButton aria-label="选择器之后的按钮">下一个控件</ZButton>
     </section>
     <section aria-labelledby="date-keyboard-heading" class="flex flex-col gap-3">
