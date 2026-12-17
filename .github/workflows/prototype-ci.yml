@@ -343,6 +343,22 @@ jobs:
           ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           test "$flyway_before" = "$flyway_final"
+          # 前面的多轮 --prepare / Schema 漂移验证可能结束或替换早先的 Gradle run 进程；
+          # 在真实 API 浏览器验收前重新确认服务可用，必要时重启并等待 ready。
+          if ! curl --silent --fail --max-time 2 http://127.0.0.1:8080/health/ready >/dev/null; then
+            ./gradlew run > /tmp/ztx-server-live.log 2>&1 &
+            echo $! > /tmp/ztx-server-live.pid
+            for attempt in $(seq 1 60); do
+              if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health/ready >/dev/null; then
+                break
+              fi
+              sleep 1
+            done
+          fi
+          if ! curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/ready; then
+            cat /tmp/ztx-server-live.log || cat /tmp/ztx-server.log || true
+            exit 1
+          fi
       - name: 真实 API 采购订单浏览器验收
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web test:e2e:live
@@ -365,6 +381,7 @@ jobs:
       - name: 停止服务
         if: always()
         run: |
+          if [ -f /tmp/ztx-server-live.pid ]; then kill "$(cat /tmp/ztx-server-live.pid)" || true; fi
           if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; fi
           docker compose down -v
 
