@@ -12,6 +12,9 @@ describe('ZDatePicker', () => {
     // Then 控件显示统一格式并提交 ISO 日期值。
     expect(wrapper.get('input').element.getAttribute('placeholder')).toBe('YYYY-MM-DD')
     expect(wrapper.get('input').attributes('maxlength')).toBe('10')
+    const calendar = wrapper.find('[data-ztx-date-calendar]')
+    expect(calendar.classes()).toContain('max-h-[var(--reka-popover-content-available-height)]')
+    expect(calendar.classes()).toContain('overflow-y-auto')
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-16'])
     expect(wrapper.get('input').attributes('aria-invalid')).toBeUndefined()
     wrapper.unmount()
