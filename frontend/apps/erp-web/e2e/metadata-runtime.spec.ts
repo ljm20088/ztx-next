@@ -285,7 +285,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await applyRange.click()
   // Then 自定义区间收起，并转换为同一字段的两个闭区间条件，分别保留开始和结束日期。
   await expect(dateRange).toBeHidden()
-  const dateInputs = filterPanel.getByLabel('筛选日期')
+  const dateInputs = filterPanel.getByRole('textbox', { name: '筛选日期' })
   await expect(dateInputs).toHaveCount(3)
   await expect(dateInputs.nth(1)).toHaveValue('2026-11-01')
   await expect(dateInputs.nth(2)).toHaveValue('2026-11-30')
