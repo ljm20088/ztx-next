@@ -51,6 +51,13 @@ const selectedLabel = computed(() =>
 )
 const triggerElement = ref<HTMLElement | null>(null)
 const open = ref(false)
+const tabbingOut = ref(false)
+function handleCloseAutoFocus(event: Event) {
+  if (!tabbingOut.value) return
+  // Tab / Shift+Tab 的焦点由组件按文档顺序显式移动，阻止 Select 自动把焦点抢回触发器。
+  event.preventDefault()
+  tabbingOut.value = false
+}
 function syncTriggerAccessibility() {
   const element = triggerElement.value
   if (!element) return
@@ -124,6 +131,7 @@ function handleContentKeydown(event: KeyboardEvent) {
     event.preventDefault()
     event.stopPropagation()
     const backward = event.shiftKey
+    tabbingOut.value = true
     open.value = false
     void nextTick(() => focusAdjacentTabbableElement(backward))
     return
@@ -192,6 +200,7 @@ function handleContentKeydown(event: KeyboardEvent) {
         align="start"
         :side-offset="4"
         @keydown.capture="handleContentKeydown"
+        @close-auto-focus="handleCloseAutoFocus"
         class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <SelectViewport>
