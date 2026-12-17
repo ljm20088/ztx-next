@@ -9,6 +9,10 @@ const formView = readFileSync('src/runtime/document/views/FormView.vue', 'utf8')
 const listView = readFileSync('src/runtime/document/views/ListView.vue', 'utf8')
 const filterBuilder = readFileSync('src/runtime/document/views/FilterBuilder.vue', 'utf8')
 const reportView = readFileSync('src/features/reports/ReportView.vue', 'utf8')
+const zInput = readFileSync('../../packages/ui/src/components/ZInput.vue', 'utf8')
+const zSelect = readFileSync('../../packages/ui/src/components/ZSelect.vue', 'utf8')
+const zCheckbox = readFileSync('../../packages/ui/src/components/ZCheckbox.vue', 'utf8')
+const zRadio = readFileSync('../../packages/ui/src/components/ZRadio.vue', 'utf8')
 const standardContentPages = [
   ['MetadataDesigner', readFileSync('src/features/metadata/MetadataDesigner.vue', 'utf8')],
   ['PlatformAudit', readFileSync('src/features/platform/PlatformAudit.vue', 'utf8')],
@@ -123,6 +127,34 @@ describe('ZTX Design Tokens', () => {
     expect(theme).toContain('--ztx-disabled-opacity:')
     expect(theme).toContain('--ztx-scrollbar-thumb:')
     expect(theme).toContain('--ztx-selection-background:')
+  })
+
+
+  // 场景：禁用状态由统一的背景、边框、文字和图标 Token 表达，不通过整体透明度削弱控件。
+  it('统一禁用控件 Token 且不对控件整体应用透明度', () => {
+    // Given ZInput、ZSelect、ZCheckbox、ZRadio 和主题定义。
+    // When 检查各控件禁用样式与 Token。
+    // Then 所有可见禁用控件使用相同语义来源，整体 opacity 固定为 1。
+    expect(tokens['ztx-disabled-bg']).toBe('#f0ebe3')
+    expect(tokens['ztx-disabled-border']).toBe('#e5ddd3')
+    expect(tokens['ztx-disabled-text']).toBe('#71685f')
+    expect(tokens['ztx-disabled-icon']).toBe('#71685f')
+    expect(tokens['ztx-disabled-opacity']).toBe('1')
+    expect(tokens['ztx-disabled-text']).toBeTruthy()
+    expect(zInput).toContain('disabled:bg-ztx-disabled-bg')
+    expect(zInput).toContain('disabled:border-ztx-disabled-border')
+    expect(zInput).toContain('disabled:opacity-100')
+    expect(zSelect).toContain('disabled:bg-ztx-disabled-bg')
+    expect(zSelect).toContain('group-disabled:text-ztx-disabled-icon')
+    expect(zSelect).toContain('data-[disabled]:text-ztx-disabled-text')
+    expect(zCheckbox).toContain('text-ztx-disabled-text')
+    expect(zRadio).toContain('text-ztx-disabled-text')
+    expect(appStyles).toContain('background: var(--ztx-disabled-bg)')
+    expect(appStyles).toContain('border-color: var(--ztx-disabled-border)')
+    expect(appStyles).toContain('opacity: 1')
+    expect(zInput).not.toContain('disabled:opacity-[var(--ztx-disabled-opacity)]')
+    expect(zSelect).not.toContain('disabled:opacity-[var(--ztx-disabled-opacity)]')
+    expect(appStyles).not.toContain('opacity: var(--ztx-disabled-opacity)')
   })
 
   // 场景：触屏指针下常用控件热区提高到 40px，大型控件提高到 44px。
