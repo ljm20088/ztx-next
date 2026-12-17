@@ -89,7 +89,8 @@ test('禁用控件统一使用状态 Token 且不整体降低透明度', async (
   await page.goto('/__test/controls')
 
   const input = page.getByRole('textbox', { name: '禁用输入框' })
-  const select = page.getByRole('button', { name: '禁用选择器' })
+  // Reka UI 的 SelectTrigger 使用 ARIA combobox 语义，而不是 button 角色。
+  const select = page.getByRole('combobox', { name: '禁用选择器' })
   const checkbox = page.getByRole('checkbox', { name: '禁用复选框' })
   const radio = page.getByRole('radio', { name: '禁用选项' })
 
