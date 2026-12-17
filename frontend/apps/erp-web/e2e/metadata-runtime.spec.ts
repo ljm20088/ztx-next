@@ -272,11 +272,11 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.getByRole('option', { name: '采购日期', exact: true }).click()
   // Then 日期条件使用 ZSelect 快捷范围与 ZDatePicker，而不是浏览器原生日期控件。
   await expect(filterPanel.getByRole('combobox', { name: '日期快捷范围' })).toBeVisible()
-  await expect(filterPanel.getByLabel('筛选日期')).toBeVisible()
+  await expect(filterPanel.getByLabel('筛选日期').last()).toBeVisible()
 
   // When 打开自定义区间，填写开始和结束日期并应用。
-  await filterPanel.getByRole('button', { name: '自定义区间' }).click()
-  const dateRange = filterPanel.getByRole('group', { name: '日期范围' })
+  await filterPanel.getByRole('button', { name: '自定义区间' }).last().click()
+  const dateRange = filterPanel.getByRole('group', { name: '日期范围' }).last()
   await expect(dateRange).toBeVisible()
   await dateRange.getByLabel('开始日期').fill('2026-11-01')
   await dateRange.getByLabel('结束日期').fill('2026-11-30')
@@ -286,9 +286,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then 自定义区间收起，并转换为同一字段的两个闭区间条件，分别保留开始和结束日期。
   await expect(dateRange).toBeHidden()
   const dateInputs = filterPanel.getByLabel('筛选日期')
-  await expect(dateInputs).toHaveCount(2)
-  await expect(dateInputs.nth(0)).toHaveValue('2026-11-01')
-  await expect(dateInputs.nth(1)).toHaveValue('2026-11-30')
+  await expect(dateInputs).toHaveCount(3)
+  await expect(dateInputs.nth(1)).toHaveValue('2026-11-01')
+  await expect(dateInputs.nth(2)).toHaveValue('2026-11-30')
 
   // Then：第二次 Escape 才关闭父级筛选面板。
   await page.keyboard.press('Escape')
