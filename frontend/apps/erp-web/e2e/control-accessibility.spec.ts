@@ -265,8 +265,18 @@ test('ZDatePicker 在真实浏览器中支持日历键盘选择并保持弹层�
   // Given 一个已定位到有效日期的主题化日期选择器。
   const trigger = page.getByRole('button', { name: '打开键盘日期日历' })
   const calendar = page.locator('[data-ztx-date-calendar]')
+  const dateInput = page.locator('input[aria-label="键盘日期"]')
+  await expect(dateInput).toHaveAttribute('maxlength', '10')
   await trigger.click()
   await expect(calendar).toBeVisible()
+  // Then 每个日期格和星期标题都达到 40px 触控目标口径。
+  const dateCellBounds = await calendar.locator('[data-ztx-date-grid] button[data-date]').first().boundingBox()
+  const weekdayBounds = await calendar.locator('[data-ztx-date-grid] span').first().boundingBox()
+  expect(dateCellBounds).not.toBeNull()
+  expect(weekdayBounds).not.toBeNull()
+  expect(dateCellBounds!.width).toBeGreaterThanOrEqual(40)
+  expect(dateCellBounds!.height).toBeGreaterThanOrEqual(40)
+  expect(weekdayBounds!.height).toBeGreaterThanOrEqual(40)
 
   // When 读取日历弹层边界，Then 弹层必须完整位于当前桌面 / Pad 视口内。
   const bounds = await calendar.boundingBox()
