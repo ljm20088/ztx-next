@@ -11,6 +11,7 @@ describe('ZDatePicker', () => {
     await wrapper.get('input').setValue('2026-12-16')
     // Then 控件显示统一格式并提交 ISO 日期值。
     expect(wrapper.get('input').element.getAttribute('placeholder')).toBe('YYYY-MM-DD')
+    expect(wrapper.get('input').attributes('maxlength')).toBe('10')
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-16'])
     expect(wrapper.get('input').attributes('aria-invalid')).toBeUndefined()
     wrapper.unmount()
