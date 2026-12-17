@@ -305,9 +305,18 @@ function preparePayload() {
   if (documentId.value && Number.isInteger(document.version)) payload.version = document.version
   return payload
 }
+function focusFirstInvalidField() {
+  // Given 字段错误已写入响应式状态，When DOM 更新完成，Then 焦点移动到第一个无效控件。
+  void nextTick(() => {
+    const target = window.document.querySelector<HTMLElement>('[data-testid="document-form"] [aria-invalid="true"]')
+    target?.focus()
+  })
+}
 function handleSaveError(cause: unknown) {
   if (cause instanceof ApiRequestError) {
-    for (const item of cause.detail.fieldErrors ?? []) fieldErrors[item.field] = item.message
+    const errors = cause.detail.fieldErrors ?? []
+    for (const item of errors) fieldErrors[item.field] = item.message
+    if (errors.length) focusFirstInvalidField()
     conflict.value = cause.detail.code === 'VERSION_CONFLICT' || cause.status === 409
     error.value = conflict.value
       ? `这张${definition.value?.label || doctype.value}已被其他用户修改。请重新加载最新版本后再继续。`
@@ -327,6 +336,7 @@ async function save() {
   if (invalidDatePaths.length) {
     for (const path of invalidDatePaths) fieldErrors[path] = '请输入有效日期（YYYY-MM-DD）'
     error.value = '请先修正日期字段后再保存。'
+    focusFirstInvalidField()
     return
   }
   busy.value = true
