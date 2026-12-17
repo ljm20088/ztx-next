@@ -143,7 +143,7 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
   await page.goto('/__test/controls')
 
   // Given 日期、按钮等控件处于禁用状态，页面包含可选中文本和可滚动区域。
-  const dateInput = page.locator('[data-ztx-date-input]')
+  const dateInput = page.getByRole('textbox', { name: '禁用日期' })
   const dateTrigger = page.getByRole('button', { name: '打开禁用日期日历' })
   const primaryButton = page.getByRole('button', { name: '禁用主按钮' })
   const iconButton = page.getByRole('button', { name: '禁用图标按钮' })
@@ -162,7 +162,7 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
     const selection = getComputedStyle(document.querySelector('[data-testid="selection-sample"]')!, '::selection')
     const scroll = document.querySelector<HTMLElement>('[data-testid="theme-scroll-region"]')!
     return {
-      date: read('[data-ztx-date-input]'),
+      date: read('input[aria-label="禁用日期"]'),
       dateTrigger: read('[aria-label="打开禁用日期日历"]'),
       primary: read('button[aria-label="禁用主按钮"]'),
       icon: read('button[aria-label="禁用图标按钮"]'),
