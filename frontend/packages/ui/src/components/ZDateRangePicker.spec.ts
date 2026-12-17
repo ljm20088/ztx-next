@@ -3,6 +3,28 @@ import { mount } from '@vue/test-utils'
 import ZDateRangePicker from './ZDateRangePicker.vue'
 
 describe('ZDateRangePicker', () => {
+  // 场景：区间默认不为两个端点各自增加清除图标，避免筛选面板中的输入空间被压缩。
+  it('默认隐藏两个端点的独立清除按钮', () => {
+    // Given 一个两端均有日期的区间控件。
+    const wrapper = mount(ZDateRangePicker, {
+      props: { modelValue: { start: '2026-12-01', end: '2026-12-16' } },
+    })
+    // Then 开始与结束日期均不额外渲染清除按钮。
+    expect(wrapper.findAll('button[aria-label="清除日期"]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  // 场景：独立使用日期区间时，调用方仍可显式启用端点清除按钮。
+  it('允许调用方显式启用端点清除按钮', () => {
+    const wrapper = mount(ZDateRangePicker, {
+      props: {
+        modelValue: { start: '2026-12-01', end: '2026-12-16' },
+        clearable: true,
+      },
+    })
+    expect(wrapper.findAll('button[aria-label="清除日期"]')).toHaveLength(2)
+    wrapper.unmount()
+  })
   // 场景：只有开始和结束日期构成有效闭区间时才更新模型。
   it('支持自定义日期区间并保持开始日期不晚于结束日期', async () => {
     // Given 一个空的日期范围。
