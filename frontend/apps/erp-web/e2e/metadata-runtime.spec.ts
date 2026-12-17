@@ -270,31 +270,25 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   const dateField = filterPanel.getByRole('combobox', { name: '筛选字段' }).last()
   await dateField.click()
   await page.getByRole('option', { name: '采购日期', exact: true }).click()
-  // Then 切换字段类型时，字段 / 操作符选择器不能被整体卸载，外层筛选 Popover 必须保持打开。
+  // Then 日期条件保持单行；快捷范围入口不占用筛选行空间，而放在日历弹层中。
   await expect(filterPanel).toBeVisible()
-  // Then 日期条件使用 ZSelect 快捷范围与 ZDatePicker，而不是浏览器原生日期控件。
-  await expect(filterPanel.getByRole('combobox', { name: '日期快捷范围' })).toBeVisible()
   await expect(filterPanel.getByLabel('筛选日期').last()).toBeVisible()
+  await expect(filterPanel.getByRole('combobox', { name: '日期快捷范围' })).toHaveCount(0)
+  await expect(filterPanel.getByRole('button', { name: '自定义区间' })).toHaveCount(0)
 
-  // When 打开自定义区间，填写开始和结束日期并应用。
-  await filterPanel.getByRole('button', { name: '自定义区间' }).last().click()
-  const dateRange = filterPanel.getByRole('group', { name: '日期范围' }).last()
-  await expect(dateRange).toBeVisible()
-  await dateRange.getByRole('textbox', { name: '开始日期' }).fill('2026-11-01')
-  await dateRange.getByRole('textbox', { name: '结束日期' }).fill('2026-11-30')
-  const applyRange = filterPanel.getByRole('button', { name: '应用区间' })
-  await expect(applyRange).toBeEnabled()
-  // Given 区间已填写有效日期，When 用户把结束日期改为不存在的日期，Then 不得继续应用旧的有效值。
-  await dateRange.getByRole('textbox', { name: '结束日期' }).fill('2026-02-30')
-  await expect(applyRange).toBeDisabled()
-  // When 用户修正结束日期，Then 应用操作恢复可用。
-  await dateRange.getByRole('textbox', { name: '结束日期' }).fill('2026-11-30')
-  await expect(applyRange).toBeEnabled()
-  await applyRange.click()
-  // Then 自定义区间收起，并转换为同一字段的两个闭区间条件，分别保留开始和结束日期。
-  await expect(dateRange).toBeHidden()
+  // When 打开日历并选择本周快捷范围，Then 生成两个可独立编辑的普通日期条件。
+  await filterPanel.getByRole('button', { name: '打开筛选日期日历' }).last().click()
+  const dateCalendar = page.getByRole('dialog', { name: '筛选日期日历' })
+  await expect(dateCalendar).toBeVisible()
+  await dateCalendar.getByRole('button', { name: '快捷范围：本周' }).click()
+  await expect(filterPanel).toBeVisible()
   const dateInputs = filterPanel.getByRole('textbox', { name: '筛选日期' })
   await expect(dateInputs).toHaveCount(2)
+  await expect(dateInputs.nth(0)).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
+  await expect(dateInputs.nth(1)).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
+  // Given 快捷范围已生成两个普通条件，When 手动修改起止日期，Then 两端可分别编辑。
+  await dateInputs.nth(0).fill('2026-11-01')
+  await dateInputs.nth(1).fill('2026-11-30')
   await expect(dateInputs.nth(0)).toHaveValue('2026-11-01')
   await expect(dateInputs.nth(1)).toHaveValue('2026-11-30')
 
