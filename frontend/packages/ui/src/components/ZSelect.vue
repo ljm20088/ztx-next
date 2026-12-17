@@ -59,8 +59,12 @@ function handleCloseAutoFocus(event: Event) {
   event.preventDefault()
   const backward = tabbingOutBackward
   tabbingOut = false
-  // 等 Select Portal 完成关闭和焦点守卫清理后再移动焦点，避免关闭动画期间焦点被覆盖。
-  requestAnimationFrame(() => focusAdjacentTabbableElement(backward))
+  // 等 Select Portal 完成卸载及焦点守卫清理后再移动焦点，避免关闭流程随后覆盖焦点。
+  void nextTick(() => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => focusAdjacentTabbableElement(backward))
+    })
+  })
 }
 function syncTriggerAccessibility() {
   const element = triggerElement.value
