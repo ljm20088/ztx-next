@@ -259,12 +259,13 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
 
   // Then：筛选面板位于视口内，且浮层层级高于固定表头。
   const panelBounds = await filterPanel.boundingBox()
+  const filterViewport = page.viewportSize()!
   const panelLayer = await filterPanel.evaluate(element => Number(getComputedStyle(element).zIndex))
   expect(panelBounds).not.toBeNull()
   expect(panelBounds!.x).toBeGreaterThanOrEqual(0)
   expect(panelBounds!.y).toBeGreaterThanOrEqual(0)
-  expect(panelBounds!.x + panelBounds!.width).toBeLessThanOrEqual(1280)
-  expect(panelBounds!.y + panelBounds!.height).toBeLessThanOrEqual(600)
+  expect(panelBounds!.x + panelBounds!.width).toBeLessThanOrEqual(filterViewport.width)
+  expect(panelBounds!.y + panelBounds!.height).toBeLessThanOrEqual(filterViewport.height)
   expect(panelLayer).toBeGreaterThan(10)
 
   // When：在筛选面板内打开 Link 候选列表并选择供应商。
@@ -279,8 +280,8 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(optionBounds).not.toBeNull()
   expect(optionBounds!.x).toBeGreaterThanOrEqual(0)
   expect(optionBounds!.y).toBeGreaterThanOrEqual(0)
-  expect(optionBounds!.x + optionBounds!.width).toBeLessThanOrEqual(1280)
-  expect(optionBounds!.y + optionBounds!.height).toBeLessThanOrEqual(600)
+  expect(optionBounds!.x + optionBounds!.width).toBeLessThanOrEqual(filterViewport.width)
+  expect(optionBounds!.y + optionBounds!.height).toBeLessThanOrEqual(filterViewport.height)
 
   // When：选择关联项，父级筛选面板仍保持打开；第一次 Escape 只关闭子级候选列表。
   await supplierOption.click()
