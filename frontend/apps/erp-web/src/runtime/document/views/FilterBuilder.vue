@@ -193,7 +193,8 @@ watch(
       <span class="text-ztx-caption text-ztx-muted">组内条件</span>
       <ZSelect :model-value="modelValue.logic" :options="[{ value: 'and', label: '且（AND）' }, { value: 'or', label: '或（OR）' }]" aria-label="条件组逻辑" trigger-class="min-w-28" @update:modelValue="updateGroup({ logic: $event as 'and' | 'or' })" />
     </div>
-    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 grid min-w-0 grid-cols-[minmax(0,1fr)_28px] items-start gap-1.5">\n      <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 grid min-w-0 grid-cols-[minmax(0,1fr)_28px] items-start gap-1.5">
+      <div class="flex min-w-0 flex-wrap items-center gap-1.5">
       <template v-if="node.type === 'condition'">
         <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" class="shrink-0" trigger-class="w-[110px] min-w-[110px] shrink-0" @update:modelValue="changeField(index, $event)" />
         <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" class="shrink-0" trigger-class="w-[88px] min-w-[88px] shrink-0" @update:modelValue="patchCondition(index, { operator: $event })" />
@@ -262,7 +263,8 @@ watch(
         </template>
       </template>
       <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:modelValue="updateNode(index, $event)" />
-      </div>\n      <button type="button" class="mt-1 grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" @click="removeNode(index)"><X :size="14" /></button>
+      </div>
+      <button type="button" class="mt-1 grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" @click="removeNode(index)"><X :size="14" /></button>
     </div>
     <div data-testid="filter-group-actions" class="flex flex-wrap items-center gap-2">
       <ZButton variant="ghost" size="sm" @click="addCondition">+ 添加条件</ZButton>
