@@ -233,6 +233,7 @@ watch(open, value => {
           type="text"
           inputmode="numeric"
           autocomplete="off"
+          maxlength="10"
           :value="draft"
           :placeholder="placeholder"
           :required="required"
@@ -280,7 +281,7 @@ watch(open, value => {
         :side-offset="4"
         align="start"
         @keydown="onCalendarKeydown"
-        class="z-[var(--ztx-layer-popover)] w-[19rem] max-w-[calc(100vw-1rem)] rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        class="z-[var(--ztx-layer-popover)] w-[20.5rem] max-w-[calc(100vw-1rem)] rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <div class="mb-2 flex items-center justify-between gap-2">
           <button
@@ -321,7 +322,7 @@ watch(open, value => {
           <span
             v-for="weekday in ['一', '二', '三', '四', '五', '六', '日']"
             :key="weekday"
-            class="grid h-8 place-items-center text-ztx-caption text-ztx-muted"
+            class="grid h-10 place-items-center text-ztx-caption text-ztx-muted"
           >{{ weekday }}</span>
           <button
             v-for="item in calendarDates"
@@ -333,7 +334,7 @@ watch(open, value => {
             :aria-pressed="item.date === modelValue"
             :disabled="disabled || isOutOfRange(item.date)"
             :class="[
-              'grid min-h-10 min-w-0 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
+              'grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
               item.inCurrentMonth ? 'text-ztx-text' : 'text-ztx-muted',
               item.date === modelValue ? 'bg-ztx-primary font-semibold text-ztx-on-primary hover:bg-ztx-primary-hover' : 'hover:bg-ztx-surface-warm',
               item.date === today && item.date !== modelValue ? 'ring-1 ring-inset ring-ztx-border-hover' : '',
