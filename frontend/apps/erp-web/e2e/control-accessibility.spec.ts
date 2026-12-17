@@ -54,17 +54,17 @@ test('ZInput 数字精度、步进、spinner 和触控热区在真实浏览器�
   await expect(quantity).not.toHaveAttribute('data-show-stepper', 'true')
   await expect(weight).toHaveAttribute('data-show-stepper', 'true')
 
-  // Then 默认隐藏 UA spinner，字段显式启用时保留原生 spinner。
-  const spinnerDisplay = await page.evaluate(() => {
+  // Then 默认数字输入使用 textfield appearance 隐藏 UA spinner，显式启用时保留原生 appearance。
+  const numberAppearance = await page.evaluate(() => {
     const hidden = document.querySelector<HTMLInputElement>('[aria-label="金额"]')!
     const visible = document.querySelector<HTMLInputElement>('[aria-label="重量"]')!
     return {
-      hidden: getComputedStyle(hidden, '::-webkit-inner-spin-button').display,
-      visible: getComputedStyle(visible, '::-webkit-inner-spin-button').display,
+      hidden: getComputedStyle(hidden).appearance,
+      visible: getComputedStyle(visible).appearance,
     }
   })
-  expect(spinnerDisplay.hidden).toBe('none')
-  expect(spinnerDisplay.visible).not.toBe('none')
+  expect(numberAppearance.hidden).toBe('textfield')
+  expect(numberAppearance.visible).not.toBe('textfield')
 
   // Then Pad 的 coarse pointer 使用更大的触控热区，桌面仍保持紧凑尺寸。
   const isCoarsePointer = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
