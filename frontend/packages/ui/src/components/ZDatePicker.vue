@@ -284,6 +284,12 @@ watch(open, value => {
         data-ztx-date-calendar
         :side-offset="4"
         align="start"
+        :avoid-collisions="true"
+        :collision-padding="8"
+        :prioritize-position="true"
+        :fallback-axis-side-direction="'start'"
+        :sticky="'always'"
+        :position-strategy="'fixed'"
         @keydown="onCalendarKeydown"
         class="z-[var(--ztx-layer-popover)] w-[20.5rem] max-w-[calc(100vw-1rem)] rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
