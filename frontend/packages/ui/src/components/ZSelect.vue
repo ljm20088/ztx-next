@@ -50,6 +50,7 @@ const selectedLabel = computed(() =>
   props.options.find(option => option.value === model.value)?.label ?? props.placeholder,
 )
 const triggerElement = ref<HTMLElement | null>(null)
+const open = ref(false)
 function syncTriggerAccessibility() {
   const element = triggerElement.value
   if (!element) return
@@ -82,6 +83,12 @@ const triggerStyle = computed(() => {
     : undefined
 })
 function handleContentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Tab') {
+    // Given 焦点位于弹层选项，When 用户按 Tab / Shift+Tab，Then 先关闭列表并把焦点交还真实触发器，让浏览器按正常文档顺序完成 Tab 移动。
+    open.value = false
+    triggerElement.value?.focus()
+    return
+  }
   if (event.key === 'Escape') {
     // Escape 关闭 Popover 后，焦点必须回到真实的 SelectTrigger。
     void nextTick(() => {
@@ -102,7 +109,7 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <SelectRoot v-model="selectModel" :disabled="disabled" :required="false" :loop="true">
+  <SelectRoot v-model="selectModel" v-model:open="open" :disabled="disabled" :required="false" :loop="true">
     <SelectTrigger
       :ref="setTriggerElement"
       v-bind="$attrs"
