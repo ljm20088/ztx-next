@@ -576,10 +576,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   const filterDialog = page.locator('[role="dialog"][aria-label="筛选条件"]')
   await expect(filterDialog).toBeVisible()
-  // Given 初次打开普通筛选面板，When 查看默认内容，Then 直接展示字段、操作符和值控件。
+  // Given 初次打开普通筛选面板，When 查看默认内容，Then 直接展示字段、操作符和值控件（文本值或日期值）。
   await expect(page.getByLabel('筛选字段')).toBeVisible()
   await expect(page.getByLabel('筛选操作符')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: '筛选值' })).toBeVisible()
+  await expect(page.locator('[aria-label="筛选值"], [aria-label="筛选日期"]').first()).toBeVisible()
   // Given 基础筛选面板已打开，When 保存视觉证据，Then 可直接检查默认紧凑布局与按钮锚点。
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-basic.png', fullPage: true })
