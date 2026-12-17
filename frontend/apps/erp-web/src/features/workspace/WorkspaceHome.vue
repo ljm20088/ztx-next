@@ -107,11 +107,11 @@ const recentItems = [
         <div class="overflow-x-auto" role="region" aria-label="最近业务记录表格，可横向滚动查看全部字段" tabindex="0">
           <table class="w-full min-w-[580px] border-collapse text-left text-ztx-caption">
             <thead><tr class="border-b border-ztx-border text-ztx-muted">
-              <th class="px-2 py-2 font-medium">单据类型</th><th class="px-2 py-2 font-medium">单据编号</th><th class="px-2 py-2 font-medium">日期</th><th class="px-2 py-2 font-medium">客户/供应商</th><th class="px-2 py-2 text-right font-medium">金额</th><th class="px-2 py-2 font-medium">状态</th>
+              <th class="px-2 py-2 font-medium">单据类型</th><th class="px-2 py-2 font-medium">单据编号</th><th class="px-2 py-2 text-center font-medium">日期</th><th class="px-2 py-2 font-medium">客户/供应商</th><th class="px-2 py-2 text-right font-medium">金额</th><th class="px-2 py-2 font-medium">状态</th>
             </tr></thead>
             <tbody>
               <tr v-for="record in businessRecords" :key="record.code" class="border-b border-ztx-border last:border-0">
-                <td class="px-2 py-2.5 text-ztx-text">{{ record.type }}</td><td class="px-2 py-2.5 font-medium tabular-nums">{{ record.code }}</td><td class="px-2 py-2.5">{{ record.date }}</td><td class="px-2 py-2.5">{{ record.partner }}</td><td class="px-2 py-2.5 text-right tabular-nums">{{ record.amount }}</td>
+                <td class="px-2 py-2.5 text-ztx-text">{{ record.type }}</td><td class="px-2 py-2.5 font-medium tabular-nums">{{ record.code }}</td><td data-testid="workspace-date-cell" class="px-2 py-2.5 text-center tabular-nums">{{ record.date }}</td><td class="px-2 py-2.5">{{ record.partner }}</td><td class="px-2 py-2.5 text-right tabular-nums">{{ record.amount }}</td>
                 <td class="px-2 py-2.5"><span class="rounded px-1.5 py-0.5" :class="record.tone">{{ record.status }}</span></td>
               </tr>
             </tbody>
