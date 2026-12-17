@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ZArrowUpRight, ZBanknote, ZClock3, ZCommand, ZLayers3, ZListTodo, ZPackage, ZShieldCheck, ZShoppingCart, ZTrendingUp } from '@ztx/ui'
+import { formatDateValue, ZArrowUpRight, ZBanknote, ZClock3, ZCommand, ZLayers3, ZListTodo, ZPackage, ZShieldCheck, ZShoppingCart, ZTrendingUp } from '@ztx/ui'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -111,7 +111,7 @@ const recentItems = [
             </tr></thead>
             <tbody>
               <tr v-for="record in businessRecords" :key="record.code" class="border-b border-ztx-border last:border-0">
-                <td class="px-2 py-2.5 text-ztx-text">{{ record.type }}</td><td class="px-2 py-2.5 font-medium tabular-nums">{{ record.code }}</td><td data-testid="workspace-date-cell" class="px-2 py-2.5 text-center tabular-nums">{{ record.date }}</td><td class="px-2 py-2.5">{{ record.partner }}</td><td class="px-2 py-2.5 text-right tabular-nums">{{ record.amount }}</td>
+                <td class="px-2 py-2.5 text-ztx-text">{{ record.type }}</td><td class="px-2 py-2.5 font-medium tabular-nums">{{ record.code }}</td><td data-testid="workspace-date-cell" class="px-2 py-2.5 text-center tabular-nums" >{{ formatDateValue(record.date) }}</td><td class="px-2 py-2.5">{{ record.partner }}</td><td class="px-2 py-2.5 text-right tabular-nums">{{ record.amount }}</td>
                 <td class="px-2 py-2.5"><span class="rounded px-1.5 py-0.5" :class="record.tone">{{ record.status }}</span></td>
               </tr>
             </tbody>
