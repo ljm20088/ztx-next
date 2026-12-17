@@ -466,7 +466,7 @@ onUnmounted(() => {
             </span>
           </template>
           <template v-if="definition">
-            <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
+            <FilterBuilder v-model="filters" :fields="definition.fields.filter(field => definition.list.filters.includes(field.name))" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
               <div class="ml-auto flex justify-end gap-2">
