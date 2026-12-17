@@ -32,8 +32,11 @@
   --ztx-text-accent: #866342;
   --ztx-text-accent-muted: #80684f;
   --ztx-tooltip-background: #39332d;
-  --ztx-disabled-text: #82796f;
-  --ztx-disabled-opacity: .55;
+  --ztx-disabled-bg: #f0ebe3;
+  --ztx-disabled-border: #e5ddd3;
+  --ztx-disabled-text: #71685f;
+  --ztx-disabled-icon: #71685f;
+  --ztx-disabled-opacity: 1;
   --ztx-selection-background: #eadbc9;
   --ztx-scrollbar-track: #f0ebe3;
   --ztx-scrollbar-thumb: #d8cbbd;
