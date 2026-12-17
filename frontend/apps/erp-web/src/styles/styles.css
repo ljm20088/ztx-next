@@ -16,7 +16,10 @@
   --color-ztx-primary-hover: var(--ztx-primary-hover);
   --color-ztx-primary-strong: var(--ztx-primary-strong);
   --color-ztx-focus-ring: var(--ztx-focus-ring);
+  --color-ztx-disabled-bg: var(--ztx-disabled-bg);
+  --color-ztx-disabled-border: var(--ztx-disabled-border);
   --color-ztx-disabled-text: var(--ztx-disabled-text);
+  --color-ztx-disabled-icon: var(--ztx-disabled-icon);
   --color-ztx-page: var(--ztx-page);
   --color-ztx-surface: var(--ztx-surface);
   --color-ztx-surface-soft: var(--ztx-surface-soft);
@@ -216,11 +219,11 @@
   }
   .ztx-checkbox-input:disabled,
   .ztx-radio-input:disabled {
-    border-color: var(--ztx-border);
-    background: var(--ztx-surface-soft);
-    color: var(--ztx-disabled-text);
+    border-color: var(--ztx-disabled-border);
+    background: var(--ztx-disabled-bg);
+    color: var(--ztx-disabled-icon);
     cursor: not-allowed;
-    opacity: var(--ztx-disabled-opacity);
+    opacity: 1;
   }
   .ztx-input[type="number"]:not([data-show-stepper="true"]) {
     appearance: textfield;
