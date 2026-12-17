@@ -267,6 +267,19 @@ test('ZDatePicker 在真实浏览器中支持日历键盘选择并保持弹层�
   const calendar = page.locator('[data-ztx-date-calendar]')
   const dateInput = page.locator('input[aria-label="键盘日期"]')
   await expect(dateInput).toHaveAttribute('maxlength', '10')
+  const dateControl = page.locator('[data-ztx-date-control]').filter({ has: dateInput })
+  const clearTrigger = dateControl.getByRole('button', { name: '清除日期' })
+  await expect(dateControl.getByRole('button', { name: '打开键盘日期日历' })).toBeVisible()
+  await expect(clearTrigger).toBeVisible()
+  const coarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
+  if (coarsePointer) {
+    for (const action of [trigger, clearTrigger]) {
+      const actionBounds = await action.boundingBox()
+      expect(actionBounds).not.toBeNull()
+      expect(actionBounds!.width).toBeGreaterThanOrEqual(40)
+      expect(actionBounds!.height).toBeGreaterThanOrEqual(40)
+    }
+  }
   await trigger.click()
   await expect(calendar).toBeVisible()
   // Then 每个日期格和星期标题都达到 40px 触控目标口径。
