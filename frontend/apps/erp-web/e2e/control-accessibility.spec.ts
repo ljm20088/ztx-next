@@ -257,3 +257,33 @@ test('ZSelect 在真实浏览器中支持方向键、Space、Tab、Escape 和禁
   await expect(listbox).toBeHidden()
   await expect(page.getByRole('radio', { name: '仅看我的' })).toBeFocused()
 })
+
+
+test('ZDatePicker 在真实浏览器中支持日历键盘选择并保持弹层位于视口内', async ({ page }) => {
+  await page.goto('/__test/controls')
+
+  // Given 一个已定位到有效日期的主题化日期选择器。
+  const trigger = page.getByRole('button', { name: '打开键盘日期日历' })
+  const calendar = page.locator('[data-ztx-date-calendar]')
+  await trigger.click()
+  await expect(calendar).toBeVisible()
+
+  // When 读取日历弹层边界，Then 弹层必须完整位于当前桌面 / Pad 视口内。
+  const bounds = await calendar.boundingBox()
+  const viewport = page.viewportSize()
+  expect(bounds).not.toBeNull()
+  expect(viewport).not.toBeNull()
+  expect(bounds!.x).toBeGreaterThanOrEqual(0)
+  expect(bounds!.y).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport!.width)
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport!.height)
+
+  // When 用户通过 ArrowRight 移动一天并按 Enter 确认。
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+
+  // Then 日期值更新为下一天，日历关闭且模型同步。
+  await expect(page.getByTestId('keyboard-date-value')).toHaveText('2026-12-17')
+  await expect(calendar).toBeHidden()
+  await expect(page.locator('input[aria-label="键盘日期"]')).toHaveValue('2026-12-17')
+})
