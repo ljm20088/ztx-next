@@ -38,7 +38,7 @@ const disabledOptions = [{ value: 'locked', label: '已锁定' }]
       </label>
       <ZSelect v-model="disabledSelectValue" :options="disabledOptions" disabled aria-label="禁用选择器" />
       <ZDatePicker model-value="2026-12-17" disabled aria-label="禁用日期" />
-      <ZButton disabled>禁用主按钮</ZButton>
+      <ZButton disabled aria-label="禁用主按钮">禁用主按钮</ZButton>
       <ZIconButton label="禁用图标按钮" disabled><span aria-hidden="true">×</span></ZIconButton>
     </section>
     <section aria-labelledby="browser-theme-heading" class="flex flex-col gap-3">
