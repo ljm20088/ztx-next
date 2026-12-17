@@ -241,7 +241,7 @@ watch(open, value => {
           :aria-invalid="effectiveInvalid || undefined"
           :disabled="disabled"
           :data-ztx-date-input="true"
-          class="ztx-date-input h-ztx-control min-w-0 flex-1 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body tabular-nums text-ztx-text outline-none transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-[var(--ztx-disabled-opacity)]"
+          class="ztx-date-input h-ztx-control min-w-0 flex-1 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body tabular-nums text-ztx-text outline-none transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
           :class="effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
           @input="handleInput"
           @change="validateDraft"
@@ -254,7 +254,7 @@ watch(open, value => {
           :aria-label="'打开' + ariaLabel + '日历'"
           :aria-expanded="open"
           :disabled="disabled"
-          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:opacity-[var(--ztx-disabled-opacity)]"
+          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm border border-ztx-border-strong bg-ztx-surface text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
           @click="open = !open"
         >
           <CalendarDays :size="15" aria-hidden="true" />
@@ -264,7 +264,7 @@ watch(open, value => {
           type="button"
           aria-label="清除日期"
           :disabled="disabled"
-          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:opacity-[var(--ztx-disabled-opacity)]"
+          class="grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
           @click="clearDate"
         >
           <X :size="14" aria-hidden="true" />
@@ -333,7 +333,7 @@ watch(open, value => {
             :aria-pressed="item.date === modelValue"
             :disabled="disabled || isOutOfRange(item.date)"
             :class="[
-              'grid min-h-10 min-w-0 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 disabled:cursor-not-allowed disabled:opacity-35',
+              'grid min-h-10 min-w-0 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
               item.inCurrentMonth ? 'text-ztx-text' : 'text-ztx-muted',
               item.date === modelValue ? 'bg-ztx-primary font-semibold text-ztx-on-primary hover:bg-ztx-primary-hover' : 'hover:bg-ztx-surface-warm',
               item.date === today && item.date !== modelValue ? 'ring-1 ring-inset ring-ztx-border-hover' : '',
@@ -344,7 +344,7 @@ watch(open, value => {
         <div v-if="!selectingMonthYear" class="mt-3 flex items-center justify-between border-t border-ztx-border pt-2">
           <button
             type="button"
-            class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary-strong hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-[var(--ztx-disabled-opacity)]"
+            class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary-strong hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
             :disabled="disabled || isOutOfRange(today)"
             @click="selectToday"
           >今天</button>
