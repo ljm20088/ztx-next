@@ -82,11 +82,50 @@ const triggerStyle = computed(() => {
     ? { width: '100%' }
     : undefined
 })
+function focusAdjacentTabbableElement(backward: boolean) {
+  const trigger = triggerElement.value
+  if (!trigger) return
+  const selector = [
+    'a[href]',
+    'area[href]',
+    'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    'button:not([disabled])',
+    'iframe',
+    'object',
+    'embed',
+    '[contenteditable="true"]',
+    '[tabindex]',
+  ].join(',')
+  const candidates = [...document.querySelectorAll<HTMLElement>(selector)]
+    .filter(element =>
+      element.tabIndex >= 0
+      && !element.hasAttribute('hidden')
+      && element.getAttribute('aria-hidden') !== 'true'
+      && !element.closest('[inert]')
+      && getComputedStyle(element).visibility !== 'hidden'
+      && element.getClientRects().length > 0,
+    )
+  // 正 tabindex 先于自然顺序；同一组保持 DOM 顺序。
+  candidates.sort((a, b) => {
+    const aIndex = a.tabIndex > 0 ? a.tabIndex : Number.MAX_SAFE_INTEGER
+    const bIndex = b.tabIndex > 0 ? b.tabIndex : Number.MAX_SAFE_INTEGER
+    return aIndex - bIndex
+  })
+  const triggerIndex = candidates.indexOf(trigger)
+  const target = candidates[triggerIndex + (backward ? -1 : 1)]
+  target?.focus()
+}
+
 function handleContentKeydown(event: KeyboardEvent) {
   if (event.key === 'Tab') {
-    // Given 焦点位于弹层选项，When 用户按 Tab / Shift+Tab，Then 先关闭列表并把焦点交还真实触发器，让浏览器按正常文档顺序完成 Tab 移动。
+    // Tab 离开列表时关闭弹层，并按触发器在文档中的位置移动到前 / 后一个可聚焦控件。
+    event.preventDefault()
+    event.stopPropagation()
+    const backward = event.shiftKey
     open.value = false
-    triggerElement.value?.focus()
+    void nextTick(() => focusAdjacentTabbableElement(backward))
     return
   }
   if (event.key === 'Escape') {
@@ -152,7 +191,7 @@ function handleContentKeydown(event: KeyboardEvent) {
         side="bottom"
         align="start"
         :side-offset="4"
-        @keydown="handleContentKeydown"
+        @keydown.capture="handleContentKeydown"
         class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <SelectViewport>
