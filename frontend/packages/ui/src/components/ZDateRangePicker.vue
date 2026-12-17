@@ -10,11 +10,13 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   required?: boolean
   invalid?: boolean
+  clearable?: boolean
 }>(), {
   modelValue: () => ({ start: '', end: '' }),
   disabled: false,
   required: false,
   invalid: false,
+  clearable: false,
 })
 const emit = defineEmits<{
   'update:modelValue': [value: DateRange]
