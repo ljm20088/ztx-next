@@ -25,7 +25,11 @@ const draft = ref<DateRange>({ start: props.modelValue.start ?? '', end: props.m
 const invalidEndpoints = ref({ start: false, end: false })
 const start = computed(() => draft.value.start)
 const end = computed(() => draft.value.end)
-watch(() => props.modelValue, value => { draft.value = { start: value.start ?? '', end: value.end ?? '' } }, { deep: true })
+watch(() => props.modelValue, value => {
+  draft.value = { start: value.start ?? '', end: value.end ?? '' }
+  // 外部重置或切换筛选条件时，不能把旧输入的端点错误状态带到新值。
+  invalidEndpoints.value = { start: false, end: false }
+}, { deep: true })
 const rangeOrderInvalid = computed(() => !!start.value && !!end.value && start.value > end.value)
 const rangeInvalid = computed(() => props.invalid || invalidEndpoints.value.start || invalidEndpoints.value.end || rangeOrderInvalid.value)
 watch(rangeInvalid, invalid => emit('validationChange', invalid), { immediate: true })
