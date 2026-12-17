@@ -192,7 +192,7 @@ watch(
                       :key="preset.value"
                       type="button"
                       :aria-label="'快捷范围：' + preset.label"
-                      class="min-h-8 rounded-ztx-sm px-1 text-ztx-caption text-ztx-text hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+                      class="min-h-10 rounded-ztx-sm px-1 text-ztx-caption text-ztx-text hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
                       @click="applyDatePreset(index, preset.value)"
                     >{{ preset.label }}</button>
                   </div>
