@@ -175,6 +175,7 @@ describe('FilterBuilder', () => {
     await rangeToggle!.trigger('click')
     const rangeInputs = wrapper.findAll('[aria-label="日期范围"] input')
     expect(rangeInputs).toHaveLength(2)
+    expect(wrapper.findAll('[aria-label="日期范围"] button[aria-label="清除日期"]')).toHaveLength(0)
     await rangeInputs[0].setValue('2026-12-01')
     await rangeInputs[1].setValue('2026-12-16')
     const apply = wrapper.findAll('button').find(button => button.text().trim() === '应用区间')
