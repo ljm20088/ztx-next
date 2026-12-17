@@ -24,7 +24,8 @@ describe('ZDropdownMenuItem', () => {
     // Then 高亮样式和禁用状态均使用统一语义。
     expect(item.text()).toBe('导出')
     expect(item.classes()).toContain('data-[highlighted]:bg-ztx-surface-warm')
-    expect(item.classes()).toContain('data-[disabled]:opacity-40')
+    expect(item.classes()).toContain('data-[disabled]:text-ztx-disabled-text')
+    expect(item.classes()).toContain('data-[disabled]:opacity-100')
     expect(item.attributes('disabled')).toBeDefined()
   })
 })
