@@ -145,6 +145,12 @@ const visibleFields = computed(() => {
   const names = definition.value?.list.columns ?? []
   return names.map(name => all.find(field => field.name === name)).filter((field): field is RuntimeField => !!field)
 })
+const filterableFields = computed(() => {
+  const current = definition.value
+  return current
+    ? current.fields.filter(field => current.list.filters.includes(field.name))
+    : []
+})
 function defaultColumnWidth(field: RuntimeField) {
   const widths: Record<string, number> = {
     date: 140,
@@ -466,7 +472,7 @@ onUnmounted(() => {
             </span>
           </template>
           <template v-if="definition">
-            <FilterBuilder v-model="filters" :fields="definition.fields.filter(field => definition.list.filters.includes(field.name))" />
+            <FilterBuilder v-model="filters" :fields="filterableFields" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
               <div class="ml-auto flex justify-end gap-2">
