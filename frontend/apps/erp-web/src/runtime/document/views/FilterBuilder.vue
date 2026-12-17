@@ -243,7 +243,7 @@ watch(
           <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" trigger-class="w-[110px] min-w-[110px]" @update:modelValue="changeField(index, $event)" />
           <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" trigger-class="w-[88px] min-w-[88px]" @update:modelValue="patchCondition(index, { operator: $event })" />
           <template v-if="!['is_set', 'is_not_set'].includes(node.operator)">
-            <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')" :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-0 w-full" />
+            <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')" :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-0 w-full" @update:modelValue="updateValue(index, $event)" />
             <ZLinkSelect
               v-else-if="fieldFor(node)?.type === 'link'"
               :model-value="String(node.value ?? '')"
