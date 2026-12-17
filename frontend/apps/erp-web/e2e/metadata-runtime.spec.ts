@@ -270,6 +270,8 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   const dateField = filterPanel.getByRole('combobox', { name: '筛选字段' }).last()
   await dateField.click()
   await page.getByRole('option', { name: '采购日期', exact: true }).click()
+  // Then 切换字段类型时，字段 / 操作符选择器不能被整体卸载，外层筛选 Popover 必须保持打开。
+  await expect(filterPanel).toBeVisible()
   // Then 日期条件使用 ZSelect 快捷范围与 ZDatePicker，而不是浏览器原生日期控件。
   await expect(filterPanel.getByRole('combobox', { name: '日期快捷范围' })).toBeVisible()
   await expect(filterPanel.getByLabel('筛选日期').last()).toBeVisible()
