@@ -137,3 +137,58 @@ test('禁用控件统一使用状态 Token 且不整体降低透明度', async (
   expect(styles.checkbox.color).toBe('rgb(113, 104, 95)')
   expect(styles.radio.color).toBe('rgb(113, 104, 95)')
 })
+
+
+test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async ({ page }) => {
+  await page.goto('/__test/controls')
+
+  // Given 日期、按钮等控件处于禁用状态，页面包含可选中文本和可滚动区域。
+  const dateInput = page.locator('[data-ztx-date-input]')
+  const dateTrigger = page.getByRole('button', { name: '打开禁用日期日历' })
+  const primaryButton = page.getByRole('button', { name: '禁用主按钮' })
+  const iconButton = page.getByRole('button', { name: '禁用图标按钮' })
+  await expect(dateInput).toBeDisabled()
+  await expect(dateTrigger).toBeDisabled()
+  await expect(primaryButton).toBeDisabled()
+  await expect(iconButton).toBeDisabled()
+
+  // When 读取真实浏览器最终计算样式。
+  const styles = await page.evaluate(() => {
+    const read = (selector: string) => {
+      const element = document.querySelector<HTMLElement>(selector)!
+      const style = getComputedStyle(element)
+      return { background: style.backgroundColor, border: style.borderColor, color: style.color, opacity: style.opacity }
+    }
+    const selection = getComputedStyle(document.querySelector('[data-testid="selection-sample"]')!, '::selection')
+    const scroll = document.querySelector<HTMLElement>('[data-testid="theme-scroll-region"]')!
+    return {
+      date: read('[data-ztx-date-input]'),
+      dateTrigger: read('[aria-label="打开禁用日期日历"]'),
+      primary: read('button[aria-label="禁用主按钮"]'),
+      icon: read('button[aria-label="禁用图标按钮"]'),
+      selection: { color: selection.color, background: selection.backgroundColor },
+      scrollbar: {
+        width: getComputedStyle(scroll, '::-webkit-scrollbar').width,
+        track: getComputedStyle(scroll, '::-webkit-scrollbar-track').backgroundColor,
+        thumb: getComputedStyle(scroll, '::-webkit-scrollbar-thumb').backgroundColor,
+      },
+    }
+  })
+
+  // Then 日期与主按钮采用统一 disabled 色彩，图标按钮采用统一禁用图标色，整体不透明。
+  for (const control of [styles.date, styles.dateTrigger, styles.primary]) {
+    expect(control.opacity).toBe('1')
+    expect(control.background).toBe('rgb(240, 235, 227)')
+    expect(control.color).toBe('rgb(113, 104, 95)')
+  }
+  expect(styles.date.border).toBe('rgb(229, 221, 211)')
+  expect(styles.dateTrigger.border).toBe('rgb(229, 221, 211)')
+  expect(styles.icon.opacity).toBe('1')
+  expect(styles.icon.color).toBe('rgb(113, 104, 95)')
+
+  // Then 文本选中与滚动条使用主题 Token，而不是浏览器默认装饰。
+  expect(styles.selection.background).toBe('rgb(234, 219, 201)')
+  expect(styles.scrollbar.width).toBe('10px')
+  expect(styles.scrollbar.track).toBe('rgb(240, 235, 227)')
+  expect(styles.scrollbar.thumb).toBe('rgb(216, 203, 189)')
+})
