@@ -115,6 +115,20 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.getByText('共 0 条')).toBeVisible()
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
+  // Given 新建表单的必填字段尚未填写。
+  const nativeValidation = await page.getByTestId('document-form').evaluate(root => ({
+    formCount: root.querySelectorAll('form').length,
+    requiredControls: [...root.querySelectorAll<HTMLInputElement>('[required]')].map(control => ({
+      required: control.required,
+      valid: control.checkValidity(),
+    })),
+  }))
+  // Then 控件仍保留原生 required / constraint validity 语义，但保存由 ZTX 按钮和自有错误反馈控制，不触发原生提交气泡。
+  expect(nativeValidation.formCount).toBe(0)
+  expect(nativeValidation.requiredControls.length).toBeGreaterThan(0)
+  expect(nativeValidation.requiredControls.every(control => control.required)).toBe(true)
+  expect(nativeValidation.requiredControls.some(control => !control.valid)).toBe(true)
+  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveAttribute('type', 'button')
   // Then 保存标准表单截图，供桌面视觉回归审查。
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-form-desktop.png', fullPage: true })
 
@@ -153,6 +167,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
   await expect(page.getByTestId('detail-table-scroll').getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
+  await expect(page.locator('tbody').getByLabel('要求到货日期', { exact: true })).toBeFocused()
   expect(saved?.version).toBe(versionBeforeInvalidChildDate)
   expect((saved?.items as Record<string, unknown>[])[0].required_date).toBe('2026-12-05')
 
@@ -163,6 +178,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then 表单显示 ZTX 字段错误并阻止请求，服务端版本和值均不得被旧模型值覆盖。
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
   await expect(page.locator('#doc-order_date-error').getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
+  await expect(page.getByLabel('采购日期', { exact: true })).toBeFocused()
   expect(saved?.version).toBe(versionBeforeInvalidDate)
   expect(saved?.order_date).toBe('2026-12-02')
 
