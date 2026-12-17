@@ -115,13 +115,13 @@ function handleContentKeydown(event: KeyboardEvent) {
       :style="triggerStyle"
       @keydown="emit('keydown', $event)"
       :class="[
-        'inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-[var(--ztx-disabled-opacity)]',
+        'group inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus-visible:outline-none active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
         invalid ? 'border-ztx-danger focus:border-ztx-danger focus:ring-ztx-danger/15' : 'border-ztx-border-strong',
         triggerClass,
       ]"
     >
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
-      <ChevronDown :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
+      <ChevronDown :size="14" class="shrink-0 text-ztx-muted group-disabled:text-ztx-disabled-icon" aria-hidden="true" />
     </SelectTrigger>
     <select
       v-if="name"
@@ -154,7 +154,7 @@ function handleContentKeydown(event: KeyboardEvent) {
             :key="option.value"
             :value="option.value === '' ? emptyOptionValue : option.value"
             :disabled="option.disabled"
-            class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors data-[highlighted]:bg-ztx-surface-warm data-[state=checked]:bg-ztx-accent-soft data-[state=checked]:font-semibold data-[state=checked]:text-ztx-primary-strong data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40"
+            class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors data-[highlighted]:bg-ztx-surface-warm data-[state=checked]:bg-ztx-accent-soft data-[state=checked]:font-semibold data-[state=checked]:text-ztx-primary-strong data-[disabled]:cursor-not-allowed data-[disabled]:text-ztx-disabled-text"
           >
             <SelectItemText>{{ option.label }}</SelectItemText>
           </SelectItem>
