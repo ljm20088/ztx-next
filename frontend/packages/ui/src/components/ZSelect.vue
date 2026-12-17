@@ -51,12 +51,14 @@ const selectedLabel = computed(() =>
 )
 const triggerElement = ref<HTMLElement | null>(null)
 const open = ref(false)
-const tabbingOut = ref(false)
+let tabbingOut = false
+let tabbingOutBackward = false
 function handleCloseAutoFocus(event: Event) {
-  if (!tabbingOut.value) return
-  // Tab / Shift+Tab 的焦点由组件按文档顺序显式移动，阻止 Select 自动把焦点抢回触发器。
+  if (!tabbingOut) return
+  // 先阻止 Select 默认焦点恢复，再在关闭阶段移动焦点，避免抢焦点竞态。
   event.preventDefault()
-  tabbingOut.value = false
+  tabbingOut = false
+  focusAdjacentTabbableElement(tabbingOutBackward)
 }
 function syncTriggerAccessibility() {
   const element = triggerElement.value
@@ -130,10 +132,9 @@ function handleContentKeydown(event: KeyboardEvent) {
     // Tab 离开列表时关闭弹层，并按触发器在文档中的位置移动到前 / 后一个可聚焦控件。
     event.preventDefault()
     event.stopPropagation()
-    const backward = event.shiftKey
-    tabbingOut.value = true
+    tabbingOutBackward = event.shiftKey
+    tabbingOut = true
     open.value = false
-    void nextTick(() => focusAdjacentTabbableElement(backward))
     return
   }
   if (event.key === 'Escape') {
