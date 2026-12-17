@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ZButton, ZDatePicker, ZDateRangePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRange, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
+import { ZButton, ZDatePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
 import { numberInputStep, type RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
@@ -14,9 +14,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: FilterGroup] }>()
 const isRoot = computed(() => props.depth === 0)
 const advancedOpen = ref(false)
-const customRangeOpen = ref<Record<number, boolean>>({})
-const customRanges = ref<Record<number, DateRange>>({})
-const customRangeInvalid = ref<Record<number, boolean>>({})
 const linkOptions = ref<Record<number, ZLinkOption[]>>({})
 const linkLabels = ref<Record<number, string>>({})
 const linkLoading = ref<Record<number, boolean>>({})
@@ -104,27 +101,6 @@ function applyDatePreset(index: number, preset: DateRangePreset) {
     ],
   })
 }
-function updateCustomRange(index: number, range: DateRange) {
-  customRanges.value = { ...customRanges.value, [index]: range }
-}
-function setCustomRangeValidation(index: number, invalid: boolean) {
-  customRangeInvalid.value = { ...customRangeInvalid.value, [index]: invalid }
-}
-function applyCustomRange(index: number) {
-  const current = props.modelValue.children[index]
-  const range = customRanges.value[index]
-  if (customRangeInvalid.value[index] || current?.type !== 'condition' || fieldFor(current)?.type !== 'date' || !range?.start || !range?.end) return
-  // Given 用户输入自定义日期区间，When 应用区间，Then 仍保存为同字段嵌套 AND 闭区间。
-  updateNode(index, {
-    type: 'group',
-    logic: 'and',
-    children: [
-      { type: 'condition', field: current.field, operator: 'gte', value: range.start },
-      { type: 'condition', field: current.field, operator: 'lte', value: range.end },
-    ],
-  })
-  customRangeOpen.value = { ...customRangeOpen.value, [index]: false }
-}
 function updateValue(index: number, value: string) {
   linkRequestGeneration[index] = (linkRequestGeneration[index] ?? 0) + 1
   patchCondition(index, { value })
@@ -199,14 +175,30 @@ watch(
           <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" trigger-class="w-[110px] min-w-[110px]" @update:modelValue="changeField(index, $event)" />
           <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" trigger-class="w-[88px] min-w-[88px]" @update:modelValue="patchCondition(index, { operator: $event })" />
           <template v-if="fieldFor(node)?.type === 'date'">
-            <ZButton
+            <ZDatePicker
               v-if="!['is_set', 'is_not_set'].includes(node.operator)"
-              variant="ghost"
-              size="sm"
-              class="justify-self-start"
-              :aria-expanded="customRangeOpen[index] ?? false"
-              @click="customRangeOpen = { ...customRangeOpen, [index]: !(customRangeOpen[index] ?? false) }"
-            >自定义区间</ZButton>
+              :model-value="String(node.value ?? '')"
+              class="min-w-0 w-full"
+              aria-label="筛选日期"
+              placeholder="YYYY-MM-DD"
+              @update:modelValue="updateValue(index, $event)"
+            >
+              <template #shortcuts>
+                <div class="space-y-1.5" data-ztx-date-shortcuts>
+                  <span class="block text-ztx-caption text-ztx-muted">快捷日期范围</span>
+                  <div class="grid grid-cols-4 gap-1">
+                    <button
+                      v-for="preset in datePresetOptions"
+                      :key="preset.value"
+                      type="button"
+                      :aria-label="'快捷范围：' + preset.label"
+                      class="min-h-8 rounded-ztx-sm px-1 text-ztx-caption text-ztx-text hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+                      @click="applyDatePreset(index, preset.value)"
+                    >{{ preset.label }}</button>
+                  </div>
+                </div>
+              </template>
+            </ZDatePicker>
             <div v-else />
           </template>
           <template v-else>
@@ -240,35 +232,6 @@ watch(
             <div v-else />
           </template>
           <button type="button" class="grid size-7 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" @click="removeNode(index)"><X :size="14" /></button>
-        </div>
-        <div v-if="fieldFor(node)?.type === 'date' && !['is_set', 'is_not_set'].includes(node.operator)" class="mt-1.5 grid min-w-0 grid-cols-[112px_minmax(0,1fr)] items-center gap-1.5">
-          <ZSelect
-            :options="datePresetOptions"
-            placeholder="快捷日期"
-            aria-label="日期快捷范围"
-            trigger-class="w-full"
-            @update:modelValue="applyDatePreset(index, $event as DateRangePreset)"
-          />
-          <ZDatePicker
-            :model-value="String(node.value ?? '')"
-            class="min-w-0 w-full"
-            aria-label="筛选日期"
-            placeholder="YYYY-MM-DD"
-            @update:modelValue="updateValue(index, $event)"
-          />
-        </div>
-        <div v-if="fieldFor(node)?.type === 'date' && customRangeOpen[index] && !['is_set', 'is_not_set'].includes(node.operator)" class="mt-1.5 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-          <ZDateRangePicker
-            :model-value="customRanges[index] ?? { start: '', end: '' }"
-            class="min-w-0"
-            @update:modelValue="updateCustomRange(index, $event)"
-            @validation-change="setCustomRangeValidation(index, $event)"
-          />
-          <ZButton
-            size="sm"
-            :disabled="customRangeInvalid[index] || !(customRanges[index]?.start && customRanges[index]?.end)"
-            @click="applyCustomRange(index)"
-          >应用区间</ZButton>
         </div>
       </template>
       <div v-else class="grid min-w-0 grid-cols-[minmax(0,1fr)_28px] items-start gap-1.5">
