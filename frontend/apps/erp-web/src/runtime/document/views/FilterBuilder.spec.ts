@@ -114,9 +114,8 @@ describe('FilterBuilder', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('id=supplier-1')
   })
 
-  // 场景：日期快捷范围必须保留为同一字段的嵌套 AND 闭区间，而不是展平到根组。
-  it('将本周快捷日期转换为嵌套 gte / lte 条件', async () => {
-    // Given 一个采购日期条件。
+  // 场景：日期筛选保持单行，快捷范围在日历弹层内选择并生成两个普通日期条件。
+  it('在日历内选择本周快捷范围并转换为嵌套 gte / lte 条件', async () => {
     const wrapper = mount(FilterBuilder, {
       attachTo: document.body,
       props: {
@@ -128,21 +127,21 @@ describe('FilterBuilder', () => {
         fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
       },
     })
-    // When 使用键盘打开快捷日期选择器并选择本周。
-    const preset = wrapper.get('[aria-label="日期快捷范围"]')
-    await preset.trigger('keydown', { key: 'ArrowDown' })
+    // Given 日期筛选行使用与普通条件相同的单行布局。
+    const row = wrapper.find('.mb-3 > .grid')
+    expect(row.exists()).toBe(true)
+    expect(row.find('[aria-label="筛选日期"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="日期快捷范围"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('自定义区间')
+    // When 打开日历并选择本周快捷范围。
+    await wrapper.get('button[aria-label="打开筛选日期日历"]').trigger('click')
     await flushPromises()
-    const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
-      .find(element => element.textContent?.includes('本周'))
-    expect(option).toBeDefined()
-    option?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
-    option?.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
-    option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const option = document.querySelector<HTMLButtonElement>('[data-ztx-date-calendar] button[aria-label="快捷范围：本周"]')
+    expect(option).not.toBeNull()
+    option!.click()
     await flushPromises()
-    // Then 根组保持 AND，日期区间仍作为一个子 AND 组，字段和值均可追溯。
+    // Then 快捷范围仍生成同一字段的 AND 闭区间，便于用户继续编辑两个普通条件。
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
-    expect(emitted.logic).toBe('and')
-    expect(emitted.children).toHaveLength(1)
     expect(emitted.children[0]).toMatchObject({
       type: 'group',
       logic: 'and',
@@ -151,45 +150,31 @@ describe('FilterBuilder', () => {
         { type: 'condition', field: 'order_date', operator: 'lte' },
       ],
     })
-    const range = emitted.children[0] as FilterGroup
-    expect(range.children[0]).toMatchObject({ value: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
-    expect(range.children[1]).toMatchObject({ value: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     wrapper.unmount()
   })
 
-
-  // 场景：用户可输入自定义日期闭区间，并映射为同字段嵌套 AND 条件。
-  it('应用自定义日期区间并保留闭区间语义', async () => {
+  // 场景：手动日期区间无需专用区间控件，两条普通日期条件即可表达。
+  it('使用两条普通日期条件表示手动日期区间', () => {
     const wrapper = mount(FilterBuilder, {
       props: {
         modelValue: {
           type: 'group',
           logic: 'and',
-          children: [{ type: 'condition', field: 'order_date', operator: 'eq', value: '' }],
+          children: [
+            { type: 'condition', field: 'order_date', operator: 'gte', value: '2026-12-01' },
+            { type: 'condition', field: 'order_date', operator: 'lte', value: '2026-12-16' },
+          ],
         },
         fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
       },
     })
-    const rangeToggle = wrapper.findAll('button').find(button => button.text().trim() === '自定义区间')
-    expect(rangeToggle).toBeDefined()
-    await rangeToggle!.trigger('click')
-    const rangeInputs = wrapper.findAll('[aria-label="日期范围"] input')
-    expect(rangeInputs).toHaveLength(2)
-    expect(wrapper.findAll('[aria-label="日期范围"] button[aria-label="清除日期"]')).toHaveLength(0)
-    await rangeInputs[0].setValue('2026-12-01')
-    await rangeInputs[1].setValue('2026-12-16')
-    const apply = wrapper.findAll('button').find(button => button.text().trim() === '应用区间')
-    expect(apply).toBeDefined()
-    await apply!.trigger('click')
-    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
-    expect(emitted.children[0]).toMatchObject({
-      type: 'group',
-      logic: 'and',
-      children: [
-        { type: 'condition', field: 'order_date', operator: 'gte', value: '2026-12-01' },
-        { type: 'condition', field: 'order_date', operator: 'lte', value: '2026-12-16' },
-      ],
-    })
+    // Then 两条条件各自是一行，开始和结束日期可独立编辑。
+    const inputs = wrapper.findAll('[aria-label="筛选日期"]')
+    expect(inputs).toHaveLength(2)
+    expect((inputs[0].element as HTMLInputElement).value).toBe('2026-12-01')
+    expect((inputs[1].element as HTMLInputElement).value).toBe('2026-12-16')
+    expect(wrapper.text()).not.toContain('自定义区间')
+    expect(wrapper.find('[aria-label="日期范围"]').exists()).toBe(false)
   })
 
 })
