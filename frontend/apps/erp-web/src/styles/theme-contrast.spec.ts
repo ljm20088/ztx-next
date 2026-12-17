@@ -301,7 +301,7 @@ describe('ZTX Design Tokens', () => {
     // When 检查禁用态透明度与颜色 Token。
     // Then 禁用态透明度固定为 1，颜色由统一语义 Token 表达。
     for (const source of sources) {
-      expect(source).not.toMatch(/(?:disabled|data-\\[disabled\\]):opacity-(?!100(?:\\s|$))/)
+      expect(source).not.toMatch(/(?:disabled|data-\[disabled\]):opacity-(?!100(?:\s|$))/)
     }
     expect(zButton).toContain('disabled:bg-ztx-disabled-bg')
     expect(zIconButton).toContain('disabled:text-ztx-disabled-icon')
