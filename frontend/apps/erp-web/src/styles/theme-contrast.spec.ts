@@ -301,7 +301,7 @@ describe('ZTX Design Tokens', () => {
     // When 检查禁用态透明度与颜色 Token。
     // Then 禁用态透明度固定为 1，颜色由统一语义 Token 表达。
     for (const source of sources) {
-      const opacityClasses = source.match(/(?:disabled|data-\[disabled\]):opacity-[^\\s'"]+/g) ?? []
+      const opacityClasses: string[] = (source.match(/(?:disabled|data-\[disabled\]):opacity-[^ '"]+/g) ?? []) as string[]
       expect(opacityClasses.filter(className => !className.endsWith(':opacity-100'))).toEqual([])
     }
     expect(zButton).toContain('disabled:bg-ztx-disabled-bg')
