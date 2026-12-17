@@ -210,7 +210,7 @@ function handleContentKeydown(event: KeyboardEvent) {
             :key="option.value"
             :value="option.value === '' ? emptyOptionValue : option.value"
             :disabled="option.disabled"
-            class="flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors data-[highlighted]:bg-ztx-surface-warm data-[state=checked]:bg-ztx-accent-soft data-[state=checked]:font-semibold data-[state=checked]:text-ztx-primary-strong data-[disabled]:cursor-not-allowed data-[disabled]:text-ztx-disabled-text"
+            class="ztx-select-option flex min-h-8 w-full cursor-default items-center rounded-ztx-sm px-2.5 py-1.5 text-left outline-none transition-colors data-[highlighted]:bg-ztx-surface-warm data-[state=checked]:bg-ztx-accent-soft data-[state=checked]:font-semibold data-[state=checked]:text-ztx-primary-strong data-[disabled]:cursor-not-allowed data-[disabled]:text-ztx-disabled-text"
           >
             <SelectItemText>{{ option.label }}</SelectItemText>
           </SelectItem>
@@ -221,6 +221,12 @@ function handleContentKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+@media (pointer: coarse) {
+  :deep(.ztx-select-option) {
+    min-height: 40px;
+  }
+}
+
 .ztx-select-form-value {
   position: absolute;
   width: 1px;
