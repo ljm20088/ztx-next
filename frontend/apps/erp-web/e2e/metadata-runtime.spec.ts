@@ -282,6 +282,12 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await dateRange.getByRole('textbox', { name: '结束日期' }).fill('2026-11-30')
   const applyRange = filterPanel.getByRole('button', { name: '应用区间' })
   await expect(applyRange).toBeEnabled()
+  // Given 区间已填写有效日期，When 用户把结束日期改为不存在的日期，Then 不得继续应用旧的有效值。
+  await dateRange.getByRole('textbox', { name: '结束日期' }).fill('2026-02-30')
+  await expect(applyRange).toBeDisabled()
+  // When 用户修正结束日期，Then 应用操作恢复可用。
+  await dateRange.getByRole('textbox', { name: '结束日期' }).fill('2026-11-30')
+  await expect(applyRange).toBeEnabled()
   await applyRange.click()
   // Then 自定义区间收起，并转换为同一字段的两个闭区间条件，分别保留开始和结束日期。
   await expect(dateRange).toBeHidden()
