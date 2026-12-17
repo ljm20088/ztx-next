@@ -189,7 +189,7 @@ watch(
       <span class="text-ztx-caption text-ztx-muted">组内条件</span>
       <ZSelect :model-value="modelValue.logic" :options="[{ value: 'and', label: '且（AND）' }, { value: 'or', label: '或（OR）' }]" aria-label="条件组逻辑" trigger-class="min-w-28" @update:modelValue="updateGroup({ logic: $event as 'and' | 'or' })" />
     </div>
-    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 items-center gap-1.5">
+    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 flex-wrap items-center gap-1.5">
       <template v-if="node.type === 'condition'">
         <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" class="shrink-0" trigger-class="w-[110px] min-w-[110px] shrink-0" @update:modelValue="changeField(index, $event)" />
         <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" class="shrink-0" trigger-class="w-[88px] min-w-[88px] shrink-0" @update:modelValue="patchCondition(index, { operator: $event })" />
@@ -208,7 +208,7 @@ watch(
             @search="searchLink(index, fieldFor(node)?.target ?? '', $event)"
             @select="selectLink(index, $event)"
           />
-          <div v-else-if="fieldFor(node)?.type === 'date'" class="flex min-w-0 flex-[2] items-center gap-1">
+          <div v-else-if="fieldFor(node)?.type === 'date'" class="flex min-w-0 flex-[2] flex-wrap items-center gap-1">
             <ZSelect
               :options="datePresetOptions"
               placeholder="快捷日期"
@@ -218,7 +218,7 @@ watch(
             />
             <ZDatePicker
               :model-value="String(node.value ?? '')"
-              class="min-w-0 flex-1"
+              class="min-w-32 flex-1"
               aria-label="筛选日期"
               placeholder="YYYY-MM-DD"
               @update:modelValue="updateValue(index, $event)"
@@ -226,6 +226,7 @@ watch(
             <ZButton
               variant="ghost"
               size="sm"
+              class="shrink-0"
               :aria-expanded="customRangeOpen[index] ?? false"
               @click="customRangeOpen = { ...customRangeOpen, [index]: !(customRangeOpen[index] ?? false) }"
             >自定义区间</ZButton>
