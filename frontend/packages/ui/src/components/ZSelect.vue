@@ -53,16 +53,21 @@ const triggerElement = ref<HTMLElement | null>(null)
 const open = ref(false)
 let tabbingOut = false
 let tabbingOutBackward = false
+let tabTarget: HTMLElement | null = null
 function handleCloseAutoFocus(event: Event) {
   if (!tabbingOut) return
-  // 先阻止 Select 默认焦点恢复，再在关闭阶段移动焦点，避免抢焦点竞态。
+  // 阻止 Select 默认把焦点恢复到触发器；目标在 Tab 按下时、Portal 尚未卸载前已确定。
   event.preventDefault()
-  const backward = tabbingOutBackward
   tabbingOut = false
-  // 等 Select Portal 完成卸载及焦点守卫清理后再移动焦点，避免关闭流程随后覆盖焦点。
+  // 等 Portal 与焦点守卫完成关闭后再聚焦，避免关闭流程覆盖用户的 Tab 意图。
   void nextTick(() => {
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => focusAdjacentTabbableElement(backward))
+      requestAnimationFrame(() => {
+        const target = tabTarget
+        tabTarget = null
+        if (target?.isConnected) target.focus()
+        else triggerElement.value?.focus()
+      })
     })
   })
 }
@@ -97,9 +102,9 @@ const triggerStyle = computed(() => {
     ? { width: '100%' }
     : undefined
 })
-function focusAdjacentTabbableElement(backward: boolean) {
+function findAdjacentTabbableElement(backward: boolean): HTMLElement | null {
   const trigger = triggerElement.value
-  if (!trigger) return
+  if (!trigger) return null
   const selector = [
     'a[href]',
     'area[href]',
@@ -131,8 +136,8 @@ function focusAdjacentTabbableElement(backward: boolean) {
     return aIndex - bIndex
   })
   const triggerIndex = candidates.indexOf(trigger)
-  const target = candidates[triggerIndex + (backward ? -1 : 1)]
-  target?.focus()
+  if (triggerIndex < 0) return null
+  return candidates[triggerIndex + (backward ? -1 : 1)] ?? null
 }
 
 function handleContentKeydown(event: KeyboardEvent) {
@@ -141,6 +146,7 @@ function handleContentKeydown(event: KeyboardEvent) {
     event.preventDefault()
     event.stopPropagation()
     tabbingOutBackward = event.shiftKey
+    tabTarget = findAdjacentTabbableElement(tabbingOutBackward)
     tabbingOut = true
     open.value = false
     return
