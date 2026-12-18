@@ -185,9 +185,9 @@ async function closeTab(path:string,event:Event){
  const tab=workspace.tabs.find(item=>item.path===path)
  if(tab?.dirty){
   const confirmed=await confirmAction({
-   title:'关闭未保存的单据？',
-   description:'这张单据有尚未保存的修改。关闭后，这些修改将丢失。',
-   confirmLabel:'放弃并关闭',
+   title:'放弃未保存的修改？',
+   description:'关闭后，该标签页尚未保存的修改将被丢弃。',
+   confirmLabel:'放弃修改',
    cancelLabel:'继续编辑',
    tone:'danger',
   })
