@@ -102,7 +102,7 @@ describe('ZLinkSelect', () => {
     // When 字段获得焦点。
     // Then aria-invalid 与错误专用焦点样式保持一致。
     expect(wrapper.get('input').attributes('aria-invalid')).toBe('true')
-    expect(wrapper.get('input').classes()).toContain('ztx-focus-ring')
+    expect(wrapper.get('input').classes()).not.toContain('ztx-focus-ring')
     expect(wrapper.get('input').classes()).toContain('border-ztx-danger')
     expect(wrapper.get('input').classes()).toContain('focus:border-ztx-danger')
     expect(wrapper.get('input').classes()).toContain('focus:ring-ztx-danger/15')
