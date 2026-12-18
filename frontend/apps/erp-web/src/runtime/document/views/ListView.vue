@@ -462,7 +462,7 @@ onUnmounted(() => {
       <div v-else data-testid="list-quick-search" class="min-w-0 flex-1" />
       <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1 max-[1200px]:ml-0 max-[1200px]:w-full">
         <div class="inline-flex h-ztx-icon-button items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
-          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[440px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
+          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[500px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
           <template #trigger>
             <span class="inline-flex h-ztx-control-sm items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
               <Filter :size="14" />

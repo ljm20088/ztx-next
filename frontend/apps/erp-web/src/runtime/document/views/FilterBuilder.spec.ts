@@ -130,6 +130,8 @@ describe('FilterBuilder', () => {
     // Given 日期筛选行使用与普通条件相同的单行布局。
     const row = wrapper.find('.mb-3 > .grid')
     expect(row.exists()).toBe(true)
+    // Then 日期条件优先给日期文本与右侧两个操作按钮留出足够空间。
+    expect(row.classes()).toContain('grid-cols-[100px_84px_minmax(190px,1fr)_28px]')
     expect(row.find('[aria-label="筛选日期"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="日期快捷范围"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('自定义区间')

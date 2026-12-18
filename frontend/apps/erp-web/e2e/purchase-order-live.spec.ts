@@ -629,7 +629,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-basic.png', fullPage: true })
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
-  expect(dialogBounds!.width).toBeLessThanOrEqual(440)
+  expect(dialogBounds!.width).toBeLessThanOrEqual(500)
   expect(dialogBounds!.x).toBeGreaterThanOrEqual(0)
   expect(dialogBounds!.y).toBeGreaterThanOrEqual(0)
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
@@ -703,6 +703,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.keyboard.press('Escape')
   await expect(advancedDateCalendar).toBeHidden()
   await advancedDateInput.fill('2026-12-02')
+  // Given 高级筛选日期值已填写，Then 输入本身有足够文本空间，不被清除 / 日历按钮挤压。
+  const advancedDateInputBounds = await advancedDateInput.boundingBox()
+  expect(advancedDateInputBounds).not.toBeNull()
+  expect(advancedDateInputBounds!.width).toBeGreaterThanOrEqual(190)
   // Given 高级筛选的日期值由 ZDatePicker 渲染，When 聚焦，Then 焦点样式与快速搜索保持一致。
   await expectSoftDatePickerFocus(page, advancedDateInput)
   await advancedDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/filter-date-focused.png' })

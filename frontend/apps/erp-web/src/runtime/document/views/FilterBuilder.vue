@@ -171,9 +171,9 @@ watch(
     </div>
     <div v-for="(node, index) in modelValue.children" :key="index" class="mb-3 min-w-0">
       <template v-if="node.type === 'condition'">
-        <div class="grid min-w-0 grid-cols-[110px_88px_minmax(0,1fr)_28px] items-center gap-1.5">
-          <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" trigger-class="w-[110px] min-w-[110px]" @update:modelValue="changeField(index, $event)" />
-          <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" trigger-class="w-[88px] min-w-[88px]" @update:modelValue="patchCondition(index, { operator: $event })" />
+        <div class="grid min-w-0 items-center gap-1.5" :class="fieldFor(node)?.type === 'date' ? 'grid-cols-[100px_84px_minmax(190px,1fr)_28px]' : 'grid-cols-[110px_88px_minmax(0,1fr)_28px]'">
+          <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" :trigger-class="fieldFor(node)?.type === 'date' ? 'w-full min-w-0' : 'w-[110px] min-w-[110px]'" @update:modelValue="changeField(index, $event)" />
+          <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" :trigger-class="fieldFor(node)?.type === 'date' ? 'w-full min-w-0' : 'w-[88px] min-w-[88px]'" @update:modelValue="patchCondition(index, { operator: $event })" />
           <template v-if="fieldFor(node)?.type === 'date'">
             <ZDatePicker
               v-if="!['is_set', 'is_not_set'].includes(node.operator)"
