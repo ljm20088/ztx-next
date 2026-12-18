@@ -527,6 +527,7 @@ onUnmounted(() => {
 
     <footer data-testid="list-footer" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ztx-caption text-ztx-muted">
       <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1200px]:w-full" aria-live="polite">
+        <span>共 {{ total }} 条</span>
         <span>已选 {{ selectedCount }} 条</span>
         <span>排序：{{ sortDescription }}</span>
       </div>
@@ -536,6 +537,7 @@ onUnmounted(() => {
         :page="page"
         :page-size="pageSize"
         :total="total"
+        :show-total="false"
         :disabled="busy"
         aria-label="列表分页"
         @update:page="changePage"
