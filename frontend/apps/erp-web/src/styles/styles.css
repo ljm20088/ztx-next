@@ -161,22 +161,16 @@
     outline-color: var(--ztx-danger);
   }
 
-  /* 输入类控件唯一焦点规范：鼠标聚焦只强调边框，键盘聚焦显示统一外环，不叠加 box-shadow。 */
-  .ztx-control-focus:focus {
-    outline: none;
-    border-color: var(--ztx-primary);
-  }
+  /* 输入类控件统一沿用原有的轻量焦点反馈：仅改变边框颜色，不额外绘制外框。 */
+  .ztx-control-focus:focus,
   .ztx-control-focus:focus-visible {
-    outline: 2px solid var(--ztx-focus-ring);
-    outline-offset: 2px;
+    outline: none;
     box-shadow: none;
+    border-color: var(--ztx-primary);
   }
   .ztx-control-focus[aria-invalid="true"]:focus,
   .ztx-control-focus[aria-invalid="true"]:focus-visible {
     border-color: var(--ztx-danger);
-  }
-  .ztx-control-focus[aria-invalid="true"]:focus-visible {
-    outline-color: var(--ztx-danger);
   }
 
   /* 使用原生 checkbox / radio 的表单语义，但由 ZTX 绘制勾选与选中符号。 */
