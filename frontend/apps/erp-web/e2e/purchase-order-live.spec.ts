@@ -10,6 +10,9 @@ async function expectZtxFocus(input: Locator) {
     const computed = getComputedStyle(element)
     return {
       outlineStyle: computed.outlineStyle,
+      outlineWidth: computed.outlineWidth,
+      outlineColor: computed.outlineColor,
+      focusRing: computed.getPropertyValue('--ztx-focus-ring'),
       borderColor: computed.borderTopColor,
       primaryColor: (() => {
         const probe = document.createElement('span')
@@ -22,10 +25,13 @@ async function expectZtxFocus(input: Locator) {
       boxShadow: computed.boxShadow,
     }
   })
-  expect(style.outlineStyle).toBe('none')
+  // Given 主题焦点环已统一为 2px outline，When 输入框获得键盘焦点，Then 不再依赖局部 box-shadow。
+  expect(style.outlineStyle).toBe('solid')
+  expect(style.outlineWidth).toBe('2px')
+  expect(style.outlineColor).toBe(style.primaryColor)
+  expect(style.boxShadow).toBe('none')
   // CSS transition 会让聚焦后的边框颜色短暂处于过渡中间值，等待主题色真正生效再断言。
   await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
-  expect(style.boxShadow).not.toBe('none')
 }
 
 async function chooseZSelect(page: import('@playwright/test').Page, label: string, index: number, option: string) {
