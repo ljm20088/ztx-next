@@ -8,10 +8,16 @@ test('按钮焦点兜底不覆盖或叠加已有焦点样式', async ({ page }) 
   const utilityButton = page.getByRole('button', { name: 'Tailwind 焦点按钮' })
   const componentButton = page.getByRole('button', { name: '组件焦点按钮' })
 
-  // Given 页面按顺序提供原生按钮、Tailwind 自带焦点样式按钮和 ZTX 组件按钮。
-  // When 使用键盘 Tab 依次聚焦，确保浏览器进入 :focus-visible 状态。
-  await page.keyboard.press('Tab')
-  await expect(nativeButton).toBeFocused()
+  // Given 工作区壳层可能在测试夹具前包含全局 Tab 停靠点。
+  // When 使用真实键盘 Tab 遍历页面，直到目标按钮获得焦点，确保进入 :focus-visible 状态。
+  async function tabUntilFocused(target: typeof nativeButton) {
+    for (let index = 0; index < 40; index += 1) {
+      if (await target.evaluate(element => element === document.activeElement)) return
+      await page.keyboard.press('Tab')
+    }
+    await expect(target).toBeFocused()
+  }
+  await tabUntilFocused(nativeButton)
   // Then 无自带焦点样式的原生按钮获得全局键盘焦点兜底。
   await expect.poll(() => nativeButton.evaluate(element => {
     const style = getComputedStyle(element)
@@ -19,7 +25,7 @@ test('按钮焦点兜底不覆盖或叠加已有焦点样式', async ({ page }) 
   })).toBe('2px solid 2px')
 
   // When Tab 到带有 Tailwind ring 的按钮。
-  await page.keyboard.press('Tab')
+  await tabUntilFocused(utilityButton)
   await expect(utilityButton).toBeFocused()
   // Then 保留 Tailwind ring，不再叠加全局 outline。
   const utilityFocus = await utilityButton.evaluate(element => {
@@ -30,7 +36,7 @@ test('按钮焦点兜底不覆盖或叠加已有焦点样式', async ({ page }) 
   expect(utilityFocus.boxShadow).not.toBe('none')
 
   // When Tab 到 ZTX 组件按钮。
-  await page.keyboard.press('Tab')
+  await tabUntilFocused(componentButton)
   await expect(componentButton).toBeFocused()
   // Then 组件自己的柔和焦点样式保留，不额外叠加全局阴影。
   const componentFocus = await componentButton.evaluate(element => {
