@@ -155,7 +155,9 @@ function handlePaste(event: ClipboardEvent) {
 
 function stepAmount() {
   const step = props.step === undefined || String(props.step) === 'any'
-    ? (effectivePrecision.value === undefined ? '1' : '0.' + '0'.repeat(Math.max(0, effectivePrecision.value - 1)) + '1')
+    ? (effectivePrecision.value === undefined || effectivePrecision.value === 0
+        ? '1'
+        : '0.' + '0'.repeat(Math.max(0, effectivePrecision.value - 1)) + '1')
     : String(props.step)
   return parseDecimal(step) ? step : '1'
 }
