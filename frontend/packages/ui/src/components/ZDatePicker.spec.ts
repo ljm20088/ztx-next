@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ZDatePicker from './ZDatePicker.vue'
 
@@ -12,15 +12,15 @@ describe('ZDatePicker', () => {
     })
     const dateInput = wrapper.get('input')
     const calendarTrigger = wrapper.get('button[aria-label="打开采购日期日历"]')
-    // Then 日期输入框与日历触发器都使用共享焦点环。
-    expect(dateInput.classes()).toContain('ztx-focus-ring')
+    // Then 日期输入框使用柔和边框 / 阴影焦点样式，日历按钮保留键盘焦点环。
+    expect(dateInput.classes()).not.toContain('ztx-focus-ring')
+    expect(dateInput.classes()).toContain('transition-[border-color,box-shadow]')
     expect(calendarTrigger.classes()).toContain('ztx-focus-ring')
-    expect(dateInput.classes()).not.toContain('focus-visible:ring-2')
-    expect(calendarTrigger.classes()).not.toContain('focus-visible:ring-2')
     // When 用户输入合法日期。
     await wrapper.get('input').setValue('2026-12-16')
     // Then 控件显示统一格式并提交 ISO 日期值。
-    expect(wrapper.get('input').element.getAttribute('placeholder')).toBe('YYYY-MM-DD')
+    expect(wrapper.get('input').element.getAttribute('placeholder')).toBe('')
+    expect(wrapper.get('input').attributes('inputmode')).toBe('numeric')
     expect(wrapper.get('input').attributes('maxlength')).toBe('10')
     // When 打开日历，Then 弹层按触发器剩余可用高度限高，并在自身内部滚动。
     await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
@@ -31,6 +31,21 @@ describe('ZDatePicker', () => {
     expect(calendar!.className).toContain('overflow-y-auto')
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-16'])
     expect(wrapper.get('input').attributes('aria-invalid')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  // 场景：Pad 数字键盘无需输入连字符，也能录入并提交标准 ISO 日期。
+  it('将八位数字日期自动格式化为 ISO 日期', async () => {
+    const wrapper = mount(ZDatePicker, { props: { modelValue: '' } })
+    // Given 日期输入框使用数字键盘且默认没有冗余格式占位文字。
+    const input = wrapper.get('input')
+    expect(input.attributes('placeholder')).toBe('')
+    expect(input.attributes('inputmode')).toBe('numeric')
+    // When 用户输入 YYYYMMDD 八位数字。
+    await input.setValue('20261218')
+    // Then 显示并提交标准 YYYY-MM-DD。
+    expect((input.element as HTMLInputElement).value).toBe('2026-12-18')
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-18'])
     wrapper.unmount()
   })
 
@@ -152,6 +167,66 @@ describe('ZDatePicker', () => {
     wrapper.unmount()
   })
 
+  // 场景：clearable=false 时，输入框尾部和日历弹层均不提供清除入口。
+  it('关闭 clearable 后不显示重复清除操作', async () => {
+    const wrapper = mount(ZDatePicker, {
+      attachTo: document.body,
+      props: { modelValue: '2026-12-16', clearable: false, ariaLabel: '采购日期' },
+    })
+    // Given 日期控件关闭独立清除操作。
+    expect(wrapper.find('button[aria-label="清除日期"]').exists()).toBe(false)
+    expect(wrapper.get('input').classes()).toContain('pe-12')
+    // When 打开日历。
+    await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
+    await flushPromises()
+    // Then 日历内也没有第二个清除入口，只保留今天快捷操作。
+    expect(document.querySelector('[data-ztx-date-calendar]')?.textContent).not.toContain('清除')
+    expect(document.querySelector('[data-ztx-date-calendar] button')?.textContent).not.toContain('清除')
+    wrapper.unmount()
+  })
+
+  // 场景：月份和年份快速切换均遵守 min / max，且键盘焦点始终落在可选日期。
+  it('月份和年份导航遵守日期边界并聚焦最近有效日期', async () => {
+    const wrapper = mount(ZDatePicker, {
+      attachTo: document.body,
+      props: {
+        modelValue: '2026-12-16',
+        min: '2026-12-16',
+        max: '2027-01-10',
+        ariaLabel: '采购日期',
+      },
+    })
+    // Given 日期范围跨越 2026 年 12 月与 2027 年 1 月。
+    await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector<HTMLButtonElement>('button[aria-label="上个月"]')?.disabled).toBe(true)
+    expect(document.querySelector<HTMLButtonElement>('button[aria-label="下个月"]')?.disabled).toBe(false)
+    // When 打开年月选择器并切换到 2027 年。
+    document.querySelector<HTMLButtonElement>('button[aria-label="选择月份和年份"]')!.click()
+    await flushPromises()
+    const nextYear = document.querySelector<HTMLButtonElement>('button[aria-label="下一年"]')!
+    expect(nextYear.disabled).toBe(false)
+    nextYear.click()
+    await flushPromises()
+    // Then 年份切换定位到范围内最后可选月份，禁用范围外月份。
+    expect(document.querySelector('[data-ztx-month-year-picker]')?.textContent).toContain('2027 年')
+    const january = [...document.querySelectorAll<HTMLButtonElement>('[data-ztx-month-year-picker] button')]
+      .find(button => button.textContent?.trim() === '1 月')
+    const february = [...document.querySelectorAll<HTMLButtonElement>('[data-ztx-month-year-picker] button')]
+      .find(button => button.textContent?.trim() === '2 月')
+    expect(january?.disabled).toBe(false)
+    expect(february?.disabled).toBe(true)
+    // When 选择 2027 年 1 月。
+    january!.click()
+    await flushPromises()
+    // Then 焦点自动落到范围内最近有效日期 2027-01-10。
+    const activeCell = document.querySelector<HTMLButtonElement>('[data-date][tabindex="0"]')
+    expect(activeCell?.dataset.date).toBe('2027-01-10')
+    expect(activeCell?.disabled).toBe(false)
+    expect(document.activeElement).toBe(activeCell)
+    wrapper.unmount()
+  })
+
   // 场景：用户可直接跳转到指定年份和月份，而不必逐月翻页。
   it('支持月份和年份快速切换', async () => {
     // Given 一个打开后定位到 2024 年 2 月的日期控件。
@@ -175,8 +250,31 @@ describe('ZDatePicker', () => {
     await flushPromises()
     // Then 日历定位到 2025 年 3 月，且保留原日期的日序。
     expect(document.querySelector('[data-ztx-date-calendar]')?.textContent).toContain('2025 年 3 月')
-    expect(document.querySelector('[data-date="2025-03-29"]')).not.toBeNull()
+    const activeCell = document.querySelector<HTMLButtonElement>('[data-date][tabindex="0"]')
+    // Then 真实激活日期和 DOM 焦点均保持 29 日，不能只用“日期格存在”作为假阳性断言。
+    expect(activeCell?.dataset.date).toBe('2025-03-29')
+    expect(document.activeElement).toBe(activeCell)
     wrapper.unmount()
   })
+
+  // 场景：页面跨越本地午夜后重新打开日历，今天快捷操作必须使用新日期。
+  it('重新打开日历时刷新本地今天', async () => {
+    vi.setSystemTime(new Date(2026, 11, 18, 23, 59))
+    const wrapper = mount(ZDatePicker, {
+      attachTo: document.body,
+      props: { modelValue: '', ariaLabel: '采购日期' },
+    })
+    // Given 组件在 12 月 18 日创建，但用户在次日重新打开日历。
+    vi.setSystemTime(new Date(2026, 11, 19, 0, 1))
+    await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
+    await flushPromises()
+    // When 选择今天。
+    await wrapper.get('[data-ztx-date-calendar] button').trigger('click')
+    // Then 提交 12 月 19 日，不使用组件创建时缓存的旧日期。
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-19'])
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+
 
 })
