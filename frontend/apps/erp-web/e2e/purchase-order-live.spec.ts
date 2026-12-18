@@ -529,7 +529,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const quickDateInput = page.locator('input[aria-label="采购日期"]')
   await expect(quickDateInput).toHaveAttribute('placeholder', '采购日期')
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
-  await expectZtxFocus(quickDateInput)
+  await expectSoftDatePickerFocus(page, quickDateInput)
   await quickDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/quick-search-date-focused.png' })
 
   // Given 用户选择供应商，When 提交 Link 快速搜索，Then 服务端查询使用关联记录 ID。
@@ -702,7 +702,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(advancedDateCalendar).toBeHidden()
   await advancedDateInput.fill('2026-12-02')
   // Given 高级筛选的日期值由 ZDatePicker 渲染，When 聚焦，Then 焦点样式与快速搜索保持一致。
-  await expectZtxFocus(advancedDateInput)
+  await expectSoftDatePickerFocus(page, advancedDateInput)
   await advancedDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/filter-date-focused.png' })
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 3, '状态')
