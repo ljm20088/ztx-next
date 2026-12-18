@@ -319,39 +319,62 @@ test('Pad 触控下可点击展开三级菜单', async ({ page }, testInfo) => {
 })
 
 
-test('左侧导航可整体折叠、展开并记住状态', async ({ page }) => {
-  // Given 用户打开工作台，导航栏默认展开
+test('导航首次访问按视口自适应，用户手动偏好优先于响应式默认值', async ({ page }) => {
+  // Given 用户首次访问工作区，先清除旧版本保存的手动偏好。
+  await page.addInitScript(() => window.localStorage.removeItem('ztx-nav-collapsed'))
+  const initialViewport = page.viewportSize()
+  expect(initialViewport).not.toBeNull()
+  const initialCollapsed = initialViewport!.width <= 1024
   await page.goto('/workspace')
-  const expandedMainWidth = await page.locator('.workspace-main').evaluate(element => element.getBoundingClientRect().width)
-  const collapse = page.getByRole('button', { name: '折叠导航栏' })
-  await expect(collapse).toBeVisible()
-  await expect(page.locator('.inline-category-list')).toBeVisible()
 
-  // When 用户折叠整个导航栏
-  await collapse.click()
+  async function expectNavigationState(collapsed: boolean) {
+    if (collapsed) {
+      await expect(page.getByRole('button', { name: '展开导航栏' })).toBeVisible()
+      await expect(page.locator('.inline-category-list')).toBeHidden()
+      await expect(page.locator('.ztx-sidebar')).toHaveClass(/is-collapsed/)
+    } else {
+      await expect(page.getByRole('button', { name: '折叠导航栏' })).toBeVisible()
+      await expect(page.locator('.inline-category-list')).toBeVisible()
+      await expect(page.locator('.ztx-sidebar')).not.toHaveClass(/is-collapsed/)
+    }
+    await expect.poll(async () => page.evaluate(() => Math.abs(
+      document.querySelector('.workspace-header .brand-lockup')!.getBoundingClientRect().width -
+      document.querySelector('.ztx-sidebar')!.getBoundingClientRect().width
+    ))).toBeLessThan(1)
+  }
 
-  // Then 品牌区与导航同步收缩，内容区获得更多宽度
-  await expect(page.getByRole('button', { name: '展开导航栏' })).toBeVisible()
-  await expect(page.locator('.inline-category-list')).toBeHidden()
-  await expect(page.locator('.workspace-body')).toHaveClass(/is-nav-collapsed/)
-  await expect.poll(async () => page.evaluate(() => Math.abs(
-    document.querySelector('.workspace-header .brand-lockup')!.getBoundingClientRect().width -
-    document.querySelector('.ztx-sidebar')!.getBoundingClientRect().width
-  ))).toBeLessThan(1)
-  const collapsedLayout = await page.evaluate(() => ({
-    brand: document.querySelector('.workspace-header .brand-lockup')!.getBoundingClientRect().width,
-    sidebar: document.querySelector('.ztx-sidebar')!.getBoundingClientRect().width,
-    main: document.querySelector('.workspace-main')!.getBoundingClientRect().width,
-  }))
-  expect(Math.abs(collapsedLayout.brand - collapsedLayout.sidebar)).toBeLessThan(1)
-  expect(collapsedLayout.main).toBeGreaterThan(expandedMainWidth)
+  // Then 无手动偏好时，1024px 及以下折叠，大于 1024px 展开，且不把自动状态写入 localStorage。
+  await expectNavigationState(initialCollapsed)
+  expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
 
-  // When 鼠标悬停一级模块图标（触屏端改用点击）
+  // When 视口跨越 1024px 断点，Then 自动默认状态随视口变化。
+  const alternateWidth = initialCollapsed ? 1180 : 768
+  await page.setViewportSize({ width: alternateWidth, height: initialViewport!.height })
+  await expectNavigationState(alternateWidth <= 1024)
+  expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
+  await page.setViewportSize(initialViewport!)
+  await expectNavigationState(initialCollapsed)
+
+  // When 用户手动选择与当前自动默认值相反的状态，Then 该选择成为明确偏好。
+  await page.getByRole('button', { name: initialCollapsed ? '展开导航栏' : '折叠导航栏' }).click()
+  const manualCollapsed = !initialCollapsed
+  await expectNavigationState(manualCollapsed)
+  expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBe(String(manualCollapsed))
+
+  // When 再次跨越断点并刷新，Then 响应式默认值不得覆盖用户的明确选择。
+  await page.setViewportSize({ width: manualCollapsed ? 1180 : 768, height: initialViewport!.height })
+  await expectNavigationState(manualCollapsed)
+  await page.reload()
+  await expectNavigationState(manualCollapsed)
+
+  // Given 用户需要访问折叠导航中的模块，When 点击 / 悬停一级模块图标。
+  if (!manualCollapsed) await page.getByRole('button', { name: '折叠导航栏' }).click()
+  await expectNavigationState(true)
   const management = page.getByRole('button', { name: '管理中心', exact: true })
   if (await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)) await management.click()
   else await management.hover()
 
-  // Then 折叠模式弹出带模块标题的二级菜单，并可访问三级功能
+  // Then 折叠模式弹出带模块标题的二级菜单，并可访问三级功能。
   await expect(page.locator('.collapsed-category-popover')).toBeVisible()
   await expect(page.locator('.collapsed-menu-heading')).toHaveText('管理中心')
   const lowCode = page.getByRole('button', { name: '低代码开发', exact: true })
@@ -359,15 +382,12 @@ test('左侧导航可整体折叠、展开并记住状态', async ({ page }) => 
   else await lowCode.hover()
   await expect(page.getByRole('menuitem', { name: /DocType 管理/ })).toBeVisible()
 
-  // When 用户重新展开导航栏并刷新页面
+  // When 用户主动展开导航并刷新，Then 展开偏好仍被持久化。
   await page.getByRole('button', { name: '展开导航栏' }).click()
-  await expect(page.locator('.inline-category-list')).toBeVisible()
+  await expectNavigationState(false)
   await page.reload()
-
-  // Then 展开状态被持久化
-  await expect(page.getByRole('button', { name: '折叠导航栏' })).toBeVisible()
+  await expectNavigationState(false)
 })
-
 
 
 test('折叠导航下悬停菜单跟随一级图标，鼠标离开后关闭', async ({ page }, testInfo) => {
