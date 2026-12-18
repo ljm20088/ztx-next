@@ -42,9 +42,9 @@ async function expectZtxFocus(page: Page, input: Locator) {
   // Given 主题焦点环已统一为 2px outline，When 输入框获得键盘焦点，Then 不再依赖局部 box-shadow。
   expect(style.outlineStyle).toBe('solid')
   expect(style.outlineWidth).toBe('2px')
-  expect(style.outlineColor).toBe(style.primaryColor)
   expect(style.boxShadow).toBe('none')
-  // CSS transition 会让聚焦后的边框颜色短暂处于过渡中间值，等待主题色真正生效再断言。
+  // Given 焦点环颜色与边框颜色均包含过渡，When 浏览器完成 transition，Then 两者都应落在品牌主色。
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).outlineColor)).toBe(style.primaryColor)
   await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
 }
 
