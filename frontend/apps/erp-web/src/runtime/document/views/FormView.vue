@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
-import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZLinkSelect, ZSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
+import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
@@ -527,15 +527,30 @@ onActivated(() => {
               @update:model-value="setFieldValue(field.name, $event)"
               @validation-change="setDateValidation(field.name, $event)"
             />
+            <ZInputNumber
+              v-else-if="['money', 'quantity', 'decimal'].includes(field.type)"
+              :id="'doc-' + field.name"
+              :required="field.required"
+              :model-value="String(fieldValue(field) ?? '')"
+              :precision="field.precision ?? (field.type === 'money' ? 2 : undefined)"
+              :min="field.min"
+              :max="field.max"
+              :step="numberInputStep(field)"
+              :show-stepper="field.showStepper"
+              :disabled="busy || field.readOnly || !editable"
+              :readonly="field.readOnly"
+              :invalid="!!fieldError(field.name)"
+              :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(field.name, $event)"
+            />
             <ZInput
               v-else
               :id="'doc-' + field.name"
               :required="field.required"
               :model-value="String(fieldValue(field) ?? '')"
-              :type="['money', 'quantity', 'decimal'].includes(field.type) ? 'number' : 'text'"
-              :step="numberInputStep(field)"
-              :show-stepper="field.showStepper"
+              type="text"
               :disabled="busy || field.readOnly || !editable"
+              :readonly="field.readOnly"
               :invalid="!!fieldError(field.name)"
               :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
               @update:model-value="setFieldValue(field.name, $event)"
@@ -616,15 +631,31 @@ onActivated(() => {
                         @validation-change="setDateValidation(field.name + '[' + rowIndex + '].' + child.name, $event)"
                         @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
                       />
+                      <ZInputNumber
+                        v-else-if="['money', 'quantity', 'decimal'].includes(child.type)"
+                        :required="child.required"
+                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :model-value="String(detailFieldValue(row, child) ?? '')"
+                        :precision="child.precision ?? (child.type === 'money' ? 2 : undefined)"
+                        :min="child.min"
+                        :max="child.max"
+                        :step="numberInputStep(child)"
+                        :show-stepper="child.showStepper"
+                        :disabled="busy || child.readOnly || field.readOnly || !editable"
+                        :readonly="child.readOnly || field.readOnly"
+                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
+                        :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
+                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
+                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
+                      />
                       <ZInput
                         v-else
                         :required="child.required"
                         :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child) ?? '')"
-                        :type="['money', 'quantity', 'decimal'].includes(child.type) ? 'number' : 'text'"
-                        :step="numberInputStep(child)"
-                        :show-stepper="child.showStepper"
+                        type="text"
                         :disabled="busy || child.readOnly || field.readOnly || !editable"
+                        :readonly="child.readOnly || field.readOnly"
                         :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
