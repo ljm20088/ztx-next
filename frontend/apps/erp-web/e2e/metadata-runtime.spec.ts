@@ -41,6 +41,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   const documentId = '00000000-0000-0000-0000-000000000099'
   let saved: Record<string, unknown> | null = null
   let version = 1
+  const listRequests: Array<{ page: number; pageSize: number }> = []
 
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
     status: 200,
@@ -69,14 +70,18 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.route(url => url.pathname === '/api/v1/documents/purchase_order', async route => {
     const method = route.request().method()
     if (method === 'GET') {
+      const requestUrl = new URL(route.request().url())
+      const requestedPage = Number(requestUrl.searchParams.get('page') ?? 1)
+      const requestedPageSize = Number(requestUrl.searchParams.get('pageSize') ?? 20)
+      listRequests.push({ page: requestedPage, pageSize: requestedPageSize })
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           items: saved ? [saved] : [],
-          total: saved ? 1 : 0,
-          page: 1,
-          pageSize: 20,
+          total: saved ? 45 : 0,
+          page: requestedPage,
+          pageSize: requestedPageSize,
         }),
       })
     }
@@ -320,6 +325,33 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then 关联字段继续使用可导航的自定义 renderer，金额字段按数值语义右对齐。
   await expect(page.locator('td[data-column-id="supplier"] button')).toContainText('供应商甲')
   await expect(page.locator('td[data-column-id="total_amount"]')).toHaveClass(/text-right/)
+  // Given 采购订单列表远程返回 45 条记录，当前每页 20 条。
+  const listPagination = page.getByTestId('list-pagination')
+  await expect(listPagination).toBeVisible()
+  await expect(listPagination).toContainText('第 1 / 3 页')
+
+  // When 用户跳到第二页。
+  await listPagination.getByRole('button', { name: '第 2 页' }).click()
+  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 20 })
+
+  // When 用户将每页条数改为 10，Then 远程分页回到第一页并按新页大小请求。
+  const pageSizeSelect = listPagination.getByRole('combobox', { name: '每页条数' })
+  await pageSizeSelect.click()
+  await page.getByRole('option', { name: '10 条/页' }).click()
+  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
+  await expect(listPagination).toContainText('第 1 / 5 页')
+
+  // Given 列表处于第 1 页、每页 10 条，When 用户跳到第 2 页并刷新。
+  await listPagination.getByRole('button', { name: '第 2 页' }).click()
+  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 10 })
+  await page.reload()
+
+  // Then 每页条数和当前页从会话状态恢复，并继续使用远程分页请求。
+  const restoredPagination = page.getByTestId('list-pagination')
+  await expect(restoredPagination).toContainText('10 条/页')
+  await expect(restoredPagination).toContainText('第 2 / 5 页')
+  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 10 })
+
   // Then 保存标准列表与 DataGrid 截图，供桌面视觉回归审查。
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-desktop.png', fullPage: true })
 
