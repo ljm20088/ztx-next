@@ -20,6 +20,7 @@ describe('ZRadio', () => {
     expect(input.attributes('name')).toBe('scope')
     expect(input.attributes('aria-label')).toBe('仅看我的')
     expect(input.classes()).toContain('ztx-radio-input')
+    expect(input.classes()).toContain('ztx-focus-ring')
   })
 
   // 场景：禁用单选项不应接受用户操作。
