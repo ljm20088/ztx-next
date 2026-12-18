@@ -58,8 +58,8 @@ async function expectSoftLinkSelectFocus(input: Locator) {
   expect(style.outlineStyle).toBe('none')
   // Given LinkSelect 边框与阴影存在过渡，When 键盘焦点进入，Then 等待动画完成后再核对主题色。
   await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
-  expect(style.boxShadow).not.toBe('none')
-  expect(style.boxShadow).toContain('2px')
+  // Given 阴影由 CSS transition 展开，When 焦点动画完成，Then 最终扩展宽度达到 2px。
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).boxShadow)).toContain('2px')
 }
 
 async function chooseZSelect(page: import('@playwright/test').Page, label: string, index: number, option: string) {
