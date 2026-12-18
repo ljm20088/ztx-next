@@ -38,7 +38,7 @@ defineOptions({ inheritAttrs: false })
 <template>
   <input
     v-bind="$attrs"
-    class="ztx-input ztx-focus-ring h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,outline-color] placeholder:text-ztx-muted focus:border-ztx-primary disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+    class="ztx-input ztx-focus-ring h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color] placeholder:text-ztx-muted focus:border-ztx-primary disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
     :class="[
       invalid ? 'border-ztx-danger focus:border-ztx-danger' : 'border-ztx-border-strong',
       { 'tabular-nums': type === 'date' || type === 'number' },
