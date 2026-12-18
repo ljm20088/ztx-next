@@ -15,7 +15,7 @@ describe('ZDropdownMenu', () => {
     expect(trigger.attributes('aria-label')).toBe('更多操作')
     expect(trigger.attributes('aria-haspopup')).toBe('menu')
     expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(trigger.classes()).toContain('focus-visible:ring-2')
+    expect(trigger.classes()).toContain('ztx-focus-ring')
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
   })
 

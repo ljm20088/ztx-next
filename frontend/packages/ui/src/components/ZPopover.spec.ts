@@ -16,7 +16,7 @@ describe('ZPopover', () => {
     expect(trigger.attributes('title')).toBeUndefined()
     expect(trigger.attributes('aria-haspopup')).toBe('dialog')
     expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(trigger.classes()).toContain('focus-visible:ring-2')
+    expect(trigger.classes()).toContain('ztx-focus-ring')
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
   })
 

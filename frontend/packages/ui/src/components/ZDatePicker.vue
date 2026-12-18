@@ -244,7 +244,7 @@ watch(open, value => {
           :aria-invalid="effectiveInvalid || undefined"
           :disabled="disabled"
           :data-ztx-date-input="true"
-          class="ztx-date-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text outline-none transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+          class="ztx-date-input ztx-focus-ring h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text transition-[border-color,outline-color] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
           :class="[effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong', clearable && draft ? 'pe-24' : 'pe-12']"
           @input="handleInput"
           @change="validateDraft"
@@ -258,7 +258,7 @@ watch(open, value => {
             type="button"
             aria-label="清除日期"
             :disabled="disabled"
-            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
+            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger ztx-focus-ring disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
             @click="clearDate"
           >
             <X :size="14" aria-hidden="true" />
@@ -268,7 +268,7 @@ watch(open, value => {
             :aria-label="'打开' + ariaLabel + '日历'"
             :aria-expanded="open"
             :disabled="disabled"
-            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
+            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
             @click="open = !open"
           >
             <CalendarDays :size="15" aria-hidden="true" />
@@ -297,14 +297,14 @@ watch(open, value => {
           <button
             type="button"
             aria-label="上个月"
-            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring"
             @click="changeMonth(-1)"
           >
             <ChevronLeft :size="16" aria-hidden="true" />
           </button>
           <button
             type="button"
-            class="min-h-10 rounded-ztx-sm px-2 text-ztx-body font-semibold hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+            class="min-h-10 rounded-ztx-sm px-2 text-ztx-body font-semibold hover:bg-ztx-surface-warm ztx-focus-ring"
             aria-label="选择月份和年份"
             :aria-expanded="selectingMonthYear"
             @click="toggleMonthYearPicker"
@@ -312,7 +312,7 @@ watch(open, value => {
           <button
             type="button"
             aria-label="下个月"
-            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring"
             @click="changeMonth(1)"
           >
             <ChevronRight :size="16" aria-hidden="true" />
@@ -320,12 +320,12 @@ watch(open, value => {
         </div>
         <div v-if="selectingMonthYear" data-ztx-month-year-picker class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" aria-label="上一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="changePickerYear(-1)">‹</button>
+            <button type="button" aria-label="上一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm ztx-focus-ring" @click="changePickerYear(-1)">‹</button>
             <strong aria-live="polite" class="text-ztx-body font-semibold">{{ visibleMonth.slice(0, 4) }} 年</strong>
-            <button type="button" aria-label="下一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" @click="changePickerYear(1)">›</button>
+            <button type="button" aria-label="下一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm ztx-focus-ring" @click="changePickerYear(1)">›</button>
           </div>
           <div class="grid grid-cols-3 gap-2" role="group" aria-label="月份">
-            <button v-for="month in 12" :key="month" type="button" class="min-h-10 rounded-ztx-sm text-ztx-body hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" :class="Number(visibleMonth.slice(5, 7)) === month ? 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong' : 'text-ztx-text'" :aria-pressed="Number(visibleMonth.slice(5, 7)) === month" @click="selectMonth(month)">{{ month }} 月</button>
+            <button v-for="month in 12" :key="month" type="button" class="min-h-10 rounded-ztx-sm text-ztx-body hover:bg-ztx-surface-warm ztx-focus-ring" :class="Number(visibleMonth.slice(5, 7)) === month ? 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong' : 'text-ztx-text'" :aria-pressed="Number(visibleMonth.slice(5, 7)) === month" @click="selectMonth(month)">{{ month }} 月</button>
           </div>
         </div>
         <div v-else ref="calendarGrid" data-ztx-date-grid class="grid grid-cols-7 gap-1" role="group" aria-label="日期">
@@ -344,7 +344,7 @@ watch(open, value => {
             :aria-pressed="item.date === modelValue"
             :disabled="disabled || isOutOfRange(item.date)"
             :class="[
-              'grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40 disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
+              'grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors ztx-focus-ring disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
               item.inCurrentMonth ? 'text-ztx-text' : 'text-ztx-muted',
               item.date === modelValue ? 'bg-ztx-primary font-semibold text-ztx-on-primary hover:bg-ztx-primary-hover' : 'hover:bg-ztx-surface-warm',
               item.date === today && item.date !== modelValue ? 'ring-1 ring-inset ring-ztx-border-hover' : '',
@@ -358,13 +358,13 @@ watch(open, value => {
         <div v-if="!selectingMonthYear" class="mt-3 flex items-center justify-between border-t border-ztx-border pt-2">
           <button
             type="button"
-            class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary-strong hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+            class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary-strong hover:bg-ztx-surface-warm ztx-focus-ring disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
             :disabled="disabled || isOutOfRange(today)"
             @click="selectToday"
           >今天</button>
           <button
             type="button"
-            class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+            class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger ztx-focus-ring"
             :disabled="disabled"
             @click="clearDate"
           >清除</button>
@@ -381,14 +381,5 @@ watch(open, value => {
     min-height: 40px;
   }
 }
-.ztx-date-input:focus-visible:not([aria-invalid="true"]) {
-  border-color: var(--ztx-primary);
-  box-shadow: 0 0 0 2px var(--ztx-focus-ring);
-}
-.ztx-date-input[aria-invalid="true"] {
-  border-color: var(--ztx-danger);
-}
-.ztx-date-input[aria-invalid="true"]:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
-}
+
 </style>

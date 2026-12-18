@@ -38,7 +38,7 @@ const open = defineModel<boolean>('open', { default: false })
             <button
               type="button"
               aria-label="关闭对话框"
-              class="inline-grid h-ztx-icon-button w-ztx-icon-button shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-soft"
+              class="inline-grid h-ztx-icon-button w-ztx-icon-button shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-text ztx-focus-ring active:bg-ztx-surface-soft"
             >
               <X :size="16" aria-hidden="true" />
             </button>

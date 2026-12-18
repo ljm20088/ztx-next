@@ -10,6 +10,13 @@ describe('ZDatePicker', () => {
       attachTo: document.body,
       props: { modelValue: '', ariaLabel: '采购日期' },
     })
+    const dateInput = wrapper.get('input')
+    const calendarTrigger = wrapper.get('button[aria-label="打开采购日期日历"]')
+    // Then 日期输入框与日历触发器都使用共享焦点环。
+    expect(dateInput.classes()).toContain('ztx-focus-ring')
+    expect(calendarTrigger.classes()).toContain('ztx-focus-ring')
+    expect(dateInput.classes()).not.toContain('focus-visible:ring-2')
+    expect(calendarTrigger.classes()).not.toContain('focus-visible:ring-2')
     // When 用户输入合法日期。
     await wrapper.get('input').setValue('2026-12-16')
     // Then 控件显示统一格式并提交 ISO 日期值。
@@ -72,7 +79,10 @@ describe('ZDatePicker', () => {
     await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
     await flushPromises()
     const leapDay = document.querySelector<HTMLButtonElement>('[data-date="2024-02-29"]')
+    const previousMonth = document.querySelector<HTMLButtonElement>('button[aria-label="上个月"]')
     expect(leapDay).not.toBeNull()
+    expect(previousMonth?.classList.contains('ztx-focus-ring')).toBe(true)
+    expect(leapDay?.classList.contains('ztx-focus-ring')).toBe(true)
     expect(document.querySelector('[data-ztx-date-calendar]')?.classList.contains('shadow-[var(--ztx-shadow-popover)]')).toBe(true)
     leapDay!.click()
     await flushPromises()

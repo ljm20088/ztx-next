@@ -72,7 +72,7 @@ function close() {
       v-if="closable"
       type="button"
       aria-label="关闭通知"
-      class="inline-grid h-ztx-control-sm w-ztx-control-sm shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-warm"
+      class="inline-grid h-ztx-control-sm w-ztx-control-sm shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text ztx-focus-ring active:bg-ztx-surface-warm"
       @click="close"
     >
       <X :size="14" aria-hidden="true" />

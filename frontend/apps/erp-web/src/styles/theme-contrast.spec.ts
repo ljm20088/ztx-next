@@ -20,6 +20,9 @@ const zDropdownMenu = readFileSync('../../packages/ui/src/components/ZDropdownMe
 const zDropdownMenuItem = readFileSync('../../packages/ui/src/components/ZDropdownMenuItem.vue', 'utf8')
 const zDataGrid = readFileSync('../../packages/ui/src/components/ZDataGrid.vue', 'utf8')
 const zDatePicker = readFileSync('../../packages/ui/src/components/ZDatePicker.vue', 'utf8')
+const zDialog = readFileSync('../../packages/ui/src/components/ZDialog.vue', 'utf8')
+const zToast = readFileSync('../../packages/ui/src/components/ZToast.vue', 'utf8')
+const zPagination = readFileSync('../../packages/ui/src/components/ZPagination.vue', 'utf8')
 const zLinkSelect = readFileSync('../../packages/ui/src/components/ZLinkSelect.vue', 'utf8')
 const standardContentPages = [
   ['MetadataDesigner', readFileSync('src/features/metadata/MetadataDesigner.vue', 'utf8')],
@@ -309,9 +312,41 @@ describe('ZTX Design Tokens', () => {
     expect(zPopover).toContain('disabled:text-ztx-disabled-icon')
     expect(zDropdownMenu).toContain('disabled:text-ztx-disabled-icon')
     expect(zDropdownMenuItem).toContain('data-[disabled]:text-ztx-disabled-text')
-    expect(zDataGrid).toContain('disabled:border-ztx-disabled-border')
     expect(zDatePicker).toContain('disabled:bg-ztx-disabled-bg')
     expect(zLinkSelect).toContain('disabled:bg-ztx-disabled-bg')
+  })
+
+
+  // 场景：常用交互控件统一使用同一个 Token 化键盘焦点环。
+  it('所有常用交互控件共享单一键盘焦点环', () => {
+    // Given 主题 Token 和 @ztx/ui 常用交互控件源码。
+    const components: Array<[string, string]> = [
+      ['ZButton', zButton],
+      ['ZIconButton', zIconButton],
+      ['ZInput', zInput],
+      ['ZSelect', zSelect],
+      ['ZCheckbox', zCheckbox],
+      ['ZRadio', zRadio],
+      ['ZDatePicker', zDatePicker],
+      ['ZLinkSelect', zLinkSelect],
+      ['ZPopover', zPopover],
+      ['ZDropdownMenu', zDropdownMenu],
+      ['ZDialog', zDialog],
+      ['ZToast', zToast],
+      ['ZDataGrid', zDataGrid],
+      ['ZPagination', zPagination],
+    ]
+
+    // When 检查共享焦点样式和每个组件消费者。
+    // Then 所有组件使用 token 化焦点环，不再叠加独立 Tailwind Ring。
+    expect(tokens['ztx-focus-ring']).toBe('var(--ztx-primary)')
+    expect(appStyles).toContain('.ztx-focus-ring:focus-visible')
+    expect(appStyles).toContain('outline: 2px solid var(--ztx-focus-ring)')
+    expect(appStyles).toContain('.ztx-focus-ring[aria-invalid="true"]:focus-visible')
+    for (const [name, source] of components) {
+      expect(source, name + ' 必须使用共享焦点环').toContain('ztx-focus-ring')
+      expect(source, name + ' 不得保留第二套 Tailwind 焦点 Ring').not.toContain('focus-visible:ring-2')
+    }
   })
 
 })

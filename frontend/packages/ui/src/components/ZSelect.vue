@@ -195,7 +195,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       @keydown="emit('keydown', $event)"
       :class="[
         'ztx-focus-ring group inline-flex h-ztx-control min-w-0 items-center justify-between gap-2 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-colors hover:bg-ztx-surface-soft focus:border-ztx-primary active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
-        invalid ? 'border-ztx-danger focus:border-ztx-danger focus:ring-ztx-danger/15' : 'border-ztx-border-strong',
+        invalid ? 'border-ztx-danger focus:border-ztx-danger' : 'border-ztx-border-strong',
         triggerClass,
       ]"
     >

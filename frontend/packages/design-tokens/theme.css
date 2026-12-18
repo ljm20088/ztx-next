@@ -9,7 +9,7 @@
   --ztx-primary-strong: #75432d;
   --ztx-on-primary: #fffaf5;
   --ztx-on-primary-soft: #fff9f2;
-  --ztx-focus-ring: color-mix(in srgb, var(--ztx-primary) 30%, transparent);
+  --ztx-focus-ring: var(--ztx-primary);
 
   /* 页面与表面层级：页面底色 < 导航轨道 / 柔和表面 < 卡片表面 < 悬停 / 抬升表面 */
   --ztx-page: #f5f1eb;

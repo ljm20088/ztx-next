@@ -218,7 +218,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       aria-label="数据表格，可横向滚动查看全部字段"
       data-testid="data-grid-scroll-region"
       tabindex="0"
-      class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+      class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring"
       @scroll.passive="updateScrollState"
     >
       <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36) + 'px)' }">
@@ -247,7 +247,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 <button
                   v-if="header.column.getCanSort()"
                   type="button"
-                  class="inline-flex min-h-7 items-center gap-1 rounded-ztx-sm px-1 text-inherit transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+                  class="inline-flex min-h-7 items-center gap-1 rounded-ztx-sm px-1 text-inherit transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring"
                   @click="header.column.toggleSorting()"
                 >
                   <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
@@ -259,7 +259,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
                 <span
                   v-if="header.column.getCanResize()"
-                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-3 cursor-col-resize touch-none select-none after:absolute after:right-1 after:top-0 after:h-full after:w-px after:bg-ztx-border-hover after:opacity-0 after:content-[''] hover:after:opacity-100 active:after:bg-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
+                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-3 cursor-col-resize touch-none select-none after:absolute after:right-1 after:top-0 after:h-full after:w-px after:bg-ztx-border-hover after:opacity-0 after:content-[''] hover:after:opacity-100 active:after:bg-ztx-primary ztx-focus-ring"
                   role="separator"
                   aria-orientation="vertical"
                   :aria-label="'调整' + (typeof header.column.columnDef.header === 'string' ? header.column.columnDef.header : header.column.id) + '列宽'"

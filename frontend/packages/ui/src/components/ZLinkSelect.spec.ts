@@ -16,11 +16,14 @@ describe('ZLinkSelect', () => {
     })
     await wrapper.find('input').setValue('供应商')
     expect(wrapper.emitted('search')?.[0]).toEqual(['供应商'])
-    expect(wrapper.get('input').classes()).toContain('focus-visible:outline-none')
-    expect(wrapper.get('input').classes()).toContain('transition-[border-color,box-shadow]')
+    expect(wrapper.get('input').classes()).toContain('ztx-focus-ring')
+    expect(wrapper.get('input').classes()).toContain('transition-[border-color,outline-color]')
     await wrapper.get('input').trigger('focus')
+    const clearButton = wrapper.get('button[aria-label="清除关联"]')
+    expect(clearButton.classes()).toContain('ztx-focus-ring')
     const option = document.body.querySelector('[role="option"]')
     expect(option).not.toBeNull()
+    expect(option?.classList.contains('ztx-focus-ring')).toBe(true)
     option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
     option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['supplier-1'])
@@ -99,8 +102,9 @@ describe('ZLinkSelect', () => {
     // When 字段获得焦点。
     // Then aria-invalid 与错误专用焦点样式保持一致。
     expect(wrapper.get('input').attributes('aria-invalid')).toBe('true')
-    expect(wrapper.get('input').classes()).toContain('focus:border-ztx-danger')
-    expect(wrapper.get('input').classes()).toContain('focus:ring-ztx-danger/15')
+    expect(wrapper.get('input').classes()).toContain('ztx-focus-ring')
+    expect(wrapper.get('input').classes()).toContain('border-ztx-danger')
+    expect(wrapper.get('input').classes()).not.toContain('focus:ring-ztx-danger/15')
   })
 
   // 场景：键盘导航应能够聚焦并确认关联选项。

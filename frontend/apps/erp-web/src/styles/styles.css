@@ -131,7 +131,7 @@
   html, body, #app { width: 100%; min-width: 768px; min-height: 100%; margin: 0; }
   body { min-height: 100vh; font-size: var(--ztx-font-size-body); line-height: var(--ztx-line-height-body); }
   button { font: inherit; }
-  button:focus-visible { outline: 2px solid var(--ztx-primary); outline-offset: 2px; }
+  button:focus-visible { outline: 2px solid var(--ztx-focus-ring); outline-offset: 2px; }
   *::selection {
     color: var(--ztx-text);
     background: var(--ztx-selection-background);
@@ -153,7 +153,7 @@
 @layer components {
   /* 所有 ZTX 交互控件共享同一键盘焦点环；错误状态优先使用危险色。 */
   .ztx-focus-ring:focus-visible {
-    outline: 2px solid var(--ztx-primary);
+    outline: 2px solid var(--ztx-focus-ring);
     outline-offset: 2px;
     box-shadow: none;
   }

@@ -28,7 +28,10 @@ describe('ZToast', () => {
     const wrapper = mount(ZToast, { props: { modelValue: true, title: '已保存', tone: 'success', duration: 1000 } })
 
     // When 用户点击关闭。
-    await wrapper.get('button[aria-label="关闭通知"]').trigger('click')
+    const closeButton = wrapper.get('button[aria-label="关闭通知"]')
+    expect(closeButton.classes()).toContain('ztx-focus-ring')
+    expect(closeButton.classes()).not.toContain('focus-visible:ring-2')
+    await closeButton.trigger('click')
 
     // Then 组件通知父级关闭。
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])

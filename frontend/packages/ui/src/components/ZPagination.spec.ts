@@ -19,11 +19,21 @@ describe('ZPagination', () => {
     expect(wrapper.get('button[aria-label="上一页"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeUndefined()
 
-    // When 用户跳到末页。
-    await wrapper.get('button[aria-label="第 6 页"]').trigger('click')
+    // When 用户连续翻页，且父级分别将受控页码更新到下一页。
+    const nextPage = wrapper.get('button[aria-label="下一页"]')
+    await nextPage.trigger('click')
+    expect(wrapper.emitted('update:page')).toEqual([[4]])
+    await wrapper.setProps({ page: 4 })
+    await nextPage.trigger('click')
+    expect(wrapper.emitted('update:page')).toEqual([[4], [5]])
+    await wrapper.setProps({ page: 5 })
+    await nextPage.trigger('click')
 
-    // Then 发出第 6 页更新意图，是否更新状态由父级决定。
-    expect(wrapper.emitted('update:page')).toEqual([[6]])
+    // Then 发出第 6 页更新意图；父级更新到末页后禁用下一页。
+    expect(wrapper.emitted('update:page')).toEqual([[4], [5], [6]])
+    await wrapper.setProps({ page: 6 })
+    expect(wrapper.text()).toContain('第 6 / 6 页')
+    expect(nextPage.attributes('disabled')).toBeDefined()
   })
 
   // 场景：每页条数变化只向父级发送意图，不接管父级分页状态。

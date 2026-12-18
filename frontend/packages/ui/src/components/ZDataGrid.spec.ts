@@ -54,6 +54,10 @@ describe('ZDataGrid', () => {
     // When 表格渲染
     // Then 列标题提供拖动手柄，指定冻结列保持 sticky
     expect(wrapper.findAll('.column-resize-handle')).toHaveLength(2)
+    for (const handle of wrapper.findAll('.column-resize-handle')) {
+      expect(handle.classes()).toContain('ztx-focus-ring')
+      expect(handle.classes()).not.toContain('focus-visible:ring-2')
+    }
     expect(wrapper.find('th[data-column-id="name"]').attributes('style')).toContain('position: sticky')
     expect(wrapper.find('th[data-column-id="supplier"]').attributes('style')).toContain('position: sticky')
   })
@@ -195,6 +199,8 @@ describe('ZDataGrid', () => {
     expect(region.attributes('role')).toBe('region')
     expect(region.attributes('tabindex')).toBe('0')
     expect(region.attributes('aria-label')).toBe('数据表格，可横向滚动查看全部字段')
+    expect(region.classes()).toContain('ztx-focus-ring')
+    expect(region.classes()).not.toContain('focus-visible:ring-2')
   })
 
   // 场景：列宽调整手柄应支持键盘方向键，并同步更新可访问的当前宽度。
