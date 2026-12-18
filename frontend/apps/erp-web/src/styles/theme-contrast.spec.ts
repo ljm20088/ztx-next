@@ -350,8 +350,10 @@ describe('ZTX Design Tokens', () => {
     expect(zLinkSelect).not.toContain('ztx-focus-ring')
     expect(zLinkSelect).toContain('ztx-control-focus')
     expect(zLinkSelect).not.toContain('box-shadow:')
+    const inputControls = new Set(['ZInput', 'ZSelect', 'ZLinkSelect', 'ZDatePicker'])
     for (const [name, source] of components) {
-      expect(source, name + ' 必须使用共享焦点环').toContain('ztx-focus-ring')
+      const sharedFocusClass = inputControls.has(name) ? 'ztx-control-focus' : 'ztx-focus-ring'
+      expect(source, name + ' 必须使用对应的共享焦点规范').toContain(sharedFocusClass)
       expect(source, name + ' 不得保留第二套 Tailwind 焦点 Ring').not.toContain('focus-visible:ring-2')
     }
   })
