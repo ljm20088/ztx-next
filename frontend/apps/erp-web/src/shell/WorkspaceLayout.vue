@@ -9,7 +9,11 @@ const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore()
 const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&route.path!='/platform/login')
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
-const navCollapsed=ref(localStorage.getItem('ztx-nav-collapsed')==='true'),collapsedMenuOpen=ref(false)
+const navPreference=localStorage.getItem('ztx-nav-collapsed')
+const navViewportQuery=window.matchMedia('(max-width: 1024px)')
+const hasNavPreference=ref(navPreference!==null)
+const navCollapsed=ref(navPreference===null?navViewportQuery.matches:navPreference==='true')
+const collapsedMenuOpen=ref(false)
 const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
@@ -20,7 +24,6 @@ const activeModule=computed(()=>activeMenuModules.value.find(item=>item.id===act
 const activeCategory=computed(()=>activeModule.value.categories.find(item=>item.id===openCategoryId.value))
 // 路由壳层只提供加载期间的通用占位标题；最终业务名称由 DocType Metadata 同步到工作区标签。
 function businessDocLabel(value:unknown){return String(value??'').replaceAll('_',' ')}
-watch(navCollapsed,value=>localStorage.setItem('ztx-nav-collapsed',String(value)))
 watch(()=>route.fullPath,()=>{
  const path=route.path
  if(path==='/'||path==='/tenant/login'||path==='/platform/login')return
@@ -104,7 +107,18 @@ function onModuleClick(id:string,event:MouseEvent){
  if(navCollapsed.value&&!isTouch.value&&event.detail>0)return
  selectModule(id)
 }
-function toggleNavigation(){navCollapsed.value=!navCollapsed.value;collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false;clearCloseTimer()}
+function toggleNavigation(){
+ const nextCollapsed=!navCollapsed.value
+ hasNavPreference.value=true
+ localStorage.setItem('ztx-nav-collapsed',String(nextCollapsed))
+ navCollapsed.value=nextCollapsed
+ collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false;clearCloseTimer()
+}
+function onNavViewportChange(event:MediaQueryListEvent){
+ if(hasNavPreference.value)return
+ navCollapsed.value=event.matches
+ collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false
+}
 function updateFlyoutPosition(id:string){
  const button=categoryButtons.get(id),root=navRoot.value
  const flyout=document.querySelector<HTMLElement>('.feature-flyout')
@@ -191,12 +205,14 @@ function toggleFullscreen(){if(!document.fullscreenElement)void document.documen
 function onGlobalKeydown(event:KeyboardEvent){if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}}
 onMounted(()=>{
  isTouch.value=window.matchMedia('(pointer: coarse)').matches
+ navViewportQuery.addEventListener('change',onNavViewportChange)
  window.addEventListener('keydown',onGlobalKeydown)
  window.addEventListener('resize',refreshOpenFlyoutPosition)
  window.addEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
 onBeforeUnmount(()=>{
  clearCloseTimer();clearAccountCloseTimer()
+ navViewportQuery.removeEventListener('change',onNavViewportChange)
  window.removeEventListener('keydown',onGlobalKeydown)
  window.removeEventListener('resize',refreshOpenFlyoutPosition)
  window.removeEventListener('scroll',refreshOpenFlyoutPosition,true)
