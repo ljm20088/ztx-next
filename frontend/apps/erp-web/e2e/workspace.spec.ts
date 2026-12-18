@@ -322,7 +322,12 @@ test('Pad 触控下可点击展开三级菜单', async ({ page }, testInfo) => {
 
 test('导航首次访问按视口自适应，用户手动偏好优先于响应式默认值', async ({ page }) => {
   // Given 用户首次访问工作区，先清除旧版本保存的手动偏好。
-  await page.addInitScript(() => window.localStorage.removeItem('ztx-nav-collapsed'))
+  await page.addInitScript(() => {
+    // Given Playwright 用同一页面执行 reload，When 页面重新初始化，Then 仅首次清理旧偏好，不能删除刚验证的用户选择。
+    if (window.sessionStorage.getItem('__ztx-nav-test-initialized') === 'true') return
+    window.localStorage.removeItem('ztx-nav-collapsed')
+    window.sessionStorage.setItem('__ztx-nav-test-initialized', 'true')
+  })
   const initialViewport = page.viewportSize()
   expect(initialViewport).not.toBeNull()
   const initialCollapsed = initialViewport!.width <= 1024
