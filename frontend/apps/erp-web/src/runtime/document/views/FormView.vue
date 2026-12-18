@@ -158,9 +158,9 @@ async function protectFormNavigation(to: RouteLocationNormalized) {
   // 工作区内部切换只停用并缓存表单实例，不等同于放弃修改；真正离开工作区时仍保护未保存内容。
   if (!to.meta.public || !isDirty.value) return true
   const confirmed = await confirmAction({
-    title: '离开未保存的单据？',
-    description: '这张单据有尚未保存的修改。离开后，这些修改将丢失。',
-    confirmLabel: '放弃并离开',
+    title: '放弃未保存的修改？',
+    description: '当前单据有尚未保存的修改。离开页面后，这些修改将无法恢复。',
+    confirmLabel: '放弃修改',
     cancelLabel: '继续编辑',
     tone: 'danger',
   })
