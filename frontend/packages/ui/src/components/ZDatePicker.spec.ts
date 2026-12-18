@@ -269,7 +269,10 @@ describe('ZDatePicker', () => {
     await wrapper.get('button[aria-label="打开采购日期日历"]').trigger('click')
     await flushPromises()
     // When 选择今天。
-    await wrapper.get('[data-ztx-date-calendar] button').trigger('click')
+    const todayButton = [...document.querySelectorAll<HTMLButtonElement>('[data-ztx-date-calendar] button')]
+      .find(button => button.textContent?.trim() === '今天')
+    expect(todayButton).toBeDefined()
+    todayButton!.click()
     // Then 提交 12 月 19 日，不使用组件创建时缓存的旧日期。
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-12-19'])
     wrapper.unmount()
