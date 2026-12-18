@@ -440,7 +440,7 @@ onUnmounted(() => {
             v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'date'"
             class="w-full"
             :model-value="quickFilterValues[item.field] ?? ''"
-            :placeholder="item.placeholder ?? 'YYYY-MM-DD'"
+            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @update:modelValue="setQuickFilter(item.field, $event)"
           />
