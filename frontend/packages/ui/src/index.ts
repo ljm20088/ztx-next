@@ -45,6 +45,7 @@ export {
   Maximize2 as ZMaximize2, Settings as ZSettings, Settings2 as ZSettings2, ShieldCheck as ZShieldCheck,
   ShoppingCart as ZShoppingCart, TrendingUp as ZTrendingUp, UserRound as ZUserRound, X as ZX,
 } from 'lucide-vue-next'
+export { default as ZPagination } from './components/ZPagination.vue'
 export { default as ZDataGrid } from './components/ZDataGrid.vue'
 
 export type { ColumnDef } from '@tanstack/vue-table'
