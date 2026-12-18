@@ -429,8 +429,6 @@ async function save() {
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
       if (!failure && route.path === targetPath) {
         workspace.replaceTabPath(identity.path, targetPath)
-        tabPath = targetPath
-        workspace.setDirty(tabPath, isDirty.value)
       }
     }
   } catch (cause) {
