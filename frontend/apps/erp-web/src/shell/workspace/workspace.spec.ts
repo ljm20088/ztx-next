@@ -78,4 +78,20 @@ describe('工作区标签', () => {
     expect(store.tabs.filter(tab => tab.title.includes('单据'))).toHaveLength(1)
   })
 
+  it('明确放弃关闭标签后只在该路径下一次激活时消费丢弃标记', () => {
+    const store = useWorkspaceStore()
+    const discardedPath = '/developer/documents/purchase_order/order-1'
+    const untouchedPath = '/developer/documents/purchase_order/order-2'
+
+    // Given 用户明确放弃并关闭第一张未保存单据
+    store.markTabDiscarded(discardedPath)
+
+    // When 对应表单实例重新激活
+    expect(store.consumeTabDiscarded(discardedPath)).toBe(true)
+
+    // Then 该标记只消费一次，其他单据路径不受影响
+    expect(store.consumeTabDiscarded(discardedPath)).toBe(false)
+    expect(store.consumeTabDiscarded(untouchedPath)).toBe(false)
+  })
+
 })
