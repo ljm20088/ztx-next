@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import ZInput from './ZInput.vue'
+import ZPagination from './ZPagination.vue'
+import ZSelect from './ZSelect.vue'
+
+describe('ZPagination', () => {
+  // 场景：分页显示总数、当前页、页码范围和首尾禁用状态。
+  it('展示分页摘要并正确处理页码边界', async () => {
+    // Given 当前位于第 3 页，总数 105 条，每页 20 条。
+    const wrapper = mount(ZPagination, { props: { page: 3, pageSize: 20, total: 105 } })
+
+    // When 读取分页摘要与页码按钮。
+    // Then 显示 6 页、当前页和五个连续页码；上一页与下一页均可操作。
+    expect(wrapper.text()).toContain('共 105 条')
+    expect(wrapper.text()).toContain('第 3 / 6 页')
+    expect(wrapper.find('[aria-current="page"]').text()).toBe('3')
+    expect(wrapper.findAll('button[aria-label^="第 "]').map(button => button.text())).toEqual(['1', '2', '3', '4', '5'])
+    expect(wrapper.get('button[aria-label="上一页"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeUndefined()
+
+    // When 用户跳到末页并再次尝试下一页。
+    await wrapper.get('button[aria-label="第 6 页"]').trigger('click')
+    expect(wrapper.emitted('update:page')).toEqual([[6]])
+    expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeDefined()
+  })
+
+  // 场景：每页条数变化只向父级发送意图，不接管父级分页状态。
+  it('发出每页条数变化并兼容当前自定义页大小', async () => {
+    // Given 当前 DataGrid 使用特殊页大小 1，选项配置不包含该值。
+    const wrapper = mount(ZPagination, {
+      props: { page: 1, pageSize: 1, total: 3, pageSizeOptions: [10, 20, 50] },
+    })
+    const select = wrapper.findComponent(ZSelect)
+
+    // Then 当前页大小仍出现在选项中，避免 Select 显示为空值。
+    expect((select.props('options') as Array<{ value: string }>).map(option => option.value)).toEqual(['1', '10', '20', '50'])
+
+    // When 用户选择每页 20 条。
+    select.vm.$emit('update:modelValue', '20')
+
+    // Then 组件只发出 pageSize 变更，不擅自修改 page。
+    expect(wrapper.emitted('update:pageSize')).toEqual([[20]])
+    expect(wrapper.emitted('update:page')).toBeUndefined()
+  })
+
+  // 场景：快速跳页只接受有效整数，不允许越界或小数页码。
+  it('提交有效跳页并拒绝无效跳页', async () => {
+    // Given 总共 9 页的分页器。
+    const wrapper = mount(ZPagination, { props: { page: 2, pageSize: 10, total: 90 } })
+    const input = wrapper.findComponent(ZInput)
+
+    // When 用户输入有效页码并按 Enter。
+    input.vm.$emit('update:modelValue', '7')
+    input.vm.$emit('enter')
+
+    // Then 发出第 7 页请求意图。
+    expect(wrapper.emitted('update:page')).toEqual([[7]])
+
+    // When 用户输入越界页码或小数页码。
+    input.vm.$emit('update:modelValue', '99')
+    input.vm.$emit('enter')
+    input.vm.$emit('update:modelValue', '2.5')
+    input.vm.$emit('enter')
+
+    // Then 不再发出页码事件，输入恢复为当前受控页码。
+    expect(wrapper.emitted('update:page')).toHaveLength(1)
+    expect((wrapper.findComponent(ZInput).props('modelValue'))).toBe('2')
+  })
+
+  // 场景：零记录也保留一页的稳定状态，并禁用无效导航。
+  it('零记录时显示一页并禁用上一页和下一页', () => {
+    // Given 总记录数为零。
+    const wrapper = mount(ZPagination, { props: { page: 1, pageSize: 20, total: 0 } })
+
+    // Then 保留稳定的一页状态，且前后翻页不可操作。
+    expect(wrapper.text()).toContain('共 0 条')
+    expect(wrapper.text()).toContain('第 1 / 1 页')
+    expect(wrapper.get('button[aria-label="上一页"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeDefined()
+  })
+
+  // 场景：分页禁用时不发出导航或页大小变更事件。
+  it('禁用状态阻止所有分页意图', async () => {
+    // Given 分页组件处于加载状态。
+    const wrapper = mount(ZPagination, { props: { page: 2, pageSize: 10, total: 50, disabled: true } })
+
+    // When 用户点击其它页码或触发 Select 更新。
+    await wrapper.get('button[aria-label="第 3 页"]').trigger('click')
+    wrapper.findComponent(ZSelect).vm.$emit('update:modelValue', '20')
+
+    // Then 不发送任何更新事件。
+    expect(wrapper.emitted('update:page')).toBeUndefined()
+    expect(wrapper.emitted('update:pageSize')).toBeUndefined()
+  })
+})
