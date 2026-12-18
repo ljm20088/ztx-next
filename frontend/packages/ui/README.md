@@ -39,7 +39,7 @@
 - `ZInputNumber` 用于数量、单价、金额和小数。模型以十进制字符串表达，空字符串与 `"0"` 保持区分；精度、千分位展示和步进不通过 JavaScript 浮点数做业务计算。业务计算和持久化精度仍由 Metadata / Runtime / 服务端负责。
 - `ZInput` 当前不提供 prefix / suffix 和清空按钮 API：现有真实消费者没有一致的对应交互，不能为补齐品类而增加未使用的插槽或按钮。确有业务场景时再扩展。
 - `ZSelect` 用于本地静态选项；空值选项可表达“请选择 / 清空”。远程关联检索由 `ZLinkSelect` 负责，它已提供加载状态和搜索，不把两种组件强行合并，也不为尚无消费者的分组 / 通用异步 Select 增加 API。
-- `ZCheckbox` 的模型仍为布尔值；`indeterminate` 只控制混合展示与无障碍语义，不引入 true-value / false-value。
+- `ZCheckbox` 的模型仍为布尔值；`indeterminate` 只控制混合展示与无障碍语义；`compact` 用于 DataGrid 等密集表格，取消默认表单最小高度，不引入 true-value / false-value。普通表单默认仍保留触控热区。
 - `ZRadio` 面向原生单选项。当前业务表单没有真实的分组单选消费者，因此暂不新增空壳 `ZRadioGroup`；出现真实表单场景时再统一容器与键盘行为。
 
 ### 通知与反馈
