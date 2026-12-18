@@ -91,6 +91,23 @@ describe('ZDateRangePicker', () => {
   })
 
 
+  // 场景：更新另一个端点并经父级 v-model 回写时，保留当前端点的非法草稿校验状态。
+  it('父级更新另一端点时保留未变化端点的校验错误', async () => {
+    const wrapper = mount(ZDateRangePicker, {
+      props: { modelValue: { start: '2026-12-01', end: '2026-12-16' } },
+    })
+    // Given 结束日期输入非法草稿，区间应处于无效状态。
+    await wrapper.findAll('input')[1].setValue('2026-02-30')
+    expect(wrapper.emitted('validationChange')?.at(-1)).toEqual([true])
+    // When 用户修改开始日期，父级收到并回写新的有效开始日期。
+    await wrapper.findAll('input')[0].setValue('2026-12-02')
+    await wrapper.setProps({ modelValue: { start: '2026-12-02', end: '2026-12-16' } })
+    // Then 结束日期的非法草稿继续阻止父级提交区间。
+    expect(wrapper.emitted('validationChange')?.at(-1)).toEqual([true])
+    expect((wrapper.findAll('input')[1].element as HTMLInputElement).value).toBe('2026-02-30')
+    wrapper.unmount()
+  })
+
   // 场景：父级重置或切换日期区间后，不得残留旧端点的非法状态。
   it('外部更新有效区间时清除旧草稿校验状态', async () => {
     const wrapper = mount(ZDateRangePicker, {
