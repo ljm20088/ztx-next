@@ -33,6 +33,7 @@ describe('ZInputNumber', () => {
 
     // When 输入零，再清空输入框。
     await input.setValue('0')
+    await wrapper.setProps({ modelValue: '0' })
     await input.setValue('')
 
     // Then 空值发出空字符串，不被错误转换成零。
@@ -53,9 +54,11 @@ describe('ZInputNumber', () => {
 
     // Then 结果精确为 0.10，超过上限的步进被禁用。
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['0.10'])
+    await wrapper.setProps({ modelValue: '0.10' })
     expect(wrapper.get('button[aria-label="增加数值"]').attributes('disabled')).toBeDefined()
 
     // When 用户使用键盘向下步进。
+    await input.trigger('focus')
     await input.trigger('keydown', { key: 'ArrowDown' })
 
     // Then 仍精确保留两位步长。
@@ -70,7 +73,8 @@ describe('ZInputNumber', () => {
     const input = wrapper.get('input')
     const clipboardData = { getData: () => '1,234,567.89' }
 
-    // When 用户粘贴数值。
+    // When 输入框获得焦点并粘贴数值。
+    await input.trigger('focus')
     await input.trigger('paste', { clipboardData })
 
     // Then 模型保存未分组的精确字符串。
