@@ -19,6 +19,7 @@ export {
 export type { DateRange, DateRangePreset, IsoDateParts } from './date'
 export { default as ZButton } from './components/ZButton.vue'
 export { default as ZInput } from './components/ZInput.vue'
+export { default as ZInputNumber } from './components/ZInputNumber.vue'
 export { default as ZPasswordInput } from './components/ZPasswordInput.vue'
 export { default as ZFormField } from './components/ZFormField.vue'
 export { default as ZAlert } from './components/ZAlert.vue'
