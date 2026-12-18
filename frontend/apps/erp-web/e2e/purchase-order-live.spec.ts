@@ -4,9 +4,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
 
-async function expectZtxFocus(page: Page, input: Locator) {
-  // Given 用户需要验证键盘焦点，而非脚本 / 鼠标主动聚焦。
-  // When 将焦点放到当前输入框之前的可见 Tab 停靠点，再按 Tab。
+async function expectSoftDatePickerFocus(page: Page, input: Locator) {
+  // Given 用户使用键盘进入日期输入框，When 日期控件获得焦点，Then 使用柔和主题边框 / 阴影而非粗外扩 outline。
   const previousTargetFocused = await input.evaluate(element => {
     const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
     const tabbable = [...document.querySelectorAll<HTMLElement>(selector)]
@@ -22,30 +21,21 @@ async function expectZtxFocus(page: Page, input: Locator) {
 
   const style = await input.evaluate(element => {
     const computed = getComputedStyle(element)
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--ztx-primary)'
+    document.body.append(probe)
+    const primaryColor = getComputedStyle(probe).color
+    probe.remove()
     return {
       outlineStyle: computed.outlineStyle,
-      outlineWidth: computed.outlineWidth,
-      outlineColor: computed.outlineColor,
-      focusRing: computed.getPropertyValue('--ztx-focus-ring'),
       borderColor: computed.borderTopColor,
-      primaryColor: (() => {
-        const probe = document.createElement('span')
-        probe.style.color = 'var(--ztx-primary)'
-        document.body.append(probe)
-        const color = getComputedStyle(probe).color
-        probe.remove()
-        return color
-      })(),
+      primaryColor,
       boxShadow: computed.boxShadow,
     }
   })
-  // Given 主题焦点环已统一为 2px outline，When 输入框获得键盘焦点，Then 不再依赖局部 box-shadow。
-  expect(style.outlineStyle).toBe('solid')
-  expect(style.outlineWidth).toBe('2px')
-  expect(style.boxShadow).toBe('none')
-  // Given 焦点环颜色与边框颜色均包含过渡，When 浏览器完成 transition，Then 两者都应落在品牌主色。
-  await expect.poll(() => input.evaluate(element => getComputedStyle(element).outlineColor)).toBe(style.primaryColor)
+  expect(style.outlineStyle).toBe('none')
   await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).boxShadow)).toContain('2px')
 }
 
 async function expectSoftLinkSelectFocus(input: Locator) {
@@ -110,6 +100,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 采购订单 Metadata 标记了必填字段，When 表单渲染，Then 可见必填提示并向辅助技术暴露 required 语义。
   await expect(page.getByLabel('供应商', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('placeholder', '')
   await expect(page.getByLabel('币种', { exact: true })).toHaveAttribute('required', '')
 
   await page.getByLabel('供应商', { exact: true }).fill(supplierName)
@@ -390,8 +381,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(Math.abs(tableRow - 32)).toBeLessThanOrEqual(1)
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
+  await expect(dateQuickInput).toHaveAttribute('placeholder', '采购日期')
   // Given 快速搜索日期控件已显示，When 聚焦输入框，Then 必须使用 ZTX 主题焦点样式而非浏览器默认黑色轮廓。
-  await expectZtxFocus(page, dateQuickInput)
+  await expectSoftDatePickerFocus(page, dateQuickInput)
   await dateQuickInput.blur()
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await dateQuickInput.focus()
@@ -535,6 +527,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await refreshResponse
   // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 使用主题色边框和柔和焦点环，不出现浏览器默认黑色轮廓。
   const quickDateInput = page.locator('input[aria-label="采购日期"]')
+  await expect(quickDateInput).toHaveAttribute('placeholder', '采购日期')
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await expectZtxFocus(quickDateInput)
   await quickDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/quick-search-date-focused.png' })
@@ -691,6 +684,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选字段', 2, '采购日期')
   await chooseZSelect(page, '筛选操作符', 2, '等于')
   const advancedDateInput = page.getByLabel('筛选日期', { exact: true })
+  await expect(advancedDateInput).toHaveAttribute('placeholder', '')
   // Given 真实采购订单高级筛选中的日期字段，When 打开 ZDatePicker 日历，Then 日历应完整处于视口内且不被筛选弹层裁切。
   const advancedDateCalendarTrigger = page.getByRole('button', { name: '打开筛选日期日历', exact: true })
   await advancedDateCalendarTrigger.click()
