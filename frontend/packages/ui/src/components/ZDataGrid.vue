@@ -227,6 +227,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
             <th class="sticky left-0 z-30 w-9 border-r border-ztx-border bg-ztx-surface-soft px-3">
               <ZCheckbox
+                compact
                 :model-value="table.getIsAllPageRowsSelected()"
                 :indeterminate="table.getIsSomePageRowsSelected()"
                 aria-label="选择当前页全部行"
@@ -289,6 +290,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
           >
             <td class="sticky left-0 z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
               <ZCheckbox
+                compact
                 :model-value="row.getIsSelected()"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
                 @update:model-value="toggleRow(row.id, $event)"
