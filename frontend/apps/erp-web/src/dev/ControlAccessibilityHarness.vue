@@ -43,8 +43,8 @@ const keyboardOptions = [
       <h2 id="select-keyboard-heading" class="text-ztx-title">选择器真实浏览器键盘验收</h2>
       <ZSelect v-model="keyboardSelectValue" :options="keyboardOptions" aria-label="键盘选择器" />
       <output data-testid="keyboard-select-value">{{ keyboardSelectValue }}</output>
-      <ZSelect v-model="scrollSelectValue" :options="scrollOptions" aria-label="长列表选择器" />
       <ZButton aria-label="选择器之后的按钮">下一个控件</ZButton>
+      <ZSelect v-model="scrollSelectValue" :options="scrollOptions" aria-label="长列表选择器" />
     </section>
     <section aria-labelledby="date-keyboard-heading" class="flex flex-col gap-3">
       <h2 id="date-keyboard-heading" class="text-ztx-title">日期选择器真实浏览器键盘验收</h2>
