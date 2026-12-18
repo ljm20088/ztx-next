@@ -97,7 +97,7 @@ function jumpToPage() {
         v-for="number in pageNumbers"
         :key="number"
         type="button"
-        class="ztx-focus-ring inline-flex h-ztx-control-sm min-w-8 items-center justify-center rounded-ztx-sm px-2 tabular-nums transition-colors disabled:cursor-not-allowed"
+        class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm px-2 tabular-nums transition-colors disabled:cursor-not-allowed"
         :class="number === currentPage ? 'bg-ztx-primary text-ztx-on-primary font-semibold' : 'text-ztx-text-secondary hover:bg-ztx-surface-raised'"
         :disabled="disabled"
         :aria-label="'第 ' + number + ' 页'"
