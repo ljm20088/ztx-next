@@ -67,6 +67,13 @@
   --ztx-chart-series-1: #986b4a;
   --ztx-chart-series-2: #537d79;
 
+  /* 常用图标尺寸档位：与按钮热区分离，避免图标被控件尺寸牵着走。 */
+  --ztx-icon-size-xs: 12px;
+  --ztx-icon-size-sm: 14px;
+  --ztx-icon-size-md: 16px;
+  --ztx-icon-size-lg: 18px;
+  --ztx-icon-size-xl: 20px;
+
   /* 图标与数字强调色 */
   --ztx-icon-muted: #7e858d;
   --ztx-number-muted: #80644c;
