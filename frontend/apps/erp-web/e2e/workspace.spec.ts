@@ -731,7 +731,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   // When 用户切换到工作台标签，Then 不提示放弃，原表单保持为未保存状态。
   await tabs.getByRole('button', { name: /工作台/ }).click()
   await expect(page).toHaveURL(/\/workspace$/)
-  await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '关闭未保存的单据？' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
   // When 用户通过左侧导航进入其他功能，Then 同样不提示放弃，未保存状态继续保留。
@@ -739,7 +739,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await page.getByRole('button', { name: '低代码开发', exact: true }).click()
   await page.getByRole('menuitem', { name: /表单设计器/ }).click()
   await expect(page.getByTestId('placeholder-state')).toHaveText('该功能尚未开放')
-  await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '关闭未保存的单据？' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
   // When 从其他功能返回原表单，Then 编辑值保持不变。
@@ -749,7 +749,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
 
   // When 用户从其他功能关闭一个仍有未保存修改的非活动标签，Then 必须明确确认。
   await closeDocumentTab.click()
-  const inactiveCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  const inactiveCloseDialog = page.getByRole('dialog', { name: '关闭未保存的单据？' })
   await expect(inactiveCloseDialog).toBeVisible()
   await inactiveCloseDialog.getByRole('button', { name: '继续编辑' }).click()
   await expect(inactiveCloseDialog).toBeHidden()
@@ -762,7 +762,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
 
   // When 用户关闭当前活动表单标签，Then 仍需明确确认放弃修改。
   await closeDocumentTab.click()
-  const activeCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  const activeCloseDialog = page.getByRole('dialog', { name: '关闭未保存的单据？' })
   await expect(activeCloseDialog).toBeVisible()
   const dialogBounds = await activeCloseDialog.boundingBox()
   const dialogViewport = page.viewportSize()
@@ -780,9 +780,9 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
 
   // When 用户再次关闭并明确选择放弃修改。
   await closeDocumentTab.click()
-  const confirmCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  const confirmCloseDialog = page.getByRole('dialog', { name: '关闭未保存的单据？' })
   await expect(confirmCloseDialog).toBeVisible()
-  await confirmCloseDialog.getByRole('button', { name: '放弃修改' }).click()
+  await confirmCloseDialog.getByRole('button', { name: '放弃并关闭' }).click()
 
   // Then 标签被关闭，工作区返回工作台，未保存标记消失。
   await expect(page).toHaveURL(/\/workspace$/)
