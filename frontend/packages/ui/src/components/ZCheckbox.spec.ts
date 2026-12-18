@@ -15,6 +15,7 @@ describe('ZCheckbox', () => {
     // Then 组件发出新值，并保留键盘焦点反馈。
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([true])
     expect(input.classes()).toContain('ztx-checkbox-input')
+    expect(input.classes()).toContain('ztx-focus-ring')
     expect(wrapper.text()).toBe('启用')
   })
 
