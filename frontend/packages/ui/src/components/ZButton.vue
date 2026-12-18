@@ -26,7 +26,7 @@ withDefaults(defineProps<{
       variant === 'primary' ? 'bg-ztx-primary text-ztx-on-primary hover:bg-ztx-primary-hover' : '',
       variant === 'secondary' ? 'border-ztx-border-strong bg-ztx-surface text-ztx-text hover:bg-ztx-surface-warm' : '',
       variant === 'ghost' ? 'bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-soft' : '',
-      variant === 'danger' ? 'bg-ztx-danger text-white hover:bg-ztx-danger/90' : '',
+      variant === 'danger' ? 'bg-ztx-danger text-ztx-on-danger hover:bg-ztx-danger/90' : '',
     ]"
     :type="type"
     :disabled="disabled || loading"
