@@ -663,7 +663,7 @@ test('精简后的平台管理员登录页使用统一字号令牌', async ({ pa
 })
 
 
-test('表单未保存保护与工作区视图实例恢复', async ({ page }) => {
+test('切换工作区标签保留未保存修改，关闭标签页时明确确认', async ({ page }) => {
   // Given 当前 Runtime 的采购订单 Metadata 与已存在单据
   const documentId = '7b9f5b9e-10c8-4f10-9e42-2c2f8a1c91d2'
   const metadata = {
@@ -715,72 +715,62 @@ test('表单未保存保护与工作区视图实例恢复', async ({ page }) => 
     borderRadius: '4px',
   })
 
-  // When 修改单据后尝试切换到工作台，并在统一确认对话框中选择继续编辑
+  // Given 工作区标签的关闭控件是独立原生按钮，不嵌套在标签按钮内部。
   await page.locator('#doc-supplier').fill('SUP-EDITED')
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
-  // Given 工作区标签同时提供切换和关闭操作，Then 关闭控件必须是独立原生按钮，不能嵌套在标签按钮内部。
   const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })
   const closeDocumentTab = tabs.getByLabel('关闭 元数据单据')
   await expect(documentTab.locator('button')).toHaveCount(0)
   await expect(closeDocumentTab).toHaveAttribute('type', 'button')
   await tabs.evaluate(element => { element.scrollLeft = 0 })
+
+  // When 用户切换到工作台标签，Then 不提示放弃，原表单保持为未保存状态。
   await tabs.getByRole('button', { name: /工作台/ }).click()
-  const discardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
-  await expect(discardDialog).toBeVisible()
-  const dialogBounds = await discardDialog.boundingBox()
+  await expect(page).toHaveURL(/\\/workspace$/)
+  await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
+  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
+
+  // When 用户从工作台关闭一个仍有未保存修改的非活动标签，Then 必须明确确认。
+  await closeDocumentTab.click()
+  const inactiveCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  await expect(inactiveCloseDialog).toBeVisible()
+  await inactiveCloseDialog.getByRole('button', { name: '继续编辑' }).click()
+  await expect(inactiveCloseDialog).toBeHidden()
+
+  // When 用户重新激活原表单，Then 主字段修改仍保留，不重新读取服务端值覆盖编辑。
+  await documentTab.click()
+  await expect(page).toHaveURL(`/developer/documents/purchase_order/${documentId}`)
+  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-EDITED')
+  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
+
+  // When 用户关闭当前活动表单标签，Then 仍需明确确认放弃修改。
+  await closeDocumentTab.click()
+  const activeCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  await expect(activeCloseDialog).toBeVisible()
+  const dialogBounds = await activeCloseDialog.boundingBox()
   const dialogViewport = page.viewportSize()
   expect(dialogBounds).not.toBeNull()
   expect(dialogBounds!.x).toBeGreaterThanOrEqual(0)
   expect(dialogBounds!.y).toBeGreaterThanOrEqual(0)
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(dialogViewport!.width)
   expect(dialogBounds!.y + dialogBounds!.height).toBeLessThanOrEqual(dialogViewport!.height)
-
-  // When 用户按 Escape 取消确认.
   await page.keyboard.press('Escape')
 
-  // Then 对话框关闭、焦点返回触发标签，表单修改仍然保留。
-  await expect(discardDialog).toBeHidden()
-  await expect(tabs.getByRole('button', { name: /工作台/ })).toBeFocused()
+  // Then Escape 取消关闭并保留当前编辑内容。
+  await expect(activeCloseDialog).toBeHidden()
   await expect(page).toHaveURL(`/developer/documents/purchase_order/${documentId}`)
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-EDITED')
 
-  // When 再次切换并通过取消按钮继续编辑。
-  await tabs.getByRole('button', { name: /工作台/ }).click()
-  const cancelDiscardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
-  await expect(cancelDiscardDialog).toBeVisible()
-  await cancelDiscardDialog.getByRole('button', { name: '继续编辑' }).click()
-  await expect(cancelDiscardDialog).toBeHidden()
-  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-EDITED')
-  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
-
-  // When 用户再次切换并明确确认放弃修改
-  await tabs.evaluate(element => { element.scrollLeft = 0 })
-  await tabs.getByRole('button', { name: /工作台/ }).click()
-  const confirmDiscardDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
-  await expect(confirmDiscardDialog).toBeVisible()
-  await confirmDiscardDialog.getByRole('button', { name: '放弃修改' }).click()
-  await expect(page).toHaveURL(/\/workspace$/)
-  await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
-
-  // Then 重新激活表单时重新读取服务端原值
-  await tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' }).click()
-  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
-
-  // And 关闭表单 Tab 时，同样必须经过统一确认
-  await page.locator('#doc-supplier').fill('SUP-CLOSE-EDIT')
-  await tabs.getByLabel(/关闭 元数据单据/).click()
-  const closeDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
-  await expect(closeDialog).toBeVisible()
-  await closeDialog.getByRole('button', { name: '继续编辑' }).click()
-  await expect(page).toHaveURL(`/developer/documents/purchase_order/${documentId}`)
-  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-CLOSE-EDIT')
-
-  await tabs.getByLabel(/关闭 元数据单据/).click()
+  // When 用户再次关闭并明确选择放弃修改。
+  await closeDocumentTab.click()
   const confirmCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(confirmCloseDialog).toBeVisible()
   await confirmCloseDialog.getByRole('button', { name: '放弃修改' }).click()
-  await expect(page).toHaveURL(/\/workspace$/)
+
+  // Then 标签被关闭，工作区返回工作台，未保存标记消失。
+  await expect(page).toHaveURL(/\\/workspace$/)
   await expect(tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })).toHaveCount(0)
+  await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
 })
 
 
