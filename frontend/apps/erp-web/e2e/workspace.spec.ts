@@ -146,7 +146,8 @@ test('工作台展示指标、趋势、待办和最近业务记录区域', async
 })
 
 test('Pad 竖屏工作台最近业务记录可发现并键盘访问横向滚动', async ({ page }) => {
-  // Given 用户在 Pad 竖屏尺寸打开工作台
+  // Given 用户选择展开导航，并在 Pad 竖屏查看较窄主内容区的表格滚动行为
+  await page.addInitScript(() => window.localStorage.setItem('ztx-nav-collapsed', 'false'))
   await page.setViewportSize({ width: 768, height: 1024 })
   await page.goto('/workspace')
 
@@ -489,7 +490,8 @@ test('原型模式明确提示身份认证尚未接入', async ({ page }) => {
 
 
 test('界面字号、三级菜单和页面标题保持精简', async ({ page }) => {
-  // Given 用户进入工作区
+  // Given 用户选择展开导航，以便检查完整一级菜单及其排版
+  await page.addInitScript(() => window.localStorage.setItem('ztx-nav-collapsed', 'false'))
   await page.goto('/workspace')
 
   // Then 常规字号为 13px，一级模块名称比二级菜单更醒目
@@ -518,7 +520,8 @@ test('界面字号、三级菜单和页面标题保持精简', async ({ page }) 
 })
 
 test('折叠导航下二级与三级弹窗左右分离', async ({ page }, testInfo) => {
-  // Given 用户折叠导航栏并打开一个一级菜单
+  // Given 用户从展开状态手动折叠导航栏，再检查二级与三级弹窗关系
+  await page.addInitScript(() => window.localStorage.setItem('ztx-nav-collapsed', 'false'))
   await page.goto('/workspace')
   await page.getByRole('button', { name: '折叠导航栏' }).click()
   await page.getByRole('button', { name: '管理中心', exact: true }).click()
