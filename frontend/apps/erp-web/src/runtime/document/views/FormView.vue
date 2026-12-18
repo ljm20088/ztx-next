@@ -28,7 +28,6 @@ const message = ref('')
 const conflict = ref(false)
 const savedSnapshot = ref('')
 let loadGeneration = 0
-let skipNextRouteLoad = false
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
 const linkRequestGeneration: Record<string, number> = {}
@@ -427,10 +426,8 @@ async function save() {
     writePending.value = false
     if (!identity.id && saved.id) {
       const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
-      skipNextRouteLoad = true
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
-      if (failure) skipNextRouteLoad = false
-      else if (route.path === targetPath) {
+      if (!failure && route.path === targetPath) {
         workspace.replaceTabPath(identity.path, targetPath)
         tabPath = targetPath
         workspace.setDirty(tabPath, isDirty.value)
@@ -471,13 +468,6 @@ function summaryColumnIndex(table: RuntimeField) {
   const index = (table.childFields ?? []).findIndex(child => child.name === target)
   return index >= 0 ? index : Math.max((table.childFields?.length ?? 1) - 1, 0)
 }
-watch([doctype, documentId], () => {
-  if (skipNextRouteLoad) {
-    skipNextRouteLoad = false
-    return
-  }
-  void load()
-})
 onActivated(() => {
   // 未保存的表单再次激活时继续使用缓存实例，禁止重新加载覆盖用户输入；干净表单仍刷新服务端数据。
   if (!isDirty.value && !writePending.value) void load()
