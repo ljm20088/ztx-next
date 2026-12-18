@@ -2,10 +2,12 @@
 withDefaults(defineProps<{
   disabled?: boolean
   invalid?: boolean
+  indeterminate?: boolean
   ariaLabel?: string
 }>(), {
   disabled: false,
   invalid: false,
+  indeterminate: false,
 })
 const model = defineModel<boolean>({ default: false })
 </script>
@@ -17,6 +19,8 @@ const model = defineModel<boolean>({ default: false })
       type="checkbox"
       :aria-label="ariaLabel"
       :aria-invalid="invalid || undefined"
+      :aria-checked="indeterminate ? 'mixed' : undefined"
+      :indeterminate="indeterminate"
       :disabled="disabled"
       class="ztx-checkbox-input ztx-focus-ring"
     >
