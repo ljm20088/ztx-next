@@ -73,6 +73,32 @@ describe('ZDateRangePicker', () => {
     wrapper.unmount()
   })
 
+  // 场景：某一端点输入非法日期时，只将该端点标记为错误。
+  it('仅标记包含非法草稿的日期端点', async () => {
+    const wrapper = mount(ZDateRangePicker, {
+      props: { modelValue: { start: '2026-12-01', end: '2026-12-16' } },
+    })
+    // Given 用户将结束日期输入为非法日期。
+    const [startInput, endInput] = wrapper.findAll('input')
+    await endInput.setValue('2026-02-30')
+    // Then 结束日期显示错误，未修改的开始日期保持正常状态。
+    expect(startInput.attributes('aria-invalid')).toBeUndefined()
+    expect(endInput.attributes('aria-invalid')).toBe('true')
+    wrapper.unmount()
+  })
+
+  // 场景：必填区间在任一端点为空时，父级和输入框均收到必填错误状态。
+  it('必填区间的空端点立即报告无效', () => {
+    const wrapper = mount(ZDateRangePicker, {
+      props: { modelValue: { start: '', end: '' }, required: true },
+    })
+    expect(wrapper.emitted('validationChange')?.at(-1)).toEqual([true])
+    for (const input of wrapper.findAll('input')) {
+      expect(input.attributes('aria-invalid')).toBe('true')
+    }
+    wrapper.unmount()
+  })
+
   // 场景：结束日期早于开始日期时，区间必须保持无效且不得提交。
   it('将开始日期之后的结束日期标记为无效，修正后才提交', async () => {
     const wrapper = mount(ZDateRangePicker, {
