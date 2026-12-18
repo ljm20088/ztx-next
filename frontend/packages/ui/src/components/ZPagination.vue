@@ -117,7 +117,7 @@ function jumpToPage() {
       <span>跳至</span>
       <ZInput
         v-model="jumpValue"
-        input-class="w-14 text-center tabular-nums"
+        class="w-14 text-center tabular-nums"
         aria-label="跳转页码"
         :disabled="disabled"
         @enter="jumpToPage"
