@@ -59,7 +59,7 @@ describe('ZInput', () => {
     // Then 错误语义与焦点反馈保持一致。
     expect(wrapper.attributes('aria-invalid')).toBe('true')
     expect(wrapper.classes()).toContain('border-ztx-danger')
-    expect(wrapper.classes()).toContain('ztx-focus-ring')
+    expect(wrapper.classes()).toContain('ztx-control-focus')
     expect(wrapper.classes()).toContain('focus:border-ztx-danger')
     expect(wrapper.classes()).not.toContain('focus:ring-ztx-danger/15')
     expect(wrapper.classes().some(className => className.startsWith('focus:ring-'))).toBe(false)
