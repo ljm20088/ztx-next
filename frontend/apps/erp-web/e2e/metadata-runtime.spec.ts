@@ -153,6 +153,23 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   const detailLeftCue = page.getByTestId('detail-table-left-overflow-cue')
   expect(await detailOverflowHint.count()).toBe(hasDetailOverflow ? 1 : 0)
   if (testInfo.project.name === 'pad-portrait') expect(hasDetailOverflow).toBe(true)
+
+  // Given 明细表已完成首轮布局，When 视口跨越 1024px 导航断点附近尺寸。
+  // Then ResizeObserver 应按真实可用宽度同步更新溢出提示，不保留上一个视口的陈旧状态。
+  const originalViewport = page.viewportSize()
+  for (const width of [1024, 1025]) {
+    await page.setViewportSize({ width, height: originalViewport!.height })
+    const dimensions = await detailScroll.evaluate(element => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }))
+    const overflow = dimensions.scrollWidth > dimensions.clientWidth + 1
+    await expect(detailOverflowHint).toHaveCount(overflow ? 1 : 0)
+    await expect(detailRightCue).toHaveCount(overflow ? 1 : 0)
+  }
+  await page.setViewportSize(originalViewport!)
+  await expect(detailOverflowHint).toHaveCount(hasDetailOverflow ? 1 : 0)
+  await expect(detailRightCue).toHaveCount(hasDetailOverflow ? 1 : 0)
   if (hasDetailOverflow) {
     await expect(detailRightCue).toBeVisible()
     await expect(detailOverflowHint).toHaveText('可横向滚动查看全部字段')
