@@ -73,12 +73,12 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
   const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: 'Pad 验收单据' })
   const closeDocumentTab = tabs.getByLabel(/关闭 Pad 验收单据/)
   await tabs.getByRole('button', { name: /工作台/ }).click()
-  await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '关闭未保存的单据？' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
   // When 用户关闭有未保存修改的单据标签，Then 才显示保护 Dialog。
   await closeDocumentTab.click()
-  const dialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  const dialog = page.getByRole('dialog', { name: '关闭未保存的单据？' })
   await expect(dialog).toBeVisible()
 
   // Then Dialog 和两个操作按钮在 Pad 竖屏 / 横屏均位于视口内，按钮热区不小于 40px。
@@ -90,7 +90,7 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
     expect(bounds!.y).toBeGreaterThanOrEqual(0)
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width)
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height)
-    for (const label of ['继续编辑', '放弃修改']) {
+    for (const label of ['继续编辑', '放弃并关闭']) {
       const button = dialog.getByRole('button', { name: label })
       const buttonBounds = await button.boundingBox()
       expect(buttonBounds).not.toBeNull()
