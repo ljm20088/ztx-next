@@ -18,6 +18,8 @@ export interface RuntimeField {
   childFields?: RuntimeField[]
   calculation?: RuntimeCalculation
   precision?: number
+  min?: string
+  max?: string
   showStepper?: boolean
 }
 
@@ -108,6 +110,8 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     childFields: childFields?.map(child => normalizeField(child as Record<string, unknown>)),
     calculation: normalizeCalculation(value.calculation),
     precision: typeof value.precision === 'number' ? Math.max(0, Math.min(8, Math.trunc(value.precision))) : undefined,
+    min: value.min === undefined || value.min === null ? undefined : String(value.min),
+    max: value.max === undefined || value.max === null ? undefined : String(value.max),
     showStepper: value.showStepper === true,
   }
 }
