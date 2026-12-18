@@ -22,7 +22,7 @@ const model = defineModel<string>({ default: '' })
       :aria-label="ariaLabel"
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
-      class="ztx-radio-input focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface"
+      class="ztx-radio-input ztx-focus-ring"
       @change="model = value"
     >
     <span v-if="$slots.default" class="min-w-0"><slot /></span>
