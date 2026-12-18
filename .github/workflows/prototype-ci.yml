@@ -486,7 +486,10 @@ jobs:
             echo "- Commit: $GITHUB_SHA"
             echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "- Browser: Chromium"
-            echo "- Target viewports: Desktop Web、Pad 横屏（1180×820）、Pad 竖屏（768×1024）"\n            echo "- Pixel-diff baseline pages: workspace、report overview、tenant login、DocType designer、tenant management"\n            echo "- Pixel-diff viewport matrix: 5 pages × 3 viewports = 15 Playwright cases (mobile excluded)"\n            echo "- Purchase-order list/form/filter screenshots are evidence captures only; they are not pixel-diff baseline cases"
+            echo "- Target viewports: Desktop Web、Pad 横屏（1180×820）、Pad 竖屏（768×1024）"
+            echo "- Pixel-diff baseline pages: workspace、report overview、tenant login、DocType designer、tenant management"
+            echo "- Pixel-diff viewport matrix: 5 pages × 3 viewports = 15 Playwright cases (mobile excluded)"
+            echo "- Purchase-order list/form/filter screenshots are evidence captures only; they are not pixel-diff baseline cases"
             echo
             echo "## 本次截图"
             echo
