@@ -173,6 +173,12 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     await expect(detailLeftCue).toHaveCount(0)
   }
 
+  const detailDateInput = detailScroll.locator('tbody .ztx-date-input')
+  await expect(detailDateInput).toHaveValue('2026-12-05')
+  const detailDateInputBounds = await detailDateInput.boundingBox()
+  expect(detailDateInputBounds).not.toBeNull()
+  expect(detailDateInputBounds!.width).toBeGreaterThanOrEqual(176)
+
   const detailInputs = page.locator('tbody input')
   await detailInputs.nth(0).fill('物料')
   await page.getByRole('option', { name: '物料甲' }).click()
