@@ -27,3 +27,11 @@ defineEmits<{ click: [event: MouseEvent] }>()
     </button>
   </ZTooltip>
 </template>
+
+<style scoped>
+.ztx-icon-button :deep(svg) {
+  inline-size: var(--ztx-icon-size-md);
+  block-size: var(--ztx-icon-size-md);
+}
+</style>
+
