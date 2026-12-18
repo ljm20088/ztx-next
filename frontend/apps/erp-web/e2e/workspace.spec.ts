@@ -338,10 +338,12 @@ test('导航首次访问按视口自适应，用户手动偏好优先于响应�
       await expect(page.getByRole('button', { name: '展开导航栏' })).toBeVisible()
       await expect(page.locator('.inline-category-list')).toBeHidden()
       await expect(page.locator('.ztx-sidebar')).toHaveClass(/is-collapsed/)
+      await expect.poll(() => page.locator('.ztx-sidebar').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBe(64)
     } else {
       await expect(page.getByRole('button', { name: '折叠导航栏' })).toBeVisible()
       await expect(page.locator('.inline-category-list')).toBeVisible()
       await expect(page.locator('.ztx-sidebar')).not.toHaveClass(/is-collapsed/)
+      await expect.poll(() => page.locator('.ztx-sidebar').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBe(270)
     }
     await expect.poll(async () => page.evaluate(() => Math.abs(
       document.querySelector('.workspace-header .brand-lockup')!.getBoundingClientRect().width -
@@ -349,15 +351,21 @@ test('导航首次访问按视口自适应，用户手动偏好优先于响应�
     ))).toBeLessThan(1)
   }
 
-  // Then 无手动偏好时，1024px 及以下折叠，大于 1024px 展开，且不把自动状态写入 localStorage。
+  // Then 无手动偏好时，1024px 及以下折叠，大于 1024px 展开；侧栏实际宽度分别为 64px / 270px。
   await expectNavigationState(initialCollapsed)
   expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
 
-  // When 视口跨越 1024px 断点，Then 自动默认状态随视口变化。
-  const alternateWidth = initialCollapsed ? 1180 : 768
-  await page.setViewportSize({ width: alternateWidth, height: initialViewport!.height })
-  await expectNavigationState(alternateWidth <= 1024)
-  expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
+  // When 连续改变视口宽度，Then 768 / 820 / 900 / 1024px 均折叠，1025 / 1180 / 1440px 均展开。
+  for (const width of [768, 820, 900, 1024]) {
+    await page.setViewportSize({ width, height: initialViewport!.height })
+    await expectNavigationState(true)
+    expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
+  }
+  for (const width of [1025, 1180, 1440]) {
+    await page.setViewportSize({ width, height: initialViewport!.height })
+    await expectNavigationState(false)
+    expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
+  }
   await page.setViewportSize(initialViewport!)
   await expectNavigationState(initialCollapsed)
 
