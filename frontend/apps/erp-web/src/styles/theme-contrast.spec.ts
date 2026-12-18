@@ -343,11 +343,13 @@ describe('ZTX Design Tokens', () => {
     expect(appStyles).toContain('.ztx-focus-ring:focus-visible')
     expect(appStyles).toContain('outline: 2px solid var(--ztx-focus-ring)')
     expect(appStyles).toContain('.ztx-focus-ring[aria-invalid="true"]:focus-visible')
-    // LinkSelect 保留经确认的低强度输入框焦点反馈，不套用按钮 / 菜单的外扩 outline。
+    // 所有输入类控件共用柔和焦点反馈，不在单个组件内复制焦点阴影。
+    expect(appStyles).toContain('.ztx-control-focus:focus')
+    expect(appStyles).toContain('box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent)')
+    expect(appStyles).toContain('color-mix(in srgb, var(--ztx-danger) 18%, transparent)')
     expect(zLinkSelect).not.toContain('ztx-focus-ring')
-    expect(zLinkSelect).toContain('transition-[border-color,box-shadow]')
-    expect(zLinkSelect).toContain('box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent) !important')
-    expect(zLinkSelect).toContain('color-mix(in srgb, var(--ztx-danger) 18%, transparent)')
+    expect(zLinkSelect).toContain('ztx-control-focus')
+    expect(zLinkSelect).not.toContain('box-shadow:')
     for (const [name, source] of components) {
       expect(source, name + ' 必须使用共享焦点环').toContain('ztx-focus-ring')
       expect(source, name + ' 不得保留第二套 Tailwind 焦点 Ring').not.toContain('focus-visible:ring-2')
