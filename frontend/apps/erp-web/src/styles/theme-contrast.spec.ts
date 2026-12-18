@@ -10,6 +10,9 @@ const listView = readFileSync('src/runtime/document/views/ListView.vue', 'utf8')
 const filterBuilder = readFileSync('src/runtime/document/views/FilterBuilder.vue', 'utf8')
 const reportView = readFileSync('src/features/reports/ReportView.vue', 'utf8')
 const zInput = readFileSync('../../packages/ui/src/components/ZInput.vue', 'utf8')
+const zInputNumber = readFileSync('../../packages/ui/src/components/ZInputNumber.vue', 'utf8')
+const zIcon = readFileSync('../../packages/ui/src/components/ZIcon.vue', 'utf8')
+const zIconButtonSource = readFileSync('../../packages/ui/src/components/ZIconButton.vue', 'utf8')
 const zSelect = readFileSync('../../packages/ui/src/components/ZSelect.vue', 'utf8')
 const zCheckbox = readFileSync('../../packages/ui/src/components/ZCheckbox.vue', 'utf8')
 const zRadio = readFileSync('../../packages/ui/src/components/ZRadio.vue', 'utf8')
@@ -219,6 +222,23 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-font-size-compact']).toBeUndefined()
   })
 
+  // 场景：常用图标尺寸由少量 Token 档位管理，与图标按钮热区分离。
+  it('统一图标尺寸档位与常用图标按钮尺寸', () => {
+    // Given 图标档位和图标组件源码。
+    // When 检查 Token 和组件映射。
+    // Then 图标使用 12 / 14 / 16 / 18 / 20px 档位，旧的数字调用保持兼容。
+    expect(tokens['ztx-icon-size-xs']).toBe('12px')
+    expect(tokens['ztx-icon-size-sm']).toBe('14px')
+    expect(tokens['ztx-icon-size-md']).toBe('16px')
+    expect(tokens['ztx-icon-size-lg']).toBe('18px')
+    expect(tokens['ztx-icon-size-xl']).toBe('20px')
+    expect(zIcon).toContain('ZIconSize')
+    expect(zIcon).toContain('number | ZIconSize')
+    expect(zIcon).toContain('var(--ztx-icon-size-')
+    expect(zIconButtonSource).toContain(':deep(svg)')
+    expect(zIconButtonSource).toContain('var(--ztx-icon-size-md)')
+  })
+
   // 场景：控件与表格高度必须由统一尺寸 Token 管理。
   it('统一控件和表格的实际高度 Token', () => {
     // Given 小、中、大控件及表头、紧凑行高。
@@ -299,7 +319,7 @@ describe('ZTX Design Tokens', () => {
     // Given 所有包含 disabled 状态的基础交互组件源码。
     const sources = [
       zButton, zIconButton, zPopover, zDropdownMenu, zDropdownMenuItem,
-      zDataGrid, zDatePicker, zLinkSelect, zInput, zSelect, zCheckbox, zRadio,
+      zDataGrid, zDatePicker, zLinkSelect, zInput, zInputNumber, zSelect, zCheckbox, zRadio,
     ]
     // When 检查禁用态透明度与颜色 Token。
     // Then 禁用态透明度固定为 1，颜色由统一语义 Token 表达。
@@ -324,6 +344,7 @@ describe('ZTX Design Tokens', () => {
       ['ZButton', zButton],
       ['ZIconButton', zIconButton],
       ['ZInput', zInput],
+      ['ZInputNumber', zInputNumber],
       ['ZSelect', zSelect],
       ['ZCheckbox', zCheckbox],
       ['ZRadio', zRadio],
@@ -350,7 +371,7 @@ describe('ZTX Design Tokens', () => {
     expect(zLinkSelect).not.toContain('ztx-focus-ring')
     expect(zLinkSelect).toContain('ztx-control-focus')
     expect(zLinkSelect).not.toContain('box-shadow:')
-    const inputControls = new Set(['ZInput', 'ZSelect', 'ZLinkSelect', 'ZDatePicker'])
+    const inputControls = new Set(['ZInput', 'ZInputNumber', 'ZSelect', 'ZLinkSelect', 'ZDatePicker'])
     for (const [name, source] of components) {
       const sharedFocusClass = inputControls.has(name) ? 'ztx-control-focus' : 'ztx-focus-ring'
       expect(source, name + ' 必须使用对应的共享焦点规范').toContain(sharedFocusClass)
