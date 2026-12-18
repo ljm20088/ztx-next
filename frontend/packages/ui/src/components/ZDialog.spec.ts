@@ -34,6 +34,35 @@ describe('ZDialog', () => {
     expect(wrapper.get('[role="dialog"]').attributes('data-ztx-overlay')).toBeDefined()
     expect(wrapper.get('.dialog-overlay-stub').attributes('data-ztx-overlay')).toBeDefined()
     expect(wrapper.get('[role="dialog"]').classes()).toContain('shadow-ztx-dialog')
+    expect(wrapper.get('.ztx-dialog-body').exists()).toBe(true)
+    expect(wrapper.get('header').classes()).toContain('border-b')
+    expect(wrapper.get('footer').classes()).toContain('border-t')
+    expect(wrapper.get('h2').classes()).toContain('text-[18px]')
+    expect(wrapper.get('p').classes()).toContain('text-ztx-body')
+  })
+
+  // 场景：只有页脚操作的确认框不应渲染空白正文区。
+  it('在无正文内容时隐藏空白内容区并保留清晰的操作分隔', () => {
+    const wrapper = mount(ZDialog, {
+      props: { open: true, title: '关闭未保存的单据？', description: '这张单据有尚未保存的修改。关闭后，这些修改将丢失。', size: 'sm' },
+      slots: { footer: '<button>继续编辑</button><button>放弃并关闭</button>' },
+      global: {
+        stubs: {
+          DialogRoot: { template: '<div><slot /></div>' },
+          DialogPortal: { template: '<div><slot /></div>' },
+          DialogOverlay: { template: '<div />' },
+          DialogContent: { template: '<section role="dialog" v-bind="$attrs"><slot /></section>' },
+          DialogTitle: { template: '<h2><slot /></h2>' },
+          DialogDescription: { template: '<p><slot /></p>' },
+          DialogClose: { template: '<div><slot /></div>' },
+        },
+      },
+    })
+
+    expect(wrapper.find('.ztx-dialog-body').exists()).toBe(false)
+    expect(wrapper.get('header').classes()).not.toContain('border-b')
+    expect(wrapper.get('footer').classes()).toContain('border-t')
+    expect(wrapper.get('footer').text()).toContain('放弃并关闭')
   })
 
   // 场景：不可关闭的流程对话框不应显示关闭按钮。
