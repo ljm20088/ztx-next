@@ -33,6 +33,17 @@ describe('ZCheckbox', () => {
     expect(input.attributes('checked')).toBeUndefined()
   })
 
+  // 场景：密集数据表格中的复选框不应强制撑高数据行。
+  it('支持紧凑展示且默认保留普通控件高度', () => {
+    // Given 默认复选框与表格紧凑复选框。
+    const regular = mount(ZCheckbox)
+    const compact = mount(ZCheckbox, { props: { compact: true } })
+
+    // Then 默认保留表单热区；紧凑模式不额外增加最小高度。
+    expect(regular.get('label').classes()).toContain('min-h-ztx-control-sm')
+    expect(compact.get('label').classes()).not.toContain('min-h-ztx-control-sm')
+  })
+
   // 场景：禁用复选框不可操作，错误状态应暴露给辅助技术。
   it('呈现禁用和错误状态', () => {
     // Given 一个禁用且校验失败的复选框。
