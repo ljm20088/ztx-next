@@ -54,7 +54,7 @@ describe('ZButton', () => {
   // 场景：键盘聚焦和按下状态应使用统一的主题反馈。
   it('提供清晰的键盘焦点和按下反馈样式', () => {
     const wrapper = mount(ZButton)
-    expect(wrapper.classes()).toContain('focus-visible:ring-2')
+    expect(wrapper.classes()).toContain('ztx-focus-ring')
     expect(wrapper.classes()).toContain('active:translate-y-px')
   })
 })
