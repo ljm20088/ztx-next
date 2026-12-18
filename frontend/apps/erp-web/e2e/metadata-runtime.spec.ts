@@ -182,6 +182,15 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await detailInputs.nth(3).fill('12.5')
   await page.locator('tbody').getByLabel('要求到货日期', { exact: true }).fill('2026-12-05')
 
+  // Given FormView 明细表已填写真实物料、数量、单位、单价与日期。
+  // When 在桌面、Pad 横屏和 Pad 竖屏保存当前明细滚动位置的页面画面。
+  // Then 视觉证据可人工检查右侧提示、渐变、固定操作列和表单布局，不只依赖 DOM 断言。
+  await page.getByTestId('detail-table-scroll').evaluate(element => { element.scrollLeft = 0 })
+  await page.screenshot({
+    path: `artifacts/frontend-visual-captures/purchase-order-form-${testInfo.project.name}-detail-overflow.png`,
+    fullPage: true,
+  })
+
   // Given FormView 主表日期字段已填写，When 打开真实日期日历，Then 日历浮层完整位于当前视口内且高于表单内容。
   await page.getByRole('button', { name: '打开采购日期日历', exact: true }).click()
   const formDateCalendar = page.locator('[data-ztx-date-calendar]')
