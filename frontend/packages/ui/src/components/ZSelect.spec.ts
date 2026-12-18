@@ -21,8 +21,8 @@ describe('ZSelect', () => {
     // Then 当前选项可见，且使用统一的边框、焦点和按下状态。
     expect(trigger.text()).toContain('供应商')
     expect(trigger.classes()).toContain('border-ztx-border-strong')
-    expect(trigger.classes()).toContain('focus:border-ztx-primary')
-    expect(trigger.classes()).toContain('ztx-focus-ring')
+    expect(trigger.classes()).toContain('ztx-control-focus')
+    expect(trigger.classes()).not.toContain('ztx-focus-ring')
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
     wrapper.unmount()
   })
