@@ -180,7 +180,6 @@ watch(
               :model-value="String(node.value ?? '')"
               class="min-w-0 w-full"
               aria-label="筛选日期"
-              placeholder="YYYY-MM-DD"
               @update:modelValue="updateValue(index, $event)"
             >
               <template #shortcuts>
