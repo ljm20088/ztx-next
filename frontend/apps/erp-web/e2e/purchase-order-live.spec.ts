@@ -5,7 +5,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 const api = 'http://127.0.0.1:8080'
 
 async function expectSoftDatePickerFocus(page: Page, input: Locator) {
-  // Given 用户使用键盘进入日期输入框，When 日期控件获得焦点，Then 使用柔和主题边框 / 阴影而非粗外扩 outline。
+  // Given 用户使用键盘进入日期输入框，When 日期控件获得焦点，Then 使用共享柔和焦点样式而非粗外扩 outline。
+  await expect(input).toHaveClass(/ztx-control-focus/)
   const previousTargetFocused = await input.evaluate(element => {
     const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
     const tabbable = [...document.querySelectorAll<HTMLElement>(selector)]
