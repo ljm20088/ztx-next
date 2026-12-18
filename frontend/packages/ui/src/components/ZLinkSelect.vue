@@ -142,8 +142,8 @@ function onKeydown(event: KeyboardEvent) {
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
       :placeholder="placeholder"
-      class="ztx-link-select-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text outline-none transition-[border-color,box-shadow] focus:border-ztx-primary focus:ring-2 focus:ring-ztx-primary/15 focus:outline-none focus-visible:outline-none disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-      :class="invalid ? 'border-ztx-danger focus:border-ztx-danger focus:ring-ztx-danger/15' : 'border-ztx-border-strong'"
+      class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+      :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
       @input="onInput"
       @focus="onFocus"
       @blur="open = false"
@@ -189,19 +189,3 @@ function onKeydown(event: KeyboardEvent) {
     </Teleport>
   </div>
 </template>
-
-<style scoped>
-.ztx-link-select-input:focus:not([aria-invalid="true"]),
-.ztx-link-select-input:focus-visible:not([aria-invalid="true"]) {
-  outline: none !important;
-  border-color: var(--ztx-primary) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent) !important;
-}
-
-.ztx-link-select-input[aria-invalid="true"]:focus,
-.ztx-link-select-input[aria-invalid="true"]:focus-visible {
-  outline: none !important;
-  border-color: var(--ztx-danger) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent) !important;
-}
-</style>
