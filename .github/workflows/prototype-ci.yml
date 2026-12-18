@@ -454,7 +454,7 @@ jobs:
           test -n "$css_file"
           test -s apps/erp-web/dist/fonts/InterVariable.woff2
           test -s apps/erp-web/dist/fonts/OFL.txt
-          for selector in '.h-ztx-table-header' '.px-ztx-grid-cell-x' '.py-ztx-grid-cell-y' '.sr-only' '.table-fixed' '.truncate'; do
+          for selector in '.h-ztx-table-header' '.px-ztx-grid-cell-x' '.py-ztx-grid-cell-y' '.ztx-control-focus:focus' '.table-fixed' '.truncate'; do
             if ! grep -Fq "$selector" "$css_file"; then
               echo "生产 CSS 缺少 UI 组件类：$selector"
               exit 1
