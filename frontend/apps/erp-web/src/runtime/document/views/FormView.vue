@@ -569,14 +569,14 @@ onActivated(() => { void load() })
                 <thead class="bg-ztx-surface-soft text-ztx-caption text-ztx-muted">
                   <tr class="border-b border-ztx-border">
                     <th class="sticky left-0 z-20 w-10 bg-ztx-surface-soft px-2 py-2">#</th>
-                    <th v-for="child in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-2">{{ child.label || child.name }}</th>
+                    <th v-for="child in field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-2']">{{ child.label || child.name }}</th>
                     <th class="sticky right-0 z-20 w-16 min-w-16 bg-ztx-surface-soft px-2 py-2" />
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="(row, rowIndex) in detailRows(field)" :key="String(row.id ?? rowIndex)" class="border-b border-ztx-border last:border-0">
                     <td class="sticky left-0 z-10 bg-ztx-surface px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
-                    <td v-for="(child, childIndex) in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-1.5 align-top">
+                    <td v-for="(child, childIndex) in field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-1.5 align-top']">
                       <ZLinkSelect v-if="child.type === 'link' && child.target" :required="child.required"
                         :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child))"
@@ -665,7 +665,7 @@ onActivated(() => { void load() })
                 v-if="detailTableScrollStates[field.name]?.canScrollRight"
                 data-testid="detail-table-right-overflow-cue"
                 aria-hidden="true"
-                class="pointer-events-none absolute inset-y-0 right-16 z-10 w-8 bg-gradient-to-l from-ztx-surface to-transparent"
+                class="pointer-events-none absolute inset-y-0 right-16 z-10 w-4 bg-gradient-to-l from-ztx-surface to-transparent"
               />
             </div>
             <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
