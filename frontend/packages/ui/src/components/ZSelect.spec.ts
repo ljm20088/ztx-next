@@ -22,7 +22,7 @@ describe('ZSelect', () => {
     expect(trigger.text()).toContain('供应商')
     expect(trigger.classes()).toContain('border-ztx-border-strong')
     expect(trigger.classes()).toContain('focus:border-ztx-primary')
-    expect(trigger.classes()).toContain('focus-visible:outline-none')
+    expect(trigger.classes()).toContain('ztx-focus-ring')
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
     wrapper.unmount()
   })
