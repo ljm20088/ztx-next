@@ -320,7 +320,7 @@ test('Pad 触控下可点击展开三级菜单', async ({ page }, testInfo) => {
 })
 
 
-test('导航首次访问按视口自适应，用户手动偏好优先于响应式默认值', async ({ page }) => {
+test('导航首次访问按视口自适应，用户手动偏好优先于响应式默认值', async ({ page }, testInfo) => {
   // Given 用户首次访问工作区，先清除旧版本保存的手动偏好。
   await page.addInitScript(() => {
     // Given Playwright 用同一页面执行 reload，When 页面重新初始化，Then 仅首次清理旧偏好，不能删除刚验证的用户选择。
@@ -354,6 +354,12 @@ test('导航首次访问按视口自适应，用户手动偏好优先于响应�
   // Then 无手动偏好时，1024px 及以下折叠，大于 1024px 展开；侧栏实际宽度分别为 64px / 270px。
   await expectNavigationState(initialCollapsed)
   expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
+
+  // Then 截取首次访问时的默认导航状态，确保 Pad 竖屏截图展示自动折叠，而不是后续测试中的手动展开状态。
+  await page.screenshot({
+    path: `artifacts/frontend-visual-captures/workspace-nav-default-${testInfo.project.name}.png`,
+    fullPage: true,
+  })
 
   // When 连续改变视口宽度，Then 768 / 820 / 900 / 1024px 均折叠，1025 / 1180 / 1440px 均展开。
   for (const width of [768, 820, 900, 1024]) {
