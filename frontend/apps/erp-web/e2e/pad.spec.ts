@@ -156,5 +156,5 @@ test('Pad 工作台 KPI、趋势、待办与最近记录按可用宽度清晰呈
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 
   // Then 截图应从页面首屏开始，不把测试用的焦点环或横向滚动位置误当作设计状态。
-  await page.screenshot({ path: `artifacts/frontend-visual-captures/workspace-${testInfo.project.name}.png`, fullPage: true })
+  await page.screenshot({ path: `artifacts/frontend-visual-captures/workspace-${testInfo.project.name}-expanded-navigation-table-scroll.png`, fullPage: true })
 })
