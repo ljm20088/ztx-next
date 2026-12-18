@@ -306,7 +306,7 @@ watch(open, value => {
           :aria-invalid="effectiveInvalid || undefined"
           :disabled="disabled"
           :data-ztx-date-input="true"
-          class="ztx-date-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+          class="ztx-date-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text transition-[border-color] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
           :class="[effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong', clearable && draft ? 'pe-24' : 'pe-12']"
           @input="handleInput"
           @change="validateDraft"
@@ -438,21 +438,5 @@ watch(open, value => {
   .ztx-date-action {
     min-height: 40px;
   }
-}
-
-.ztx-date-input:focus,
-.ztx-date-input:focus-visible {
-  outline: none;
-  border-color: var(--ztx-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
-}
-
-.ztx-date-input[aria-invalid="true"] {
-  border-color: var(--ztx-danger);
-}
-
-.ztx-date-input[aria-invalid="true"]:focus,
-.ztx-date-input[aria-invalid="true"]:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
 }
 </style>
