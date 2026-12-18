@@ -331,6 +331,7 @@ describe('ZTX Design Tokens', () => {
       ['ZLinkSelect', zLinkSelect],
       ['ZPopover', zPopover],
       ['ZDropdownMenu', zDropdownMenu],
+      ['ZDropdownMenuItem', zDropdownMenuItem],
       ['ZDialog', zDialog],
       ['ZToast', zToast],
       ['ZDataGrid', zDataGrid],

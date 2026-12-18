@@ -72,7 +72,10 @@ describe('ZDataGrid', () => {
         columns: [{ accessorKey: 'name', header: '企业名称', enableSorting: true }],
       },
     })
-    // When 按名称排序并选择当前行
+    // When 按名称排序并检查表头 / 行选择框的键盘焦点，再选择当前行
+    const selectionInputs = wrapper.findAll('input.ztx-checkbox-input')
+    expect(selectionInputs).toHaveLength(2)
+    for (const input of selectionInputs) expect(input.classes()).toContain('ztx-focus-ring')
     await wrapper.find('thead button').trigger('click')
     expect(wrapper.find('th[data-column-id="name"]').attributes('aria-sort')).toBe('ascending')
     await wrapper.find('tbody input[type="checkbox"]').setValue(true)
@@ -158,6 +161,7 @@ describe('ZDataGrid', () => {
 
     // When DataGrid 渲染该字段。
     const cell = wrapper.get('td[data-column-id="description"] [tabindex="0"]')
+    expect(cell.classes()).toContain('ztx-focus-ring')
 
     // Then 单元格保留截断样式、键盘可聚焦且不再依赖原生 title 提示。
     expect(cell.classes()).toContain('truncate')

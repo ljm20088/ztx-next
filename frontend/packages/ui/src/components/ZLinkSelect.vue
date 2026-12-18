@@ -175,7 +175,7 @@ function onKeydown(event: KeyboardEvent) {
         :id="listId + '-' + index"
         :key="option.id"
         type="button"
-        class="flex w-full flex-col rounded-ztx-sm px-3 py-2 text-left transition-colors hover:bg-ztx-surface-warm focus-visible:bg-ztx-surface-warm focus-visible:outline-none active:bg-ztx-accent-soft disabled:text-ztx-disabled-icon disabled:opacity-100"
+        class="flex w-full flex-col rounded-ztx-sm px-3 py-2 text-left transition-colors hover:bg-ztx-surface-warm focus-visible:bg-ztx-surface-warm active:bg-ztx-accent-soft ztx-focus-ring disabled:text-ztx-disabled-icon disabled:opacity-100"
         :class="{ 'bg-ztx-surface-warm': index === activeIndex }"
         role="option"
         :aria-selected="index === activeIndex"

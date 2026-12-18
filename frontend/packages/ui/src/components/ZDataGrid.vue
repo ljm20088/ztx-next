@@ -231,7 +231,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 :checked="table.getIsAllPageRowsSelected()"
                 :aria-checked="table.getIsSomePageRowsSelected() ? 'mixed' : table.getIsAllPageRowsSelected()"
                 :indeterminate="table.getIsSomePageRowsSelected()"
-                class="ztx-checkbox-input"
+                class="ztx-checkbox-input ztx-focus-ring"
                 @change="togglePage"
               >
             </th>
@@ -294,7 +294,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 type="checkbox"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
                 :checked="row.getIsSelected()"
-                class="ztx-checkbox-input"
+                class="ztx-checkbox-input ztx-focus-ring"
                 @change="toggleRow(row.id, $event)"
               >
             </td>
@@ -306,7 +306,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
               <ZTooltip v-if="longTextTitle(cell.getValue())" :text="longTextTitle(cell.getValue())!">
-                <div tabindex="0" class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
+                <div tabindex="0" class="min-w-0 truncate ztx-focus-ring" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
                   <FlexRender
                     v-if="cell.column.columnDef.cell"
                     :render="cell.column.columnDef.cell"
