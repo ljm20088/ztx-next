@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
 import { mount } from '@vue/test-utils'
-import { ZDataGrid } from '@ztx/ui'
+import { ZDataGrid, ZPagination } from '@ztx/ui'
 
 describe('ZDataGrid', () => {
   // 场景：列表页面可按查询结果提供不同的空状态，而不是固定显示暂无数据。
@@ -82,6 +82,32 @@ describe('ZDataGrid', () => {
     // Then 下一页显示Zeta
     expect(wrapper.find('tbody').text()).toContain('Zeta')
   })
+  // 场景：每页条数改变后，本地 TanStack 分页重回第一页且显示新的记录窗口。
+  it('通过共享分页器调整每页条数并重置到第一页', async () => {
+    // Given 本地表格共有三条记录，每页显示一条。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        pageSize: 1,
+        data: [{ name: 'Alpha' }, { name: 'Beta' }, { name: 'Gamma' }],
+        columns: [{ accessorKey: 'name', header: '名称' }],
+      },
+    })
+    const pagination = wrapper.findComponent(ZPagination)
+
+    // When 用户切换到第二页并选择每页显示两条。
+    pagination.vm.$emit('update:page', 2)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('tbody').text()).toContain('Beta')
+    pagination.vm.$emit('update:pageSize', 2)
+    await wrapper.vm.$nextTick()
+
+    // Then DataGrid 自己重置到第一页，并显示前两条数据。
+    expect(wrapper.find('tbody').text()).toContain('Alpha')
+    expect(wrapper.find('tbody').text()).toContain('Beta')
+    expect(wrapper.find('tbody').text()).not.toContain('Gamma')
+    expect(wrapper.text()).toContain('第 1 / 2 页')
+  })
+
   // 场景：服务端排序模式只发出排序意图，不在当前页本地重排数据。
   it('服务端排序模式将表头排序交给父级处理', async () => {
     // Given 数据表格启用手动排序
