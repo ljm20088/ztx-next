@@ -9,9 +9,16 @@ const open = defineModel<boolean>('open', { default: false })
 </script>
 
 <template>
-  <DropdownMenuRoot v-model:open="open">
+  <DropdownMenuRoot v-model:open="open" :modal="false">
     <DropdownMenuTrigger as-child>
-      <button type="button" :aria-label="label" aria-haspopup="menu" :aria-expanded="open" :disabled="disabled" :title="label" class="inline-grid h-[30px] w-[30px] place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:opacity-40">
+      <button
+        type="button"
+        :aria-label="label"
+        aria-haspopup="menu"
+        :aria-expanded="open"
+        :disabled="disabled"
+        class="inline-grid h-ztx-icon-button w-ztx-icon-button place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary-strong ztx-focus-ring active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:text-ztx-disabled-icon disabled:opacity-100"
+      >
         <slot name="trigger" />
       </button>
     </DropdownMenuTrigger>
@@ -19,7 +26,8 @@ const open = defineModel<boolean>('open', { default: false })
       <DropdownMenuContent
         :align="align"
         :side-offset="sideOffset"
-        class="z-[var(--ztx-layer-popover)] min-w-40 rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        data-ztx-overlay
+        class="z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] max-w-[calc(100vw-1rem)] min-w-40 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <slot />
       </DropdownMenuContent>

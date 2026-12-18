@@ -18,6 +18,33 @@ test('平台管理员可以登录独立平台工作区', async ({ page }) => {
   // When 管理员从系统入口访问并输入账号密码
   await page.goto('/platform/login')
   await expect(page).toHaveURL(/platform\/login/)
+  // Given 密码字段默认隐藏，When 用户切换显隐，Then 输入值与布局保持不变且按钮名称同步更新。
+  const passwordInput = page.getByLabel('密码', { exact: true })
+  await expect(passwordInput).toHaveAttribute('type', 'password')
+  const passwordBounds = await passwordInput.boundingBox()
+  await page.getByRole('button', { name: '显示密码' }).click()
+  await expect(passwordInput).toHaveAttribute('type', 'text')
+  await expect(page.getByRole('button', { name: '隐藏密码' })).toBeVisible()
+  const visiblePasswordBounds = await passwordInput.boundingBox()
+  expect(visiblePasswordBounds).not.toBeNull()
+  expect(passwordBounds).not.toBeNull()
+  expect(visiblePasswordBounds!.x).toBe(passwordBounds!.x)
+  expect(visiblePasswordBounds!.y).toBe(passwordBounds!.y)
+  expect(visiblePasswordBounds!.width).toBe(passwordBounds!.width)
+  expect(visiblePasswordBounds!.height).toBe(passwordBounds!.height)
+  await page.getByRole('button', { name: '隐藏密码' }).click()
+  await expect(passwordInput).toHaveAttribute('type', 'password')
+  // Given 用户系统启用了减少动态效果，When 登录页渲染，Then 交互过渡被压缩且控件尺寸不发生变化。
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const submitButton = page.getByRole('button', { name: '安全登录' })
+  const submitBefore = await submitButton.boundingBox()
+  const reducedMotionDuration = await submitButton.evaluate(element => getComputedStyle(element).transitionDuration)
+  expect(Number.parseFloat(reducedMotionDuration)).toBeLessThanOrEqual(0.00001)
+  const submitAfter = await submitButton.boundingBox()
+  expect(submitBefore).not.toBeNull()
+  expect(submitAfter).not.toBeNull()
+  expect(submitAfter!.width).toBe(submitBefore!.width)
+  expect(submitAfter!.height).toBe(submitBefore!.height)
   // 平台登录页使用纵向标签布局，标签位于输入框上方。
   const usernameLabel = await page.getByText('用户名', { exact: true }).boundingBox()
   const usernameInput = await page.getByLabel('用户名').boundingBox()
@@ -25,7 +52,7 @@ test('平台管理员可以登录独立平台工作区', async ({ page }) => {
   expect(usernameInput).not.toBeNull()
   expect(usernameLabel!.y + usernameLabel!.height).toBeLessThanOrEqual(usernameInput!.y + 1)
   await page.getByLabel('用户名').fill('platform.admin')
-  await page.getByLabel('密码', { exact: true }).fill('ZtxAdmin123')
+  await passwordInput.fill('ZtxAdmin123')
   await page.getByRole('button', { name: '安全登录' }).click()
 
   // Then 登录后进入平台概览
@@ -191,4 +218,44 @@ test('企业用户会话不能用于访问平台管理工作区', async ({ page 
 
   // Then：企业会话不能替代平台身份，必须进入平台登录入口
   await expect(page).toHaveURL(/\/platform\/login(?:\?|$)/)
+})
+
+
+test('运维管理等待 Worker API 返回后才显示真实实例数量', async ({ page }) => {
+  // Given 平台服务健康检查可用，但 Worker 状态请求尚未返回。
+  await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', username: 'platform.admin', mfaEnabled: false }),
+  }))
+  await page.route('**/health/live', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'UP', service: 'ztx-server', version: 'test', startedAt: '2026-12-15T00:00:00Z' }),
+  }))
+  await page.route('**/health/ready', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'READY', components: { database: 'UP' } }),
+  }))
+  let releaseStatus!: () => void
+  const statusGate = new Promise<void>(resolve => { releaseStatus = resolve })
+  await page.route('**/api/v1/platform/operations/status', async route => {
+    await statusGate
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ workers: [] }) })
+  })
+
+  // When 运维页面首次加载且 Worker 状态仍在请求中。
+  await page.goto('/platform/operations')
+
+  // Then 不得把尚未返回的空数组误报为零个 Worker。
+  await expect(page.getByText('读取中…').first()).toBeVisible()
+  await expect(page.getByText('0 个运行中')).toHaveCount(0)
+
+  // When API 明确返回空 Worker 列表。
+  releaseStatus()
+
+  // Then 才显示真实的零实例与空状态说明。
+  await expect(page.getByText('0 个运行中')).toBeVisible()
+  await expect(page.getByText('最近 24 小时未发现 Worker 实例。')).toBeVisible()
 })

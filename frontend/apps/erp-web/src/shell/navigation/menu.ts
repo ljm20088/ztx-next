@@ -1,16 +1,16 @@
 import type { Component } from 'vue'
 import {
-  BarChart3,
-  Boxes,
-  Calculator,
-  ClipboardCheck,
-  Factory,
-  Handshake,
-  House,
-  Settings,
-  ShoppingCart,
-  ShieldCheck,
-} from 'lucide-vue-next'
+  ZBarChart3 as BarChart3,
+  ZBoxes as Boxes,
+  ZCalculator as Calculator,
+  ZClipboardCheck as ClipboardCheck,
+  ZFactory as Factory,
+  ZHandshake as Handshake,
+  ZHouse as House,
+  ZSettings as Settings,
+  ZShoppingCart as ShoppingCart,
+  ZShieldCheck as ShieldCheck,
+} from '@ztx/ui'
 
 export interface MenuFeature { id:string; label:string; path:string; description:string }
 export interface MenuCategory { id:string; label:string; features:MenuFeature[] }

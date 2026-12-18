@@ -1,5 +1,9 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
-import { computed, ref, watch, type CSSProperties } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
+import ZTooltip from './ZTooltip.vue'
+import ZPagination from './ZPagination.vue'
+import ZInput from './ZInput.vue'
+import ZCheckbox from './ZCheckbox.vue'
 import {
   FlexRender,
   functionalUpdate,
@@ -36,6 +40,21 @@ const props = withDefaults(defineProps<{
   sorting: undefined,
   manualSorting: false,
 })
+
+type ZtxColumnMeta = { align?: 'left' | 'center' | 'right'; tabularNums?: boolean }
+function columnMeta(meta: unknown): ZtxColumnMeta {
+  return (meta ?? {}) as ZtxColumnMeta
+}
+function columnAlignmentClass(meta: unknown) {
+  const align = columnMeta(meta).align
+  return align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
+}
+function isTabularNumbers(meta: unknown) {
+  return columnMeta(meta).tabularNums === true
+}
+function longTextTitle(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 40 ? value : undefined
+}
 
 const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'sort-change': [sorting: SortingState] }>()
 const localSorting = ref<SortingState>([])
@@ -88,9 +107,48 @@ const table = useVueTable({
 
 const filteredCount = computed(() => table.getFilteredRowModel().rows.length)
 const selectedCount = computed(() => table.getSelectedRowModel().rows.length)
+const scrollRegion = ref<HTMLElement | null>(null)
+const hasHorizontalOverflow = ref(false)
+const canScrollRight = ref(false)
+const scrollHint = computed(() => canScrollRight.value ? '可横向滚动查看全部字段' : '已到最右侧，可向左滚动查看')
+
+function updateScrollState() {
+  const element = scrollRegion.value
+  if (!element) return
+  hasHorizontalOverflow.value = element.scrollWidth > element.clientWidth + 1
+  canScrollRight.value = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
+}
+
+// Given 列表异步加载数据或动态更新列定义，When 表格完成重新渲染，Then 重新计算横向溢出提示。
+watch(() => [props.data, props.columns] as const, () => {
+  void nextTick(updateScrollState)
+}, { flush: 'post' })
+
+let resizeObserver: ResizeObserver | undefined
+function handleWindowResize() {
+  void nextTick(updateScrollState)
+}
+onMounted(() => {
+  window.addEventListener('resize', handleWindowResize, { passive: true })
+  void nextTick(() => {
+    updateScrollState()
+    const element = scrollRegion.value
+    if (element && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateScrollState)
+      resizeObserver.observe(element)
+      const tableElement = element.querySelector('table')
+      if (tableElement) resizeObserver.observe(tableElement)
+    }
+  })
+})
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', handleWindowResize)
+})
 
 watch(() => props.storageKey, () => { columnSizing.value = readColumnSizing() })
 watch(columnSizing, value => {
+  void nextTick(updateScrollState)
   if (!props.storageKey) return
   try { localStorage.setItem(props.storageKey, JSON.stringify(value)) } catch { /* 浏览器存储不可用时不影响表格操作 */ }
 }, { deep: true })
@@ -98,13 +156,31 @@ watch(() => props.data, () => {
   rowSelection.value = {}
   emit('selection-change', 0)
   emit('selection-rows', [])
+  void nextTick(updateScrollState)
 })
 
-function toggleRow(rowId: string, event: Event) {
-  table.getRow(rowId)?.toggleSelected((event.target as HTMLInputElement).checked)
+function resizeColumn(columnId: string, nextSize: number, minSize: number, maxSize: number) {
+  const size = Math.min(maxSize, Math.max(minSize, nextSize))
+  table.setColumnSizing(current => ({ ...current, [columnId]: size }))
 }
-function togglePage(event: Event) {
-  table.toggleAllPageRowsSelected((event.target as HTMLInputElement).checked)
+
+function changePage(page: number) {
+  if (Number.isInteger(page) && page >= 1 && page <= Math.max(table.getPageCount(), 1)) {
+    table.setPageIndex(page - 1)
+  }
+}
+
+function changePageSize(pageSize: number) {
+  if (!Number.isInteger(pageSize) || pageSize <= 0) return
+  table.setPageSize(pageSize)
+  table.setPageIndex(0)
+}
+
+function toggleRow(rowId: string, checked: boolean) {
+  table.getRow(rowId)?.toggleSelected(checked)
+}
+function togglePage(checked: boolean) {
+  table.toggleAllPageRowsSelected(checked)
 }
 function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefined {
   const index = props.pinnedColumns.indexOf(columnId)
@@ -123,58 +199,76 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 <template>
   <section class="flex min-h-0 min-w-0 flex-col gap-3 text-ztx-body text-ztx-text">
     <div v-if="searchable || showSummary" class="flex flex-wrap items-center justify-between gap-2">
-      <label v-if="searchable" class="flex min-w-48 items-center gap-2 rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 py-1.5 text-ztx-muted focus-within:border-ztx-primary">
-        <span class="sr-only">搜索列表</span>
-        <input
-          :value="globalFilter"
+      <div v-if="searchable" class="min-w-48 flex-1">
+        <ZInput
+          :model-value="globalFilter"
           :placeholder="searchPlaceholder"
-          class="w-full min-w-0 bg-transparent text-ztx-text outline-none placeholder:text-ztx-muted"
-          @input="table.setGlobalFilter(($event.target as HTMLInputElement).value)"
-        >
-      </label>
+          aria-label="搜索列表"
+          @update:model-value="table.setGlobalFilter"
+        />
+      </div>
       <div v-if="showSummary" class="ml-auto flex items-center gap-3 text-ztx-caption text-ztx-muted" aria-live="polite">
         <span>共 {{ filteredCount }} 条</span>
         <span>已选 {{ selectedCount }} 条</span>
       </div>
     </div>
 
-    <div class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface">
+    <div
+      ref="scrollRegion"
+      role="region"
+      aria-label="数据表格，可横向滚动查看全部字段"
+      data-testid="data-grid-scroll-region"
+      tabindex="0"
+      class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring"
+      @scroll.passive="updateScrollState"
+    >
       <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36) + 'px)' }">
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th class="sticky left-0 z-30 w-9 bg-ztx-surface-soft px-3">
-              <input
-                type="checkbox"
+            <th class="sticky left-0 z-30 w-9 border-r border-ztx-border bg-ztx-surface-soft px-3">
+              <ZCheckbox
+                compact
+                :model-value="table.getIsAllPageRowsSelected()"
+                :indeterminate="table.getIsSomePageRowsSelected()"
                 aria-label="选择当前页全部行"
-                :checked="table.getIsAllPageRowsSelected()"
-                :aria-checked="table.getIsSomePageRowsSelected() ? 'mixed' : table.getIsAllPageRowsSelected()"
-                @change="togglePage"
-              >
+                @update:model-value="togglePage"
+              />
             </th>
             <th
               v-for="header in headerGroup.headers"
               :key="header.id"
               :data-column-id="header.column.id"
-              class="relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y"
+              :class="['relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y', columnAlignmentClass(header.column.columnDef.meta)]"
+              :aria-sort="header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : 'none'"
               :style="{ width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
             >
-              <div class="relative flex min-w-0 items-center pr-2">
+              <div class="relative flex min-w-0 items-center pr-2" :class="{ 'justify-end': columnMeta(header.column.columnDef.meta).align === 'right', 'justify-center': columnMeta(header.column.columnDef.meta).align === 'center' }">
                 <button
                   v-if="header.column.getCanSort()"
                   type="button"
-                  class="inline-flex items-center gap-1 hover:text-ztx-primary"
+                  class="inline-flex min-h-7 items-center gap-1 rounded-ztx-sm px-1 text-inherit transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring"
                   @click="header.column.toggleSorting()"
                 >
                   <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
-                  <span aria-hidden="true">{{ header.column.getIsSorted() === 'asc' ? '↑' : header.column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
+                  <span
+                    aria-hidden="true"
+                    :class="header.column.getIsSorted() ? 'font-bold text-ztx-primary' : 'text-ztx-muted'"
+                  >{{ header.column.getIsSorted() === 'asc' ? '↑' : header.column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
                 </button>
                 <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
                 <span
                   v-if="header.column.getCanResize()"
-                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-2 cursor-col-resize touch-none select-none"
+                  class="column-resize-handle absolute -right-2 top-[-10px] z-30 h-[calc(100%+20px)] w-3 cursor-col-resize touch-none select-none after:absolute after:right-1 after:top-0 after:h-full after:w-px after:bg-ztx-border-hover after:opacity-0 after:content-[''] hover:after:opacity-100 active:after:bg-ztx-primary ztx-focus-ring"
                   role="separator"
                   aria-orientation="vertical"
-                  :aria-label="'调整' + String(header.column.columnDef.header) + '列宽'"
+                  :aria-label="'调整' + (typeof header.column.columnDef.header === 'string' ? header.column.columnDef.header : header.column.id) + '列宽'"
+                  :aria-valuenow="header.column.getSize()"
+                  :aria-valuemin="header.column.columnDef.minSize ?? 80"
+                  :aria-valuemax="header.column.columnDef.maxSize ?? 600"
+                  :aria-valuetext="header.column.getSize() + 'px'"
+                  tabindex="0"
+                  @keydown.left.prevent="resizeColumn(header.column.id, header.column.getSize() - 16, header.column.columnDef.minSize ?? 80, header.column.columnDef.maxSize ?? 600)"
+                  @keydown.right.prevent="resizeColumn(header.column.id, header.column.getSize() + 16, header.column.columnDef.minSize ?? 80, header.column.columnDef.maxSize ?? 600)"
                   @mousedown="header.getResizeHandler()($event)"
                   @touchstart="header.getResizeHandler()($event)"
                 />
@@ -186,49 +280,84 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
           <tr
             v-for="row in table.getRowModel().rows"
             :key="row.id"
-            class="h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 hover:bg-ztx-surface-warm"
+            :data-selected="row.getIsSelected() ? 'true' : undefined"
+            :class="[
+              'h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 transition-colors',
+              row.getIsSelected()
+                ? 'bg-ztx-accent-soft hover:bg-ztx-surface-warm'
+                : 'bg-ztx-surface hover:bg-ztx-surface-warm',
+            ]"
           >
-            <td class="sticky left-0 z-10 bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
-              <input
-                type="checkbox"
+            <td class="sticky left-0 z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
+              <ZCheckbox
+                compact
+                :model-value="row.getIsSelected()"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
-                :checked="row.getIsSelected()"
-                @change="toggleRow(row.id, $event)"
-              >
+                @update:model-value="toggleRow(row.id, $event)"
+              />
             </td>
             <td
               v-for="cell in row.getVisibleCells()"
               :key="cell.id"
               :data-column-id="cell.column.id"
-              class="px-3 py-1.5"
+              :class="['px-3 py-1.5', columnAlignmentClass(cell.column.columnDef.meta)]"
               :style="{ width: cell.column.getSize() + 'px', ...pinnedStyle(cell.column.id, false) }"
             >
-              <div class="min-w-0 truncate whitespace-nowrap">
-                <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
+              <ZTooltip v-if="longTextTitle(cell.getValue())" :text="longTextTitle(cell.getValue())!">
+                <div tabindex="0" class="min-w-0 truncate ztx-focus-ring" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
+                  <FlexRender
+                    v-if="cell.column.columnDef.cell"
+                    :render="cell.column.columnDef.cell"
+                    :props="cell.getContext()"
+                  />
+                  <span v-else>{{ cell.renderValue() }}</span>
+                </div>
+              </ZTooltip>
+              <div v-else class="min-w-0 truncate" :class="{ 'tabular-nums': isTabularNumbers(cell.column.columnDef.meta) }">
+                <FlexRender
+                  v-if="cell.column.columnDef.cell"
+                  :render="cell.column.columnDef.cell"
+                  :props="cell.getContext()"
+                />
+                <span v-else>{{ cell.renderValue() }}</span>
               </div>
             </td>
           </tr>
           <tr v-if="table.getRowModel().rows.length === 0">
-            <td :colspan="table.getVisibleLeafColumns().length + 1" class="px-ztx-grid-cell-x py-10 text-center text-ztx-caption text-ztx-muted">暂无数据</td>
+            <td :colspan="table.getVisibleLeafColumns().length + 1" class="px-ztx-grid-cell-x">
+              <slot name="empty-state">暂无数据</slot>
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
+    <p v-if="hasHorizontalOverflow" class="text-right text-ztx-caption text-ztx-muted" aria-live="polite">
+      {{ scrollHint }}
+    </p>
 
-    <div v-if="showPagination" class="flex items-center justify-end gap-2">
-      <button
-        type="button"
-        class="rounded-ztx-sm border border-ztx-border px-2.5 py-1.5 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40"
-        :disabled="!table.getCanPreviousPage()"
-        @click="table.previousPage()"
-      >上一页</button>
-      <span class="min-w-16 text-center text-ztx-caption tabular-nums text-ztx-muted">{{ table.getState().pagination.pageIndex + 1 }} / {{ Math.max(table.getPageCount(), 1) }}</span>
-      <button
-        type="button"
-        class="rounded-ztx-sm border border-ztx-border px-2.5 py-1.5 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40"
-        :disabled="!table.getCanNextPage()"
-        @click="table.nextPage()"
-      >下一页</button>
-    </div>
+    <ZPagination
+      v-if="showPagination"
+      :page="table.getState().pagination.pageIndex + 1"
+      :page-size="table.getState().pagination.pageSize"
+      :total="filteredCount"
+      :show-total="false"
+      @update:page="changePage"
+      @update:page-size="changePageSize"
+    />
   </section>
 </template>
+
+<style scoped>
+/* 触屏设备上扩大列宽手柄命中区域，视觉分隔线仍保持在列边界。 */
+@media (pointer: coarse) {
+  .column-resize-handle {
+    width: 40px;
+    right: -20px;
+  }
+
+  .column-resize-handle::after {
+    right: 19px;
+    opacity: 1;
+  }
+}
+</style>

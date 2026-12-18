@@ -12,6 +12,8 @@ export interface WorkspaceListState {
   sortField: string
   sortDirection: 'asc' | 'desc'
   page: number
+  /** 旧版本的 sessionStorage 记录可能没有 pageSize，读取时回退为默认值。 */
+  pageSize?: number
 }
 type WorkspaceMode = 'tenant' | 'platform'
 
@@ -22,6 +24,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const tenantActivePath = ref('/workspace')
   const platformActivePath = ref('/platform/admin')
   const listStates = ref<Record<string, WorkspaceListState>>({})
+  // 用户明确放弃并关闭标签后，记下该路径；该表单下次激活时重新读取服务端值。
+  const discardedTabPaths = ref<Record<string, boolean>>({})
   const tabs = computed(() => mode.value === 'platform' ? platformTabs.value : tenantTabs.value)
   const activePath = computed(() => mode.value === 'platform' ? platformActivePath.value : tenantActivePath.value)
 
@@ -68,6 +72,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (tab) tab.dirty = dirty
   }
 
+  function markTabDiscarded(path: string) {
+    discardedTabPaths.value[path] = true
+  }
+
+  function consumeTabDiscarded(path: string): boolean {
+    if (!discardedTabPaths.value[path]) return false
+    delete discardedTabPaths.value[path]
+    return true
+  }
+
   function activateTab(path: string) {
     if (tabs.value.some(item => item.path === path)) {
       if (mode.value === 'platform') platformActivePath.value = path
@@ -88,5 +102,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, replaceTabPath, closeTab, getListState, setListState }
+  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, replaceTabPath, closeTab, getListState, setListState }
 })

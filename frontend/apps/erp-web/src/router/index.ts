@@ -38,3 +38,13 @@ export const router = createRouter({
     { path: '/:pathMatch(.*)*', redirect: '/workspace' },
   ],
 })
+
+
+// 仅开发环境提供真实浏览器组件键盘验收入口，不进入生产路由。
+if (import.meta.env.DEV) {
+  router.addRoute({
+    path: '/__test/controls',
+    name: 'control-accessibility-harness',
+    component: () => import('../dev/ControlAccessibilityHarness.vue'),
+  })
+}

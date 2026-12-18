@@ -2,13 +2,13 @@
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
-import { Download, Filter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-vue-next'
+import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
+import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
-import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
-import { isFilterComplete, type FilterGroup } from '../filter-query'
+import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { createXlsxWorkbook } from './xlsx-export'
 
 const route = useRoute()
@@ -28,8 +28,11 @@ function readSavedListState(key: string): WorkspaceListState | undefined {
 const initialListState = readSavedListState(doctype.value)
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
+function normalizePageSize(value: number | undefined) {
+  return Number.isInteger(value) && (value ?? 0) > 0 ? value! : 20
+}
 const page = ref(initialListState?.page ?? 1)
-const pageSize = 20
+const pageSize = ref(normalizePageSize(initialListState?.pageSize))
 const total = ref(0)
 const quickFilterValues = ref<Record<string, string>>({ ...(initialListState?.quickFilterValues ?? {}) })
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
@@ -58,11 +61,9 @@ const quickFilterConditions = computed(() => (definition.value?.list.quickFilter
   if (!field) return []
   return [{ type: 'condition' as const, field: item.field, operator: field.type === 'input' ? 'contains' : 'eq', value }]
 }))
-const combinedFilters = computed<FilterGroup>(() => ({
-  type: 'group',
-  logic: 'and',
-  children: [...quickFilterConditions.value, ...appliedFilters.value.children],
-}))
+const combinedFilters = computed<FilterGroup>(() =>
+  combineFilters(quickFilterConditions.value, appliedFilters.value),
+)
 const sortDescription = computed(() => {
   if (!sortField.value) return '最后更新时间 ↓'
   const label = visibleFields.value.find(field => field.name === sortField.value)?.label ?? sortField.value
@@ -110,6 +111,7 @@ function persistListState() {
     sortField: sortField.value,
     sortDirection: sortDirection.value,
     page: page.value,
+    pageSize: pageSize.value,
   }
   workspace.setListState(doctype.value, state)
   try {
@@ -133,10 +135,11 @@ function restoreListState() {
   sortField.value = savedState.sortField
   sortDirection.value = savedState.sortDirection
   page.value = savedState.page
+  pageSize.value = normalizePageSize(savedState.pageSize)
 }
 
 watch(
-  [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page],
+  [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page, pageSize],
   persistListState,
   { deep: true },
 )
@@ -146,6 +149,12 @@ const visibleFields = computed(() => {
   const all = definition.value?.fields ?? []
   const names = definition.value?.list.columns ?? []
   return names.map(name => all.find(field => field.name === name)).filter((field): field is RuntimeField => !!field)
+})
+const filterableFields = computed(() => {
+  const current = definition.value
+  return current
+    ? current.fields.filter(field => current.list.filters.includes(field.name))
+    : []
 })
 function defaultColumnWidth(field: RuntimeField) {
   const widths: Record<string, number> = {
@@ -161,31 +170,50 @@ function defaultColumnWidth(field: RuntimeField) {
   return widths[field.type] ?? 180
 }
 
+function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown {
+  if (field.type === 'date') {
+    const value = record[field.name]
+    return typeof value === 'string' ? formatDateValue(value) : ''
+  }
+  return record[field.name + '_display'] ?? record[field.name] ?? ''
+}
+
 const columns = computed(() => visibleFields.value.map(field => {
   const option = definition.value?.list.columnOptions[field.name]
   const isPrimary = definition.value?.list.primaryField === field.name
   const canNavigate = isPrimary || (field.type === 'link' && !!field.target)
+  const isStatusField = definition.value?.form.statusField === field.name
+  const numeric = ['money', 'quantity', 'decimal'].includes(field.type)
   return {
     id: field.name,
-    accessorFn: (row: DocumentRecord) => row[field.name + '_display'] ?? row[field.name] ?? '',
+    meta: { align: numeric ? 'right' : field.type === 'date' ? 'center' : 'left', tabularNums: numeric || field.type === 'date' },
+    accessorFn: (row: DocumentRecord) => displayFieldValue(row, field),
     header: field.label || field.name,
     size: option?.width ?? defaultColumnWidth(field),
     minSize: option?.minWidth ?? (field.type === 'link' ? 160 : 100),
     maxSize: option?.maxWidth ?? 520,
     enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
-    cell: canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
-      const record = row.original
-      const targetDoctype = isPrimary ? doctype.value : field.target
-      const targetId = isPrimary ? record.id : record[field.name]
-      const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
-      return targetDoctype && typeof targetId === 'string' && targetId
-        ? h('button', {
-            type: 'button',
-            class: 'text-ztx-primary-strong hover:underline',
-            onClick: () => openDocument(targetDoctype, targetId),
-          }, value)
-        : value
-    } : undefined,
+    cell: field.type === 'date'
+      ? ({ row }: { row: { original: DocumentRecord } }) => displayFieldValue(row.original, field)
+      : isStatusField
+      ? ({ row }: { row: { original: DocumentRecord } }) => {
+          const status = String(row.original[field.name] ?? '')
+          const label = definition.value?.form.statusLabels[status] ?? String(row.original[field.name + '_display'] ?? status)
+          return status ? h('div', { class: 'flex h-5 items-center' }, [h(ZStatusTag, { status, label, class: '!min-h-5 !py-0' })]) : ''
+        }
+      : canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
+          const record = row.original
+          const targetDoctype = isPrimary ? doctype.value : field.target
+          const targetId = isPrimary ? record.id : record[field.name]
+          const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
+          return targetDoctype && typeof targetId === 'string' && targetId
+            ? h('button', {
+                type: 'button',
+                class: 'text-ztx-primary-strong hover:underline',
+                onClick: () => openDocument(targetDoctype, targetId),
+              }, value)
+            : value
+        } : undefined,
   }
 }))
 
@@ -193,6 +221,7 @@ async function load() {
   const generation = ++loadGeneration
   const requestedDoctype = doctype.value
   const requestedPage = page.value
+  const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
   const isCurrentRequest = () => generation === loadGeneration && doctype.value === requestedDoctype
   busy.value = true
@@ -213,13 +242,13 @@ async function load() {
     }
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
-      pageSize,
+      pageSize: requestedPageSize,
       filters: combinedFilters.value.children.length ? combinedFilters.value : undefined,
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
     })
     if (!isCurrentRequest()) return
-    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    const lastPage = Math.max(1, Math.ceil(result.total / requestedPageSize))
     if (requestedPage > lastPage) {
       page.value = lastPage
       await load()
@@ -267,18 +296,6 @@ async function searchQuickLink(field: RuntimeField, query: string) {
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
   }
 }
-function previousPage() {
-  if (page.value > 1) {
-    page.value--
-    void load()
-  }
-}
-function nextPage() {
-  if (page.value * pageSize < total.value) {
-    page.value++
-    void load()
-  }
-}
 function openDocument(targetDoctype: string, id: string) {
   // Given 用户从列表打开单据，When 路由切换可能触发整页历史恢复，Then 先同步保存当前列表查询状态。
   persistListState()
@@ -290,7 +307,7 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
   const fields = visibleFields.value
   const workbook = createXlsxWorkbook(
     fields.map(field => field.label || field.name),
-    source.map(row => fields.map(field => row[field.name + '_display'] ?? row[field.name])),
+    source.map(row => fields.map(field => displayFieldValue(row, field))),
     definition.value?.label || doctype.value,
   )
   const blob = new Blob([workbook.buffer as ArrayBuffer], {
@@ -345,17 +362,20 @@ function changeSort(next: SortingState) {
   sortDirection.value = first?.desc ? 'desc' : 'asc'
   searchNow()
 }
-const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const pageNumbers = computed(() => {
-  const start = Math.max(1, Math.min(page.value - 2, pageCount.value - 4))
-  return Array.from({ length: Math.min(5, pageCount.value) }, (_, index) => start + index)
-})
-function goToPage(target: number) {
-  if (target >= 1 && target <= pageCount.value && target !== page.value) {
+function changePage(target: number) {
+  if (Number.isInteger(target) && target >= 1 && target <= pageCount.value && target !== page.value) {
     page.value = target
     void load()
   }
 }
+function changePageSize(target: number) {
+  if (Number.isInteger(target) && target > 0 && target !== pageSize.value) {
+    pageSize.value = target
+    page.value = 1
+    void load()
+  }
+}
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const activeListDoctype = ref(route.name === 'metadata-list' ? doctype.value : '')
 watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
@@ -377,6 +397,7 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   sortDirection.value = savedState?.sortDirection ?? 'desc'
   rows.value = []
   page.value = savedState?.page ?? 1
+  pageSize.value = normalizePageSize(savedState?.pageSize)
   void load()
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
@@ -393,9 +414,9 @@ onUnmounted(() => {
 
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
-    <header class="flex min-w-0 flex-nowrap items-center gap-2">
-      <div v-if="definition?.list.quickFilters.length" class="flex min-w-0 flex-1 items-center gap-2">
-        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-0 shrink" :style="{ width: (item.width ?? 190) + 'px' }">
+    <header class="flex min-w-0 flex-wrap items-center gap-2">
+      <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1200px]:basis-full">
+        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-[140px] shrink-0" :style="{ width: (item.width ?? 190) + 'px' }">
           <ZLinkSelect
             v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
             :model-value="quickFilterValues[item.field] ?? ''"
@@ -415,11 +436,22 @@ onUnmounted(() => {
             trigger-class="w-full"
             @update:modelValue="setQuickFilter(item.field, $event)"
           />
+          <ZDatePicker
+            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'date'"
+            class="w-full"
+            :model-value="quickFilterValues[item.field] ?? ''"
+            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            @update:modelValue="setQuickFilter(item.field, $event)"
+            @enter="searchNow"
+          />
           <ZInput
             v-else
+            class="w-full"
             :model-value="quickFilterValues[item.field] ?? ''"
-            :type="definition.fields.find(field => field.name === item.field)?.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
-            :step="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
+            :type="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
+            :step="numberInputStep(definition.fields.find(field => field.name === item.field))"
+            :show-stepper="definition.fields.find(field => field.name === item.field)?.showStepper"
             :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @input="setQuickFilter(item.field, $event)"
@@ -427,19 +459,19 @@ onUnmounted(() => {
           />
         </div>
       </div>
-      <div v-else class="min-w-0 flex-1" />
-      <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <div class="inline-flex h-[30px] items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
-          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[440px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
+      <div v-else data-testid="list-quick-search" class="min-w-0 flex-1" />
+      <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1 max-[1200px]:ml-0 max-[1200px]:w-full">
+        <div class="inline-flex h-ztx-icon-button items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
+          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[500px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
           <template #trigger>
-            <span class="inline-flex h-[28px] items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
+            <span class="inline-flex h-ztx-control-sm items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
               <Filter :size="14" />
-              <span>过滤</span>
-              <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-[10px] leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
+              <span>筛选</span>
+              <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-ztx-caption leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
             </span>
           </template>
           <template v-if="definition">
-            <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
+            <FilterBuilder v-model="filters" :fields="filterableFields" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
               <div class="ml-auto flex justify-end gap-2">
@@ -449,7 +481,7 @@ onUnmounted(() => {
             </div>
           </template>
           </ZPopover>
-          <button v-if="activeFilterCount" type="button" aria-label="清除所有筛选条件" title="清除所有筛选条件" class="grid size-7 place-items-center border-l border-ztx-border text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none" :disabled="busy" @click="clearAllFilters">
+          <button v-if="activeFilterCount" type="button" aria-label="清除所有筛选条件"  class="grid size-7 place-items-center border-l border-ztx-border text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none" :disabled="busy" @click="clearAllFilters">
             <X :size="14" />
           </button>
         </div>
@@ -473,20 +505,56 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <p v-if="error" class="rounded-ztx-sm border border-ztx-danger/30 bg-ztx-danger/5 px-3 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ error }}</p>
+    <ZAlert v-if="error && rows.length" tone="error" role="alert">{{ error }}</ZAlert>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
       :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
-      @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
+      @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event">
+      <template #empty-state>
+        <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
+          <span class="text-ztx-caption text-ztx-muted">正在加载列表</span>
+          <div v-for="row in 5" :key="row" class="grid grid-cols-4 items-center gap-4">
+            <ZSkeleton width="72%" />
+            <ZSkeleton width="88%" />
+            <ZSkeleton width="64%" />
+            <ZSkeleton width="80%" />
+          </div>
+        </div>
+        <ZEmptyState v-else-if="error" kind="error" :description="error">
+          <template #action>
+            <ZButton variant="secondary" size="sm" @click="load">重试</ZButton>
+          </template>
+        </ZEmptyState>
+        <ZEmptyState v-else-if="activeFilterCount" kind="search">
+          <template #action>
+            <ZButton variant="secondary" size="sm" @click="clearQuery">清除搜索条件</ZButton>
+          </template>
+        </ZEmptyState>
+        <ZEmptyState v-else kind="empty" />
+      </template>
+    </ZDataGrid>
 
-    <footer class="flex flex-wrap items-center justify-between gap-3 text-ztx-caption text-ztx-muted">
-      <span aria-live="polite">共 {{ total }} 条 · 已选 {{ selectedCount }} 条 · 排序：{{ sortDescription }}</span>
-      <nav class="ml-auto flex items-center gap-1" aria-label="列表分页">
-        <ZButton variant="secondary" size="sm" :disabled="busy || page <= 1" @click="previousPage">上一页</ZButton>
-        <button v-for="number in pageNumbers" :key="number" type="button" class="min-w-8 rounded-ztx-sm px-2 py-1.5 tabular-nums" :class="number === page ? 'bg-ztx-primary text-white' : 'hover:bg-ztx-surface-raised'" :aria-current="number === page ? 'page' : undefined" @click="goToPage(number)">{{ number }}</button>
-        <ZButton variant="secondary" size="sm" :disabled="busy || page >= pageCount" @click="nextPage">下一页</ZButton>
-        <span class="ml-2 tabular-nums">共 {{ pageCount }} 页</span>
-      </nav>
+    <footer data-testid="list-footer" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ztx-caption text-ztx-muted">
+      <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1200px]:w-full" aria-live="polite">
+        <span>共 {{ total }} 条</span>
+        <span>已选 {{ selectedCount }} 条</span>
+        <span>排序：{{ sortDescription }}</span>
+      </div>
+      <ZPagination
+        data-testid="list-pagination"
+        class="ml-auto max-[1200px]:ml-0"
+        :page="page"
+        :page-size="pageSize"
+        :total="total"
+        :show-total="false"
+        :disabled="busy"
+        aria-label="列表分页"
+        @update:page="changePage"
+        @update:page-size="changePageSize"
+      />
     </footer>
   </section>
 </template>
+
+<style>
+</style>

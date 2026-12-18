@@ -54,7 +54,7 @@ function outcomeLabel(value: AuditEvent['outcome']) {
 </script>
 
 <template>
-  <section class="mx-auto w-full max-w-[1180px]">
+  <section class="mx-auto w-full max-w-ztx-content">
     <header class="mb-4 flex items-center justify-between gap-3">
       <div><h1 class="m-0 text-ztx-page-title">安全审计</h1><p class="mt-1.5 text-ztx-caption text-ztx-muted">查看平台管理员登录和平台管理操作记录。</p></div>
       <ZButton variant="secondary" :disabled="loading" @click="refresh">{{ loading ? '正在刷新…' : '刷新记录' }}</ZButton>

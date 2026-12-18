@@ -19,3 +19,18 @@ export function isFilterComplete(node: FilterNode): boolean {
   if (node.operator === 'in') return Array.isArray(node.value) && node.value.length > 0
   return node.value !== undefined && node.value !== null && String(node.value).trim().length > 0
 }
+
+/** 将快速筛选与高级筛选组合；高级筛选必须作为子组保留自身 AND/OR 逻辑。 */
+export function combineFilters(
+  quickConditions: FilterCondition[],
+  appliedFilters: FilterGroup,
+): FilterGroup {
+  return {
+    type: 'group',
+    logic: 'and',
+    children: [
+      ...quickConditions,
+      ...(appliedFilters.children.length ? [appliedFilters] : []),
+    ],
+  }
+}

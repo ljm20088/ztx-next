@@ -1,29 +1,66 @@
 import { mkdir, readFile } from 'node:fs/promises'
-import { expect, test, type Locator } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
 
-async function expectZtxFocus(input: Locator) {
-  await input.focus()
+async function expectSoftDatePickerFocus(page: Page, input: Locator) {
+  // Given 用户使用键盘进入日期输入框，When 日期控件获得焦点，Then 使用共享柔和焦点样式而非粗外扩 outline。
+  await expect(input).toHaveClass(/ztx-control-focus/)
+  const previousTargetFocused = await input.evaluate(element => {
+    const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const tabbable = [...document.querySelectorAll<HTMLElement>(selector)]
+      .filter(candidate => candidate.getClientRects().length > 0 && getComputedStyle(candidate).visibility !== 'hidden')
+    const targetIndex = tabbable.indexOf(element as HTMLElement)
+    if (targetIndex <= 0) return false
+    tabbable[targetIndex - 1]?.focus()
+    return true
+  })
+  expect(previousTargetFocused).toBe(true)
+  await page.keyboard.press('Tab')
+  await expect(input).toBeFocused()
+
   const style = await input.evaluate(element => {
     const computed = getComputedStyle(element)
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--ztx-primary)'
+    document.body.append(probe)
+    const primaryColor = getComputedStyle(probe).color
+    probe.remove()
     return {
       outlineStyle: computed.outlineStyle,
       borderColor: computed.borderTopColor,
-      primaryColor: (() => {
-        const probe = document.createElement('span')
-        probe.style.color = 'var(--ztx-primary)'
-        document.body.append(probe)
-        const color = getComputedStyle(probe).color
-        probe.remove()
-        return color
-      })(),
+      primaryColor,
       boxShadow: computed.boxShadow,
     }
   })
   expect(style.outlineStyle).toBe('none')
-  expect(style.borderColor).toBe(style.primaryColor)
-  expect(style.boxShadow).not.toBe('none')
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).boxShadow)).toContain('2px')
+}
+
+async function expectSoftLinkSelectFocus(input: Locator) {
+  // Given LinkSelect 输入框获得焦点，When 读取浏览器最终样式，Then 恢复柔和阴影而非深色外扩 outline。
+  await expect(input).toBeFocused()
+  const style = await input.evaluate(element => {
+    const computed = getComputedStyle(element)
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--ztx-primary)'
+    document.body.append(probe)
+    const primaryColor = getComputedStyle(probe).color
+    probe.remove()
+    return {
+      outlineStyle: computed.outlineStyle,
+      borderColor: computed.borderTopColor,
+      primaryColor,
+      boxShadow: computed.boxShadow,
+    }
+  })
+  expect(style.outlineStyle).toBe('none')
+  // Given LinkSelect 边框与阴影存在过渡，When 键盘焦点进入，Then 等待动画完成后再核对主题色。
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
+  // Given 阴影由 CSS transition 展开，When 焦点动画完成，Then 最终扩展宽度达到 2px。
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).boxShadow)).toContain('2px')
 }
 
 async function chooseZSelect(page: import('@playwright/test').Page, label: string, index: number, option: string) {
@@ -32,7 +69,8 @@ async function chooseZSelect(page: import('@playwright/test').Page, label: strin
 }
 
 test('真实 API：浏览器创建、保存、重新打开并查询采购订单', async ({ page, request }) => {
-  const suffix = Date.now().toString()
+  // 项目矩阵会并行执行同一用例；使用 UUID 后缀避免不同视口共享数据库时发生编码冲突。
+  const suffix = randomUUID().replaceAll('-', '')
   const supplierName = 'Live UI Supplier ' + suffix
   const itemName = 'Live UI Item ' + suffix
   const supplierResponse = await request.post(api + '/api/v1/documents/supplier', {
@@ -49,6 +87,23 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.goto('/developer/lists/purchase_order')
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
+  const documentForm = page.getByTestId('document-form')
+  const formFooter = page.getByTestId('form-footer')
+  // Given 表单刚打开且内容较短，When 检查字段分组与底部操作区，Then 桌面双列、Pad 竖屏单列，操作区贴合内容视口底部。
+  const formViewportWidth = await page.evaluate(() => window.innerWidth)
+  const formGridColumns = await page.getByTestId('form-field-grid').first().evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+  expect(formGridColumns).toBe(formViewportWidth <= 900 ? 1 : 2)
+  await expect(formFooter).toBeInViewport()
+  const shortFormBounds = await documentForm.boundingBox()
+  const shortFooterBounds = await formFooter.boundingBox()
+  expect(shortFormBounds).not.toBeNull()
+  expect(shortFooterBounds).not.toBeNull()
+  expect(Math.abs(shortFooterBounds!.y + shortFooterBounds!.height - shortFormBounds!.y - shortFormBounds!.height)).toBeLessThan(2)
+  // Given 采购订单 Metadata 标记了必填字段，When 表单渲染，Then 可见必填提示并向辅助技术暴露 required 语义。
+  await expect(page.getByLabel('供应商', { exact: true })).toHaveAttribute('required', '')
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('placeholder', '')
+  await expect(page.getByLabel('币种', { exact: true })).toHaveAttribute('required', '')
 
   await page.getByLabel('供应商', { exact: true }).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
@@ -61,6 +116,33 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const unitCell = page.locator('[data-grid-cell="items-0-2"]')
   const quantityCell = page.locator('[data-grid-cell="items-0-3"]')
   const priceCell = page.locator('[data-grid-cell="items-0-4"]')
+  // Given 采购明细 Metadata 定义了必填字段，When 新增明细行，Then 关联选择和数值输入均保留原生必填语义。
+  await expect(itemCell).toHaveAttribute('required', '')
+  await expect(unitCell).toHaveAttribute('required', '')
+  await expect(quantityCell).toHaveAttribute('required', '')
+  await expect(priceCell).toHaveAttribute('required', '')
+  const firstRowDelete = page.getByRole('button', { name: '删除第 1 行' })
+  await expect(firstRowDelete).toBeVisible()
+  const deleteTarget = await firstRowDelete.boundingBox()
+  expect(deleteTarget).not.toBeNull()
+  expect(deleteTarget!.width).toBeGreaterThanOrEqual(40)
+  expect(deleteTarget!.height).toBeGreaterThanOrEqual(40)
+  expect(await firstRowDelete.evaluate(element => getComputedStyle(element).opacity)).toBe('1')
+  // Given 明细表字段宽度超过可视区域，When 横向滚动到最右侧，Then 行号列和删除操作列仍固定在两侧。
+  const detailScroll = page.getByTestId('detail-table-scroll')
+  const detailScrollBounds = await detailScroll.boundingBox()
+  expect(detailScrollBounds).not.toBeNull()
+  const detailScrollWidth = await detailScroll.evaluate(element => ({ client: element.clientWidth, scroll: element.scrollWidth }))
+  expect(detailScrollWidth.scroll).toBeGreaterThan(detailScrollWidth.client)
+  await detailScroll.evaluate(element => { element.scrollLeft = element.scrollWidth })
+  await expect.poll(() => detailScroll.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  const pinnedIndexBounds = await detailScroll.locator('tbody tr').first().locator('td').first().boundingBox()
+  const pinnedActionBounds = await detailScroll.locator('tbody tr').first().locator('td').last().boundingBox()
+  expect(pinnedIndexBounds).not.toBeNull()
+  expect(pinnedActionBounds).not.toBeNull()
+  expect(Math.abs(pinnedIndexBounds!.x - detailScrollBounds!.x - 1)).toBeLessThan(3)
+  expect(Math.abs(pinnedActionBounds!.x + pinnedActionBounds!.width - detailScrollBounds!.x - detailScrollBounds!.width + 1)).toBeLessThan(3)
+  await detailScroll.evaluate(element => { element.scrollLeft = 0 })
   await itemCell.fill(itemName)
   await page.getByRole('option', { name: itemName }).click()
   await unitCell.fill('EA')
@@ -70,6 +152,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购数量必须大于零').first()).toBeVisible()
   await expect(quantityCell).toHaveAttribute('aria-invalid', 'true')
+  const quantityErrorId = await quantityCell.getAttribute('aria-describedby')
+  expect(quantityErrorId).toBeTruthy()
+  await expect(page.locator('#' + quantityErrorId)).toContainText('采购数量必须大于零')
 
   // Given 服务端返回明细字段错误，When 用户修正数量，Then 错误定位应清除且可继续保存。
   await quantityCell.fill('2')
@@ -77,6 +162,41 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(priceCell).toBeFocused()
   await expect(page.getByText('25.00').first()).toBeVisible()
   await expect(quantityCell).not.toHaveAttribute('aria-invalid', 'true')
+  // Given 明细金额由数量和单价计算，When 显示订单合计，Then 合计数值必须与“含税金额”列垂直对齐且不在底部操作区重复显示。
+  const amountHeader = page.getByRole('columnheader', { name: '含税金额' })
+  const detailSummaryValue = page.getByTestId('detail-summary-value')
+  await expect(detailSummaryValue).toHaveText('25.00')
+  const amountHeaderBounds = await amountHeader.boundingBox()
+  const summaryValueBounds = await detailSummaryValue.boundingBox()
+  expect(amountHeaderBounds).not.toBeNull()
+  expect(summaryValueBounds).not.toBeNull()
+  expect(Math.abs(
+    amountHeaderBounds!.x + amountHeaderBounds!.width / 2 -
+    summaryValueBounds!.x - summaryValueBounds!.width / 2,
+  )).toBeLessThan(2)
+  await expect(page.getByTestId('form-footer').getByText(/订单总金额/)).toHaveCount(0)
+
+  // Given 明细行较多形成长表单，When 滚动到内容底部，Then 底部操作区仍固定可见且不会被内容挤压。
+  for (let index = 0; index < 20; index++) {
+    await page.getByRole('button', { name: '添加明细' }).click()
+  }
+  const longFormDimensions = await documentForm.evaluate(element => {
+    element.scrollTop = element.scrollHeight
+    return { scrollHeight: element.scrollHeight, clientHeight: element.clientHeight }
+  })
+  expect(longFormDimensions.scrollHeight).toBeGreaterThan(longFormDimensions.clientHeight)
+  await expect(formFooter).toBeInViewport()
+  const formBounds = await documentForm.boundingBox()
+  const footerBounds = await formFooter.boundingBox()
+  expect(formBounds).not.toBeNull()
+  expect(footerBounds).not.toBeNull()
+  expect(footerBounds!.y + footerBounds!.height).toBeLessThanOrEqual(formBounds!.y + formBounds!.height + 1)
+  // Given 长表单验证结束，When 移除测试新增的空明细行，Then 原有有效明细保持不变。
+  for (let rowNumber = 21; rowNumber >= 2; rowNumber--) {
+    await page.getByRole('button', { name: '删除第 ' + rowNumber + ' 行' }).click()
+  }
+  await expect(page.getByRole('button', { name: '删除第 1 行' })).toBeVisible()
+  await expect(detailSummaryValue).toHaveText('25.00')
   await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page).toHaveURL(/\/developer\/documents\/purchase_order\/[0-9a-f-]+/)
@@ -91,6 +211,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.reload()
   await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
+  await expect(page.locator('.ztx-badge')).toContainText('草稿')
+  await expect(page.locator('.ztx-badge')).toHaveClass(/text-ztx-text-secondary/)
 
   // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
   for (let index = 0; index < 21; index++) {
@@ -133,11 +255,137 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 列表已完成 Metadata 和首屏数据加载，When Metadata 配置的快速搜索字段显示，Then 各字段独立呈现。
   await expect(page.getByRole('combobox', { name: '供应商' })).toBeVisible()
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
-  await expect(page.getByRole('button', { name: '状态', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '状态', exact: true })).toBeVisible()
+  await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
+
+  // Given 真实 API 列表已渲染采购订单数据，When 检查数值对齐、自定义 renderer 和滚动区域。
+  await expect(page.locator('td[data-column-id="total_amount"]').first()).toHaveClass(/text-right/)
+  await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
+  const liveGridRegion = page.getByTestId('data-grid-scroll-region')
+  await expect(liveGridRegion).toBeVisible()
+  await expect(liveGridRegion.locator('thead')).toHaveCSS('position', 'sticky')
+
+  // Given 桌面或 Pad 触屏设备，When 检查列宽手柄的真实命中区域。
+  const liveResizeHandle = page.locator('.column-resize-handle').first()
+  await expect(liveResizeHandle).toBeVisible()
+  const isCoarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
+  await expect(liveResizeHandle).toHaveCSS('width', isCoarsePointer ? '40px' : '12px')
+  // Given Pad 没有稳定 Hover 状态，When 显示列宽调整手柄，Then 触屏设备仍应看到可操作的视觉分隔线。
+  const resizeIndicatorOpacity = await liveResizeHandle.evaluate(element => getComputedStyle(element, '::after').opacity)
+  expect(resizeIndicatorOpacity).toBe(isCoarsePointer ? '1' : '0')
+  const originalColumnWidth = Number(await liveResizeHandle.getAttribute('aria-valuenow'))
+  await liveResizeHandle.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(liveResizeHandle).toHaveAttribute('aria-valuenow', String(originalColumnWidth + 16))
+  await page.keyboard.press('ArrowLeft')
+  await expect(liveResizeHandle).toHaveAttribute('aria-valuenow', String(originalColumnWidth))
+
+  // Given 桌面列表有三项 Metadata 快速搜索，When 切换到 Pad 竖屏宽度，Then 搜索控件换行而不被压缩，工具栏独占下一行。
+  const desktopViewport = page.viewportSize()
+  if (!desktopViewport) throw new Error('浏览器视口尺寸不可用')
+  await page.setViewportSize({ width: 768, height: 1024 })
+  if (isCoarsePointer) {
+    // Then Pad 竖屏下表格仍保留业务列宽，通过横向滚动访问最右侧关键字段。
+    const padGridDimensions = await liveGridRegion.evaluate(element => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }))
+    expect(padGridDimensions.scrollWidth).toBeGreaterThan(padGridDimensions.clientWidth)
+    await liveGridRegion.evaluate(element => { element.scrollLeft = element.scrollWidth })
+    await expect.poll(() => liveGridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+    await expect(page.locator('td[data-column-id="total_amount"]').first()).toBeInViewport()
+  }
+  const quickSearchRegion = page.getByTestId('list-quick-search')
+  const toolbarRegion = page.getByTestId('list-toolbar-actions')
+  await expect(quickSearchRegion).toBeVisible()
+  await expect(toolbarRegion).toBeVisible()
+  // Then 快速搜索只使用 placeholder 与 aria 名称，不额外渲染可见字段标签。
+  await expect(quickSearchRegion.locator('label')).toHaveCount(0)
+  const padSearchBounds = await quickSearchRegion.boundingBox()
+  const padToolbarBounds = await toolbarRegion.boundingBox()
+  const padQuickFields = await Promise.all([
+    page.getByRole('combobox', { name: '供应商' }).boundingBox().then(bounds => ({ label: '供应商', bounds })),
+    page.locator('input[aria-label="采购日期"]').locator('..').boundingBox().then(bounds => ({ label: '采购日期', bounds })),
+    quickSearchRegion.getByRole('combobox', { name: '状态', exact: true }).boundingBox().then(bounds => ({ label: '状态', bounds })),
+  ])
+  console.log('[Pad quick-search field bounds]', JSON.stringify(padQuickFields))
+  expect(padSearchBounds).not.toBeNull()
+  expect(padToolbarBounds).not.toBeNull()
+  expect(padToolbarBounds!.y).toBeGreaterThanOrEqual(padSearchBounds!.y + padSearchBounds!.height - 1)
+  expect(padToolbarBounds!.x + padToolbarBounds!.width).toBeLessThanOrEqual(768)
+  for (const field of padQuickFields) {
+    expect(field.bounds, field.label + ' 快速搜索控件').not.toBeNull()
+    expect(field.bounds!.width, field.label + ' 快速搜索控件宽度').toBeGreaterThanOrEqual(140)
+    expect(field.bounds!.x, field.label + ' 快速搜索控件左边界').toBeGreaterThanOrEqual(0)
+    expect(field.bounds!.x + field.bounds!.width, field.label + ' 快速搜索控件右边界').toBeLessThanOrEqual(768)
+  }
+  await mkdir('artifacts/frontend-visual-captures', { recursive: true })
+  await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-pad-portrait.png', fullPage: true })
+
+  // Given Pad 竖屏列表表格存在横向溢出，When 用户聚焦滚动区域，Then 可通过键盘访问并看到滚动提示。
+  const gridRegion = page.getByRole('region', { name: '数据表格，可横向滚动查看全部字段' })
+  await expect(gridRegion).toBeVisible()
+  await expect(gridRegion).toHaveAttribute('tabindex', '0')
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  // Given 前面的触屏命中测试可能已滚动到表格右侧，When 验证初始提示，Then 先回到最左侧确保提示状态一致。
+  await gridRegion.evaluate(element => { element.scrollLeft = 0 })
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBe(0)
+  await expect(page.getByText('可横向滚动查看全部字段')).toBeVisible()
+  await gridRegion.focus()
+  await expect(gridRegion).toBeFocused()
+
+  // When 用户滚动到表格最右侧，Then 固定选择列仍贴合滚动区域左边缘，滚动提示同步告知可向左返回。
+  const gridBounds = await gridRegion.boundingBox()
+  expect(gridBounds).not.toBeNull()
+  await gridRegion.evaluate(element => { element.scrollLeft = element.scrollWidth })
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
+  expect(selectionCellBounds).not.toBeNull()
+  expect(Math.abs(selectionCellBounds!.x - gridBounds!.x - 1)).toBeLessThan(3)
+  await expect(page.getByText('已到最右侧，可向左滚动查看')).toBeVisible()
+
+  await page.setViewportSize(desktopViewport)
+
+  // Given 采购订单列表已加载，When 核对控件与表格尺寸，Then 实际渲染高度必须与共享 Design Tokens 一致。
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
+  // Given 采购订单包含日期和金额字段，When 列表渲染，Then 日期居中、金额右对齐且数字等宽。
+  const orderDateCell = page.locator('td[data-column-id="order_date"]').first()
+  const totalAmountCell = page.locator('td[data-column-id="total_amount"]').first()
+  await expect(page.locator('th[data-column-id="order_date"]')).toHaveClass(/text-center/)
+  await expect(orderDateCell).toHaveClass(/text-center/)
+  await expect(page.locator('th[data-column-id="total_amount"]')).toHaveClass(/text-right/)
+  await expect(totalAmountCell).toHaveClass(/text-right/)
+  expect(await orderDateCell.locator('div').evaluate(element => getComputedStyle(element).fontVariantNumeric)).toBe('tabular-nums')
+  expect(await totalAmountCell.locator('div').evaluate(element => getComputedStyle(element).fontVariantNumeric)).toBe('tabular-nums')
+  const renderedHeights = await page.evaluate(() => ({
+    input: getComputedStyle(document.querySelector('input[aria-label="采购日期"]')!).height,
+    smallButton: getComputedStyle(document.querySelector('.ztx-button')!).height,
+    filterButton: getComputedStyle(document.querySelector('button[aria-label="筛选"]')!).height,
+    refreshButton: getComputedStyle(document.querySelector('button[aria-label="刷新"]')!).height,
+    tableHeader: getComputedStyle(document.querySelector('thead tr')!).height,
+    tableRow: Number.parseFloat(getComputedStyle(document.querySelector('tbody tr')!).height),
+  }))
+  const { tableRow, ...exactHeights } = renderedHeights
+  // Pad 触屏设备采用 40px 触控目标；桌面端保持紧凑尺寸。
+  expect(exactHeights).toMatchObject(isCoarsePointer ? {
+    input: '40px',
+    smallButton: '40px',
+    filterButton: '40px',
+    refreshButton: '40px',
+  } : {
+    input: '32px',
+    smallButton: '28px',
+    filterButton: '30px',
+    refreshButton: '30px',
+  })
+  // 表格边框合并与设备像素比可能产生 0.5px 子像素，表头和行高均按 1px 容差核验。
+  expect(Math.abs(Number.parseFloat(exactHeights.tableHeader) - 36)).toBeLessThanOrEqual(1)
+  expect(Math.abs(tableRow - 32)).toBeLessThanOrEqual(1)
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
+  await expect(dateQuickInput).toHaveAttribute('placeholder', '采购日期')
   // Given 快速搜索日期控件已显示，When 聚焦输入框，Then 必须使用 ZTX 主题焦点样式而非浏览器默认黑色轮廓。
-  await expectZtxFocus(dateQuickInput)
+  await expectSoftDatePickerFocus(page, dateQuickInput)
   await dateQuickInput.blur()
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await dateQuickInput.focus()
@@ -193,23 +441,65 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await dateQuickInput.fill('2026-12-01')
   await debouncedDateResponse
   console.log('Observed purchase-order list requests:', observedListRequests)
-  await expect(page.getByRole('button', { name: '2', exact: true })).toBeVisible()
+  const pagination = page.getByRole('navigation', { name: '列表分页' })
+  const footerSummary = page.getByTestId('list-footer-summary')
+  await expect(pagination).toBeVisible()
+  await expect(footerSummary).toContainText('共 ' + dateFilterResult.total + ' 条')
+  await expect(footerSummary).toContainText('已选 0 条')
+  // Given 当前页有可选记录，When 勾选一行，Then 底部已选数量应即时更新。
+  await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
+  await expect(footerSummary).toContainText('已选 1 条')
+  await expect(page.getByRole('button', { name: '第 2 页' })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
-  await page.getByRole('button', { name: '2', exact: true }).click()
+  await page.getByRole('button', { name: '第 2 页' }).click()
   await pageTwoResponse
-  await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
+  await expect(footerSummary).toContainText('已选 0 条')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
+
+  // Given 分页区已显示，When 检查桌面与 Pad 实际布局，Then 信息分组清楚且页码按钮符合设备触控尺寸。
+  const summaryBounds = await footerSummary.boundingBox()
+  const paginationBounds = await pagination.boundingBox()
+  const pageNumberBounds = await page.getByRole('button', { name: '第 2 页' }).boundingBox()
+  expect(summaryBounds).not.toBeNull()
+  expect(paginationBounds).not.toBeNull()
+  expect(pageNumberBounds).not.toBeNull()
+  if (isCoarsePointer) {
+    // Given Pad 触屏视口，When 查看列表底部，Then 摘要与分页分行，页码目标至少 40×40px。
+    expect(paginationBounds!.y).toBeGreaterThanOrEqual(summaryBounds!.y + summaryBounds!.height - 1)
+    expect(pageNumberBounds!.width).toBeGreaterThanOrEqual(40)
+    expect(pageNumberBounds!.height).toBeGreaterThanOrEqual(40)
+  } else {
+    // Given 桌面宽度充足，When 查看列表底部，Then 摘要与分页保持同一行，页码维持紧凑尺寸。
+    expect(Math.abs(
+      (summaryBounds!.y + summaryBounds!.height / 2) - (paginationBounds!.y + paginationBounds!.height / 2),
+    )).toBeLessThan(3)
+    expect(pageNumberBounds!.width).toBeGreaterThanOrEqual(32)
+    expect(pageNumberBounds!.height).toBeGreaterThanOrEqual(32)
+  }
 
   // Given 快速搜索字段与右侧操作组已呈现，When 查看工具栏，Then 顺序严格为筛选、刷新、导出、更多、新建。
   const searchBounds = await page.locator('input[aria-label="采购日期"]').boundingBox()
   const filterBounds = await page.getByRole('button', { name: '筛选', exact: true }).boundingBox()
   expect(searchBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
-  expect(Math.abs(
-    (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
-  )).toBeLessThan(3)
-  expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
+  const isPadViewport = await page.evaluate(() => window.innerWidth <= 1200)
+  if (isPadViewport) {
+    // Given Pad 宽度下快速搜索与操作工具栏按设计分行，When 检查布局，Then 工具栏位于搜索区下方且保持右对齐。
+    expect(filterBounds!.y).toBeGreaterThan(searchBounds!.y)
+    const toolbarBounds = await page.getByTestId('list-toolbar-actions').boundingBox()
+    const workspaceBounds = await page.locator('.workspace-main').boundingBox()
+    expect(toolbarBounds).not.toBeNull()
+    expect(workspaceBounds).not.toBeNull()
+    expect(toolbarBounds!.x + toolbarBounds!.width).toBeLessThanOrEqual(workspaceBounds!.x + workspaceBounds!.width)
+  } else {
+    // Given 桌面宽度足够，When 检查列表工具栏，Then 搜索字段与操作按钮保持同一行。
+    expect(Math.abs(
+      (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
+    )).toBeLessThan(3)
+    expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
+  }
   const actionBounds = await Promise.all(['筛选', '刷新', '导出', '更多', '新建'].map(async label =>
     page.getByRole('button', { name: label, exact: true }).boundingBox(),
   ))
@@ -226,11 +516,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: /刷新/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
-  // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码和快速搜索条件。
-  const viewport = page.viewportSize()
-  if (!viewport) throw new Error('浏览器视口尺寸不可用')
-  await page.mouse.click(viewport.width / 2, viewport.height / 2)
+  // Given 当前位于第 2 页，When 点击独立刷新按钮，Then 保留页码和快速搜索条件；Escape 已关闭菜单，无需点击页面中央以免误触表格行。
   await expect(page.getByRole('menuitem', { name: '清除查询条件' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeVisible()
   const refreshResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
@@ -241,8 +529,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await refreshResponse
   // Given 快速搜索输入使用 ZTX 统一输入控件，When 聚焦，Then 使用主题色边框和柔和焦点环，不出现浏览器默认黑色轮廓。
   const quickDateInput = page.locator('input[aria-label="采购日期"]')
+  await expect(quickDateInput).toHaveAttribute('placeholder', '采购日期')
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
-  await expectZtxFocus(quickDateInput)
+  await expectSoftDatePickerFocus(page, quickDateInput)
   await quickDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/quick-search-date-focused.png' })
 
   // Given 用户选择供应商，When 提交 Link 快速搜索，Then 服务端查询使用关联记录 ID。
@@ -251,7 +540,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/references/Supplier') && url.searchParams.get('q') === supplierName
   })
-  await page.getByRole('combobox', { name: '供应商' }).fill(supplierName)
+  const supplierFocusInput = page.getByRole('combobox', { name: '供应商' })
+  await supplierFocusInput.fill(supplierName)
+  await expectSoftLinkSelectFocus(supplierFocusInput)
+  const linkFocusViewport = page.viewportSize()
+  await supplierFocusInput.screenshot({
+    path: `artifacts/frontend-visual-captures/link-select-focused-${linkFocusViewport?.width ?? 'unknown'}x${linkFocusViewport?.height ?? 'unknown'}.png`,
+  })
   expect((await initialSupplierSearchResponse).ok()).toBeTruthy()
   const linkOptions = page.getByRole('listbox', { name: '关联选项' })
   await expect(linkOptions).toBeVisible()
@@ -261,6 +556,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }))
   expect(linkOverlayStyle.position).toBe('fixed')
   expect(linkOverlayStyle.zIndex).toBeGreaterThan(10)
+  // Then 子级关联候选浮层也必须完整处于视口内，不能被页面边缘或滚动容器裁切。
+  const linkOptionsBounds = await linkOptions.boundingBox()
+  const linkViewport = page.viewportSize()
+  expect(linkOptionsBounds).not.toBeNull()
+  expect(linkOptionsBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(linkOptionsBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(linkOptionsBounds!.x + linkOptionsBounds!.width).toBeLessThanOrEqual(linkViewport!.width)
+  expect(linkOptionsBounds!.y + linkOptionsBounds!.height).toBeLessThanOrEqual(linkViewport!.height)
   await page.getByRole('option', { name: supplierName }).click()
   const supplierFilterResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -317,17 +620,20 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   const filterDialog = page.locator('[role="dialog"][aria-label="筛选条件"]')
   await expect(filterDialog).toBeVisible()
-  // Given 初次打开普通筛选面板，When 查看默认内容，Then 直接展示字段、操作符和值控件。
+  // Given 初次打开普通筛选面板，When 查看默认内容，Then 直接展示字段、操作符和值控件（文本值或日期值）。
   await expect(page.getByLabel('筛选字段')).toBeVisible()
   await expect(page.getByLabel('筛选操作符')).toBeVisible()
-  await expect(page.getByLabel('筛选值')).toBeVisible()
+  await expect(page.locator('[aria-label="筛选值"], [aria-label="筛选日期"]').first()).toBeVisible()
   // Given 基础筛选面板已打开，When 保存视觉证据，Then 可直接检查默认紧凑布局与按钮锚点。
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-basic.png', fullPage: true })
   const dialogBounds = await filterDialog.boundingBox()
   expect(dialogBounds).not.toBeNull()
-  expect(dialogBounds!.width).toBeLessThanOrEqual(440)
+  expect(dialogBounds!.width).toBeLessThanOrEqual(500)
+  expect(dialogBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(dialogBounds!.y).toBeGreaterThanOrEqual(0)
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(dialogBounds!.y + dialogBounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
   const filterOverlayStyle = await filterDialog.evaluate(element => ({
     zIndex: Number.parseInt(getComputedStyle(element).zIndex, 10),
   }))
@@ -357,11 +663,16 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 1, '供应商')
   await chooseZSelect(page, '筛选操作符', 1, '等于')
+  // Given 第二个嵌套条件是 Supplier Link，When 输入供应商名称，Then 只定位该组内真实的 Link combobox，避免与普通枚举 ZSelect 的同名可访问标签混淆。
+  const advancedSupplierInput = nestedGroups.nth(0).locator('input[role="combobox"][aria-label="筛选值"]')
+  await expect(advancedSupplierInput).toBeVisible()
   const advancedSupplierSearchResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
-    return url.pathname.endsWith('/api/v1/references/Supplier') && url.searchParams.get('q') === supplierName
+    return url.pathname.endsWith('/api/v1/references/Supplier') &&
+      url.searchParams.get('q') === supplierName
   })
-  await page.getByLabel('筛选值').nth(1).fill(supplierName)
+  await advancedSupplierInput.fill(supplierName)
+  await expect(advancedSupplierInput).toHaveValue(supplierName)
   expect((await advancedSupplierSearchResponse).ok()).toBeTruthy()
   await expect(page.getByRole('option', { name: supplierName })).toBeVisible()
   await page.getByRole('option', { name: supplierName }).click()
@@ -374,14 +685,41 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 2, '采购日期')
   await chooseZSelect(page, '筛选操作符', 2, '等于')
-  await page.getByLabel('筛选值').nth(2).fill('2026-12-02')
-  // Given 高级筛选的日期值由 ZInput 渲染，When 聚焦，Then 焦点样式与快速搜索保持一致。
-  await expectZtxFocus(page.getByLabel('筛选值').nth(2))
-  await page.getByLabel('筛选值').nth(2).screenshot({ path: 'artifacts/frontend-visual-captures/filter-date-focused.png' })
+  const advancedDateInput = page.getByLabel('筛选日期', { exact: true })
+  await expect(advancedDateInput).toHaveAttribute('placeholder', '')
+  // Given 真实采购订单高级筛选中的日期字段，When 打开 ZDatePicker 日历，Then 日历应完整处于视口内且不被筛选弹层裁切。
+  const advancedDateCalendarTrigger = page.getByRole('button', { name: '打开筛选日期日历', exact: true })
+  await advancedDateCalendarTrigger.click()
+  const advancedDateCalendar = page.locator('[data-ztx-date-calendar]')
+  await expect(advancedDateCalendar).toBeVisible()
+  const advancedCalendarBounds = await advancedDateCalendar.boundingBox()
+  expect(advancedCalendarBounds).not.toBeNull()
+  expect(advancedCalendarBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(advancedCalendarBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(advancedCalendarBounds!.x + advancedCalendarBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(advancedCalendarBounds!.y + advancedCalendarBounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  const advancedCalendarZIndex = await advancedDateCalendar.evaluate(element => Number.parseInt(getComputedStyle(element).zIndex, 10))
+  expect(advancedCalendarZIndex).toBeGreaterThan(10)
+  await page.keyboard.press('Escape')
+  await expect(advancedDateCalendar).toBeHidden()
+  await advancedDateInput.fill('2026-12-02')
+  // Given 高级筛选日期值已填写，Then 输入本身有足够文本空间，不被清除 / 日历按钮挤压。
+  const advancedDateInputBounds = await advancedDateInput.boundingBox()
+  expect(advancedDateInputBounds).not.toBeNull()
+  expect(advancedDateInputBounds!.width).toBeGreaterThanOrEqual(190)
+  // Given 高级筛选的日期值由 ZDatePicker 渲染，When 聚焦，Then 焦点样式与快速搜索保持一致。
+  await expectSoftDatePickerFocus(page, advancedDateInput)
+  await advancedDateInput.screenshot({ path: 'artifacts/frontend-visual-captures/filter-date-focused.png' })
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')
-  await chooseZSelect(page, '筛选值', 3, 'Draft')
+  // 日期条件现在由独立的 ZDatePicker 提供名称“筛选日期”，因此这里只剩三个“筛选值”控件（含关联输入）。
+  // Given 状态条件位于第二个嵌套条件组，When 选择草稿状态，Then 只操作该组内真实的 ZSelect，避免全页重复 aria-label 导致定位漂移。
+  const nestedStatusValue = nestedGroups.nth(1).getByRole('combobox', { name: '筛选值', exact: true })
+  await nestedStatusValue.click()
+  const nestedStatusOptions = page.getByRole('listbox')
+  await expect(nestedStatusOptions).toBeVisible()
+  await nestedStatusOptions.getByRole('option', { name: 'Draft', exact: true }).click()
   // Given 两个嵌套 AND 条件组已填写，When 保存视觉证据，Then 可检查完整高级筛选布局。
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
   await page.getByRole('button', { name: '应用筛选' }).click()
@@ -401,7 +739,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 当前列表按默认最后更新时间排序，When 点击采购日期表头，Then 服务端收到升序排序请求。
   const sortedResponse = page.waitForResponse(response =>
     response.url().includes('sortField=order_date') && response.url().includes('sortDirection=asc'))
-  await page.getByRole('button', { name: /采购日期/ }).click()
+  await liveGridRegion.getByRole('button', { name: '采购日期', exact: true }).click()
   await sortedResponse
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list.png', fullPage: true })
@@ -566,6 +904,19 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue('')
   await expect(page.getByText('排序：最后更新时间 ↓')).toBeVisible()
 
+  // Given 当前采购订单列表有数据，When 将日期筛选为不存在的日期，Then 显示区别于真正空列表的无搜索结果状态。
+  const noSearchResults = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      (url.searchParams.get('filters') ?? '').includes('1900-01-01')
+  })
+  await page.locator('input[aria-label="采购日期"]').fill('1900-01-01')
+  await noSearchResults
+  await expect(page.getByRole('status').filter({ hasText: '未找到匹配记录' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '清除搜索条件' })).toBeVisible()
+  await page.getByRole('button', { name: '清除搜索条件' }).click()
+  await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
+
   // Given Supplier Metadata 未声明 views.list.quickFilters，When 打开供应商列表，Then 不应出现快速搜索控件。
   const supplierMetadataResponse = page.waitForResponse(response =>
     response.request().method() === 'GET' &&
@@ -579,8 +930,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(supplierToolbar.locator('input, [role="combobox"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeVisible()
 
-  // Given 列表操作栏处于桌面宽度，When 缩窄浏览器窗口，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
-  await page.setViewportSize({ width: 760, height: 900 })
+  // Given 列表操作栏处于桌面宽度，When 切换到 Pad 竖屏最小目标宽度，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
+  await page.setViewportSize({ width: 768, height: 900 })
   const narrowHeader = page.locator('header').first()
   const narrowSearch = narrowHeader.locator('> div').first()
   const narrowActions = narrowHeader.locator('> div').last()
@@ -599,5 +950,41 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     expect(Math.abs(currentCenter - firstCenter)).toBeLessThan(3)
     expect(narrowButtonBounds[index]!.x).toBeGreaterThan(narrowButtonBounds[index - 1]!.x)
   }
-  expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(760)
+  expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(768)
+
+
+  // Given 供应商列表正常加载，When 服务端返回空集合，Then 显示真正的无数据状态而非无搜索结果。
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const supplierListRoute = '**/api/v1/documents/supplier*'
+  await page.route(supplierListRoute, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ items: [], total: 0 }),
+  }))
+  await page.reload()
+  await expect(page.getByRole('status').filter({ hasText: '暂无数据' })).toBeVisible()
+  await expect(page.getByText('未找到匹配记录')).toHaveCount(0)
+  await page.unroute(supplierListRoute)
+
+  // Given 列表服务暂时不可用，When 加载失败，Then 显示错误状态和可执行的重试操作。
+  await page.route(supplierListRoute, route => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ message: '测试用服务暂不可用' }),
+  }))
+  await page.reload()
+  await expect(page.getByRole('alert').filter({ hasText: '加载失败' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重试' })).toBeVisible()
+  await page.unroute(supplierListRoute)
+  const retryResponse = page.waitForResponse(response =>
+    response.request().method() === 'GET' &&
+    new URL(response.url()).pathname.endsWith('/api/v1/documents/supplier') &&
+    response.ok(),
+  )
+  await page.getByRole('button', { name: '重试' }).click()
+  await retryResponse
+  // Then 重试恢复真实 API 后应重新显示服务端记录，并清除加载错误。
+  await expect(page.locator('tbody tr').first()).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: '加载失败' })).toHaveCount(0)
+
 })

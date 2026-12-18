@@ -1,11 +1,25 @@
 @import "tailwindcss";
-@source "../../../packages/ui/src";
+@source "../../../../packages/ui/src";
+
+/* Inter 作为本地拉丁字体资源；中文字符继续回退到系统中文字体。 */
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 @theme inline {
   --spacing: var(--ztx-space-unit);
   --color-ztx-primary: var(--ztx-primary);
   --color-ztx-primary-hover: var(--ztx-primary-hover);
   --color-ztx-primary-strong: var(--ztx-primary-strong);
+  --color-ztx-focus-ring: var(--ztx-focus-ring);
+  --color-ztx-disabled-bg: var(--ztx-disabled-bg);
+  --color-ztx-disabled-border: var(--ztx-disabled-border);
+  --color-ztx-disabled-text: var(--ztx-disabled-text);
+  --color-ztx-disabled-icon: var(--ztx-disabled-icon);
   --color-ztx-page: var(--ztx-page);
   --color-ztx-surface: var(--ztx-surface);
   --color-ztx-surface-soft: var(--ztx-surface-soft);
@@ -34,32 +48,55 @@
   --color-ztx-success-soft: var(--ztx-success-soft);
   --color-ztx-success-indicator: var(--ztx-success-indicator);
   --color-ztx-warning: var(--ztx-warning);
+  --color-ztx-warning-text: var(--ztx-warning-text);
+  --color-ztx-warning-soft: var(--ztx-warning-soft);
   --color-ztx-danger: var(--ztx-danger);
+  --color-ztx-on-danger: var(--ztx-on-danger);
+  --color-ztx-danger-text: var(--ztx-danger-text);
+  --color-ztx-danger-soft: var(--ztx-danger-soft);
   --color-ztx-status-muted: var(--ztx-status-muted);
   --color-ztx-status-soft: var(--ztx-status-soft);
   --color-ztx-number-muted: var(--ztx-number-muted);
   --color-ztx-number-accent: var(--ztx-number-accent);
   --color-ztx-icon-muted: var(--ztx-icon-muted);
   --color-ztx-tooltip: var(--ztx-tooltip-background);
-  --font-sans: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: var(--ztx-font-family-sans);
+  --font-mono: var(--ztx-font-family-mono);
+  --text-ztx-page-title--line-height: var(--ztx-line-height-page-title);
+  --text-ztx-section-title--line-height: var(--ztx-line-height-section-title);
+  --text-ztx-body--line-height: var(--ztx-line-height-body);
+  --text-ztx-caption--line-height: var(--ztx-line-height-caption);
+  --font-weight-ztx-regular: var(--ztx-font-weight-regular);
+  --font-weight-ztx-medium: var(--ztx-font-weight-medium);
+  --font-weight-ztx-semibold: var(--ztx-font-weight-semibold);
+  --font-weight-ztx-bold: var(--ztx-font-weight-bold);
+  --font-weight-ztx-extrabold: var(--ztx-font-weight-extrabold);
+  --tracking-ztx-normal: var(--ztx-letter-spacing-normal);
+  --tracking-ztx-wide: var(--ztx-letter-spacing-wide);
+  --tracking-ztx-brand: var(--ztx-letter-spacing-brand);
   --text-ztx-body: var(--ztx-font-size-body);
   --text-ztx-caption: var(--ztx-font-size-caption);
   --text-ztx-section-title: var(--ztx-font-size-section-title);
   --text-ztx-page-title: var(--ztx-font-size-page-title);
-  --text-ztx-micro: var(--ztx-font-size-micro);
-  --text-ztx-tiny: var(--ztx-font-size-tiny);
-  --text-ztx-small: var(--ztx-font-size-small);
-  --text-ztx-compact: var(--ztx-font-size-compact);
+  --text-ztx-kpi: var(--ztx-font-size-kpi);
   --text-ztx-nav: var(--ztx-font-size-nav);
   --text-ztx-brand: var(--ztx-font-size-brand);
   --radius-ztx-sm: var(--ztx-radius-sm);
   --radius-ztx-md: var(--ztx-radius-md);
+  --radius-ztx-lg: var(--ztx-radius-lg);
+  --radius-ztx-pill: var(--ztx-radius-pill);
+  --spacing-ztx-control-sm: var(--ztx-control-height-sm);
   --spacing-ztx-control: var(--ztx-control-height);
+  --spacing-ztx-control-lg: var(--ztx-control-height-lg);
+  --spacing-ztx-icon-button: var(--ztx-icon-button-size);
+  --spacing-ztx-brand-mark-sm: var(--ztx-brand-mark-sm-size);
+  --spacing-ztx-brand-mark-lg: var(--ztx-brand-mark-lg-size);
+  --container-ztx-content: var(--ztx-content-max-width);
+  --container-ztx-content-wide: var(--ztx-content-wide-max-width);
+  --container-ztx-auth-panel: var(--ztx-auth-panel-max-width);
   --spacing-ztx-topbar: var(--ztx-topbar-height);
   --spacing-ztx-sidebar: var(--ztx-sidebar-width);
   --spacing-ztx-sidebar-collapsed: var(--ztx-sidebar-collapsed-width);
-  --spacing-ztx-sidebar-mobile: var(--ztx-sidebar-width-mobile);
-  --spacing-ztx-sidebar-collapsed-mobile: var(--ztx-sidebar-collapsed-width-mobile);
   --spacing-ztx-collapsed-menu: var(--ztx-collapsed-menu-width);
   --spacing-ztx-table-header: var(--ztx-table-header-height);
   --spacing-ztx-table-row-compact: var(--ztx-table-row-compact-height);
@@ -67,14 +104,23 @@
   --spacing-ztx-table-cell-y: var(--ztx-table-cell-padding-y);
   --spacing-ztx-grid-cell-x: var(--ztx-grid-cell-padding-x);
   --spacing-ztx-grid-cell-y: var(--ztx-grid-cell-padding-y);
+  --spacing-ztx-space-1: var(--ztx-space-1);
+  --spacing-ztx-space-2: var(--ztx-space-2);
+  --spacing-ztx-space-3: var(--ztx-space-3);
+  --spacing-ztx-space-4: var(--ztx-space-4);
+  --spacing-ztx-space-5: var(--ztx-space-5);
+  --spacing-ztx-space-6: var(--ztx-space-6);
+  --spacing-ztx-space-8: var(--ztx-space-8);
   --spacing-ztx-section: var(--ztx-space-section);
+  --shadow-ztx-card: var(--ztx-shadow-card);
   --shadow-ztx-popover: var(--ztx-shadow-popover);
+  --shadow-ztx-dialog: var(--ztx-shadow-dialog);
   --shadow-ztx-tooltip: var(--ztx-shadow-tooltip);
 }
 
 @layer base {
   :root {
-    font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-family: var(--ztx-font-family-sans);
     color: var(--ztx-text);
     background: var(--ztx-page);
     font-synthesis: none;
@@ -83,15 +129,141 @@
     -moz-osx-font-smoothing: grayscale;
   }
   * { box-sizing: border-box; }
-  html, body, #app { width: 100%; min-width: 320px; min-height: 100%; margin: 0; }
-  body { min-height: 100vh; font-size: var(--ztx-font-size-body); }
+  html, body, #app { width: 100%; min-width: 768px; min-height: 100%; margin: 0; }
+  body { min-height: 100vh; font-size: var(--ztx-font-size-body); line-height: var(--ztx-line-height-body); }
   button { font: inherit; }
-  button:focus-visible { outline: 2px solid var(--ztx-primary); outline-offset: 2px; }
+  /* 仅为没有自带焦点样式的原生按钮提供兜底；组件自己的柔和焦点态或 Tailwind 焦点态不得叠加第二圈。 */
+  button:focus-visible:not(.ztx-focus-ring):not([class*="focus-visible:ring"]):not([class*="focus-visible:outline"]) {
+    outline: 2px solid var(--ztx-focus-ring);
+    outline-offset: 2px;
+  }
+  *::selection {
+    color: var(--ztx-text);
+    background: var(--ztx-selection-background);
+  }
+  html {
+    scrollbar-color: var(--ztx-scrollbar-thumb) var(--ztx-scrollbar-track);
+    scrollbar-width: auto;
+  }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track { background: var(--ztx-scrollbar-track); }
+  *::-webkit-scrollbar-thumb {
+    border: 2px solid var(--ztx-scrollbar-track);
+    border-radius: 9999px;
+    background: var(--ztx-scrollbar-thumb);
+  }
+  *::-webkit-scrollbar-thumb:hover { background: var(--ztx-scrollbar-thumb-hover); }
 }
 
 @layer components {
+  /* 所有 ZTX 交互控件共享同一键盘焦点环；错误状态优先使用危险色。 */
+  .ztx-focus-ring:focus-visible {
+    outline: 2px solid var(--ztx-focus-ring);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .ztx-focus-ring[aria-invalid="true"]:focus-visible {
+    outline-color: var(--ztx-danger);
+  }
+
+
+  /* 使用原生 checkbox / radio 的表单语义，但由 ZTX 绘制勾选与选中符号。 */
+  .ztx-checkbox-input,
+  .ztx-radio-input {
+    appearance: none;
+    display: inline-grid;
+    flex: none;
+    place-content: center;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1px solid var(--ztx-border-strong);
+    background: var(--ztx-surface);
+    color: var(--ztx-on-primary);
+    cursor: pointer;
+    transition: border-color .12s ease, background-color .12s ease, box-shadow .12s ease;
+  }
+  .ztx-checkbox-input { border-radius: var(--ztx-radius-sm); }
+  .ztx-radio-input { border-radius: 50%; }
+  .ztx-checkbox-input::before {
+    content: "";
+    width: 8px;
+    height: 4px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg) scale(0);
+    transition: transform .12s ease;
+  }
+  .ztx-checkbox-input:checked,
+  .ztx-radio-input:checked {
+    border-color: var(--ztx-primary);
+    background: var(--ztx-primary);
+  }
+  .ztx-checkbox-input:checked::before { transform: translateY(-1px) rotate(-45deg) scale(1); }
+  .ztx-checkbox-input:indeterminate {
+    border-color: var(--ztx-primary);
+    background: var(--ztx-primary);
+  }
+  .ztx-checkbox-input:indeterminate::before {
+    width: 8px;
+    height: 2px;
+    border: 0;
+    border-radius: 1px;
+    background: currentColor;
+    transform: none;
+  }
+  .ztx-radio-input::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: scale(0);
+    transition: transform .12s ease;
+  }
+  .ztx-radio-input:checked::before { transform: scale(1); }
+  .ztx-checkbox-input[aria-invalid="true"],
+  .ztx-radio-input[aria-invalid="true"] { border-color: var(--ztx-danger); }
+  .ztx-checkbox-input:disabled,
+  .ztx-radio-input:disabled {
+    border-color: var(--ztx-disabled-border);
+    background: var(--ztx-disabled-bg);
+    color: var(--ztx-disabled-icon);
+    cursor: not-allowed;
+    opacity: 1;
+  }
+  .ztx-input[type="number"]:not([data-show-stepper="true"]) {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  .ztx-input[type="number"]:not([data-show-stepper="true"])::-webkit-inner-spin-button,
+  .ztx-input[type="number"]:not([data-show-stepper="true"])::-webkit-outer-spin-button {
+    display: none;
+    margin: 0;
+  }
+
   .flyout-enter-active, .flyout-leave-active { transition: opacity .12s ease; }
   .flyout-enter-from, .flyout-leave-to { opacity: 0; }
+}
+
+@layer utilities {
+  .text-ztx-page-title,
+  .text-ztx-section-title {
+    font-weight: var(--ztx-font-weight-semibold);
+  }
+
+  /* 输入类控件的柔和焦点态必须与 Tailwind utilities 同层，避免被 border-* utility 覆盖。 */
+  .ztx-control-focus:focus,
+  .ztx-control-focus:focus-visible {
+    outline: none;
+    border-color: var(--ztx-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
+  }
+  .ztx-control-focus[aria-invalid="true"]:focus,
+  .ztx-control-focus[aria-invalid="true"]:focus-visible {
+    border-color: var(--ztx-danger);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -75,8 +75,9 @@ describe('FilterBuilder', () => {
     // When 搜索并选择供应商。
     await wrapper.get('[aria-label="筛选值"]').setValue('供应商')
     await flushPromises()
-    const option = document.body.querySelector('[role="option"]')
-    expect(option).not.toBeNull()
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(element => element.textContent?.includes('供应商甲'))
+    expect(option).toBeDefined()
     option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
     option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     // Then 条件值保存供应商 ID。
@@ -111,6 +112,72 @@ describe('FilterBuilder', () => {
     // Then 输入框显示供应商名称，并通过 ID 查询关联记录。
     expect((wrapper.get('[aria-label="筛选值"]').element as HTMLInputElement).value).toBe('供应商甲')
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('id=supplier-1')
+  })
+
+  // 场景：日期筛选保持单行，快捷范围在日历弹层内选择并生成两个普通日期条件。
+  it('在日历内选择本周快捷范围并转换为嵌套 gte / lte 条件', async () => {
+    const wrapper = mount(FilterBuilder, {
+      attachTo: document.body,
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'and',
+          children: [{ type: 'condition', field: 'order_date', operator: 'eq', value: '' }],
+        },
+        fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
+      },
+    })
+    // Given 日期筛选行使用与普通条件相同的单行布局。
+    const row = wrapper.find('.mb-3 > .grid')
+    expect(row.exists()).toBe(true)
+    // Then 日期条件优先给日期文本与右侧两个操作按钮留出足够空间。
+    expect(row.classes()).toContain('grid-cols-[100px_84px_minmax(190px,1fr)_28px]')
+    expect(row.find('[aria-label="筛选日期"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="日期快捷范围"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('自定义区间')
+    // When 打开日历并选择本周快捷范围。
+    await wrapper.get('button[aria-label="打开筛选日期日历"]').trigger('click')
+    await flushPromises()
+    const option = document.querySelector<HTMLButtonElement>('[data-ztx-date-calendar] button[aria-label="快捷范围：本周"]')
+    expect(option).not.toBeNull()
+    expect(option!.className).toContain('min-h-10')
+    option!.click()
+    await flushPromises()
+    // Then 快捷范围仍生成同一字段的 AND 闭区间，便于用户继续编辑两个普通条件。
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
+    expect(emitted.children[0]).toMatchObject({
+      type: 'group',
+      logic: 'and',
+      children: [
+        { type: 'condition', field: 'order_date', operator: 'gte' },
+        { type: 'condition', field: 'order_date', operator: 'lte' },
+      ],
+    })
+    wrapper.unmount()
+  })
+
+  // 场景：手动日期区间无需专用区间控件，两条普通日期条件即可表达。
+  it('使用两条普通日期条件表示手动日期区间', () => {
+    const wrapper = mount(FilterBuilder, {
+      props: {
+        modelValue: {
+          type: 'group',
+          logic: 'and',
+          children: [
+            { type: 'condition', field: 'order_date', operator: 'gte', value: '2026-12-01' },
+            { type: 'condition', field: 'order_date', operator: 'lte', value: '2026-12-16' },
+          ],
+        },
+        fields: [{ name: 'order_date', label: '采购日期', type: 'date' }],
+      },
+    })
+    // Then 两条条件各自是一行，开始和结束日期可独立编辑。
+    const inputs = wrapper.findAll('[aria-label="筛选日期"]')
+    expect(inputs).toHaveLength(2)
+    expect((inputs[0].element as HTMLInputElement).value).toBe('2026-12-01')
+    expect((inputs[1].element as HTMLInputElement).value).toBe('2026-12-16')
+    expect(wrapper.text()).not.toContain('自定义区间')
+    expect(wrapper.find('[aria-label="日期范围"]').exists()).toBe(false)
   })
 
 })

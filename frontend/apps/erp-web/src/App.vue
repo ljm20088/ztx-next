@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import WorkspaceLayout from './shell/WorkspaceLayout.vue'
+import GlobalOverlayHost from './shell/GlobalOverlayHost.vue'
 
 const route = useRoute()
 const isAuthRoute = computed(() => route.path === '/' || route.path === '/tenant/login' || route.path === '/platform/login')
@@ -10,4 +11,5 @@ const isAuthRoute = computed(() => route.path === '/' || route.path === '/tenant
 <template>
   <RouterView v-if="isAuthRoute" />
   <WorkspaceLayout v-else />
+  <GlobalOverlayHost />
 </template>
