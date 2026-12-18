@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZLinkSelect, ZSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
@@ -29,6 +29,8 @@ const conflict = ref(false)
 const savedSnapshot = ref('')
 let loadGeneration = 0
 let skipNextRouteLoad = false
+// 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
+let tabPath = route.path
 const linkRequestGeneration: Record<string, number> = {}
 const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels }))
 const isDirty = computed(() => savedSnapshot.value !== '' && (savedSnapshot.value !== currentSnapshot.value || Object.keys(invalidDateFields).length > 0))
@@ -127,7 +129,7 @@ onBeforeUnmount(() => {
   detailTableScrollElements.clear()
   detailTableRefCallbacks.clear()
 })
-watch([isDirty, () => route.path], ([dirty, path]) => workspace.setDirty(path, dirty), { immediate: true })
+watch(isDirty, dirty => workspace.setDirty(tabPath, dirty), { immediate: true })
 
 function detailRows(field: RuntimeField): DocumentData[] {
   const value = document[field.name]
@@ -144,7 +146,7 @@ function restoreSnapshot() {
   Object.keys(linkLabels).forEach(key => { if (!(key in saved.linkLabels)) delete linkLabels[key] })
   Object.assign(linkLabels, saved.linkLabels)
 }
-async function protectFormNavigation() {
+async function protectFormNavigation(to: RouteLocationNormalized) {
   if (writePending.value) {
     notify({
       title: '单据操作正在提交',
@@ -154,18 +156,18 @@ async function protectFormNavigation() {
     })
     return false
   }
-  // Given 用户修改了单据但尚未保存，When 离开当前表单，Then 必须通过统一确认对话框决定是否放弃修改。
-  if (!isDirty.value) return true
+  // 工作区内部切换只停用并缓存表单实例，不等同于放弃修改；真正离开工作区时仍保护未保存内容。
+  if (!to.meta.public || !isDirty.value) return true
   const confirmed = await confirmAction({
     title: '放弃未保存的修改？',
-    description: '当前单据有尚未保存的修改。离开页面后，这些修改将无法恢复。',
+    description: '离开工作区后，当前单据尚未保存的修改将被丢弃。',
     confirmLabel: '放弃修改',
     cancelLabel: '继续编辑',
     tone: 'danger',
   })
   if (!confirmed) return false
   restoreSnapshot()
-  workspace.setDirty(route.path, false)
+  workspace.setDirty(tabPath, false)
   return true
 }
 onBeforeRouteLeave(protectFormNavigation)
@@ -428,7 +430,11 @@ async function save() {
       skipNextRouteLoad = true
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
       if (failure) skipNextRouteLoad = false
-      else if (route.path === targetPath) workspace.replaceTabPath(identity.path, targetPath)
+      else if (route.path === targetPath) {
+        workspace.replaceTabPath(identity.path, targetPath)
+        tabPath = targetPath
+        workspace.setDirty(tabPath, isDirty.value)
+      }
     }
   } catch (cause) {
     if (isCurrent(identity)) handleSaveError(cause)
@@ -472,7 +478,10 @@ watch([doctype, documentId], () => {
   }
   void load()
 })
-onActivated(() => { void load() })
+onActivated(() => {
+  // 未保存的表单再次激活时继续使用缓存实例，禁止重新加载覆盖用户输入；干净表单仍刷新服务端数据。
+  if (!isDirty.value && !writePending.value) void load()
+})
 </script>
 
 <template>
