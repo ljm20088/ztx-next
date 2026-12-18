@@ -182,6 +182,19 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await detailInputs.nth(3).fill('12.5')
   await page.locator('tbody').getByLabel('要求到货日期', { exact: true }).fill('2026-12-05')
 
+  // Given Pad 竖屏表格的操作列固定在右侧，When 查看删除行按钮。
+  // Then 删除文案保持单行，右侧滚动渐变不得覆盖固定操作列。
+  const deleteRowButton = page.getByRole('button', { name: '删除第 1 行' })
+  await expect(deleteRowButton).toHaveCSS('white-space', 'nowrap')
+  const deleteRowBounds = await deleteRowButton.boundingBox()
+  expect(deleteRowBounds).not.toBeNull()
+  expect(deleteRowBounds!.width).toBeGreaterThanOrEqual(48)
+  if (hasDetailOverflow) {
+    const rightCueBounds = await detailRightCue.boundingBox()
+    expect(rightCueBounds).not.toBeNull()
+    expect(rightCueBounds!.x + rightCueBounds!.width).toBeLessThanOrEqual(deleteRowBounds!.x + 1)
+  }
+
   // Given FormView 明细表已填写真实物料、数量、单位、单价与日期。
   // When 在桌面、Pad 横屏和 Pad 竖屏保存当前明细滚动位置的页面画面。
   // Then 视觉证据可人工检查右侧提示、渐变、固定操作列和表单布局，不只依赖 DOM 断言。
