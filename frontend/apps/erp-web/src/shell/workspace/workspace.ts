@@ -24,8 +24,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const tenantActivePath = ref('/workspace')
   const platformActivePath = ref('/platform/admin')
   const listStates = ref<Record<string, WorkspaceListState>>({})
-  // 关闭标签后递增版本，确保同一路径重新打开时创建全新的视图实例，不复用已明确放弃的编辑内容。
-  const tabCacheVersions = ref<Record<string, number>>({})
+  // 用户明确放弃并关闭标签后，记下该路径；该表单下次激活时重新读取服务端值。
+  const discardedTabPaths = ref<Record<string, boolean>>({})
   const tabs = computed(() => mode.value === 'platform' ? platformTabs.value : tenantTabs.value)
   const activePath = computed(() => mode.value === 'platform' ? platformActivePath.value : tenantActivePath.value)
 
@@ -72,12 +72,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (tab) tab.dirty = dirty
   }
 
-  function tabCacheVersion(path: string): number {
-    return tabCacheVersions.value[path] ?? 0
+  function markTabDiscarded(path: string) {
+    discardedTabPaths.value[path] = true
   }
 
-  function invalidateTabCache(path: string) {
-    tabCacheVersions.value[path] = tabCacheVersion(path) + 1
+  function consumeTabDiscarded(path: string): boolean {
+    if (!discardedTabPaths.value[path]) return false
+    delete discardedTabPaths.value[path]
+    return true
   }
 
   function activateTab(path: string) {
@@ -100,5 +102,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, tabCacheVersion, invalidateTabCache, replaceTabPath, closeTab, getListState, setListState }
+  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, replaceTabPath, closeTab, getListState, setListState }
 })
