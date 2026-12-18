@@ -9,7 +9,6 @@ import {
 } from 'reka-ui'
 import {
   addIsoDateDays,
-  addIsoDateMonths,
   getCalendarDates,
   getLocalTodayIsoDate,
   isIsoDate,
@@ -35,7 +34,7 @@ const props = withDefaults(defineProps<{
   invalid: false,
   required: false,
   clearable: true,
-  placeholder: 'YYYY-MM-DD',
+  placeholder: '',
   ariaLabel: '选择日期',
 })
 
@@ -52,8 +51,10 @@ const open = ref(false)
 const selectingMonthYear = ref(false)
 const draft = ref(props.modelValue)
 const draftInvalid = ref(false)
-const today = getLocalTodayIsoDate()
-const activeDate = ref(isIsoDate(props.modelValue) ? props.modelValue : today)
+const today = ref(getLocalTodayIsoDate())
+const initialDate = isIsoDate(props.modelValue) ? props.modelValue : today.value
+const activeDate = ref(initialDate)
+const preferredDay = ref(Number(initialDate.slice(8, 10)))
 const visibleMonth = ref(activeDate.value.slice(0, 7) + '-01')
 const calendarDates = computed(() => getCalendarDates(visibleMonth.value))
 const calendarGrid = ref<HTMLElement | null>(null)
@@ -74,6 +75,34 @@ function clampDate(value: string): string {
   return value
 }
 
+function dateInMonth(year: number, month: number, day: number): string {
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return `${year}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`
+}
+
+function isMonthOutOfRange(year: number, month: number): boolean {
+  const first = `${year}-${String(month).padStart(2, '0')}-01`
+  const last = dateInMonth(year, month, 31)
+  return (!!props.min && last < props.min) || (!!props.max && first > props.max)
+}
+
+function isYearOutOfRange(year: number): boolean {
+  if (year < 1 || year > 9999) return true
+  return (!!props.min && `${year}-12-31` < props.min) ||
+    (!!props.max && `${year}-01-01` > props.max)
+}
+
+function adjacentMonth(amount: number): { year: number; month: number } {
+  const [year, month] = visibleMonth.value.split('-').map(Number)
+  const target = new Date(Date.UTC(year, month - 1 + amount, 1))
+  return { year: target.getUTCFullYear(), month: target.getUTCMonth() + 1 }
+}
+
+function isAdjacentMonthOutOfRange(amount: number): boolean {
+  const target = adjacentMonth(amount)
+  return target.year < 1 || target.year > 9999 || isMonthOutOfRange(target.year, target.month)
+}
+
 function updateDraft(value: string) {
   draft.value = value
   if (!value) {
@@ -87,6 +116,7 @@ function updateDraft(value: string) {
     emit('update:modelValue', value)
     emit('valueChange', value)
     activeDate.value = value
+    preferredDay.value = Number(value.slice(8, 10))
     visibleMonth.value = value.slice(0, 7) + '-01'
     return
   }
@@ -94,7 +124,17 @@ function updateDraft(value: string) {
 }
 
 function handleInput(event: Event) {
-  updateDraft((event.target as HTMLInputElement).value)
+  const input = event.target as HTMLInputElement
+  const raw = input.value
+  // Given Pad 数字键盘只能输入数字，When 用户录入完整的 YYYYMMDD，Then 自动转换为标准 ISO 日期。
+  const value = /^\\d{8}$/.test(raw)
+    ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
+    : raw
+  if (value !== raw) {
+    input.value = value
+    input.setSelectionRange(value.length, value.length)
+  }
+  updateDraft(value)
 }
 
 function validateDraft() {
@@ -119,6 +159,9 @@ function selectDate(value: string) {
   if (props.disabled || isOutOfRange(value)) return
   draft.value = value
   draftInvalid.value = false
+  preferredDay.value = Number(value.slice(8, 10))
+  activeDate.value = value
+  visibleMonth.value = value.slice(0, 7) + '-01'
   emit('update:modelValue', value)
   emit('valueChange', value)
   open.value = false
@@ -130,36 +173,40 @@ function toggleMonthYearPicker() {
 
 function changePickerYear(amount: number) {
   const [year, month] = visibleMonth.value.split('-').map(Number)
-  const nextYear = Math.min(9999, Math.max(1, year + amount))
-  const target = `${nextYear}-${String(month).padStart(2, '0')}-01`
-  const monthDelta = (nextYear - year) * 12
-  activeDate.value = addIsoDateMonths(activeDate.value, monthDelta)
-  visibleMonth.value = target
+  const nextYear = year + amount
+  if (isYearOutOfRange(nextYear)) return
+  // 保留用户原本选择的日序；例如 2 月 29 日切到非闰年后，再选 3 月仍回到 29 日。
+  activeDate.value = clampDate(dateInMonth(nextYear, month, preferredDay.value))
+  visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
 }
 
 function selectMonth(month: number) {
   const [year] = visibleMonth.value.split('-').map(Number)
-  const target = `${year}-${String(month).padStart(2, '0')}-01`
-  const currentMonthIndex = Number(visibleMonth.value.slice(0, 4)) * 12 + Number(visibleMonth.value.slice(5, 7)) - 1
-  const targetMonthIndex = year * 12 + month - 1
-  activeDate.value = addIsoDateMonths(activeDate.value, targetMonthIndex - currentMonthIndex)
-  visibleMonth.value = target
+  if (isMonthOutOfRange(year, month)) return
+  activeDate.value = clampDate(dateInMonth(year, month, preferredDay.value))
+  visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
   selectingMonthYear.value = false
   focusActiveDate()
 }
 
 function changeMonth(amount: number) {
-  const next = clampDate(addIsoDateMonths(activeDate.value, amount))
-  activeDate.value = next
-  visibleMonth.value = next.slice(0, 7) + '-01'
+  const target = adjacentMonth(amount)
+  if (target.year < 1 || target.year > 9999 || isMonthOutOfRange(target.year, target.month)) return
+  activeDate.value = clampDate(dateInMonth(target.year, target.month, preferredDay.value))
+  visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
 }
 
 function focusActiveDate() {
   void nextTick(() => {
-    const target = calendarGrid.value?.querySelector<HTMLButtonElement>(
-      '[data-date="' + activeDate.value + '"]',
-    )
-    target?.focus()
+    const grid = calendarGrid.value
+    if (!grid) return
+    const target = grid.querySelector<HTMLButtonElement>(
+      '[data-date="' + activeDate.value + '"]:not(:disabled)',
+    ) ?? grid.querySelector<HTMLButtonElement>('[data-date]:not(:disabled)')
+    if (!target) return
+    activeDate.value = target.dataset.date ?? activeDate.value
+    preferredDay.value = Number(activeDate.value.slice(8, 10))
+    target.focus()
   })
 }
 
@@ -167,6 +214,7 @@ function moveActiveDate(days: number) {
   const next = addIsoDateDays(activeDate.value, days)
   if (isOutOfRange(next)) return
   activeDate.value = next
+  preferredDay.value = Number(next.slice(8, 10))
   visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
   selectingMonthYear.value = false
   focusActiveDate()
@@ -194,12 +242,13 @@ function onCalendarKeydown(event: KeyboardEvent) {
 }
 
 function selectToday() {
-  if (!isOutOfRange(today)) selectDate(today)
+  if (!isOutOfRange(today.value)) selectDate(today.value)
 }
 
 function clearDate() {
   draft.value = ''
   draftInvalid.value = props.required
+  selectingMonthYear.value = false
   emit('update:modelValue', '')
   emit('valueChange', '')
   open.value = false
@@ -210,15 +259,28 @@ watch(() => props.modelValue, value => {
   draftInvalid.value = false
   if (isIsoDate(value)) {
     activeDate.value = value
+    preferredDay.value = Number(value.slice(8, 10))
     visibleMonth.value = value.slice(0, 7) + '-01'
   }
 })
 
+watch(() => [props.min, props.max], () => {
+  if (!open.value) return
+  activeDate.value = clampDate(activeDate.value)
+  visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
+  focusActiveDate()
+})
+
 watch(open, value => {
-  if (!value) return
+  if (!value) {
+    selectingMonthYear.value = false
+    return
+  }
+  today.value = getLocalTodayIsoDate()
   activeDate.value = isIsoDate(props.modelValue) && !isOutOfRange(props.modelValue)
     ? props.modelValue
-    : clampDate(today)
+    : clampDate(today.value)
+  preferredDay.value = Number(activeDate.value.slice(8, 10))
   visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
   focusActiveDate()
 })
@@ -244,7 +306,7 @@ watch(open, value => {
           :aria-invalid="effectiveInvalid || undefined"
           :disabled="disabled"
           :data-ztx-date-input="true"
-          class="ztx-date-input ztx-focus-ring h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text transition-[border-color] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+          class="ztx-date-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
           :class="[effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong', clearable && draft ? 'pe-24' : 'pe-12']"
           @input="handleInput"
           @change="validateDraft"
@@ -297,7 +359,8 @@ watch(open, value => {
           <button
             type="button"
             aria-label="上个月"
-            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring"
+            :disabled="disabled || isAdjacentMonthOutOfRange(-1)"
+            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring disabled:cursor-not-allowed disabled:text-ztx-disabled-text"
             @click="changeMonth(-1)"
           >
             <ChevronLeft :size="16" aria-hidden="true" />
@@ -312,7 +375,8 @@ watch(open, value => {
           <button
             type="button"
             aria-label="下个月"
-            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring"
+            :disabled="disabled || isAdjacentMonthOutOfRange(1)"
+            class="grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring disabled:cursor-not-allowed disabled:text-ztx-disabled-text"
             @click="changeMonth(1)"
           >
             <ChevronRight :size="16" aria-hidden="true" />
@@ -320,12 +384,12 @@ watch(open, value => {
         </div>
         <div v-if="selectingMonthYear" data-ztx-month-year-picker class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" aria-label="上一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm ztx-focus-ring" @click="changePickerYear(-1)">‹</button>
+            <button type="button" aria-label="上一年" :disabled="disabled || isYearOutOfRange(Number(visibleMonth.slice(0, 4)) - 1)" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm ztx-focus-ring disabled:cursor-not-allowed disabled:text-ztx-disabled-text" @click="changePickerYear(-1)">‹</button>
             <strong aria-live="polite" class="text-ztx-body font-semibold">{{ visibleMonth.slice(0, 4) }} 年</strong>
-            <button type="button" aria-label="下一年" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm ztx-focus-ring" @click="changePickerYear(1)">›</button>
+            <button type="button" aria-label="下一年" :disabled="disabled || isYearOutOfRange(Number(visibleMonth.slice(0, 4)) + 1)" class="min-h-10 min-w-10 rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-warm ztx-focus-ring disabled:cursor-not-allowed disabled:text-ztx-disabled-text" @click="changePickerYear(1)">›</button>
           </div>
           <div class="grid grid-cols-3 gap-2" role="group" aria-label="月份">
-            <button v-for="month in 12" :key="month" type="button" class="min-h-10 rounded-ztx-sm text-ztx-body hover:bg-ztx-surface-warm ztx-focus-ring" :class="Number(visibleMonth.slice(5, 7)) === month ? 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong' : 'text-ztx-text'" :aria-pressed="Number(visibleMonth.slice(5, 7)) === month" @click="selectMonth(month)">{{ month }} 月</button>
+            <button v-for="month in 12" :key="month" type="button" :disabled="disabled || isMonthOutOfRange(Number(visibleMonth.slice(0, 4)), month)" class="min-h-10 rounded-ztx-sm text-ztx-body hover:bg-ztx-surface-warm ztx-focus-ring disabled:cursor-not-allowed disabled:text-ztx-disabled-text" :class="Number(visibleMonth.slice(5, 7)) === month ? 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong' : 'text-ztx-text'" :aria-pressed="Number(visibleMonth.slice(5, 7)) === month" @click="selectMonth(month)">{{ month }} 月</button>
           </div>
         </div>
         <div v-else ref="calendarGrid" data-ztx-date-grid class="grid grid-cols-7 gap-1" role="group" aria-label="日期">
@@ -355,19 +419,13 @@ watch(open, value => {
         <div v-if="$slots.shortcuts && !selectingMonthYear" class="mt-2 border-t border-ztx-border pt-2">
           <slot name="shortcuts" />
         </div>
-        <div v-if="!selectingMonthYear" class="mt-3 flex items-center justify-between border-t border-ztx-border pt-2">
+        <div v-if="!selectingMonthYear" class="mt-3 flex items-center justify-start border-t border-ztx-border pt-2">
           <button
             type="button"
             class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary-strong hover:bg-ztx-surface-warm ztx-focus-ring disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
             :disabled="disabled || isOutOfRange(today)"
             @click="selectToday"
           >今天</button>
-          <button
-            type="button"
-            class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger ztx-focus-ring"
-            :disabled="disabled"
-            @click="clearDate"
-          >清除</button>
         </div>
       </PopoverContent>
     </PopoverPortal>
@@ -382,4 +440,19 @@ watch(open, value => {
   }
 }
 
+.ztx-date-input:focus,
+.ztx-date-input:focus-visible {
+  outline: none;
+  border-color: var(--ztx-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
+}
+
+.ztx-date-input[aria-invalid="true"] {
+  border-color: var(--ztx-danger);
+}
+
+.ztx-date-input[aria-invalid="true"]:focus,
+.ztx-date-input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
+}
 </style>
