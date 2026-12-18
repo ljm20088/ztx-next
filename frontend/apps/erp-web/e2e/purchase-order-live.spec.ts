@@ -48,6 +48,29 @@ async function expectZtxFocus(page: Page, input: Locator) {
   await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
 }
 
+async function expectSoftLinkSelectFocus(input: Locator) {
+  // Given LinkSelect 输入框获得焦点，When 读取浏览器最终样式，Then 恢复柔和阴影而非深色外扩 outline。
+  await expect(input).toBeFocused()
+  const style = await input.evaluate(element => {
+    const computed = getComputedStyle(element)
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--ztx-primary)'
+    document.body.append(probe)
+    const primaryColor = getComputedStyle(probe).color
+    probe.remove()
+    return {
+      outlineStyle: computed.outlineStyle,
+      borderColor: computed.borderTopColor,
+      primaryColor,
+      boxShadow: computed.boxShadow,
+    }
+  })
+  expect(style.outlineStyle).toBe('none')
+  expect(style.borderColor).toBe(style.primaryColor)
+  expect(style.boxShadow).not.toBe('none')
+  expect(style.boxShadow).toContain('2px')
+}
+
 async function chooseZSelect(page: import('@playwright/test').Page, label: string, index: number, option: string) {
   await page.getByLabel(label).nth(index).click()
   await page.getByRole('option', { name: option, exact: true }).click()
@@ -522,7 +545,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/references/Supplier') && url.searchParams.get('q') === supplierName
   })
-  await page.getByRole('combobox', { name: '供应商' }).fill(supplierName)
+  const supplierQuickSearch = page.getByRole('combobox', { name: '供应商' })
+  await supplierQuickSearch.fill(supplierName)
+  await expectSoftLinkSelectFocus(supplierQuickSearch)
+  const viewport = page.viewportSize()
+  await supplierQuickSearch.screenshot({
+    path: `artifacts/frontend-visual-captures/link-select-focused-${viewport?.width ?? 'unknown'}x${viewport?.height ?? 'unknown'}.png`,
+  })
   expect((await initialSupplierSearchResponse).ok()).toBeTruthy()
   const linkOptions = page.getByRole('listbox', { name: '关联选项' })
   await expect(linkOptions).toBeVisible()
