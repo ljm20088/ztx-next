@@ -132,7 +132,11 @@
   html, body, #app { width: 100%; min-width: 768px; min-height: 100%; margin: 0; }
   body { min-height: 100vh; font-size: var(--ztx-font-size-body); line-height: var(--ztx-line-height-body); }
   button { font: inherit; }
-  button:focus-visible { outline: 2px solid var(--ztx-focus-ring); outline-offset: 2px; }
+  /* 仅为没有自带焦点样式的原生按钮提供兜底；组件自己的柔和焦点态或 Tailwind 焦点态不得叠加第二圈。 */
+  button:focus-visible:not(.ztx-focus-ring):not([class*="focus-visible:ring"]):not([class*="focus-visible:outline"]) {
+    outline: 2px solid var(--ztx-focus-ring);
+    outline-offset: 2px;
+  }
   *::selection {
     color: var(--ztx-text);
     background: var(--ztx-selection-background);
