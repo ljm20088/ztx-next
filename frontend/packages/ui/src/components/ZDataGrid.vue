@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import ZTooltip from './ZTooltip.vue'
+import ZPagination from './ZPagination.vue'
 import {
   FlexRender,
   functionalUpdate,
@@ -159,6 +160,18 @@ watch(() => props.data, () => {
 function resizeColumn(columnId: string, nextSize: number, minSize: number, maxSize: number) {
   const size = Math.min(maxSize, Math.max(minSize, nextSize))
   table.setColumnSizing(current => ({ ...current, [columnId]: size }))
+}
+
+function changePage(page: number) {
+  if (Number.isInteger(page) && page >= 1 && page <= Math.max(table.getPageCount(), 1)) {
+    table.setPageIndex(page - 1)
+  }
+}
+
+function changePageSize(pageSize: number) {
+  if (!Number.isInteger(pageSize) || pageSize <= 0) return
+  table.setPageSize(pageSize)
+  table.setPageIndex(0)
 }
 
 function toggleRow(rowId: string, event: Event) {
@@ -324,21 +337,15 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       {{ scrollHint }}
     </p>
 
-    <div v-if="showPagination" class="flex items-center justify-end gap-2">
-      <button
-        type="button"
-        class="rounded-ztx-sm border border-ztx-border px-2.5 py-1.5 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-        :disabled="!table.getCanPreviousPage()"
-        @click="table.previousPage()"
-      >上一页</button>
-      <span class="min-w-16 text-center text-ztx-caption tabular-nums text-ztx-muted">{{ table.getState().pagination.pageIndex + 1 }} / {{ Math.max(table.getPageCount(), 1) }}</span>
-      <button
-        type="button"
-        class="rounded-ztx-sm border border-ztx-border px-2.5 py-1.5 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-        :disabled="!table.getCanNextPage()"
-        @click="table.nextPage()"
-      >下一页</button>
-    </div>
+    <ZPagination
+      v-if="showPagination"
+      :page="table.getState().pagination.pageIndex + 1"
+      :page-size="table.getState().pagination.pageSize"
+      :total="filteredCount"
+      :show-total="false"
+      @update:page="changePage"
+      @update:page-size="changePageSize"
+    />
   </section>
 </template>
 
