@@ -2,7 +2,7 @@
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
-import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag } from '@ztx/ui'
+import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
@@ -511,7 +511,15 @@ onUnmounted(() => {
       :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
       @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event">
       <template #empty-state>
-        <ZEmptyState v-if="busy" kind="loading" />
+        <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
+          <span class="text-ztx-caption text-ztx-muted">正在加载列表</span>
+          <div v-for="row in 5" :key="row" class="grid grid-cols-4 items-center gap-4">
+            <ZSkeleton width="72%" />
+            <ZSkeleton width="88%" />
+            <ZSkeleton width="64%" />
+            <ZSkeleton width="80%" />
+          </div>
+        </div>
         <ZEmptyState v-else-if="error" kind="error" :description="error">
           <template #action>
             <ZButton variant="secondary" size="sm" @click="load">重试</ZButton>
