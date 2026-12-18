@@ -719,7 +719,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await page.locator('#doc-supplier').fill('SUP-EDITED')
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
   const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })
-  const closeDocumentTab = tabs.getByLabel('关闭 元数据单据')
+  const closeDocumentTab = tabs.getByLabel(/关闭 元数据单据/)
   await expect(documentTab.locator('button')).toHaveCount(0)
   await expect(closeDocumentTab).toHaveAttribute('type', 'button')
   await tabs.evaluate(element => { element.scrollLeft = 0 })
