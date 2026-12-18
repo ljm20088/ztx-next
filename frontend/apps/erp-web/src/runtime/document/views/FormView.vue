@@ -62,16 +62,25 @@ type DetailTableScrollState = { hasOverflow: boolean; canScrollLeft: boolean; ca
 const detailTableScrollStates = reactive<Record<string, DetailTableScrollState>>({})
 const detailTableScrollElements = new Map<string, HTMLElement>()
 const detailTableResizeObservers = new Map<string, ResizeObserver>()
+const detailTableRefCallbacks = new Map<string, (element: unknown) => void>()
 
 function updateDetailTableScrollState(fieldName: string) {
   const element = detailTableScrollElements.get(fieldName)
   if (!element) return
   const maxScrollLeft = Math.max(0, element.scrollWidth - element.clientWidth)
-  detailTableScrollStates[fieldName] = {
+  const nextState = {
     hasOverflow: maxScrollLeft > 1,
     canScrollLeft: element.scrollLeft > 1,
     canScrollRight: element.scrollLeft < maxScrollLeft - 1,
   }
+  const currentState = detailTableScrollStates[fieldName]
+  if (
+    currentState &&
+    currentState.hasOverflow === nextState.hasOverflow &&
+    currentState.canScrollLeft === nextState.canScrollLeft &&
+    currentState.canScrollRight === nextState.canScrollRight
+  ) return
+  detailTableScrollStates[fieldName] = nextState
 }
 
 function setDetailTableScrollElement(fieldName: string, element: HTMLElement | null) {
@@ -95,6 +104,18 @@ function setDetailTableScrollElement(fieldName: string, element: HTMLElement | n
   updateDetailTableScrollState(fieldName)
 }
 
+function detailTableScrollRef(fieldName: string) {
+  let callback = detailTableRefCallbacks.get(fieldName)
+  if (!callback) {
+    callback = element => setDetailTableScrollElement(
+      fieldName,
+      element instanceof HTMLElement ? element : null,
+    )
+    detailTableRefCallbacks.set(fieldName, callback)
+  }
+  return callback
+}
+
 function detailTableRegionLabel(field: RuntimeField) {
   const label = field.label || field.name
   return label + '明细表格' + (detailTableScrollStates[field.name]?.hasOverflow ? '，可横向滚动查看全部字段' : '')
@@ -104,6 +125,7 @@ onBeforeUnmount(() => {
   for (const observer of detailTableResizeObservers.values()) observer.disconnect()
   detailTableResizeObservers.clear()
   detailTableScrollElements.clear()
+  detailTableRefCallbacks.clear()
 })
 watch([isDirty, () => route.path], ([dirty, path]) => workspace.setDirty(path, dirty), { immediate: true })
 
@@ -538,7 +560,7 @@ onActivated(() => { void load() })
                 data-testid="detail-table-scroll"
                 role="region"
                 :aria-label="detailTableRegionLabel(field)"
-                :ref="element => setDetailTableScrollElement(field.name, element as HTMLElement | null)"
+                :ref="detailTableScrollRef(field.name)"
                 @scroll="updateDetailTableScrollState(field.name)"
                 tabindex="0"
                 class="overflow-x-auto rounded-ztx-sm border border-ztx-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
