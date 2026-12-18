@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import ZTooltip from './ZTooltip.vue'
 import ZPagination from './ZPagination.vue'
+import ZInput from './ZInput.vue'
 import {
   FlexRender,
   functionalUpdate,
@@ -197,15 +198,14 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 <template>
   <section class="flex min-h-0 min-w-0 flex-col gap-3 text-ztx-body text-ztx-text">
     <div v-if="searchable || showSummary" class="flex flex-wrap items-center justify-between gap-2">
-      <label v-if="searchable" class="flex min-w-48 items-center gap-2 rounded-ztx-sm border border-ztx-border bg-ztx-surface px-2.5 py-1.5 text-ztx-muted focus-within:border-ztx-primary">
-        <span class="sr-only">搜索列表</span>
-        <input
-          :value="globalFilter"
+      <div v-if="searchable" class="min-w-48 flex-1">
+        <ZInput
+          :model-value="globalFilter"
           :placeholder="searchPlaceholder"
-          class="w-full min-w-0 bg-transparent text-ztx-text outline-none placeholder:text-ztx-muted"
-          @input="table.setGlobalFilter(($event.target as HTMLInputElement).value)"
-        >
-      </label>
+          aria-label="搜索列表"
+          @update:model-value="table.setGlobalFilter"
+        />
+      </div>
       <div v-if="showSummary" class="ml-auto flex items-center gap-3 text-ztx-caption text-ztx-muted" aria-live="polite">
         <span>共 {{ filteredCount }} 条</span>
         <span>已选 {{ selectedCount }} 条</span>
