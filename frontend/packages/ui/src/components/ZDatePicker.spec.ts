@@ -13,8 +13,8 @@ describe('ZDatePicker', () => {
     const dateInput = wrapper.get('input')
     const calendarTrigger = wrapper.get('button[aria-label="打开采购日期日历"]')
     // Then 日期输入框使用柔和边框 / 阴影焦点样式，日历按钮保留键盘焦点环。
-    expect(dateInput.classes()).not.toContain('ztx-focus-ring')
-    expect(dateInput.classes()).toContain('transition-[border-color,box-shadow]')
+    expect(dateInput.classes()).toContain('ztx-control-focus')
+    expect(dateInput.classes()).toContain('transition-[border-color]')
     expect(calendarTrigger.classes()).toContain('ztx-focus-ring')
     // When 用户输入合法日期。
     await wrapper.get('input').setValue('2026-12-16')
