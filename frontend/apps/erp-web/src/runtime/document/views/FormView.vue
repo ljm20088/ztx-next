@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZLinkSelect, ZSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError } from '../../../shared/api'
@@ -57,6 +57,54 @@ const formSections = computed<FormSection[]>(() => {
 const calculatedDocumentFields = computed(() =>
   (definition.value?.fields ?? []).filter(field => field.calculation?.operation === 'sum'),
 )
+
+type DetailTableScrollState = { hasOverflow: boolean; canScrollLeft: boolean; canScrollRight: boolean }
+const detailTableScrollStates = reactive<Record<string, DetailTableScrollState>>({})
+const detailTableScrollElements = new Map<string, HTMLElement>()
+const detailTableResizeObservers = new Map<string, ResizeObserver>()
+
+function updateDetailTableScrollState(fieldName: string) {
+  const element = detailTableScrollElements.get(fieldName)
+  if (!element) return
+  const maxScrollLeft = Math.max(0, element.scrollWidth - element.clientWidth)
+  detailTableScrollStates[fieldName] = {
+    hasOverflow: maxScrollLeft > 1,
+    canScrollLeft: element.scrollLeft > 1,
+    canScrollRight: element.scrollLeft < maxScrollLeft - 1,
+  }
+}
+
+function setDetailTableScrollElement(fieldName: string, element: HTMLElement | null) {
+  const previous = detailTableScrollElements.get(fieldName)
+  if (previous === element) return
+  detailTableResizeObservers.get(fieldName)?.disconnect()
+  detailTableResizeObservers.delete(fieldName)
+  if (!element) {
+    detailTableScrollElements.delete(fieldName)
+    delete detailTableScrollStates[fieldName]
+    return
+  }
+  detailTableScrollElements.set(fieldName, element)
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(() => updateDetailTableScrollState(fieldName))
+    observer.observe(element)
+    const table = element.querySelector('table')
+    if (table) observer.observe(table)
+    detailTableResizeObservers.set(fieldName, observer)
+  }
+  updateDetailTableScrollState(fieldName)
+}
+
+function detailTableRegionLabel(field: RuntimeField) {
+  const label = field.label || field.name
+  return label + '明细表格' + (detailTableScrollStates[field.name]?.hasOverflow ? '，可横向滚动查看全部字段' : '')
+}
+
+onBeforeUnmount(() => {
+  for (const observer of detailTableResizeObservers.values()) observer.disconnect()
+  detailTableResizeObservers.clear()
+  detailTableScrollElements.clear()
+})
 watch([isDirty, () => route.path], ([dirty, path]) => workspace.setDirty(path, dirty), { immediate: true })
 
 function detailRows(field: RuntimeField): DocumentData[] {
@@ -476,13 +524,25 @@ onActivated(() => { void load() })
 
           <div v-else class="col-span-2 min-w-0 max-[900px]:col-span-1">
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div class="min-w-0">
                 <h3 class="m-0 text-ztx-body font-semibold">{{ field.label || field.name }}</h3>
                 <small v-if="fieldError(field.name)" class="text-ztx-caption text-ztx-danger" role="alert">{{ fieldError(field.name) }}</small>
+                <span v-if="detailTableScrollStates[field.name]?.hasOverflow" data-testid="detail-table-overflow-hint" class="mt-1 block text-ztx-caption text-ztx-muted">
+                  {{ detailTableScrollStates[field.name]?.canScrollRight ? '可横向滚动查看全部字段' : '可向左滚动查看其他字段' }}
+                </span>
               </div>
               <ZButton variant="secondary" size="sm" :disabled="busy || field.readOnly || !editable" @click="addDetailRow(field)">添加明细</ZButton>
             </div>
-            <div data-testid="detail-table-scroll" role="region" :aria-label="(field.label || field.name) + '明细表格，可横向滚动查看全部字段'" tabindex="0" class="overflow-x-auto rounded-ztx-sm border border-ztx-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30">
+            <div class="relative min-w-0">
+              <div
+                data-testid="detail-table-scroll"
+                role="region"
+                :aria-label="detailTableRegionLabel(field)"
+                :ref="element => setDetailTableScrollElement(field.name, element as HTMLElement | null)"
+                @scroll="updateDetailTableScrollState(field.name)"
+                tabindex="0"
+                class="overflow-x-auto rounded-ztx-sm border border-ztx-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+              >
               <table class="w-full min-w-[850px] border-collapse text-left text-ztx-body">
                 <thead class="bg-ztx-surface-soft text-ztx-caption text-ztx-muted">
                   <tr class="border-b border-ztx-border">
@@ -572,6 +632,19 @@ onActivated(() => { void load() })
                   </tr>
                 </tfoot>
               </table>
+              </div>
+              <div
+                v-if="detailTableScrollStates[field.name]?.canScrollLeft"
+                data-testid="detail-table-left-overflow-cue"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 left-10 z-10 w-5 bg-gradient-to-r from-ztx-surface to-transparent"
+              />
+              <div
+                v-if="detailTableScrollStates[field.name]?.canScrollRight"
+                data-testid="detail-table-right-overflow-cue"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 right-14 z-10 w-8 bg-gradient-to-l from-ztx-surface to-transparent"
+              />
             </div>
             <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
           </div>
