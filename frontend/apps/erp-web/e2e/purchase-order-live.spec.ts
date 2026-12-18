@@ -545,12 +545,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const url = new URL(response.url())
     return url.pathname.endsWith('/api/v1/references/Supplier') && url.searchParams.get('q') === supplierName
   })
-  const supplierQuickSearch = page.getByRole('combobox', { name: '供应商' })
-  await supplierQuickSearch.fill(supplierName)
-  await expectSoftLinkSelectFocus(supplierQuickSearch)
-  const viewport = page.viewportSize()
-  await supplierQuickSearch.screenshot({
-    path: `artifacts/frontend-visual-captures/link-select-focused-${viewport?.width ?? 'unknown'}x${viewport?.height ?? 'unknown'}.png`,
+  const supplierFocusInput = page.getByRole('combobox', { name: '供应商' })
+  await supplierFocusInput.fill(supplierName)
+  await expectSoftLinkSelectFocus(supplierFocusInput)
+  const linkFocusViewport = page.viewportSize()
+  await supplierFocusInput.screenshot({
+    path: `artifacts/frontend-visual-captures/link-select-focused-${linkFocusViewport?.width ?? 'unknown'}x${linkFocusViewport?.height ?? 'unknown'}.png`,
   })
   expect((await initialSupplierSearchResponse).ok()).toBeTruthy()
   const linkOptions = page.getByRole('listbox', { name: '关联选项' })
