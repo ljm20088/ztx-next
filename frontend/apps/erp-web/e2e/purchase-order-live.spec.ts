@@ -1,11 +1,25 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const api = 'http://127.0.0.1:8080'
 
-async function expectZtxFocus(input: Locator) {
-  await input.focus()
+async function expectZtxFocus(page: Page, input: Locator) {
+  // Given 用户需要验证键盘焦点，而非脚本 / 鼠标主动聚焦。
+  // When 将焦点放到当前输入框之前的可见 Tab 停靠点，再按 Tab。
+  const previousTargetFocused = await input.evaluate(element => {
+    const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const tabbable = [...document.querySelectorAll<HTMLElement>(selector)]
+      .filter(candidate => candidate.getClientRects().length > 0 && getComputedStyle(candidate).visibility !== 'hidden')
+    const targetIndex = tabbable.indexOf(element as HTMLElement)
+    if (targetIndex <= 0) return false
+    tabbable[targetIndex - 1]?.focus()
+    return true
+  })
+  expect(previousTargetFocused).toBe(true)
+  await page.keyboard.press('Tab')
+  await expect(input).toBeFocused()
+
   const style = await input.evaluate(element => {
     const computed = getComputedStyle(element)
     return {
@@ -354,7 +368,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
   // Given 快速搜索日期控件已显示，When 聚焦输入框，Then 必须使用 ZTX 主题焦点样式而非浏览器默认黑色轮廓。
-  await expectZtxFocus(dateQuickInput)
+  await expectZtxFocus(page, dateQuickInput)
   await dateQuickInput.blur()
   await mkdir('artifacts/frontend-visual-captures', { recursive: true })
   await dateQuickInput.focus()
