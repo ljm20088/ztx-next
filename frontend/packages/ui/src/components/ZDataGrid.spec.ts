@@ -293,6 +293,35 @@ describe('ZDataGrid', () => {
     expect(wrapper.get('thead input[type="checkbox"]').classes()).toContain('ztx-checkbox-input')
   })
 
+  // 场景：表格表头复选框复用 ZCheckbox，部分选中时呈现 indeterminate。
+  it('通过共享复选框呈现表格部分选中状态', async () => {
+    // Given 一个包含两行的表格，初始均未选中。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'PO-1' }, { name: 'PO-2' }],
+        columns: [{ accessorKey: 'name', header: '订单号' }],
+        showPagination: false,
+      },
+    })
+    const headerCheckbox = wrapper.get('thead input[type="checkbox"]')
+    const firstRowCheckbox = wrapper.get('tbody input[type="checkbox"]')
+
+    // When 用户只选中第一行。
+    await firstRowCheckbox.setValue(true)
+
+    // Then 表头复选框进入原生 indeterminate 和读屏 mixed 状态。
+    expect((headerCheckbox.element as HTMLInputElement).indeterminate).toBe(true)
+    expect(headerCheckbox.attributes('aria-checked')).toBe('mixed')
+
+    // When 用户勾选表头复选框。
+    await headerCheckbox.setValue(true)
+
+    // Then 当前页全部行被选中，混合状态解除。
+    expect((headerCheckbox.element as HTMLInputElement).indeterminate).toBe(false)
+    expect(wrapper.get('tbody input[type="checkbox"]').element).toHaveProperty('checked', true)
+    wrapper.unmount()
+  })
+
   // 场景：排序列应以强调色区分当前方向，未排序列保持低强调提示。
   it('区分当前排序指示与未排序提示', async () => {
     // Given 一个支持排序的列。
