@@ -106,20 +106,22 @@ describe('normalizeMetadata', () => {
     // Given 一个金额字段及一个明细数量字段配置精确边界。
     const definition = normalizeMetadata({
       doctype: 'Bounded Numbers',
-      fields: [{
-        name: 'amount',
-        type: 'Money',
-        min: '-0.10',
-        max: '999999999999.99',
-        childFields: [{ name: 'quantity', type: 'Quantity', min: '0.001', max: '1000000.125' }],
+      fields: [
+        { name: 'amount', type: 'Money', min: '-0.10', max: '999999999999.99' },
+        { name: 'items', type: 'Table', target: 'Bounded Number Item' },
+      ],
+      children: [{
+        doctype: 'Bounded Number Item',
+        parentField: 'items',
+        fields: [{ name: 'quantity', type: 'Quantity', min: '0.001', max: '1000000.125' }],
       }],
     })
 
-    // Then 边界以字符串保存，不能转换成 JavaScript 浮点数。
+    // Then 父级与明细边界均以字符串保存，不能转换成 JavaScript 浮点数。
     expect(definition.fields[0]?.min).toBe('-0.10')
     expect(definition.fields[0]?.max).toBe('999999999999.99')
-    expect(definition.fields[0]?.childFields?.[0]?.min).toBe('0.001')
-    expect(definition.fields[0]?.childFields?.[0]?.max).toBe('1000000.125')
+    expect(definition.fields[1]?.childFields?.[0]?.min).toBe('0.001')
+    expect(definition.fields[1]?.childFields?.[0]?.max).toBe('1000000.125')
   })
 
   // 场景：Metadata 应保存字段精度与 spinner 策略，并为金额 / 数量 / 小数生成正确的 step。
