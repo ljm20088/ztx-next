@@ -27,9 +27,9 @@ const open = defineModel<boolean>('open', { default: false })
           size === 'lg' ? 'w-[min(56rem,calc(100vw-2rem))]' : '',
         ]"
       >
-        <header class="flex shrink-0 items-start justify-between gap-4 px-5 py-4" :class="{ 'border-b border-ztx-border': $slots.default }">
+        <header class="flex shrink-0 items-start justify-between gap-4 border-b border-ztx-border px-4 py-3.5" :class="{ 'border-b-0': !$slots.default }">
           <div class="min-w-0">
-            <DialogTitle class="text-[18px] font-semibold leading-[1.4]">{{ title }}</DialogTitle>
+            <DialogTitle class="text-ztx-section-title font-semibold leading-ztx-section-title">{{ title }}</DialogTitle>
             <DialogDescription v-if="description" class="mt-1 text-ztx-body leading-[1.5] text-ztx-muted">
               {{ description }}
             </DialogDescription>
@@ -47,7 +47,7 @@ const open = defineModel<boolean>('open', { default: false })
         <div v-if="$slots.default" class="ztx-dialog-body min-h-0 flex-1 overflow-auto p-4">
           <slot />
         </div>
-        <footer v-if="$slots.footer" class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ztx-border bg-ztx-surface-soft/50 px-5 py-4">
+        <footer v-if="$slots.footer" class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ztx-border bg-ztx-surface-soft/50 px-4 py-3">
           <slot name="footer" />
         </footer>
       </DialogContent>
