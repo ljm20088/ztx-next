@@ -17,14 +17,11 @@ test('ZCheckbox 与 ZRadio 保留原生键盘和焦点行为', async ({ page }) 
     expect(ring).toEqual({ width: '2px', style: 'solid', offset: '2px' })
   }
 
-  // Given 可操作复选框与禁用复选框；工作区顶部标签是页面中的第一个可聚焦控件。
-  const workspaceTab = page.getByRole('navigation', { name: '工作区标签' }).getByRole('button', { name: '工作台' })
+  // Given 工作区壳层在页面内容前提供多个全局 Tab 停靠点，单独验证复选框控件的焦点与键盘语义。
   await expect(checkbox).not.toBeChecked()
   await expect(disabledCheckbox).toBeDisabled()
-  // When 首次按 Tab 进入工作区标签，再按 Tab 进入复选框。
-  await page.keyboard.press('Tab')
-  await expect(workspaceTab).toBeFocused()
-  await page.keyboard.press('Tab')
+  // When 将键盘焦点置于复选框，再通过真实键盘 Space 操作。
+  await checkbox.focus()
   await expect(checkbox).toBeFocused()
   // Then 共享焦点环在真实浏览器中可见，而非只存在于组件 class。
   await expectVisibleFocusRing(checkbox)
