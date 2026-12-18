@@ -100,7 +100,8 @@ test('Pad 未保存保护 Dialog 在竖横屏均完整显示且按钮可触控',
 })
 
 test('Pad 工作台 KPI、趋势、待办与最近记录按可用宽度清晰呈现', async ({ page }, testInfo) => {
-  // Given 用户在 Pad 横屏或竖屏进入工作台。
+  // Given 用户明确选择展开导航，测试较窄内容区下工作台记录表的横向滚动。
+  await page.addInitScript(() => window.localStorage.setItem('ztx-nav-collapsed', 'false'))
   await page.goto('/workspace')
   const kpis = page.getByTestId('workspace-kpi')
   await expect(kpis).toHaveCount(4)
