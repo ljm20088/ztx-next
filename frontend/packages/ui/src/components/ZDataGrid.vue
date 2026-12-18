@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSPro
 import ZTooltip from './ZTooltip.vue'
 import ZPagination from './ZPagination.vue'
 import ZInput from './ZInput.vue'
+import ZCheckbox from './ZCheckbox.vue'
 import {
   FlexRender,
   functionalUpdate,
@@ -175,11 +176,11 @@ function changePageSize(pageSize: number) {
   table.setPageIndex(0)
 }
 
-function toggleRow(rowId: string, event: Event) {
-  table.getRow(rowId)?.toggleSelected((event.target as HTMLInputElement).checked)
+function toggleRow(rowId: string, checked: boolean) {
+  table.getRow(rowId)?.toggleSelected(checked)
 }
-function togglePage(event: Event) {
-  table.toggleAllPageRowsSelected((event.target as HTMLInputElement).checked)
+function togglePage(checked: boolean) {
+  table.toggleAllPageRowsSelected(checked)
 }
 function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefined {
   const index = props.pinnedColumns.indexOf(columnId)
@@ -225,15 +226,12 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
             <th class="sticky left-0 z-30 w-9 border-r border-ztx-border bg-ztx-surface-soft px-3">
-              <input
-                type="checkbox"
-                aria-label="选择当前页全部行"
-                :checked="table.getIsAllPageRowsSelected()"
-                :aria-checked="table.getIsSomePageRowsSelected() ? 'mixed' : table.getIsAllPageRowsSelected()"
+              <ZCheckbox
+                :model-value="table.getIsAllPageRowsSelected()"
                 :indeterminate="table.getIsSomePageRowsSelected()"
-                class="ztx-checkbox-input ztx-focus-ring"
-                @change="togglePage"
-              >
+                aria-label="选择当前页全部行"
+                @update:model-value="togglePage"
+              />
             </th>
             <th
               v-for="header in headerGroup.headers"
@@ -290,13 +288,11 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
             ]"
           >
             <td class="sticky left-0 z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
-              <input
-                type="checkbox"
+              <ZCheckbox
+                :model-value="row.getIsSelected()"
                 :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
-                :checked="row.getIsSelected()"
-                class="ztx-checkbox-input ztx-focus-ring"
-                @change="toggleRow(row.id, $event)"
-              >
+                @update:model-value="toggleRow(row.id, $event)"
+              />
             </td>
             <td
               v-for="cell in row.getVisibleCells()"
