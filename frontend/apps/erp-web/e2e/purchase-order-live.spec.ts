@@ -56,7 +56,8 @@ async function expectSoftLinkSelectFocus(input: Locator) {
     }
   })
   expect(style.outlineStyle).toBe('none')
-  expect(style.borderColor).toBe(style.primaryColor)
+  // Given LinkSelect 边框与阴影存在过渡，When 键盘焦点进入，Then 等待动画完成后再核对主题色。
+  await expect.poll(() => input.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(style.primaryColor)
   expect(style.boxShadow).not.toBe('none')
   expect(style.boxShadow).toContain('2px')
 }
