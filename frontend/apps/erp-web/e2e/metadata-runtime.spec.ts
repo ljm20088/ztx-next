@@ -139,6 +139,40 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.getByLabel('币种').fill('CNY')
   await page.getByRole('option', { name: 'CNY' }).click()
   await page.getByRole('button', { name: '添加明细' }).click()
+
+  // Given FormView 明细表包含多个字段，When 检查真实滚动宽度，Then 仅在发生横向溢出时显示提示。
+  const detailScroll = page.getByTestId('detail-table-scroll')
+  await expect(detailScroll).toBeVisible()
+  const detailDimensions = await detailScroll.evaluate(element => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }))
+  const hasDetailOverflow = detailDimensions.scrollWidth > detailDimensions.clientWidth + 1
+  const detailOverflowHint = page.getByTestId('detail-table-overflow-hint')
+  const detailRightCue = page.getByTestId('detail-table-right-overflow-cue')
+  const detailLeftCue = page.getByTestId('detail-table-left-overflow-cue')
+  expect(await detailOverflowHint.count()).toBe(hasDetailOverflow ? 1 : 0)
+  if (testInfo.project.name === 'pad-portrait') expect(hasDetailOverflow).toBe(true)
+  if (hasDetailOverflow) {
+    await expect(detailRightCue).toBeVisible()
+    await expect(detailOverflowHint).toHaveText('可横向滚动查看全部字段')
+
+    // When 用户横向滚动到最右侧，Then 右侧渐变消失并提示可向左返回。
+    await detailScroll.evaluate(element => { element.scrollLeft = element.scrollWidth })
+    await expect(detailRightCue).toHaveCount(0)
+    await expect(detailLeftCue).toBeVisible()
+    await expect(detailOverflowHint).toHaveText('可向左滚动查看其他字段')
+
+    // When 用户滚回最左侧，Then 左侧渐变消失，右侧查看更多提示重新出现。
+    await detailScroll.evaluate(element => { element.scrollLeft = 0 })
+    await expect(detailLeftCue).toHaveCount(0)
+    await expect(detailRightCue).toBeVisible()
+    await expect(detailOverflowHint).toHaveText('可横向滚动查看全部字段')
+  } else {
+    await expect(detailRightCue).toHaveCount(0)
+    await expect(detailLeftCue).toHaveCount(0)
+  }
+
   const detailInputs = page.locator('tbody input')
   await detailInputs.nth(0).fill('物料')
   await page.getByRole('option', { name: '物料甲' }).click()
