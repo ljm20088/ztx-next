@@ -41,7 +41,7 @@ test('Pad 导航菜单可触控展开，三级菜单与操作目标保持在视�
   expect(content!.width).toBeGreaterThan(320)
 })
 
-test('Pad 未保存保护 Dialog 在竖横屏均完整显示且按钮可触控', async ({ page }) => {
+test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且按钮可触控', async ({ page }) => {
   // Given Runtime 表单 Metadata 与单据由测试 API 提供。
   const documentId = '7b9f5b9e-10c8-4f10-9e42-2c2f8a1c91d2'
   const metadata = {
@@ -68,9 +68,16 @@ test('Pad 未保存保护 Dialog 在竖横屏均完整显示且按钮可触控',
   await expect(supplier).toHaveValue('SUP-001')
   await supplier.fill('SUP-EDITED')
 
-  // When 尝试切换到工作台，触发统一未保存修改确认 Dialog。
+  // When 用户切换到工作台，Then 不将切换误判为放弃修改，表单标签仍显示未保存标记。
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
+  const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: 'Pad 验收单据' })
+  const closeDocumentTab = tabs.getByLabel(/关闭 Pad 验收单据/)
   await tabs.getByRole('button', { name: /工作台/ }).click()
+  await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
+  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
+
+  // When 用户关闭有未保存修改的单据标签，Then 才显示保护 Dialog。
+  await closeDocumentTab.click()
   const dialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(dialog).toBeVisible()
 
@@ -93,11 +100,14 @@ test('Pad 未保存保护 Dialog 在竖横屏均完整显示且按钮可触控',
     }
   }
 
-  // When 用户选择继续编辑，Then Dialog 关闭且未保存内容仍保留。
+  // When 用户选择继续编辑并重新激活单据，Then Dialog 关闭且未保存内容仍完整保留。
   await dialog.getByRole('button', { name: '继续编辑' }).click()
   await expect(dialog).toBeHidden()
+  await documentTab.click()
   await expect(supplier).toHaveValue('SUP-EDITED')
+  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 })
+
 
 test('Pad 工作台 KPI、趋势、待办与最近记录按可用宽度清晰呈现', async ({ page }, testInfo) => {
   // Given 用户明确选择展开导航，测试较窄内容区下工作台记录表的横向滚动。
