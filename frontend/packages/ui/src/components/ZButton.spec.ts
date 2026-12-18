@@ -25,6 +25,17 @@ describe('ZButton', () => {
     expect(wrapper.classes()).toContain('text-ztx-on-primary')
   })
 
+  // 场景：危险操作按钮使用独立的语义前景色，不硬编码白色。
+  it('危险按钮使用 on-danger 前景色 Token', () => {
+    // Given 一个危险操作按钮。
+    const wrapper = mount(ZButton, { props: { variant: 'danger' }, slots: { default: '删除' } })
+
+    // Then 背景和前景色均来自危险操作语义 Token。
+    expect(wrapper.classes()).toContain('bg-ztx-danger')
+    expect(wrapper.classes()).toContain('text-ztx-on-danger')
+    expect(wrapper.classes()).not.toContain('text-white')
+  })
+
   // 场景：不同尺寸按钮应映射到统一控件高度 Token。
   it('按尺寸使用小、中、大控件高度 Token', () => {
     // Given 小、中、大三种按钮。
