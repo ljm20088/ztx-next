@@ -38,7 +38,13 @@ watch(() => props.modelValue, value => {
   }
 }, { deep: true })
 const rangeOrderInvalid = computed(() => !!start.value && !!end.value && start.value > end.value)
-const rangeInvalid = computed(() => props.invalid || invalidEndpoints.value.start || invalidEndpoints.value.end || rangeOrderInvalid.value)
+const startInvalid = computed(() =>
+  props.invalid || invalidEndpoints.value.start || rangeOrderInvalid.value || (props.required && !start.value),
+)
+const endInvalid = computed(() =>
+  props.invalid || invalidEndpoints.value.end || rangeOrderInvalid.value || (props.required && !end.value),
+)
+const rangeInvalid = computed(() => startInvalid.value || endInvalid.value)
 watch(rangeInvalid, invalid => emit('validationChange', invalid), { immediate: true })
 function setEndpointValidation(which: 'start' | 'end', invalid: boolean) {
   invalidEndpoints.value = { ...invalidEndpoints.value, [which]: invalid }
@@ -61,7 +67,7 @@ function update(which: 'start' | 'end', value: string) {
       :disabled="disabled"
       :required="required"
       :clearable="clearable"
-      :invalid="rangeInvalid"
+      :invalid="startInvalid"
       aria-label="开始日期"
       placeholder="开始日期"
       class="min-w-0 flex-1"
@@ -76,7 +82,7 @@ function update(which: 'start' | 'end', value: string) {
       :disabled="disabled"
       :required="required"
       :clearable="clearable"
-      :invalid="rangeInvalid"
+      :invalid="endInvalid"
       aria-label="结束日期"
       placeholder="结束日期"
       class="min-w-0 flex-1"
