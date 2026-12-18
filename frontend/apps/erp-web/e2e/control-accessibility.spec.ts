@@ -1,3 +1,46 @@
+
+// 场景：原生按钮保留焦点兜底，已有组件或 Tailwind 焦点样式的按钮不叠加第二圈。
+test('按钮焦点兜底不覆盖或叠加已有焦点样式', async ({ page }) => {
+  await page.goto('/__test/controls')
+
+  const nativeButton = page.getByRole('button', { name: '原生按钮焦点兜底' })
+  const utilityButton = page.getByRole('button', { name: 'Tailwind 焦点按钮' })
+  const componentButton = page.getByRole('button', { name: '组件焦点按钮' })
+
+  // Given 页面按顺序提供原生按钮、Tailwind 自带焦点样式按钮和 ZTX 组件按钮。
+  // When 使用键盘 Tab 依次聚焦，确保浏览器进入 :focus-visible 状态。
+  await page.keyboard.press('Tab')
+  await expect(nativeButton).toBeFocused()
+  // Then 无自带焦点样式的原生按钮获得全局键盘焦点兜底。
+  await expect.poll(() => nativeButton.evaluate(element => {
+    const style = getComputedStyle(element)
+    return [style.outlineWidth, style.outlineStyle, style.outlineOffset].join(' ')
+  })).toBe('2px solid 2px')
+
+  // When Tab 到带有 Tailwind ring 的按钮。
+  await page.keyboard.press('Tab')
+  await expect(utilityButton).toBeFocused()
+  // Then 保留 Tailwind ring，不再叠加全局 outline。
+  const utilityFocus = await utilityButton.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { outlineStyle: style.outlineStyle, boxShadow: style.boxShadow }
+  })
+  expect(utilityFocus.outlineStyle).toBe('none')
+  expect(utilityFocus.boxShadow).not.toBe('none')
+
+  // When Tab 到 ZTX 组件按钮。
+  await page.keyboard.press('Tab')
+  await expect(componentButton).toBeFocused()
+  // Then 组件自己的柔和焦点样式保留，不额外叠加全局阴影。
+  const componentFocus = await componentButton.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { outlineWidth: style.outlineWidth, outlineStyle: style.outlineStyle, boxShadow: style.boxShadow }
+  })
+  expect(componentFocus.outlineWidth).toBe('2px')
+  expect(componentFocus.outlineStyle).toBe('solid')
+  expect(componentFocus.boxShadow).toBe('none')
+})
+
 import { expect, test } from '@playwright/test'
 
 test('ZCheckbox 与 ZRadio 保留原生键盘和焦点行为', async ({ page }) => {
