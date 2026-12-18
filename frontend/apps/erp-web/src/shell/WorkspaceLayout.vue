@@ -114,10 +114,12 @@ function toggleNavigation(){
  navCollapsed.value=nextCollapsed
  collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false;clearCloseTimer()
 }
-function onNavViewportChange(event:MediaQueryListEvent){
- if(hasNavPreference.value)return
- navCollapsed.value=event.matches
- collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false
+function onWindowResize(){
+ if(!hasNavPreference.value){
+  navCollapsed.value=navViewportQuery.matches
+  collapsedMenuOpen.value=false;flyoutOpen.value=false;openedByHover=false
+ }
+ refreshOpenFlyoutPosition()
 }
 function updateFlyoutPosition(id:string){
  const button=categoryButtons.get(id),root=navRoot.value
@@ -205,16 +207,14 @@ function toggleFullscreen(){if(!document.fullscreenElement)void document.documen
 function onGlobalKeydown(event:KeyboardEvent){if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}}
 onMounted(()=>{
  isTouch.value=window.matchMedia('(pointer: coarse)').matches
- navViewportQuery.addEventListener('change',onNavViewportChange)
  window.addEventListener('keydown',onGlobalKeydown)
- window.addEventListener('resize',refreshOpenFlyoutPosition)
+ window.addEventListener('resize',onWindowResize)
  window.addEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
 onBeforeUnmount(()=>{
  clearCloseTimer();clearAccountCloseTimer()
- navViewportQuery.removeEventListener('change',onNavViewportChange)
  window.removeEventListener('keydown',onGlobalKeydown)
- window.removeEventListener('resize',refreshOpenFlyoutPosition)
+ window.removeEventListener('resize',onWindowResize)
  window.removeEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
 </script>
