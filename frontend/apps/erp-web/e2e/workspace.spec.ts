@@ -734,7 +734,20 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
-  // When 用户从工作台关闭一个仍有未保存修改的非活动标签，Then 必须明确确认。
+  // When 用户通过左侧导航进入其他功能，Then 同样不提示放弃，未保存状态继续保留。
+  await page.getByRole('button', { name: '管理中心', exact: true }).click()
+  await page.getByRole('button', { name: '低代码开发', exact: true }).click()
+  await page.getByRole('menuitem', { name: /表单设计器/ }).click()
+  await expect(page.getByTestId('placeholder-state')).toHaveText('该功能尚未开放')
+  await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
+  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
+
+  // When 从其他功能返回原表单，Then 编辑值保持不变。
+  await documentTab.click()
+  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-EDITED')
+  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
+
+  // When 用户从其他功能关闭一个仍有未保存修改的非活动标签，Then 必须明确确认。
   await closeDocumentTab.click()
   const inactiveCloseDialog = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(inactiveCloseDialog).toBeVisible()
