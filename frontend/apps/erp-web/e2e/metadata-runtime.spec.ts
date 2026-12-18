@@ -212,6 +212,24 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     fullPage: true,
   })
 
+  // Given 真实 FormView 明细表当前处于可滚动布局。
+  // When 桌面视口扩展到 1440px，Then ResizeObserver 应检测无溢出并移除提示。
+  if (testInfo.project.name === 'chromium') {
+    const originalViewport = page.viewportSize()
+    await page.setViewportSize({ width: 1440, height: 820 })
+    await expect.poll(() => detailScroll.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    await expect(detailOverflowHint).toHaveCount(0)
+    await expect(detailRightCue).toHaveCount(0)
+
+    // When 同一表单缩小到 Pad 竖屏宽度，Then 提示应重新出现且允许滚动查看全部字段。
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await expect.poll(() => detailScroll.evaluate(element => element.scrollWidth > element.clientWidth + 1)).toBe(true)
+    await expect(detailOverflowHint).toBeVisible()
+    await expect(detailRightCue).toBeVisible()
+    await page.setViewportSize(originalViewport!)
+    await expect.poll(() => detailScroll.evaluate(element => element.scrollWidth > element.clientWidth + 1)).toBe(hasDetailOverflow)
+  }
+
   // Given FormView 主表日期字段已填写，When 打开真实日期日历，Then 日历浮层完整位于当前视口内且高于表单内容。
   await page.getByRole('button', { name: '打开采购日期日历', exact: true }).click()
   const formDateCalendar = page.locator('[data-ztx-date-calendar]')
