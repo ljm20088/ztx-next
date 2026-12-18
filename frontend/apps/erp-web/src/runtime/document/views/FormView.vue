@@ -469,8 +469,9 @@ function summaryColumnIndex(table: RuntimeField) {
   return index >= 0 ? index : Math.max((table.childFields?.length ?? 1) - 1, 0)
 }
 onActivated(() => {
-  // 未保存的表单再次激活时继续使用缓存实例，禁止重新加载覆盖用户输入；干净表单仍刷新服务端数据。
-  if (!isDirty.value && !writePending.value) void load()
+  // 用户明确关闭并放弃标签后，重新打开才从服务端重载；普通切换仅保留当前表单实例。
+  const wasDiscarded = workspace.consumeTabDiscarded(tabPath)
+  if (wasDiscarded || (!isDirty.value && !writePending.value)) void load()
 })
 </script>
 
