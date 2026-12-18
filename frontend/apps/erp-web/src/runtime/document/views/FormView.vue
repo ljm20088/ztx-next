@@ -570,7 +570,7 @@ onActivated(() => { void load() })
                   <tr class="border-b border-ztx-border">
                     <th class="sticky left-0 z-20 w-10 bg-ztx-surface-soft px-2 py-2">#</th>
                     <th v-for="child in field.childFields ?? []" :key="child.name" class="min-w-32 px-2 py-2">{{ child.label || child.name }}</th>
-                    <th class="sticky right-0 z-20 w-14 bg-ztx-surface-soft px-2 py-2" />
+                    <th class="sticky right-0 z-20 w-16 min-w-16 bg-ztx-surface-soft px-2 py-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -636,8 +636,8 @@ onActivated(() => { void load() })
                         {{ fieldError(field.name + '[' + rowIndex + '].' + child.name) }}
                       </small>
                     </td>
-                    <td class="sticky right-0 z-10 bg-ztx-surface px-2 py-2 text-right">
-                      <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || field.readOnly || !editable"
+                    <td class="sticky right-0 z-10 w-16 min-w-16 bg-ztx-surface px-2 py-2 text-right">
+                      <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-12 whitespace-nowrap items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || field.readOnly || !editable"
                         @click="removeDetailRow(field, Number(rowIndex))">删除</button>
                     </td>
                   </tr>
@@ -665,7 +665,7 @@ onActivated(() => { void load() })
                 v-if="detailTableScrollStates[field.name]?.canScrollRight"
                 data-testid="detail-table-right-overflow-cue"
                 aria-hidden="true"
-                class="pointer-events-none absolute inset-y-0 right-14 z-10 w-8 bg-gradient-to-l from-ztx-surface to-transparent"
+                class="pointer-events-none absolute inset-y-0 right-16 z-10 w-8 bg-gradient-to-l from-ztx-surface to-transparent"
               />
             </div>
             <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
