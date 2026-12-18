@@ -151,6 +151,16 @@
 }
 
 @layer components {
+  /* 所有 ZTX 交互控件共享同一键盘焦点环；错误状态优先使用危险色。 */
+  .ztx-focus-ring:focus-visible {
+    outline: 2px solid var(--ztx-primary);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .ztx-focus-ring[aria-invalid="true"]:focus-visible {
+    outline-color: var(--ztx-danger);
+  }
+
   /* 使用原生 checkbox / radio 的表单语义，但由 ZTX 绘制勾选与选中符号。 */
   .ztx-checkbox-input,
   .ztx-radio-input {
@@ -206,17 +216,8 @@
     transition: transform .12s ease;
   }
   .ztx-radio-input:checked::before { transform: scale(1); }
-  .ztx-checkbox-input:focus-visible,
-  .ztx-radio-input:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px var(--ztx-focus-ring);
-  }
   .ztx-checkbox-input[aria-invalid="true"],
   .ztx-radio-input[aria-invalid="true"] { border-color: var(--ztx-danger); }
-  .ztx-checkbox-input[aria-invalid="true"]:focus-visible,
-  .ztx-radio-input[aria-invalid="true"]:focus-visible {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
-  }
   .ztx-checkbox-input:disabled,
   .ztx-radio-input:disabled {
     border-color: var(--ztx-disabled-border);
