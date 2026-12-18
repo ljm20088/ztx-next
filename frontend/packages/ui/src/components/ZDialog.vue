@@ -30,7 +30,7 @@ const open = defineModel<boolean>('open', { default: false })
         <header class="flex shrink-0 items-start justify-between gap-4 px-4 py-3.5" :class="{ 'border-b border-ztx-border': $slots.default }">
           <div class="min-w-0">
             <DialogTitle class="text-ztx-section-title font-semibold leading-ztx-section-title">{{ title }}</DialogTitle>
-            <DialogDescription v-if="description" class="mt-1 text-ztx-body leading-[1.5] text-ztx-muted">
+            <DialogDescription v-if="description" class="mt-2 text-ztx-body leading-[1.5] text-ztx-muted">
               {{ description }}
             </DialogDescription>
           </div>
