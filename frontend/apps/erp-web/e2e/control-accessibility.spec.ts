@@ -9,11 +9,23 @@ test('ZCheckbox 与 ZRadio 保留原生键盘和焦点行为', async ({ page }) 
   const mine = page.getByRole('radio', { name: '仅看我的' })
   const disabledRadio = page.getByRole('radio', { name: '禁用选项' })
 
+  async function expectVisibleFocusRing(control: typeof checkbox) {
+    const ring = await control.evaluate(element => {
+      const style = getComputedStyle(element)
+      return { width: style.outlineWidth, style: style.outlineStyle, offset: style.outlineOffset }
+    })
+    expect(ring).toEqual({ width: '2px', style: 'solid', offset: '2px' })
+  }
+
   // Given 可操作复选框与禁用复选框。
   await expect(checkbox).not.toBeChecked()
   await expect(disabledCheckbox).toBeDisabled()
-  // When 键盘聚焦复选框并按 Space。
-  await checkbox.focus()
+  // When 通过 Tab 键进入复选框。
+  await page.keyboard.press('Tab')
+  await expect(checkbox).toBeFocused()
+  // Then 共享焦点环在真实浏览器中可见，而非只存在于组件 class。
+  await expectVisibleFocusRing(checkbox)
+  // When 键盘按 Space。
   await page.keyboard.press('Space')
   // Then 原生 checkbox 状态与 Vue 模型同步。
   await expect(checkbox).toBeChecked()
@@ -25,6 +37,7 @@ test('ZCheckbox 与 ZRadio 保留原生键盘和焦点行为', async ({ page }) 
   // When 从复选框按 Tab 进入单选组，再用方向键移动。
   await checkbox.press('Tab')
   await expect(all).toBeFocused()
+  await expectVisibleFocusRing(all)
   await page.keyboard.press('ArrowRight')
   // Then 选中项移动到下一可用选项，跳过禁用项。
   await expect(mine).toBeChecked()
