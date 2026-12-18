@@ -28,9 +28,14 @@ const invalidEndpoints = ref({ start: false, end: false })
 const start = computed(() => draft.value.start)
 const end = computed(() => draft.value.end)
 watch(() => props.modelValue, value => {
-  draft.value = { start: value.start ?? '', end: value.end ?? '' }
-  // 外部重置或切换筛选条件时，不能把旧输入的端点错误状态带到新值。
-  invalidEndpoints.value = { start: false, end: false }
+  const next = { start: value.start ?? '', end: value.end ?? '' }
+  const previous = draft.value
+  draft.value = next
+  // Given 父级通过 v-model 更新一个端点，When 另一个端点仍保留非法草稿，Then 不清除未变化端点的校验错误。
+  invalidEndpoints.value = {
+    start: next.start === previous.start ? invalidEndpoints.value.start : false,
+    end: next.end === previous.end ? invalidEndpoints.value.end : false,
+  }
 }, { deep: true })
 const rangeOrderInvalid = computed(() => !!start.value && !!end.value && start.value > end.value)
 const rangeInvalid = computed(() => props.invalid || invalidEndpoints.value.start || invalidEndpoints.value.end || rangeOrderInvalid.value)
