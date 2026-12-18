@@ -17,7 +17,7 @@ describe('ZLinkSelect', () => {
     await wrapper.find('input').setValue('供应商')
     expect(wrapper.emitted('search')?.[0]).toEqual(['供应商'])
     expect(wrapper.get('input').classes()).toContain('ztx-focus-ring')
-    expect(wrapper.get('input').classes()).toContain('transition-[border-color,outline-color]')
+    expect(wrapper.get('input').classes()).toContain('transition-[border-color]')
     await wrapper.get('input').trigger('focus')
     const clearButton = wrapper.get('button[aria-label="清除关联"]')
     expect(clearButton.classes()).toContain('ztx-focus-ring')
