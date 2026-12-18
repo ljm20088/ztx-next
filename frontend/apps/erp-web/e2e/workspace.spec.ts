@@ -726,7 +726,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
 
   // When 用户切换到工作台标签，Then 不提示放弃，原表单保持为未保存状态。
   await tabs.getByRole('button', { name: /工作台/ }).click()
-  await expect(page).toHaveURL(/\\/workspace$/)
+  await expect(page).toHaveURL(/\/workspace$/)
   await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
@@ -768,7 +768,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await confirmCloseDialog.getByRole('button', { name: '放弃修改' }).click()
 
   // Then 标签被关闭，工作区返回工作台，未保存标记消失。
-  await expect(page).toHaveURL(/\\/workspace$/)
+  await expect(page).toHaveURL(/\/workspace$/)
   await expect(tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
 })
