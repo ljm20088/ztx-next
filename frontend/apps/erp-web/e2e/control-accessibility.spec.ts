@@ -1,3 +1,4 @@
+import { expect, test } from '@playwright/test'
 
 // 场景：原生按钮保留焦点兜底，已有组件或 Tailwind 焦点样式的按钮不叠加第二圈。
 test('按钮焦点兜底不覆盖或叠加已有焦点样式', async ({ page }) => {
@@ -41,7 +42,6 @@ test('按钮焦点兜底不覆盖或叠加已有焦点样式', async ({ page }) 
   expect(componentFocus.boxShadow).toBe('none')
 })
 
-import { expect, test } from '@playwright/test'
 
 test('ZCheckbox 与 ZRadio 保留原生键盘和焦点行为', async ({ page }) => {
   await page.goto('/__test/controls')

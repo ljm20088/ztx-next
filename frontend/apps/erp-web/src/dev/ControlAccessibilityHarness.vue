@@ -23,6 +23,11 @@ const keyboardOptions = [
 
 <template>
   <main class="mx-auto flex max-w-ztx-content-standard flex-col gap-6 p-6">
+    <section aria-label="按钮焦点样式验收" class="flex gap-3">
+      <button type="button" aria-label="原生按钮焦点兜底">原生按钮</button>
+      <button type="button" aria-label="Tailwind 焦点按钮" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary">Tailwind 焦点按钮</button>
+      <ZButton aria-label="组件焦点按钮">组件焦点按钮</ZButton>
+    </section>
     <section aria-labelledby="checkbox-heading" class="flex flex-col gap-3">
       <h1 id="checkbox-heading" class="text-ztx-title">复选框键盘验收</h1>
       <ZCheckbox v-model="accepted" aria-label="接受条款">接受条款</ZCheckbox>
