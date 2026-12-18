@@ -16,7 +16,7 @@ describe('ZIconButton', () => {
     // When 按钮完成渲染。
     // Then 名称、焦点、按下状态由共享组件统一提供。
     expect(button.attributes('aria-label')).toBe('刷新')
-    expect(button.classes()).toContain('focus-visible:ring-2')
+    expect(button.classes()).toContain('ztx-focus-ring')
     expect(button.classes()).toContain('active:bg-ztx-surface-soft')
   })
 
