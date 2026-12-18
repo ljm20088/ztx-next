@@ -19,6 +19,20 @@ describe('ZCheckbox', () => {
     expect(wrapper.text()).toBe('启用')
   })
 
+  // 场景：数据表格部分选中时应呈现原生 indeterminate 和 ARIA mixed 状态。
+  it('支持受控的混合选中状态', () => {
+    // Given 一个已勾选模型但处于部分选中状态的复选框。
+    const wrapper = mount(ZCheckbox, {
+      props: { modelValue: false, indeterminate: true, ariaLabel: '选择当前页全部行' },
+    })
+    const input = wrapper.get('input[type="checkbox"]')
+
+    // Then 混合状态只影响展示语义，不改变布尔 v-model。
+    expect((input.element as HTMLInputElement).indeterminate).toBe(true)
+    expect(input.attributes('aria-checked')).toBe('mixed')
+    expect(input.attributes('checked')).toBeUndefined()
+  })
+
   // 场景：禁用复选框不可操作，错误状态应暴露给辅助技术。
   it('呈现禁用和错误状态', () => {
     // Given 一个禁用且校验失败的复选框。
