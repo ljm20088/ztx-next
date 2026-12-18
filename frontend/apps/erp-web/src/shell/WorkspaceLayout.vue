@@ -201,8 +201,8 @@ async function closeTab(path:string,event:Event){
    if(failure)return
   }
  }
- // 用户明确关闭标签后，重新打开同一路径必须重新加载服务端版本，不能复用已放弃的缓存表单。
- workspace.invalidateTabCache(path)
+ // 用户明确放弃后标记该路径；表单实例下次激活时重新读取服务端值。
+ if(tab?.dirty)workspace.markTabDiscarded(path)
  workspace.closeTab(path)
 }
 function toggleFullscreen(){if(!document.fullscreenElement)void document.documentElement.requestFullscreen?.();else void document.exitFullscreen?.()}
@@ -409,7 +409,7 @@ onBeforeUnmount(()=>{
         </Teleport>
       </aside>
       <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pt-4 max-[1050px]:px-4">
-        <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive :max="20"><component :is="Component" :key="viewRoute.fullPath + ':' + workspace.tabCacheVersion(viewRoute.path)" /></KeepAlive></RouterView>
+        <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
         <footer class="workspace-footer mt-auto flex justify-between gap-3 py-3 text-ztx-caption text-ztx-muted">
           <span>© 2026 ZTX · 制造业低代码 ERP 平台</span>
           <span>{{ isPlatformWorkspace ? '平台工作区' : '企业工作区' }}</span>
