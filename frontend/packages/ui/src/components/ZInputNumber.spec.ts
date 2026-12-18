@@ -20,6 +20,8 @@ describe('ZInputNumber', () => {
     // Then 精度受配置约束，且负数仍被保留为字符串。
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['-12345.67'])
     expect((input.element as HTMLInputElement).value).toBe('-12345.67')
+    // When 父组件收到受控更新，Then 子组件以最新值格式化展示。
+    await wrapper.setProps({ modelValue: '-12345.67' })
     await input.trigger('blur')
     expect((input.element as HTMLInputElement).value).toBe('-12,345.67')
     wrapper.unmount()
