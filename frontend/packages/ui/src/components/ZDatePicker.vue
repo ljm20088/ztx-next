@@ -411,7 +411,7 @@ watch(open, value => {
               'grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors ztx-focus-ring disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
               item.inCurrentMonth ? 'text-ztx-text' : 'text-ztx-muted',
               item.date === modelValue ? 'bg-ztx-primary font-semibold text-ztx-on-primary hover:bg-ztx-primary-hover' : 'hover:bg-ztx-surface-warm',
-              item.date === today.value && item.date !== modelValue ? 'ring-1 ring-inset ring-ztx-border-hover' : '',
+              item.date === today && item.date !== modelValue ? 'ring-1 ring-inset ring-ztx-border-hover' : '',
             ]"
             @click="selectDate(item.date)"
           >{{ item.day }}</button>
@@ -423,7 +423,7 @@ watch(open, value => {
           <button
             type="button"
             class="min-h-10 rounded-ztx-sm px-2 text-ztx-caption text-ztx-primary-strong hover:bg-ztx-surface-warm ztx-focus-ring disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-            :disabled="disabled || isOutOfRange(today.value)"
+            :disabled="disabled || isOutOfRange(today)"
             @click="selectToday"
           >今天</button>
         </div>
