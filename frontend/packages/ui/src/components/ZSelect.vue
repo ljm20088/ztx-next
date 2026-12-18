@@ -136,8 +136,18 @@ function findAdjacentTabbableElement(backward: boolean): HTMLElement | null {
     return aIndex - bIndex
   })
   const triggerIndex = candidates.indexOf(trigger)
-  if (triggerIndex < 0) return null
-  return candidates[triggerIndex + (backward ? -1 : 1)] ?? null
+  if (triggerIndex >= 0) {
+    return candidates[triggerIndex + (backward ? -1 : 1)] ?? null
+  }
+  // 个别 Reka/Vue ref 生命周期中，触发器可能不在当前候选快照内；
+  // 此时用 DOM 相对顺序定位邻近控件，不让缺失的 index 使 Tab 失效。
+  const relativeCandidates = candidates.filter(element => {
+    const position = trigger.compareDocumentPosition(element)
+    return backward
+      ? Boolean(position & Node.DOCUMENT_POSITION_PRECEDING)
+      : Boolean(position & Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+  return backward ? relativeCandidates.at(-1) ?? null : relativeCandidates[0] ?? null
 }
 
 function handleContentKeydown(event: KeyboardEvent) {
