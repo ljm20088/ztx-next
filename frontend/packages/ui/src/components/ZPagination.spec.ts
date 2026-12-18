@@ -19,14 +19,15 @@ describe('ZPagination', () => {
     expect(wrapper.get('button[aria-label="上一页"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeUndefined()
 
-    // When 用户跳到末页并再次尝试下一页。
+    // When 用户跳到末页。
     await wrapper.get('button[aria-label="第 6 页"]').trigger('click')
+
+    // Then 发出第 6 页更新意图，是否更新状态由父级决定。
     expect(wrapper.emitted('update:page')).toEqual([[6]])
-    expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeDefined()
   })
 
   // 场景：每页条数变化只向父级发送意图，不接管父级分页状态。
-  it('发出每页条数变化并兼容当前自定义页大小', async () => {
+  it('发出每页条数变化并兼容当前自定义页大小', () => {
     // Given 当前 DataGrid 使用特殊页大小 1，选项配置不包含该值。
     const wrapper = mount(ZPagination, {
       props: { page: 1, pageSize: 1, total: 3, pageSizeOptions: [10, 20, 50] },
@@ -45,7 +46,7 @@ describe('ZPagination', () => {
   })
 
   // 场景：快速跳页只接受有效整数，不允许越界或小数页码。
-  it('提交有效跳页并拒绝无效跳页', async () => {
+  it('提交有效跳页并拒绝无效跳页', () => {
     // Given 总共 9 页的分页器。
     const wrapper = mount(ZPagination, { props: { page: 2, pageSize: 10, total: 90 } })
     const input = wrapper.findComponent(ZInput)
@@ -65,7 +66,7 @@ describe('ZPagination', () => {
 
     // Then 不再发出页码事件，输入恢复为当前受控页码。
     expect(wrapper.emitted('update:page')).toHaveLength(1)
-    expect((wrapper.findComponent(ZInput).props('modelValue'))).toBe('2')
+    expect(wrapper.findComponent(ZInput).props('modelValue')).toBe('2')
   })
 
   // 场景：零记录也保留一页的稳定状态，并禁用无效导航。
