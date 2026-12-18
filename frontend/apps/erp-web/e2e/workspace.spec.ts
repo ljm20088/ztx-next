@@ -690,11 +690,15 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     contentType: 'application/json',
     body: JSON.stringify({ valid: true, metadata, version: 1 }),
   }))
-  await page.route(`**/api/v1/documents/purchase_order/${documentId}`, route => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify(original),
-  }))
+  let documentFetches = 0
+  await page.route(`**/api/v1/documents/purchase_order/${documentId}`, route => {
+    documentFetches++
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(original),
+    })
+  })
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
   const statusSelect = page.getByRole('combobox', { name: '状态', exact: true })
@@ -770,6 +774,13 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   // Then 标签被关闭，工作区返回工作台，未保存标记消失。
   await expect(page).toHaveURL(/\/workspace$/)
   await expect(tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })).toHaveCount(0)
+  await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
+
+  // When 用户通过浏览器历史重新打开刚才明确放弃的单据，Then 表单必须重新读取服务端原值。
+  await page.goBack()
+  await expect(page).toHaveURL(`/developer/documents/purchase_order/${documentId}`)
+  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
+  expect(documentFetches).toBe(2)
   await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
 })
 
