@@ -18,8 +18,7 @@ const model = defineModel<boolean>({ default: false })
       :aria-label="ariaLabel"
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
-      class="ztx-checkbox-input focus-visible:ring-offset-2 focus-visible:ring-offset-ztx-surface"
-      :class="{ 'outline outline-1 outline-ztx-danger': invalid }"
+      class="ztx-checkbox-input ztx-focus-ring"
     >
     <span v-if="$slots.default" class="min-w-0"><slot /></span>
   </label>
