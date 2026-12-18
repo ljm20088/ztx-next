@@ -51,6 +51,7 @@
   --color-ztx-warning-text: var(--ztx-warning-text);
   --color-ztx-warning-soft: var(--ztx-warning-soft);
   --color-ztx-danger: var(--ztx-danger);
+  --color-ztx-on-danger: var(--ztx-on-danger);
   --color-ztx-danger-text: var(--ztx-danger-text);
   --color-ztx-danger-soft: var(--ztx-danger-soft);
   --color-ztx-status-muted: var(--ztx-status-muted);
