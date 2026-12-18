@@ -12,6 +12,8 @@ export interface WorkspaceListState {
   sortField: string
   sortDirection: 'asc' | 'desc'
   page: number
+  /** 旧版本的 sessionStorage 记录可能没有 pageSize，读取时回退为默认值。 */
+  pageSize?: number
 }
 type WorkspaceMode = 'tenant' | 'platform'
 
