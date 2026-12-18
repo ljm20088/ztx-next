@@ -60,6 +60,7 @@ describe('normalizeMetadata', () => {
     expect(result.fields[0]?.target).toBe('Supplier')
     expect(result.fields.map(field => field.type)).toEqual(['link', 'date', 'table', 'money'])
     expect(result.fields[0]?.required).toBe(true)
+    expect(result.fields[0]?.min).toBeUndefined()
     expect(result.fields[2]?.childFields?.map(field => field.type)).toEqual(['quantity', 'money', 'money'])
     expect(result.fields[2]?.childFields?.[2]?.calculation).toEqual({ operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 })
     expect(result.fields[3]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2 })
@@ -100,6 +101,27 @@ describe('normalizeMetadata', () => {
       'input', 'link', 'select', 'date', 'money', 'quantity', 'decimal',
     ])
   })
+  // 场景：数字字段的最小值和最大值应以十进制字符串保留，避免元数据解析丢失精度。
+  it('保留数字字段边界的小数精度', () => {
+    // Given 一个金额字段及一个明细数量字段配置精确边界。
+    const definition = normalizeMetadata({
+      doctype: 'Bounded Numbers',
+      fields: [{
+        name: 'amount',
+        type: 'Money',
+        min: '-0.10',
+        max: '999999999999.99',
+        childFields: [{ name: 'quantity', type: 'Quantity', min: '0.001', max: '1000000.125' }],
+      }],
+    })
+
+    // Then 边界以字符串保存，不能转换成 JavaScript 浮点数。
+    expect(definition.fields[0]?.min).toBe('-0.10')
+    expect(definition.fields[0]?.max).toBe('999999999999.99')
+    expect(definition.fields[0]?.childFields?.[0]?.min).toBe('0.001')
+    expect(definition.fields[0]?.childFields?.[0]?.max).toBe('1000000.125')
+  })
+
   // 场景：Metadata 应保存字段精度与 spinner 策略，并为金额 / 数量 / 小数生成正确的 step。
   it('按字段精度生成数字步进间隔', () => {
     // Given 不同精度的金额、数量和小数字段。
