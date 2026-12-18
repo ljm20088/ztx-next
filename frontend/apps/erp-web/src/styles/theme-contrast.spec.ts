@@ -80,6 +80,7 @@ describe('ZTX Design Tokens', () => {
       ['ztx-warning', 'ztx-surface'],
       ['ztx-muted', 'ztx-page'],
       ['ztx-primary', 'ztx-on-primary'],
+      ['ztx-on-danger', 'ztx-danger'],
       ['ztx-success-text', 'ztx-success-soft'],
       ['ztx-warning-text', 'ztx-warning-soft'],
       ['ztx-danger-text', 'ztx-danger-soft'],
