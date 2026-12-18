@@ -161,18 +161,6 @@
     outline-color: var(--ztx-danger);
   }
 
-  /* 输入类控件沿用原有柔和焦点反馈：主题色边框 + 低透明度柔和阴影，不绘制硬质外框。 */
-  .ztx-control-focus:focus,
-  .ztx-control-focus:focus-visible {
-    outline: none;
-    border-color: var(--ztx-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
-  }
-  .ztx-control-focus[aria-invalid="true"]:focus,
-  .ztx-control-focus[aria-invalid="true"]:focus-visible {
-    border-color: var(--ztx-danger);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
-  }
 
   /* 使用原生 checkbox / radio 的表单语义，但由 ZTX 绘制勾选与选中符号。 */
   .ztx-checkbox-input,
@@ -257,6 +245,19 @@
   .text-ztx-page-title,
   .text-ztx-section-title {
     font-weight: var(--ztx-font-weight-semibold);
+  }
+
+  /* 输入类控件的柔和焦点态必须与 Tailwind utilities 同层，避免被 border-* utility 覆盖。 */
+  .ztx-control-focus:focus,
+  .ztx-control-focus:focus-visible {
+    outline: none;
+    border-color: var(--ztx-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
+  }
+  .ztx-control-focus[aria-invalid="true"]:focus,
+  .ztx-control-focus[aria-invalid="true"]:focus-visible {
+    border-color: var(--ztx-danger);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-danger) 18%, transparent);
   }
 }
 
