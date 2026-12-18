@@ -37,10 +37,11 @@ async function copyErrorReference() {
     size="sm"
   >
     <template #footer>
-      <ZButton variant="secondary" @click="finishConfirmation(false)">
+      <ZButton variant="secondary" size="lg" @click="finishConfirmation(false)">
         {{ activeConfirmation?.cancelLabel ?? '取消' }}
       </ZButton>
       <ZButton
+        size="lg"
         :variant="activeConfirmation?.tone === 'danger' ? 'danger' : 'primary'"
         @click="finishConfirmation(true)"
       >
