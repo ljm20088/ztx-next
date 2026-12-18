@@ -3,17 +3,19 @@ withDefaults(defineProps<{
   disabled?: boolean
   invalid?: boolean
   indeterminate?: boolean
+  compact?: boolean
   ariaLabel?: string
 }>(), {
   disabled: false,
   invalid: false,
   indeterminate: false,
+  compact: false,
 })
 const model = defineModel<boolean>({ default: false })
 </script>
 
 <template>
-  <label class="ztx-checkbox inline-flex min-h-ztx-control-sm min-w-0 cursor-pointer items-center gap-2 text-ztx-body text-ztx-text-secondary" :class="{ 'cursor-not-allowed text-ztx-disabled-text': disabled }">
+  <label class="ztx-checkbox inline-flex min-w-0 cursor-pointer items-center gap-2 text-ztx-body text-ztx-text-secondary" :class="[{ 'min-h-ztx-control-sm': !compact }, { 'cursor-not-allowed text-ztx-disabled-text': disabled }]">
     <input
       v-model="model"
       type="checkbox"
