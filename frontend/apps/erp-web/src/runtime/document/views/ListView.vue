@@ -2,7 +2,7 @@
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
-import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag } from '@ztx/ui'
+import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag } from '@ztx/ui'
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
@@ -28,8 +28,11 @@ function readSavedListState(key: string): WorkspaceListState | undefined {
 const initialListState = readSavedListState(doctype.value)
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
+function normalizePageSize(value: number | undefined) {
+  return Number.isInteger(value) && (value ?? 0) > 0 ? value! : 20
+}
 const page = ref(initialListState?.page ?? 1)
-const pageSize = 20
+const pageSize = ref(normalizePageSize(initialListState?.pageSize))
 const total = ref(0)
 const quickFilterValues = ref<Record<string, string>>({ ...(initialListState?.quickFilterValues ?? {}) })
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
@@ -108,6 +111,7 @@ function persistListState() {
     sortField: sortField.value,
     sortDirection: sortDirection.value,
     page: page.value,
+    pageSize: pageSize.value,
   }
   workspace.setListState(doctype.value, state)
   try {
@@ -131,10 +135,11 @@ function restoreListState() {
   sortField.value = savedState.sortField
   sortDirection.value = savedState.sortDirection
   page.value = savedState.page
+  pageSize.value = normalizePageSize(savedState.pageSize)
 }
 
 watch(
-  [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page],
+  [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page, pageSize],
   persistListState,
   { deep: true },
 )
@@ -216,6 +221,7 @@ async function load() {
   const generation = ++loadGeneration
   const requestedDoctype = doctype.value
   const requestedPage = page.value
+  const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
   const isCurrentRequest = () => generation === loadGeneration && doctype.value === requestedDoctype
   busy.value = true
@@ -236,13 +242,13 @@ async function load() {
     }
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
-      pageSize,
+      pageSize: requestedPageSize,
       filters: combinedFilters.value.children.length ? combinedFilters.value : undefined,
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
     })
     if (!isCurrentRequest()) return
-    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    const lastPage = Math.max(1, Math.ceil(result.total / requestedPageSize))
     if (requestedPage > lastPage) {
       page.value = lastPage
       await load()
@@ -288,18 +294,6 @@ async function searchQuickLink(field: RuntimeField, query: string) {
   } catch {
     if (quickLinkSearchGeneration.get(field.name) !== generation) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
-  }
-}
-function previousPage() {
-  if (page.value > 1) {
-    page.value--
-    void load()
-  }
-}
-function nextPage() {
-  if (page.value * pageSize < total.value) {
-    page.value++
-    void load()
   }
 }
 function openDocument(targetDoctype: string, id: string) {
@@ -368,17 +362,20 @@ function changeSort(next: SortingState) {
   sortDirection.value = first?.desc ? 'desc' : 'asc'
   searchNow()
 }
-const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const pageNumbers = computed(() => {
-  const start = Math.max(1, Math.min(page.value - 2, pageCount.value - 4))
-  return Array.from({ length: Math.min(5, pageCount.value) }, (_, index) => start + index)
-})
-function goToPage(target: number) {
-  if (target >= 1 && target <= pageCount.value && target !== page.value) {
+function changePage(target: number) {
+  if (Number.isInteger(target) && target >= 1 && target <= pageCount.value && target !== page.value) {
     page.value = target
     void load()
   }
 }
+function changePageSize(target: number) {
+  if (Number.isInteger(target) && target > 0 && target !== pageSize.value) {
+    pageSize.value = target
+    page.value = 1
+    void load()
+  }
+}
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const activeListDoctype = ref(route.name === 'metadata-list' ? doctype.value : '')
 watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
@@ -400,6 +397,7 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   sortDirection.value = savedState?.sortDirection ?? 'desc'
   rows.value = []
   page.value = savedState?.page ?? 1
+  pageSize.value = normalizePageSize(savedState?.pageSize)
   void load()
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
@@ -529,34 +527,23 @@ onUnmounted(() => {
 
     <footer data-testid="list-footer" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ztx-caption text-ztx-muted">
       <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1200px]:w-full" aria-live="polite">
-        <span>共 {{ total }} 条</span>
         <span>已选 {{ selectedCount }} 条</span>
         <span>排序：{{ sortDescription }}</span>
       </div>
-      <nav data-testid="list-pagination" class="ml-auto flex items-center justify-end gap-1 max-[1200px]:ml-0 max-[1200px]:w-full" aria-label="列表分页">
-        <ZButton variant="secondary" size="sm" :disabled="busy || page <= 1" @click="previousPage">上一页</ZButton>
-        <button
-          v-for="number in pageNumbers"
-          :key="number"
-          type="button"
-          class="list-page-number inline-flex min-h-8 min-w-8 items-center justify-center rounded-ztx-sm px-2 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/40"
-          :class="number === page ? 'bg-ztx-primary text-ztx-on-primary' : 'hover:bg-ztx-surface-raised'"
-          :aria-label="'第 ' + number + ' 页'"
-          :aria-current="number === page ? 'page' : undefined"
-          @click="goToPage(number)"
-        >{{ number }}</button>
-        <ZButton variant="secondary" size="sm" :disabled="busy || page >= pageCount" @click="nextPage">下一页</ZButton>
-        <span class="ml-2 inline-flex min-h-8 items-center tabular-nums">共 {{ pageCount }} 页</span>
-      </nav>
+      <ZPagination
+        data-testid="list-pagination"
+        class="ml-auto max-[1200px]:ml-0"
+        :page="page"
+        :page-size="pageSize"
+        :total="total"
+        :disabled="busy"
+        aria-label="列表分页"
+        @update:page="changePage"
+        @update:page-size="changePageSize"
+      />
     </footer>
   </section>
 </template>
 
 <style>
-@media (pointer: coarse) {
-  .list-page-number {
-    min-width: 40px;
-    min-height: 40px;
-  }
-}
 </style>
