@@ -367,8 +367,26 @@ jobs:
           # When：连续两次生成演示数据
           ./gradlew demoDataSeed
           ./gradlew demoDataSeed
-          # Then：登记表只保留 8 个供应商、12 个物料和 24 个采购订单
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='00000000-0000-0000-0000-000000000001';" | grep -q '^44
+          # Then：登记表只保留 44 个父级文档，明细随采购订单保存
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='00000000-0000-0000-0000-000000000001';" | grep -q '^44$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%';" | grep -q '^8$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code LIKE 'DEMO-ITEM-%';" | grep -q '^12$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order WHERE supplier_id IN (SELECT id FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%');" | grep -q '^24$'
+          po_count_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
+          # When：重置当前演示数据集
+          ./gradlew demoDataReset
+          # Then：演示主数据被清理，其他采购订单数量保持不变
+          po_count_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
+          test "$po_count_before" = "$po_count_after"
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';" | grep -q '^0$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%';" | grep -q '^0$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code LIKE 'DEMO-ITEM-%';" | grep -q '^0$'
+          # 生产 profile 必须在建立数据库连接前被拒绝
+          if ZTX_PROFILE=prod ./gradlew demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
+            echo "生产 profile 不应允许生成演示数据"
+            exit 1
+          fi
+          grep -Fq '仅允许在 ZTX_PROFILE=dev' /tmp/ztx-demo-prod.log
       - name: 上传真实 API 浏览器截图和失败追踪
         if: always()
         uses: actions/upload-artifact@v4
