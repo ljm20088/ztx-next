@@ -392,7 +392,15 @@ jobs:
             cat /tmp/ztx-demo-prod.log
             exit 1
           fi
-          # 重置只清理演示数据；前面真实 API 测试创建的 CI 主数据必须保留。
+      - name: 演示数据真实浏览器体验（桌面与 Pad）
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web test:e2e:demo
+
+      - name: 重置演示数据并验证隔离
+        env:
+          ZTX_PROFILE: dev
+        run: |
+          # 浏览器体验结束后再重置；只删除登记的数据集，不影响 CI 基础数据。
           ./gradlew demoDataReset
           remaining_demo_records=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
           test "$remaining_demo_records" = "0"
@@ -409,7 +417,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-api-browser-evidence
+          name: demo-and-live-api-browser-evidence
           path: |
             frontend/apps/erp-web/artifacts/frontend-visual-captures/
             frontend/apps/erp-web/test-results/
