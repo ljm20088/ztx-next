@@ -1,7 +1,7 @@
 import { requestJson } from '../../shared/api'
 import type { FilterGroup } from './filter-query'
 
-export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number; name?: string }
+export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number; code?: string | null }
 export type LinkOption = { id: string; label: string; description?: string }
 export type DocumentListQuery = {
   page: number
