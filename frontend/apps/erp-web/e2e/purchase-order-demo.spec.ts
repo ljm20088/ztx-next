@@ -35,9 +35,16 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
   })
   const supplierInput = page.getByRole('combobox', { name: '供应商' })
   await supplierInput.fill('长名称演示供应商')
-  expect((await supplierSearchResponse).ok()).toBeTruthy()
-  await expect(page.getByRole('listbox', { name: '关联选项' })).toBeVisible()
-  await page.getByRole('option', { name: longSupplierName, exact: true }).click()
+  const searchResponse = await supplierSearchResponse
+  expect(searchResponse.ok()).toBeTruthy()
+  const searchResult = await searchResponse.json() as { items: Array<{ label: string }> }
+  expect(searchResult.items.some(option => option.label === longSupplierName)).toBeTruthy()
+  const options = page.getByRole('listbox', { name: '关联选项' })
+  await expect(options).toBeVisible()
+  // LinkSelect 的 option 同时显示 label 和 description，辅助技术名称包含两者；按可见主标签定位，避免把描述文本写死在测试中。
+  const supplierOption = options.getByRole('option').filter({ hasText: longSupplierName })
+  await expect(supplierOption).toHaveCount(1)
+  await supplierOption.click()
 
   const supplierFilterResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -84,7 +91,7 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
     expect(pageOverflow).toBe(false)
   }
 
-  // Given 演示数据列表已完成检查，When 清除快速搜索条件，Then 列表恢复完整的 24 张订单。
+  // Given 演示数据列表已完成检查，When 清除快速搜索条件，Then 列表恢复完整的 24 张演示订单及 1 张 CI 基础验收订单。
   const clearedResponsePromise = page.waitForResponse(response => {
     const url = new URL(response.url())
     return response.request().method() === 'GET' &&
@@ -93,7 +100,8 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
   })
   await supplierInput.fill('')
   const clearedResponse = await clearedResponsePromise
+  expect(clearedResponse.ok()).toBeTruthy()
   const clearedResult = await clearedResponse.json() as { total: number }
   expect(clearedResult.total).toBe(25)
-  await expect(footerSummary).toContainText('共 24 条')
+  await expect(footerSummary).toContainText('共 25 条')
 })
