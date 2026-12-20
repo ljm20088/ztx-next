@@ -1,6 +1,5 @@
 {
   "doctype": "Purchase Order Item",
-  "name": "purchase_order_item",
   "version": 1,
   "module": "purchase",
   "isChild": true,
