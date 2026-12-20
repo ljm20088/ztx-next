@@ -75,7 +75,6 @@ jobs:
           cat > apps/custom/ci_metadata_probe.json <<'EOF'
           {
             "doctype": "CI Metadata Probe",
-            "name": "ci_metadata_probe",
             "version": 1,
             "module": "custom",
             "table": "ci.ci_metadata_probe",
@@ -85,7 +84,7 @@ jobs:
               {"name":"description","label":"描述","type":"Text"}
             ],
             "views": {
-              "list": {"fields":["name","subject"]},
+              "list": {"fields":["code","subject"]},
               "form": {"sections":[{"label":"基本信息","fields":["subject","description"]}]}
             }
           }
