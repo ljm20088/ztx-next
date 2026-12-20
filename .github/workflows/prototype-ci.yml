@@ -265,9 +265,9 @@ jobs:
           # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN name TYPE VARCHAR(32);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
-          grep -Fq '安全扩容为 VARCHAR(64)：md.supplier.name' /tmp/ztx-varchar-widen-plan.log
+          grep -Fq '安全扩容为 VARCHAR(140)：md.supplier.code' /tmp/ztx-varchar-widen-plan.log
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
-          varchar_length=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='name';")
+          varchar_length=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='code';")
           printf 'VARCHAR length after apply: <%s>\\n' "$varchar_length"
           test "$(printf '%s' "$varchar_length" | tr -d '[:space:]')" = "64"
           # 将数据库小数位从 6 人为缩小到 4，模拟可能丢失精度的结构漂移。
@@ -280,7 +280,7 @@ jobs:
           fi
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,6);'
           # 删除已部署唯一约束必须被只读校验发现，apply 不得擅自重建。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT uq_purchase_order_line_number;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_code;'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-constraint-drift-plan.log
           if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
