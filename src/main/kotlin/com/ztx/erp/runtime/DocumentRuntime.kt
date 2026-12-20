@@ -303,7 +303,7 @@ class DocumentRuntime(
     ): Future<JsonObject?> {
         val definition = metadata.find(target)
         if (definition == null) return externalReferences.getOption(target, parseId(id), context)
-        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "name"
+        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "code"
         return store.get(target, definition, parseId(id), context).map { document ->
             document?.let {
                 JsonObject()
