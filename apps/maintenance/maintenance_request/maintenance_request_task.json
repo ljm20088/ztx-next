@@ -1,6 +1,5 @@
 {
   "doctype": "Maintenance Request Task",
-  "name": "maintenance_request_task",
   "version": 1,
   "module": "maintenance",
   "isChild": true,
