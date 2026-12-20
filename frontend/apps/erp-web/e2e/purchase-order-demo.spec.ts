@@ -1,7 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
-const api = 'http://127.0.0.1:8080'
 const longSupplierName = '嘉禾工业（长名称演示供应商）'
 
 test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', async ({ page }) => {
