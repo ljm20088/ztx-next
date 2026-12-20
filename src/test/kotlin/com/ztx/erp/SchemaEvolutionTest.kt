@@ -73,6 +73,24 @@ class SchemaEvolutionTest {
         }
     }
 
+    @Test
+    fun supplierAndItemCodeRenameUsesExplicitMigrationAlias() {
+        val previous = metadata().put(
+            "fields",
+            JsonArray()
+                .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
+                .add(JsonObject().put("name", "supplier_code").put("type", "Text").put("required", true)),
+        )
+        val current = metadata().put(
+            "fields",
+            JsonArray()
+                .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
+                .add(JsonObject().put("name", "code").put("type", "Text").put("required", true)),
+        )
+
+        assertDoesNotThrow { validator.validate(previous, current) }
+    }
+
     private fun metadata() =
         JsonObject()
             .put("doctype", "Test Document")
