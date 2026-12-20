@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'feat/issue-4-document-runtime', 'feat/issue-5-purchase-order-ui-runtime']
+    branches: [main, 'feat/issue-4-document-runtime', 'feat/issue-5-purchase-order-ui-runtime', 'fix/issue-18-visual-p0']
 
 permissions:
   contents: read
