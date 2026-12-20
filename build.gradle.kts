@@ -49,7 +49,7 @@ tasks.processResources {
 
 tasks.register<JavaExec>("demoDataSeed") {
     group = "ztx"
-    description = "生成 ZTX 业务演示数据（仅本机开发数据库，需显式启用）"
+    description = "生成 ZTX 业务演示数据（仅允许本机开发数据库）"
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.ztx.erp.demo.DemoDatasetMainKt")
     args("seed")
