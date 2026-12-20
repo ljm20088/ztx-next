@@ -143,7 +143,7 @@ jobs:
           payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":2,"unit_price":12.5},{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":5}]}' "$supplier_id" "$item_id" "$item_id")
           created=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$payload")
           order_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-          printf '%s' "$created" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"] == "Draft"; assert d["version"] == 1; assert round(d["total_amount"], 2) == 30.00; assert len(d["items"]) == 2; assert d["supplier_display"] == "CI Updated Supplier"; assert d["items"][0]["item_display"] == "CI Updated Item"; assert d["items"][0]["id"]'
+          printf '%s' "$created" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"] == "Draft"; assert d["version"] == 1; assert d["code"].startswith("PO-"); assert [x["code"] for x in d["items"]] == ["000010", "000020"]; assert round(d["total_amount"], 2) == 30.00; assert len(d["items"]) == 2; assert d["supplier_display"] == "CI Updated Supplier"; assert d["items"][0]["item_display"] == "CI Updated Item"; assert d["items"][0]["id"]'
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 2; assert d["items"][0]["quantity"] == 2'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["page"] == 1; assert d["pageSize"] == 20; assert d["total"] >= 1'
@@ -263,7 +263,7 @@ jobs:
           cp /tmp/maintenance_request.with_probe.json "$metadata_file"
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
           # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN name TYPE VARCHAR(32);'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN code TYPE VARCHAR(32);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
           grep -Fq '安全扩容为 VARCHAR(140)：md.supplier.code' /tmp/ztx-varchar-widen-plan.log
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
