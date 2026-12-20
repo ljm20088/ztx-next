@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 const longSupplierName = '嘉禾工业（长名称演示供应商）'
 
 test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', async ({ page }) => {
-  // Given CI 已通过 demoDataSeed 准备固定数据集，When 打开采购订单列表，Then 列表必须真实读取到 24 张演示订单。
+  // Given CI 已通过 demoDataSeed 准备固定数据集，When 打开采购订单列表，Then 列表应包含 24 张演示订单及 1 张先前创建的 CI 基础验收订单。
   const initialResponsePromise = page.waitForResponse(response => {
     const url = new URL(response.url())
     return response.request().method() === 'GET' &&
@@ -15,10 +15,10 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
   const initialResponse = await initialResponsePromise
   expect(initialResponse.ok()).toBeTruthy()
   const initialResult = await initialResponse.json() as { total: number }
-  expect(initialResult.total).toBe(24)
+  expect(initialResult.total).toBe(25)
 
   const footerSummary = page.getByTestId('list-footer-summary')
-  await expect(footerSummary).toContainText('共 24 条')
+  await expect(footerSummary).toContainText('共 25 条')
   const grid = page.getByTestId('data-grid-scroll-region')
   await expect(grid).toBeVisible()
   await expect(grid.locator('tbody tr')).toHaveCount(20)
@@ -94,6 +94,6 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
   await supplierInput.fill('')
   const clearedResponse = await clearedResponsePromise
   const clearedResult = await clearedResponse.json() as { total: number }
-  expect(clearedResult.total).toBe(24)
+  expect(clearedResult.total).toBe(25)
   await expect(footerSummary).toContainText('共 24 条')
 })
