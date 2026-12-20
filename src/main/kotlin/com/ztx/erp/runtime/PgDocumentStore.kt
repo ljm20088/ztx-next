@@ -35,18 +35,12 @@ class PgDocumentStore(
     ): Future<JsonObject> {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now()
-        val prefix =
-            definition.name
-                .split("_")
-                .joinToString("") { it.take(1) }
-                .uppercase()
-        val name = "$prefix-${id.toString().take(8).uppercase()}"
-        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
+        val fields = definition.fields.filter { it.type != "Table" && it.name != "code" && data.containsKey(it.name) }
         val columns =
             listOf(
                 "id",
                 "tenant_id",
-                "name",
+                "code",
                 "version",
                 "created_by",
                 "created_at",
@@ -58,7 +52,7 @@ class PgDocumentStore(
                 .tuple()
                 .addValue(id)
                 .addValue(context.tenantId)
-                .addValue(name)
+                .addValue(data.getValue("code")?.toString())
                 .addValue(1L)
                 .addValue(context.userId)
                 .addValue(now)
@@ -192,7 +186,7 @@ class PgDocumentStore(
                 "WHERE link_target.id = t.${quoteIdentifier(columnName(field))} AND link_target.tenant_id = t.tenant_id)"
         }
         fun textExpression(fieldName: String): String {
-            if (fieldName == "name") return "t.${quoteIdentifier("name")}"
+            if (fieldName == "code") return "t.${quoteIdentifier("code")}"
             val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}::text"
         }
@@ -206,7 +200,7 @@ class PgDocumentStore(
         val conditions = mutableListOf("t.tenant_id = $1")
         if (!query.search.isNullOrBlank()) {
             val fields = query.searchFields.ifEmpty { definition.searchFields.ifEmpty { definition.listFields } }
-                .filter { it == "name" || definition.field(it) != null }
+                .filter { it == "code" || definition.field(it) != null }
             if (fields.isNotEmpty()) {
                 val parameter = bind("%" + query.search.trim() + "%")
                 conditions += fields.joinToString(" OR ", prefix = "(", postfix = ")") { field ->
@@ -373,15 +367,15 @@ class PgDocumentStore(
                     val line = value as JsonObject
                     val requestedId = line.getString("id")?.let(UUID::fromString)
                     val id = requestedId?.takeIf { it in ids } ?: UUID.randomUUID()
-                    val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
-                    val columns = listOf("id", "tenant_id", parentColumn, "line_no") + fields.map(::columnName)
+                    val fields = child.fields.filter { it.type != "Table" && it.name != "code" && line.containsKey(it.name) }
+                    val columns = listOf("id", "tenant_id", parentColumn, "code") + fields.map(::columnName)
                     val values =
                         Tuple
                             .tuple()
                             .addValue(id)
                             .addValue(context.tenantId)
                             .addValue(parentId)
-                            .addValue(index + 1)
+                            .addValue(((index + 1) * 10).toString().padStart(6, '0'))
                     fields.forEach { field ->
                         values.addValue(databaseValue(field, line.getValue(field.name)))
                     }
@@ -415,7 +409,7 @@ class PgDocumentStore(
             val parentColumn = definition.name + "_id"
             val sql =
                 "SELECT * FROM ${tableName(child.table)} " +
-                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no"
+                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY code ASC"
             result =
                 result.compose { current ->
                     pool.preparedQuery(sql).execute(Tuple.of(parentId, context.tenantId)).compose { rows ->
@@ -474,7 +468,7 @@ class PgDocumentStore(
         val document =
             JsonObject()
                 .put("id", row.getUUID("id").toString())
-                .put("name", row.getString("name"))
+                .put("code", row.getString("code"))
                 .put("version", row.getLong("version"))
                 .put("created_at", row.getOffsetDateTime("created_at")?.toString())
                 .put("modified_at", row.getOffsetDateTime("modified_at")?.toString())
@@ -491,7 +485,7 @@ class PgDocumentStore(
         val document =
             JsonObject()
                 .put("id", row.getUUID("id").toString())
-                .put("line_no", row.getInteger("line_no"))
+                .put("code", row.getString("code"))
         child.fields.filter { it.type != "Table" }.forEach { field ->
             document.put(field.name, jsonValue(row.getValue(columnName(field))))
         }

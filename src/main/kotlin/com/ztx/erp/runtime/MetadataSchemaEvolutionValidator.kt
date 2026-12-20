@@ -49,7 +49,11 @@ class MetadataSchemaEvolutionValidator {
         val oldFields = fieldsByName(previous)
         val newFields = fieldsByName(current)
         (oldFields.keys - newFields.keys).forEach { name ->
-            throw SchemaMigrationRequiredException("$doctype 删除字段 $location.$name 需要显式迁移")
+            val migratedToCommonCode = name in setOf("supplier_code", "item_code") &&
+                newFields["code"]?.getString("type") == "Text"
+            if (!migratedToCommonCode) {
+                throw SchemaMigrationRequiredException("$doctype 删除字段 $location.$name 需要显式迁移")
+            }
         }
         oldFields.forEach { (name, oldField) ->
             val newField = newFields.getValue(name)

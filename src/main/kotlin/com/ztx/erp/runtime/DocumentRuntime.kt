@@ -102,6 +102,7 @@ class DocumentRuntime(
         behaviors.beforeCreate(definition.doctype, data, behaviorContext)
         behaviors.validate(definition.doctype, data, behaviorContext)
         behaviors.beforeSave(definition.doctype, data, behaviorContext)
+        assignGeneratedCode(definition, data)
         validateDocument(definition, data, creating = true, submittedData = submittedData)
         return validateReferences(definition, data, context).compose {
             store.create(definition.doctype, definition, data, context)
@@ -124,7 +125,7 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
-        if (definition.field(field) == null && field != "name") {
+        if (definition.field(field) == null && field != "code") {
             throw DocumentValidationException("未知字段：$field", field, "UNKNOWN_FIELD")
         }
         return store.getValue(definition.doctype, definition, parseId(id), field, context)
@@ -151,10 +152,13 @@ class DocumentRuntime(
                         DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
                     )
                 else -> {
+                    val generatedCode = definition.field("code")?.takeIf { it.autoGenerate }
+                    if (generatedCode != null) data.put("code", current.getString("code"))
                     val behaviorContext = DocumentContext(context)
                     behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
                     behaviors.validate(definition.doctype, data, behaviorContext)
                     behaviors.beforeSave(definition.doctype, data, behaviorContext)
+                    if (generatedCode != null) data.put("code", current.getString("code"))
                     validateDocument(definition, data, creating = false, submittedData = submittedData)
                     validateReferences(definition, data, context).compose {
                         store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
@@ -267,9 +271,9 @@ class DocumentRuntime(
         require(limit in 1..50) { "关联查询 limit 必须在 1 到 50 之间" }
         val definition = metadata.find(target)
         if (definition == null) return externalReferences.search(target, search, limit, context)
-        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "name"
+        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "code"
         val searchFields = (listOf(displayField) + definition.listFields).distinct()
-            .filter { it == "name" || definition.field(it) != null }
+            .filter { it == "code" || definition.field(it) != null }
         return list(
             target,
             1,
@@ -284,7 +288,7 @@ class DocumentRuntime(
                 options.add(
                     JsonObject()
                         .put("id", id)
-                        .put("label", document.getValue(displayField)?.toString() ?: document.getString("name") ?: id)
+                        .put("label", document.getValue(displayField)?.toString() ?: document.getString("code") ?: id)
                         .put("description", document.getString("name")),
                 )
             }
@@ -304,10 +308,16 @@ class DocumentRuntime(
             document?.let {
                 JsonObject()
                     .put("id", id)
-                    .put("label", it.getValue(displayField)?.toString() ?: it.getString("name") ?: id)
+                    .put("label", it.getValue(displayField)?.toString() ?: it.getString("code") ?: id)
                     .put("description", it.getString("name"))
             }
         }
+    }
+
+    private fun assignGeneratedCode(definition: DocumentDefinition, data: JsonObject) {
+        if (definition.field("code")?.autoGenerate != true) return
+        val prefix = definition.name.split("_").joinToString("") { it.take(1) }.uppercase()
+        data.put("code", "$prefix-\${UUID.randomUUID().toString().take(8).uppercase()}")
     }
 
     private fun validateDocument(
@@ -338,7 +348,14 @@ class DocumentRuntime(
         fields.forEach { field ->
             val fieldPath = if (location.isBlank()) field.name else location + "." + field.name
             if (field.readOnly && submittedData.containsKey(field.name)) {
-                throw DocumentValidationException("字段只读，不能由请求修改", fieldPath, "READ_ONLY")
+                val submittedValue = submittedData.getValue(field.name)
+                val generatedCodeWasNotProvided = field.name == "code" && field.autoGenerate &&
+                    (submittedValue == null || submittedValue.toString().isBlank())
+                val generatedCodeWasUnchanged = field.name == "code" && field.autoGenerate &&
+                    submittedValue == data.getValue(field.name)
+                if (!generatedCodeWasNotProvided && !generatedCodeWasUnchanged) {
+                    throw DocumentValidationException("字段只读，不能由请求修改", fieldPath, "READ_ONLY")
+                }
             }
             val value = data.getValue(field.name)
             if (value == null || (value is String && value.isBlank())) {
@@ -378,7 +395,7 @@ class DocumentRuntime(
                         val row =
                             rowValue as? JsonObject
                                 ?: throw DocumentValidationException("明细必须是对象", "$fieldPath[$index]", "INVALID_LINE")
-                        val allowed = child.fields.map { it.name }.toSet() + setOf("id", "line_no")
+                        val allowed = child.fields.map { it.name }.toSet() + setOf("id", "code")
                         val unknown = row.fieldNames().firstOrNull { it !in allowed }
                         if (unknown != null) {
                             throw DocumentValidationException(

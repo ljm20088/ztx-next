@@ -11,6 +11,7 @@ data class FieldDefinition(
     val target: String? = null,
     val options: List<String> = emptyList(),
     val readOnly: Boolean = false,
+    val autoGenerate: Boolean = false,
 )
 
 data class ChildDefinition(
@@ -92,6 +93,18 @@ class MetadataRegistry private constructor(
 
         private const val MODULE_RESOURCE_ROOT = "apps"
 
+        private fun technicalName(doctype: String): String {
+            val normalized = doctype.trim()
+                .replace(Regex("([a-z0-9])([A-Z])"), "$1_$2")
+                .lowercase()
+                .replace(Regex("[^a-z0-9]+"), "_")
+                .trim('_')
+            if (!normalized.matches(Regex("[a-z][a-z0-9_]*"))) {
+                throw MetadataException("doctype 无法推导为合法技术标识", "doctype")
+            }
+            return normalized
+        }
+
         fun loadAll(classLoader: ClassLoader = Thread.currentThread().contextClassLoader): MetadataRegistry {
             val resources = MetadataResourceLoader.discover(classLoader)
             if (resources.isEmpty()) {
@@ -130,8 +143,9 @@ class MetadataRegistry private constructor(
 
             val duplicateName = parsed.groupBy { it.name }.entries.firstOrNull { it.value.size > 1 }
             if (duplicateName != null) {
-                val paths = resources.filter { it.second.getString("name") == duplicateName.key }.joinToString { it.first }
-                throw MetadataException("元数据名称重复：" + duplicateName.key + "，资源：" + paths, "name")
+                val paths = parsed.indices.filter { parsed[it].name == duplicateName.key }
+                    .joinToString { resources[it].first }
+                throw MetadataException("doctype 推导出的技术标识重复：" + duplicateName.key + "，资源：" + paths, "doctype")
             }
             val childDefinitions = parsed.filter { it.isChild }
             val rootDefinitions = parsed.filterNot { it.isChild }
@@ -183,7 +197,9 @@ class MetadataRegistry private constructor(
                     .flatMap { (_, json) ->
                         json.getJsonArray("referenceTargets")?.map { it.toString() } ?: emptyList()
                     }.toSet()
-            val raw = resources.associate { (_, json) -> json.getString("doctype")!! to json.copy() }
+            val raw = resources.associate { (_, json) ->
+                json.copy().also { it.remove("name") }.let { json.getString("doctype")!! to it }
+            }
             return MetadataRegistry(
                 resolvedRoots.associateBy { it.doctype },
                 raw,
@@ -236,7 +252,7 @@ class MetadataRegistry private constructor(
                 .distinct()
             return DocumentDefinition(
                 doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype"),
-                name = json.getString("name") ?: throw MetadataException("缺少元数据名称", "name"),
+                name = technicalName(json.getString("doctype")!!),
                 version = json.getInteger("version") ?: 1,
                 table = json.getString("table") ?: throw MetadataException("缺少主表映射", "table"),
                 fields = fields,
@@ -272,6 +288,7 @@ class MetadataRegistry private constructor(
                     target = field.getString("target"),
                     options = field.getJsonArray("options")?.map { it.toString() } ?: emptyList(),
                     readOnly = field.getBoolean("readOnly") ?: false,
+                    autoGenerate = field.getBoolean("autoGenerate") ?: false,
                 )
             } ?: emptyList()
     }
@@ -307,6 +324,9 @@ class MetadataRegistry private constructor(
                 if (child.fields.any { it.type == "Table" }) {
                     throw MetadataException("子表 DocType 不支持嵌套 Table 字段", "children[$index].fields")
                 }
+                if (child.fields.any { it.name == "code" }) {
+                    throw MetadataException("子表 code 由 Runtime 管理排序，不应重复声明为业务字段", "children[$index].fields.code")
+                }
                 validateFields(child.fields, "children[$index].fields")
                 validateLinks(child.fields, "children[$index].fields")
             }
@@ -317,7 +337,7 @@ class MetadataRegistry private constructor(
             }
             validateLinks(definition.fields, "fields")
             definition.listFields.forEach { field ->
-                if (field != "name" && definition.field(field) == null) {
+                if (field != "code" && definition.field(field) == null) {
                     throw MetadataException("视图引用了未知字段：$field", "views.list.fields")
                 }
             }
@@ -343,7 +363,7 @@ class MetadataRegistry private constructor(
                 }
             }
             definition.sortFields.distinct().forEach { field ->
-                if (field !in setOf("name", "modified_at", "created_at") && definition.field(field) == null) {
+                if (field !in setOf("code", "modified_at", "created_at") && definition.field(field) == null) {
                     throw MetadataException("排序配置引用了未知字段：$field", "views.list.sort")
                 }
                 if (definition.field(field)?.type == "Table") {
@@ -392,6 +412,15 @@ class MetadataRegistry private constructor(
         fields.forEach { field ->
             if (!field.name.matches(Regex("[a-z][a-z0-9_]*"))) {
                 throw MetadataException("字段名称不合法：${field.name}", "$location.${field.name}")
+            }
+            if (field.name == "name") {
+                throw MetadataException("业务字段不得使用通用 name，请定义具体业务字段", "$location.${field.name}")
+            }
+            if (field.name == "code" && field.type != "Text") {
+                throw MetadataException("通用 code 必须使用 Text 类型", "$location.code.type")
+            }
+            if (field.autoGenerate && (field.name != "code" || field.type != "Text" || !field.readOnly || !field.required)) {
+                throw MetadataException("autoGenerate 仅允许用于必填、只读的 Text 类型 code 字段", "$location.${field.name}.autoGenerate")
             }
             if (field.type !in supportedTypes) {
                 throw MetadataException("不支持的字段类型：${field.type}", "$location.${field.name}.type")
