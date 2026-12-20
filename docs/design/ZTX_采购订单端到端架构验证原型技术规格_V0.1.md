@@ -184,7 +184,7 @@ db.update("PurchaseOrder", id, changes)
 val supplierName = db.getValue(
     "Supplier",
     supplierId,
-    "name"
+    "supplier_name"
 )
 ```
 
@@ -379,7 +379,7 @@ JSON 应定义业务结构，而不是把所有业务逻辑写成配置表达式
   "views": {
     "list": {
       "fields": [
-        "name",
+        "code",
         "supplier",
         "order_date",
         "delivery_date",
@@ -1490,7 +1490,7 @@ PurchaseOrderBusinessLogicTest.kt
 
 ### 27.1 单 DocType 主业务文件
 
-采购订单保持单个 `PurchaseOrder.kt`，不拆分 Pricing、Approval、Api 等文件。普通 DocType 不需要创建空 Kotlin 文件。Runtime 根据 DocType 的 module、name 和名称约定发现主业务类。
+采购订单保持单个 `PurchaseOrder.kt`，不拆分 Pricing、Approval、Api 等文件。普通 DocType 不需要创建空 Kotlin 文件。Runtime 根据 DocType 的 module、由 `doctype` 推导的技术标识和类名约定发现主业务类。
 
 ### 27.2 生命周期与普通方法
 
