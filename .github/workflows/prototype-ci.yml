@@ -374,7 +374,11 @@ jobs:
             echo "生产 profile 不应允许生成演示数据"
             exit 1
           fi
-          grep -Fq '仅允许在 ZTX_PROFILE=dev' /tmp/ztx-demo-prod.log
+          if ! grep -Fq '仅允许在 ZTX_PROFILE=dev' /tmp/ztx-demo-prod.log; then
+            echo '生产环境拒绝执行的日志与预期不符：'
+            cat /tmp/ztx-demo-prod.log
+            exit 1
+          fi
           # 重置只清理演示数据；前面真实 API 测试创建的 CI 主数据必须保留。
           ./gradlew demoDataReset
           remaining_demo_records=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
