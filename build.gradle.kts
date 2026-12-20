@@ -47,6 +47,22 @@ tasks.processResources {
     }
 }
 
+tasks.register<JavaExec>("demoDataSeed") {
+    group = "ztx"
+    description = "生成 ZTX 业务演示数据（仅本机开发数据库，需显式启用）"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ztx.erp.demo.DemoDatasetMainKt")
+    args("seed")
+}
+
+tasks.register<JavaExec>("demoDataReset") {
+    group = "ztx"
+    description = "重置 ZTX 业务演示数据（仅删除登记的数据）"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ztx.erp.demo.DemoDatasetMainKt")
+    args("reset")
+}
+
 tasks.test {
     useJUnitPlatform()
 }
