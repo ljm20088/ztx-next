@@ -1,6 +1,5 @@
 {
   "doctype": "Purchase Order",
-  "name": "purchase_order",
   "version": 1,
   "module": "purchase",
   "table": "pur.purchase_order",
@@ -12,6 +11,7 @@
     "Unit"
   ],
   "fields": [
+    { "name": "code", "label": "采购订单编号", "type": "Text", "required": true, "readOnly": true, "autoGenerate": true },
     {
       "name": "supplier",
       "label": "供应商",
@@ -71,13 +71,13 @@
   ],
   "views": {
     "list": {
-      "primaryField": "name",
+      "primaryField": "code",
       "pinnedColumns": [
-        "name",
+        "code",
         "supplier"
       ],
       "fields": [
-        "name",
+        "code",
         "supplier",
         {
           "field": "order_date",
@@ -97,7 +97,7 @@
         "total_amount"
       ],
       "sort": [
-        "name",
+        "code",
         "supplier",
         "order_date",
         "delivery_date",
@@ -111,9 +111,9 @@
         { "field": "status", "width": 150 }
       ],
       "search": {
-        "defaultField": "name",
+        "defaultField": "code",
         "fields": [
-          "name",
+          "code",
           "supplier",
           "status"
         ]
