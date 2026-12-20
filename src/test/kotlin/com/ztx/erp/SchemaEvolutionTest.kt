@@ -91,6 +91,36 @@ class SchemaEvolutionTest {
         assertDoesNotThrow { validator.validate(previous, current) }
     }
 
+    @Test
+    fun childMetadataSnapshotUsesParentFieldInsteadOfRootName() {
+        val previous = metadata().put(
+            "children",
+            JsonArray().add(
+                JsonObject()
+                    .put("doctype", "Purchase Order Item")
+                    .put("parentField", "items")
+                    .put("table", "pur.purchase_order_line")
+                    .put("fields", JsonArray().add(
+                        JsonObject().put("name", "quantity").put("type", "Quantity"),
+                    )),
+            ),
+        )
+        val current = metadata().put(
+            "children",
+            JsonArray().add(
+                JsonObject()
+                    .put("doctype", "Purchase Order Item")
+                    .put("parentField", "items")
+                    .put("table", "pur.purchase_order_line")
+                    .put("fields", JsonArray().add(
+                        JsonObject().put("name", "quantity").put("type", "Quantity"),
+                    )),
+            ),
+        )
+
+        assertDoesNotThrow { validator.validate(previous, current) }
+    }
+
     private fun metadata() =
         JsonObject()
             .put("doctype", "Test Document")
