@@ -11,7 +11,7 @@
 `MetadataRegistry` 负责：
 - 解析 DocType JSON 为定义对象；
 - 检查 DocType / 技术名称重复；
-- 解析父 DocType 的 Table.target 与子 DocType.name 的关系；
+- 解析父 DocType 的 Table.target 与子 DocType 的 doctype 推导技术标识之间的关系；
 - 确保每个子 DocType 恰好被一个父 Table 字段引用；
 - 校验字段、Link、视图和数据库映射；
 - 提供按 DocType、技术名称、字段名和子表 target 的索引查询。
