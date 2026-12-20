@@ -20,7 +20,6 @@
 ```json
 {
   "doctype": "Purchase Order",
-  "name": "purchase_order",
   "version": 1,
   "module": "purchase",
   "table": "pur.purchase_order",
@@ -35,7 +34,6 @@
 | 属性 | 含义 | 规则 |
 |---|---|---|
 | `doctype` | DocType 业务名称 | 必填；用于业务类型识别和显示语义 |
-| `name` | 稳定技术标识 | 必填；小写 snake_case；全局唯一 |
 | `version` | Metadata 版本 | 可选，默认 1 |
 | `module` | 所属业务模块 | 可选 |
 | `table` | 物理数据库表映射 | 必填；使用 schema.table |
@@ -46,7 +44,7 @@
 | `displayField` | Link 展示字段 | 可选 |
 | `referenceTargets` | 外部 Link 目标声明 | 仅在确实需要声明外部引用目标时使用 |
 
-`doctype`、`name`、`label` 语义不同，不应合并：例如业务类型可称为 Purchase Order，技术标识为 purchase_order，界面标签为采购订单。
+`doctype` 是 DocType 的唯一声明名称，`label` 是界面显示名称。Runtime 根据 `doctype` 推导内部技术标识：将英文名称转为小写 snake_case，例如 `Purchase Order` 推导为 `purchase_order`。Metadata JSON 不再声明根级 `name`，避免重复维护。
 
 ## 3. 字段定义
 
@@ -84,7 +82,6 @@ Link 的 `target` 指向目标 DocType 的业务名称（doctype）；外部引�
 ```json
 {
   "doctype": "Purchase Order Item",
-  "name": "purchase_order_item",
   "version": 1,
   "module": "purchase",
   "isChild": true,
@@ -113,7 +110,7 @@ Link 的 `target` 指向目标 DocType 的业务名称（doctype）；外部引�
 
 规则：
 
-1. Table 的 `target` 必须使用目标子 DocType 的技术标识 `name`，不得混用 doctype、字段名或临时别名。
+1. Table 的 `target` 使用目标子 DocType 的推导技术标识，例如 `Purchase Order Item` 对应 `purchase_order_item`；不得混用 doctype 显示名称、字段名或临时别名。
 2. 每个子 DocType 必须且只能被一个父 DocType 的一个 Table 字段引用。
 3. Table 字段的 `name` 就是父单据 JSON 中的集合字段名。
 4. 子表不允许再包含 Table 字段；当前原型不支持嵌套子表。
@@ -140,7 +137,7 @@ apps/purchase/purchase_order/
 | 类型 | 用途 | target 指向 |
 |---|---|---|
 | Link | 引用另一个 DocType 的一条记录 | 目标 DocType 的 doctype 名称 |
-| Table | 嵌入父单据的多行明细 | 子 DocType 的 name 技术标识 |
+| Table | 嵌入父单据的多行明细 | 子 DocType 根据 doctype 推导的技术标识 |
 
 Table 与 Link 不应共用同一套目标解析语义。
 
@@ -148,8 +145,8 @@ Table 与 Link 不应共用同一套目标解析语义。
 
 MetadataRegistry 加载全部 JSON 后：
 
-1. 检查 doctype 和 name 全局唯一。
-2. 建立 name 到 DocType 的索引。
+1. 检查 doctype 全局唯一，并检查推导后的技术标识不冲突。
+2. 建立推导技术标识到 DocType 的内部索引。
 3. 检查所有 Table.target 是否指向已声明的子 DocType。
 4. 检查子 DocType 是否恰好被一个父 Table 字段引用。
 5. 检查子 DocType 不包含 Table 字段。
@@ -172,7 +169,46 @@ MetadataRegistry 加载全部 JSON 后：
 - Purchase Order Item、Work Order Task、Maintenance Request Task 全部采用独立子 DocType JSON。
 - 删除父 Metadata 中嵌套 children 定义。
 - 删除子 Metadata 中 parent、parentField 配置。
-- 所有 Table.target 统一使用子 DocType name。
+- 所有 Table.target 统一使用子 DocType 的推导技术标识；Metadata JSON 不声明根级 name。
 - Registry 由父 Table.target 反向解析子表，不依赖目录结构。
 - 更新测试，覆盖成功解析、目标不存在、非子 DocType 被引用、子 DocType 无父引用、重复父引用和嵌套子表拒绝。
 - 保持父单据统一保存子表的 Runtime / Store 行为。
+
+
+## 10. Document 通用字段规范（2026-12-20）
+
+### 10.1 记录身份与通用字段
+
+所有 DocType 主表和子表统一采用以下系统字段：
+
+| 字段 | 适用范围 | 数据库规则 | 用途 |
+|---|---|---|---|
+| `id` | 所有主表、子表 | `UUID PRIMARY KEY NOT NULL` | 记录永久身份；使用 UUIDv4；所有 Link 和 Document 查询、关联均使用 id |
+| `code` | 所有主表、子表 | `VARCHAR(140)`；主表可空，子表必填 | 业务编码、单据编号；子表同时作为行排序键 |
+| `name` | 业务记录表 | 不设置通用列 | 不再承担记录身份、业务编号或业务名称用途 |
+| `fields[].name` | Metadata JSON | 保持现有结构 | 字段技术名称；不改名、不删除 |
+
+业务名称由具体 DocType 定义，例如 `supplier_name`、`item_name`；不同业务对象不强制使用同一个名称字段。Metadata JSON 根级不再声明 `name`，DocType 内部技术标识由 `doctype` 推导；字段定义中的 `fields[].name` 保持原样。
+
+### 10.2 code 的使用规则
+
+- 每张 DocType 主表都有通用 `code` 列，但允许为 NULL；只有确实需要业务编码/单据编号的 DocType 才在 `fields` 中声明 `name: "code"`。
+- 主表 `code` 在同一租户、同一 DocType 内唯一；当前每个 DocType 对应独立物理表，数据库唯一约束为 `(tenant_id, code)`。PostgreSQL 的普通 UNIQUE 约束允许多条 NULL，因此不需要为无编码记录生成虚假编号。
+- `code` 既可以由用户录入，也可以按字段定义选择由 Runtime 生成；未声明 `code` 字段的 DocType 不生成业务编码。
+- `code` 不承担主键或关联职责。所有关联和 Document 查询继续使用 `id`；业务编码变更不得影响关联关系。
+
+需要自动生成编码时，字段定义可选择声明 `autoGenerate: true`；该配置只允许用于 Text 类型的 `code` 字段，且自动生成字段为只读。未声明该配置时，由正常字段规则决定是否录入和必填。
+
+### 10.3 子表使用 code 排序，不再设置 idx / line_no
+
+- 子表每行仍必须有独立 UUIDv4 `id`。
+- 子表使用通用 `code` 作为所属父记录内的排序键，不再增加 `idx` 或 `line_no`。
+- Runtime 按父单据传入的明细顺序生成固定宽度的递增字符串，例如 `000010`、`000020`、`000030`，并按 `code ASC` 读取；固定宽度保证字符串排序与数值顺序一致，步长为 10 便于后续插入。
+- 子表 `code` 仅要求在同一父记录内唯一；不同父记录可以重复。子表保存仍由父单据在同一事务中完成。
+- 更新明细顺序时，Runtime 根据提交数组的顺序重新分配行 `code`；明细关联身份始终由 `id` 保持。
+
+### 10.4 迁移与兼容要求
+
+- 不回写或修改已经发布的 Flyway 历史迁移；删除旧通用 `name`、旧业务编码列及 `line_no` 必须通过新增版本迁移完成。
+- 迁移旧数据时，将原有业务编码迁入通用 `code`；原有明细 `line_no` 转为固定宽度 `code`，确认数据迁移后再删除旧列。
+- Schema Synchronizer 的目标结构不得重新创建通用 `name` 或 `line_no`；生产普通启动仍只读校验，不自动执行迁移或 DDL。
