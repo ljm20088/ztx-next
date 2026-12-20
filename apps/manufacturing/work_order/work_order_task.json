@@ -1,6 +1,5 @@
 {
   "doctype": "Work Order Task",
-  "name": "work_order_task",
   "version": 1,
   "module": "manufacturing",
   "isChild": true,
