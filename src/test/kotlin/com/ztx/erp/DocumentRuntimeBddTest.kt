@@ -151,9 +151,9 @@ class DocumentRuntimeBddTest {
     }
 
     @Test
-    fun `重复元数据名称应拒绝注册`() {
+    fun `doctype 推导出的技术标识重复时应拒绝注册`() {
         val workOrder = MetadataRegistry.loadAll().raw("work_order")
-        val anotherDocType = workOrder.copy().put("doctype", "Custom Work Order")
+        val anotherDocType = workOrder.copy().put("doctype", "Work-Order")
 
         assertThrows(MetadataException::class.java) {
             MetadataRegistry.fromResources(
@@ -163,6 +163,51 @@ class DocumentRuntimeBddTest {
                 ),
             )
         }
+    }
+
+    // 场景：Metadata 根级技术名称由 doctype 推导，字段级 name 保持现有语义
+    @Test
+    fun doctypeDerivesTechnicalNameAndKeepsFieldName() {
+        // Given：旧格式 Metadata 含有冗余根级 name，字段定义继续使用 fields[].name。
+        val legacy = JsonObject()
+            .put("doctype", "Asset Registry")
+            .put("name", "legacy_asset_key")
+            .put("table", "ast.asset_registry")
+            .put("fields", JsonArray().add(JsonObject().put("name", "asset_name").put("type", "Text")))
+        // When：由 Registry 解析并读取原始 Metadata。
+        val registry = MetadataRegistry.from(legacy)
+        val raw = registry.raw("asset_registry")
+        // Then：技术标识来自 doctype，根级 name 不再下发，fields[].name 原样保留。
+        assertEquals("asset_registry", registry.get("asset_registry").name)
+        assertTrue(!raw.containsKey("name"))
+        assertEquals("asset_name", raw.getJsonArray("fields").getJsonObject(0).getString("name"))
+    }
+
+    // 场景：声明自动生成的 code 时 Runtime 生成编号并拒绝客户端伪造
+    @Test
+    fun autoGenerateCodeIsGeneratedByRuntimeAndReadOnly() {
+        // Given：DocType 声明只读、必填且自动生成的 code 字段。
+        val metadata = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Purchase Order")
+                .put("table", "pur.purchase_order")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "code").put("type", "Text").put("required", true)
+                        .put("readOnly", true).put("autoGenerate", true))
+                    .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))),
+        )
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(metadata, store)
+        // When：不提交 code 创建记录，再尝试提交伪造编号。
+        val created = runtime.create("purchase_order", JsonObject().put("subject", "测试订单"))
+            .toCompletionStage().toCompletableFuture().join()
+        val failure = assertThrows(DocumentValidationException::class.java) {
+            runtime.create("purchase_order", JsonObject().put("code", "PO-FORGED").put("subject", "伪造订单"))
+        }
+        // Then：Runtime 生成稳定格式编号，且客户端伪造不会进入 Store。
+        assertTrue(created.getString("code").matches(Regex("PO-[0-9A-F]{8}")))
+        assertEquals("READ_ONLY", failure.code)
+        assertEquals(1, store.createCalls)
     }
 
     // 场景：供应商和物料通过同一套元数据 Runtime 创建
@@ -177,7 +222,7 @@ class DocumentRuntimeBddTest {
             runtime
                 .create(
                     "supplier",
-                    JsonObject().put("supplier_code", "SUP-001").put("supplier_name", "测试供应商").put("status", "Active"),
+                    JsonObject().put("code", "SUP-001").put("supplier_name", "测试供应商").put("status", "Active"),
                 ).toCompletionStage()
                 .toCompletableFuture()
                 .join()
@@ -185,14 +230,14 @@ class DocumentRuntimeBddTest {
             runtime
                 .create(
                     "item",
-                    JsonObject().put("item_code", "ITEM-001").put("item_name", "测试物料").put("item_type", "Raw Material"),
+                    JsonObject().put("code", "ITEM-001").put("item_name", "测试物料").put("item_type", "Raw Material"),
                 ).toCompletionStage()
                 .toCompletableFuture()
                 .join()
 
         // Then：两个 DocType 均由相同的 Store 接口处理。
-        assertEquals("SUP-001", supplier.getString("supplier_code"))
-        assertEquals("ITEM-001", item.getString("item_code"))
+        assertEquals("SUP-001", supplier.getString("code"))
+        assertEquals("ITEM-001", item.getString("code"))
         assertEquals(2, store.createCalls)
     }
 
@@ -312,7 +357,7 @@ class DocumentRuntimeBddTest {
             assertThrows(DocumentValidationException::class.java) {
                 runtime.create(
                     "supplier",
-                    JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商"),
+                    JsonObject().put("code", "   ").put("supplier_name", "测试供应商"),
                 )
             }
 
