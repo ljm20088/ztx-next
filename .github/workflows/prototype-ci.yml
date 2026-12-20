@@ -370,7 +370,7 @@ jobs:
           echo "演示数据登记记录数：$demo_records（预期 44）"
           test "$(printf '%s' "$demo_records" | tr -d '[:space:]')" = "44"
           # 生产 profile 必须在执行生成任务前拒绝。
-          if ZTX_PROFILE=prod ./gradlew demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
+          if ZTX_PROFILE=prod POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --no-daemon demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
             echo "生产 profile 不应允许生成演示数据"
             exit 1
           fi
