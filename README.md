@@ -107,6 +107,28 @@ ZTX_PROFILE=prod ./gradlew run
 
 `ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`；`ZTX_SCHEMA_SYNC_MODE` 只允许 `plan` / `apply` / `validate`。生产部署必须显式授权写入模式。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。执行上述命令前，需确保 `POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 已导出；如数据库不在本机，还需设置 `POSTGRES_HOST` 和 `POSTGRES_PORT`。
 
+## 业务演示数据
+
+开发环境启动并完成数据库迁移后，在仓库根目录执行：
+
+```bash
+./gradlew demoDataSeed
+```
+
+生成基础演示数据：供应商 8 条、物料 12 条、采购订单 24 张（每张 2 条明细）。数据通过 Document Runtime 创建，可用于采购订单列表、筛选和表单体验；重复执行不会重复创建。
+
+仅在本机开发数据库执行。任务要求 `ZTX_PROFILE=dev`，数据库主机为本机，数据库名为 `ztx_erp` 或 `ztx_erp_test`；生产及其他 profile 会拒绝执行。无需设置额外演示数据开关。
+
+如需清理本演示数据集：
+
+```bash
+./gradlew demoDataReset
+```
+
+重置仅删除登记在 `ztx-basic-demo/v1` 数据集中的文档；采购订单明细随父单据级联删除，不会清空数据库或删除其他业务数据。重新体验时再次执行 `demoDataSeed` 即可。
+
+当前演示范围仅包括供应商、物料、采购订单及明细；不包含生产工单、工序、库存、收货或财务数据。账号使用当前开发环境已有的原型登录配置，不由演示数据任务创建或重置。
+
 ## 验证
 
 在仓库根目录运行后端测试：
