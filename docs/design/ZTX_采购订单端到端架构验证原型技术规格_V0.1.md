@@ -1525,4 +1525,15 @@ DocType JSON 保留字段类型、required、readOnly、options、Link/Table 关
 ## UI Runtime 实施补充（Issue #5）
 
 采购订单列表、元数据表单、Document Client、Link 关联查询、服务端列表查询和真实 API 浏览器验收的实施契约见 [Issue #5 实施记录](../implementation/issue-5-purchase-order-ui-runtime.md)。本补充只记录 UI Runtime 的基础 CRUD，不扩展为 Submit / Cancel 工作流或最终权限安全边界。
-\n\n### 11.5 通用 Document 字段规范（2026-12-20 更新）\n\n本节统一覆盖本规格中早期 SQL 示例的通用身份与明细排序设计；早期示例中的数据库 `name`、子表 `line_no` 已由后续规范取代。\n\n- 所有主表、子表以 UUIDv4 `id` 作为主键和唯一关联标识。\n- 所有 Document 表预留 `code VARCHAR(140)`；主表允许为空，业务需要编码时在 DocType Metadata `fields` 中声明 `name: "code"`。业务编码在同租户、同 DocType 唯一。\n- 子表 `code` 用作父记录范围内的排序键，固定宽度递增（如 `000010`、`000020`），不再增加 `idx` / `line_no`；明细 ID 不随排序变化。\n- 数据库业务记录表不再设置通用 `name`；Metadata JSON 根级 `name` 由 `doctype` 推导技术标识，不再声明；字段定义中的 `fields[].name` 保持不变。\n- 业务名称由 DocType 定义具体字段，如 `supplier_name`、`item_name`。不需要业务编码的主表 `code` 留空，不生成无意义编号。\n- 已发布 Flyway V1–V8 保持不变，通过 V9 迁移旧业务编号和明细顺序值至 `code`，再删除旧通用 `name` / `line_no` 列。\n
+
+
+### 11.5 通用 Document 字段规范（2026-12-20 更新）
+
+本节统一覆盖本规格中早期 SQL 示例的通用身份与明细排序设计；早期示例中的数据库 `name`、子表 `line_no` 已由后续规范取代。
+
+- 所有主表、子表以 UUIDv4 `id` 作为主键和唯一关联标识。
+- 所有 Document 表预留 `code VARCHAR(140)`；主表允许为空，业务需要编码时在 DocType Metadata `fields` 中声明 `name: "code"`。业务编码在同租户、同 DocType 唯一。
+- 子表 `code` 用作父记录范围内的排序键，固定宽度递增（如 `000010`、`000020`），不再增加 `idx` / `line_no`；明细 ID 不随排序变化。
+- 数据库业务记录表不再设置通用 `name`；Metadata JSON 根级 `name` 由 `doctype` 推导技术标识，不再声明；字段定义中的 `fields[].name` 保持不变。
+- 业务名称由 DocType 定义具体字段，如 `supplier_name`、`item_name`。不需要业务编码的主表 `code` 留空，不生成无意义编号。
+- 已发布 Flyway V1–V8 保持不变，通过 V9 迁移旧业务编号和明细顺序值至 `code`，再删除旧通用 `name` / `line_no` 列。
