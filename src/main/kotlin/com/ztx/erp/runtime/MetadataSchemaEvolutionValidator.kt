@@ -56,7 +56,11 @@ class MetadataSchemaEvolutionValidator {
             }
         }
         oldFields.forEach { (name, oldField) ->
-            val newField = newFields.getValue(name)
+            val newField = newFields[name] ?: newFields["code"].takeIf {
+                name in setOf("supplier_code", "item_code") && it?.getString("type") == "Text"
+            } ?: throw SchemaMigrationRequiredException(
+                "$doctype 删除字段 $location.$name 需要显式迁移",
+            )
             val oldRequired = oldField.getBoolean("required") ?: false
             val newRequired = newField.getBoolean("required") ?: false
             if (
