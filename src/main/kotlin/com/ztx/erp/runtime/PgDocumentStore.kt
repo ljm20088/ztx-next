@@ -192,7 +192,7 @@ class PgDocumentStore(
         }
         fun sortExpression(fieldName: String): String {
             if (fieldName == "modified_at" || fieldName == "created_at") return "t.${quoteIdentifier(fieldName)}"
-            if (fieldName == "name") return "t.${quoteIdentifier("name")}"
+            if (fieldName == "code") return "t.${quoteIdentifier("code")}"
             val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}"
         }
@@ -220,7 +220,7 @@ class PgDocumentStore(
                 "condition" -> {
                     val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
                     val field = definition.field(fieldName)
-                    val expression = if (fieldName == "name") "t.${quoteIdentifier("name")}"
+                    val expression = if (fieldName == "code") "t.${quoteIdentifier("code")}"
                         else "t.${quoteIdentifier(columnName(field!!))}"
                     val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
                     return when (operator) {

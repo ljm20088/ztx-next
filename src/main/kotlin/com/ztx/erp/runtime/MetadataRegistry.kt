@@ -355,10 +355,10 @@ class MetadataRegistry private constructor(
                 }
             }
             definition.filterFields.distinct().forEach { field ->
-                if (field != "name" && definition.field(field) == null) {
+                if (field != "code" && definition.field(field) == null) {
                     throw MetadataException("筛选配置引用了未知字段：$field", "views.list.filters")
                 }
-                if (field != "name" && definition.field(field)?.type == "Table") {
+                if (field != "code" && definition.field(field)?.type == "Table") {
                     throw MetadataException("Table 字段不能用于筛选：$field", "views.list.filters")
                 }
             }
@@ -376,7 +376,7 @@ class MetadataRegistry private constructor(
                 }
             }
             definition.searchFields.distinct().forEach { field ->
-                if (field != "name" && definition.field(field) == null) {
+                if (field != "code" && definition.field(field) == null) {
                     throw MetadataException("搜索配置引用了未知字段：$field", "views.list.search")
                 }
                 if (definition.field(field)?.type == "Table") {

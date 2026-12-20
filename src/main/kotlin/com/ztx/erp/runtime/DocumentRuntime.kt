@@ -289,7 +289,7 @@ class DocumentRuntime(
                     JsonObject()
                         .put("id", id)
                         .put("label", document.getValue(displayField)?.toString() ?: document.getString("code") ?: id)
-                        .put("description", document.getString("name")),
+                        .put("description", document.getString("code")),
                 )
             }
             options
@@ -309,7 +309,7 @@ class DocumentRuntime(
                 JsonObject()
                     .put("id", id)
                     .put("label", it.getValue(displayField)?.toString() ?: it.getString("code") ?: id)
-                    .put("description", it.getString("name"))
+                    .put("description", it.getString("code"))
             }
         }
     }
@@ -317,7 +317,7 @@ class DocumentRuntime(
     private fun assignGeneratedCode(definition: DocumentDefinition, data: JsonObject) {
         if (definition.field("code")?.autoGenerate != true) return
         val prefix = definition.name.split("_").joinToString("") { it.take(1) }.uppercase()
-        data.put("code", "$prefix-\${UUID.randomUUID().toString().take(8).uppercase()}")
+        data.put("code", prefix + "-" + UUID.randomUUID().toString().take(8).uppercase())
     }
 
     private fun validateDocument(

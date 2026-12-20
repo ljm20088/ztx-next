@@ -303,7 +303,7 @@ class SchemaPlanner {
                         ),
                     indexes =
                         listOf(
-                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "tenant_parent_line"))} " +
+                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "tenant_parent_code"))} " +
                                 "ON ${qualified(parts.first, parts.second)} " +
                                 "(\"tenant_id\", ${quote(parentColumn)}, \"code\")",
                         ),
