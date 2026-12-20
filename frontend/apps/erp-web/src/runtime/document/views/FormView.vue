@@ -353,7 +353,7 @@ function fieldError(path: string) {
 function cleanRows(field: RuntimeField, value: unknown) {
   if (!Array.isArray(value)) return []
   const childFields = (field.childFields ?? []).filter(child => !child.readOnly)
-  const allowed = new Set(['id', 'line_no', ...childFields.map(child => child.name)])
+  const allowed = new Set(['id', 'code', ...childFields.map(child => child.name)])
   return value.map(rowValue => {
     const row = rowValue as DocumentData
     const payload = Object.fromEntries(Object.entries(row).filter(([key]) => allowed.has(key)))
@@ -480,7 +480,7 @@ onActivated(() => {
         <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
         <ZStatusTag v-if="definition?.form.statusField && status" :status="status" :label="statusLabel" />
       </div>
-      <span v-if="document.name" class="text-ztx-caption tabular-nums text-ztx-muted">{{ document.name }}</span>
+      <span v-if="document.code" class="text-ztx-caption tabular-nums text-ztx-muted">{{ document.code }}</span>
     </div>
 
     <ZAlert v-if="error" :tone="conflict ? 'warning' : 'error'" role="alert">{{ error }}</ZAlert>
@@ -705,7 +705,7 @@ onActivated(() => {
 
     <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
       <span class="text-ztx-caption text-ztx-muted">
-        {{ documentId ? '单据 ' + (document.name || documentId) : '新建' + (definition?.label || doctype) }}
+        {{ documentId ? '单据 ' + (document.code || documentId) : '新建' + (definition?.label || doctype) }}
         <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
       </span>
       <div class="flex items-center gap-2">
