@@ -367,7 +367,8 @@ jobs:
           ./gradlew demoDataSeed
           ./gradlew demoDataSeed
           demo_records=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='00000000-0000-0000-0000-000000000001';")
-          test "$demo_records" = "44"
+          echo "演示数据登记记录数：$demo_records（预期 44）"
+          test "$(printf '%s' "$demo_records" | tr -d '[:space:]')" = "44"
           # 生产 profile 必须在执行生成任务前拒绝。
           if ZTX_PROFILE=prod ./gradlew demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
             echo "生产 profile 不应允许生成演示数据"
