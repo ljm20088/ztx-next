@@ -1,11 +1,11 @@
 {
   "doctype": "Work Order",
-  "name": "work_order",
   "version": 1,
   "module": "manufacturing",
   "table": "mfg.work_order",
   "label": "生产工单",
   "fields": [
+    { "name": "code", "label": "工单编号", "type": "Text", "required": true, "readOnly": true, "autoGenerate": true },
     {
       "name": "subject",
       "label": "工单主题",
@@ -39,7 +39,7 @@
   "views": {
     "list": {
       "fields": [
-        "name",
+        "code",
         "subject",
         "status",
         "planned_start_date"
