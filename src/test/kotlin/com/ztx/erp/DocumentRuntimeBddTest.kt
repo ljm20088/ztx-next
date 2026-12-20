@@ -189,8 +189,8 @@ class DocumentRuntimeBddTest {
         // Given：DocType 声明只读、必填且自动生成的 code 字段。
         val metadata = MetadataRegistry.from(
             JsonObject()
-                .put("doctype", "Purchase Order")
-                .put("table", "pur.purchase_order")
+                .put("doctype", "Generated Code Document")
+                .put("table", "test.generated_code_document")
                 .put("fields", JsonArray()
                     .add(JsonObject().put("name", "code").put("type", "Text").put("required", true)
                         .put("readOnly", true).put("autoGenerate", true))
@@ -199,13 +199,13 @@ class DocumentRuntimeBddTest {
         val store = FakeDocumentStore()
         val runtime = DocumentRuntime(metadata, store)
         // When：不提交 code 创建记录，再尝试提交伪造编号。
-        val created = runtime.create("purchase_order", JsonObject().put("subject", "测试订单"))
+        val created = runtime.create("generated_code_document", JsonObject().put("subject", "测试订单"))
             .toCompletionStage().toCompletableFuture().join()
         val failure = assertThrows(DocumentValidationException::class.java) {
-            runtime.create("purchase_order", JsonObject().put("code", "PO-FORGED").put("subject", "伪造订单"))
+            runtime.create("generated_code_document", JsonObject().put("code", "GCD-FORGED").put("subject", "伪造订单"))
         }
         // Then：Runtime 生成稳定格式编号，且客户端伪造不会进入 Store。
-        assertTrue(created.getString("code").matches(Regex("PO-[0-9A-F]{8}")))
+        assertTrue(created.getString("code").matches(Regex("GCD-[0-9A-F]{8}")))
         assertEquals("READ_ONLY", failure.code)
         assertEquals(1, store.createCalls)
     }
@@ -663,7 +663,7 @@ class DocumentRuntimeBddTest {
             .put("name", "unsupported_quick_filter")
             .put("table", "test.unsupported_quick_filter")
             .put("fields", JsonArray().add(
-                JsonObject().put("name", "lines").put("type", "Table").put("target", "line"),
+                JsonObject().put("name", "lines").put("type", "Table").put("target", "unsupported_quick_filter_line"),
             ))
             .put("views", JsonObject().put("list", JsonObject()
                 .put("fields", JsonArray().add("lines"))
