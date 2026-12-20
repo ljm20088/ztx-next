@@ -171,8 +171,8 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
     .filter(item => !!item && typeof item === 'object' && (item as Record<string, unknown>).pinned === true)
     .map(item => String((item as Record<string, unknown>).field))
   const pinnedColumns = fieldNames(list.pinnedColumns, inferredPinnedColumns)
-  if (listColumns.includes('name') && !fields.some(field => field.name === 'name')) {
-    fields.unshift({ name: 'name', label: '单据编号', type: 'input', readOnly: true })
+  if (listColumns.includes('code') && !fields.some(field => field.name === 'code')) {
+    fields.unshift({ name: 'code', label: '编码', type: 'input', readOnly: true })
   }
   const sections = rawSections.map(section => ({
     label: typeof section.label === 'string' ? section.label : '基本信息',
