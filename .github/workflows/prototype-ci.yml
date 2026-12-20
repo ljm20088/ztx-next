@@ -363,11 +363,8 @@ jobs:
         env:
           ZTX_PROFILE: dev
         run: |
-          # Given：开发数据库已由服务启动完成 V8 迁移
-          # When：连续两次生成演示数据
           ./gradlew demoDataSeed
           ./gradlew demoDataSeed
-          # Then：登记表只保留 44 个父级文档，明细随采购订单保存
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='00000000-0000-0000-0000-000000000001';" | grep -q '^44        working-directory: frontend
         run: pnpm --filter @ztx/erp-web test:e2e:live
 
@@ -853,9 +850,7 @@ jobs:
 
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order WHERE supplier IN (SELECT id FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%');" | python -c 'import sys; assert sys.stdin.read().strip() == "24"'
           po_count_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order WHERE supplier NOT IN (SELECT id FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%');")
-          # When：重置当前演示数据集
           ./gradlew demoDataReset
-          # Then：演示主数据被清理，其他采购订单数量保持不变
           po_count_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
           test "$po_count_before" = "$po_count_after"
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';" | python -c 'import sys; assert sys.stdin.read().strip() == "0"'
@@ -1181,7 +1176,6 @@ jobs:
             frontend/apps/erp-web/test-results/
           if-no-files-found: ignore
 
-          # 生产 profile 必须在建立数据库连接前被拒绝
           if ZTX_PROFILE=prod ./gradlew demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
             echo "生产 profile 不应允许生成演示数据"
             exit 1
