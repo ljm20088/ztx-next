@@ -74,12 +74,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const supplierName = 'Live UI Supplier ' + suffix
   const itemName = 'Live UI Item ' + suffix
   const supplierResponse = await request.post(api + '/api/v1/documents/supplier', {
-    data: { supplier_code: 'LUI-' + suffix, supplier_name: supplierName, status: 'Active' },
+    data: { code: 'LUI-' + suffix, supplier_name: supplierName, status: 'Active' },
   })
   expect(supplierResponse.ok()).toBeTruthy()
   const supplier = await supplierResponse.json() as { id: string }
   const itemResponse = await request.post(api + '/api/v1/documents/item', {
-    data: { item_code: 'LUI-' + suffix, item_name: itemName, item_type: 'Raw Material', description: 'Live browser test' },
+    data: { code: 'LUI-' + suffix, item_name: itemName, item_type: 'Raw Material', description: 'Live browser test' },
   })
   expect(itemResponse.ok()).toBeTruthy()
   const item = await itemResponse.json() as { id: string }
@@ -218,7 +218,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   for (let index = 0; index < 21; index++) {
     const pageSupplierResponse = await request.post(api + '/api/v1/documents/supplier', {
       data: {
-        supplier_code: 'LUI-PAGE-' + suffix + '-' + index,
+        code: 'LUI-PAGE-' + suffix + '-' + index,
         supplier_name: 'List Page Supplier ' + suffix + '-' + index,
         status: 'Active',
       },
