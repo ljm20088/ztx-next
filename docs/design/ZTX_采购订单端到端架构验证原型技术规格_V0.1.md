@@ -729,7 +729,7 @@ pur.purchase_receipt_line
 CREATE TABLE pur.purchase_order (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
-    code VARCHAR(140),
+    code VARCHAR(140) NOT NULL,
     supplier_id UUID NOT NULL,
     order_date DATE NOT NULL,
     delivery_date DATE,
