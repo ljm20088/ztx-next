@@ -371,7 +371,14 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='00000000-0000-0000-0000-000000000001';" | grep -q '^44$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%';" | grep -q '^8$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code LIKE 'DEMO-ITEM-%';" | grep -q '^12$'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order WHERE supplier IN (SELECT id FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%');" | grep -q '^24
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order WHERE supplier IN (SELECT id FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%');" | python -c 'import sys; assert sys.stdin.read().strip() == "24"'
+          po_count_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order WHERE supplier NOT IN (SELECT id FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%');")
+          # When：重置当前演示数据集
+          ./gradlew demoDataReset
+          # Then：演示主数据被清理，其他采购订单数量保持不变
+          po_count_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
+          test "$po_count_before" = "$po_count_after"
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';" | python -c 'import sys; assert sys.stdin.read().strip() == "0"'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code LIKE 'DEMO-SUP-%';" | grep -q '^0$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code LIKE 'DEMO-ITEM-%';" | grep -q '^0$'
           # 生产 profile 必须在建立数据库连接前被拒绝
