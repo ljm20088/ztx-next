@@ -149,4 +149,17 @@ describe('normalizeMetadata', () => {
     expect(numberInputStep({ type: 'decimal' })).toBe('any')
   })
 
+
+  it('normalizes the common code field without changing metadata field-name semantics', () => {
+    const result = normalizeMetadata({
+      doctype: 'Internal Document',
+      fields: [{ name: 'subject', label: '主题', type: 'Text' }],
+      views: { list: { fields: ['code', 'subject'] } },
+    })
+
+    expect(result.list.columns).toEqual(['code', 'subject'])
+    expect(result.fields[0]).toMatchObject({ name: 'code', label: '编码', type: 'input', readOnly: true })
+    expect(result.fields[1]?.name).toBe('subject')
+  })
+
 })
