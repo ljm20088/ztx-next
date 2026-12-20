@@ -338,7 +338,7 @@ class MetadataRegistry private constructor(
             validateLinks(definition.fields, "fields")
             definition.listFields.forEach { field ->
                 if (field != "code" && definition.field(field) == null) {
-                    throw MetadataException("视图引用了未知字段：$field", "views.list.fields")
+                    throw MetadataException("DocType ${definition.doctype} 的视图引用了未知字段：$field", "views.list.fields")
                 }
             }
             if (definition.quickFilterFields.size != definition.quickFilterFields.toSet().size) {
