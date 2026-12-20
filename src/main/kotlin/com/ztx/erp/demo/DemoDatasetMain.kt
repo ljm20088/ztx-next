@@ -29,9 +29,6 @@ fun main(args: Array<String>) {
     require(args.singleOrNull() in setOf("seed", "reset")) { "用法：demoDataSeed 或 demoDataReset" }
     val config = AppConfig.load()
     DemoDatasetSafety.requireDevelopmentProfile(config.profile)
-    require(System.getenv("ZTX_DEMO_DATA_ENABLED") == "true") {
-        "演示数据操作默认关闭；请显式设置 ZTX_DEMO_DATA_ENABLED=true"
-    }
     require(config.databaseHost in setOf("localhost", "127.0.0.1", "::1")) {
         "演示数据仅允许连接本机数据库，拒绝远程数据库：${config.databaseHost}"
     }
