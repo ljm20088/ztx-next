@@ -228,7 +228,7 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
 })
 
 
-test('采购订单列表与供应商档案列表的行号列和复选框列使用相同固定宽度', async ({ page }) => {
+test('采购订单列表与供应商档案列表的行号列和复选框列使用相同固定宽度', async ({ page }, testInfo) => {
   // Given：同一租户内加载真实的两个 DocType Metadata，业务列数量分别不同。
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 200,
@@ -276,13 +276,13 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
     })
   })
 
-  async function readUtilityWidths(path: string) {
+  async function readUtilityWidths(path: string, listName: string) {
     await page.goto(path)
     const region = page.getByTestId('data-grid-scroll-region')
     await expect(region).toBeVisible()
     await expect(region.locator('tbody tr')).toHaveCount(8)
     await page.screenshot({
-      path: `artifacts/frontend-visual-captures/grid-utility-columns-${path.split('/').at(-1)}-${page.context().browser()?.browserType().name() ?? 'browser'}.png`,
+      path: `artifacts/frontend-visual-captures/grid-utility-columns-${listName}-${testInfo.project.name}.png`,
       fullPage: false,
     })
     return region.evaluate(element => {
@@ -311,8 +311,8 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
   }
 
   // When：相同浏览器视口依次打开采购订单和供应商档案列表，读取布局完成后的真实像素宽度。
-  const purchase = await readUtilityWidths('/developer/lists/purchase_order')
-  const supplier = await readUtilityWidths('/developer/lists/supplier')
+  const purchase = await readUtilityWidths('/developer/lists/purchase_order', 'purchase-order')
+  const supplier = await readUtilityWidths('/developer/lists/supplier', 'supplier')
 
   // Then：两页中表头、数据单元格和 colgroup 的行号 / 复选框列都严格为同一固定宽度。
   for (const layout of [purchase, supplier]) {
