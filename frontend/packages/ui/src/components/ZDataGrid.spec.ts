@@ -82,7 +82,7 @@ describe('ZDataGrid', () => {
     await wrapper.find('tbody input[type="checkbox"]').setValue(true)
     // Then 第一条为排序后的Alpha，已选数量为一条
     expect(wrapper.find('tbody').text()).toContain('Alpha')
-    expect(wrapper.find('tbody tr').first().findAll('td')[0]?.text()).toBe('1')
+    expect(wrapper.findAll('tbody tr')[0]?.findAll('td')[0]?.text()).toBe('1')
     expect(wrapper.text()).toContain('已选 1 条')
     // When 切换到下一页
     const nextPage = wrapper.findAll('button').find(button => button.text().includes('下一页'))
@@ -90,7 +90,7 @@ describe('ZDataGrid', () => {
     await nextPage!.trigger('click')
     // Then 下一页显示Zeta，且行号跨本地分页连续。
     expect(wrapper.find('tbody').text()).toContain('Zeta')
-    expect(wrapper.find('tbody tr').first().findAll('td')[0]?.text()).toBe('2')
+    expect(wrapper.findAll('tbody tr')[0]?.findAll('td')[0]?.text()).toBe('2')
   })
   // 场景：每页条数改变后，本地 TanStack 分页重回第一页且显示新的记录窗口。
   it('通过共享分页器调整每页条数并重置到第一页', async () => {
