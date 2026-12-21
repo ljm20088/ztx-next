@@ -768,4 +768,52 @@ class DocumentRuntimeBddTest {
         assertEquals("title", quickFilter)
     }
 
+
+    // 场景：业务编号候选唯一时自动推断；存在多个候选时不擅自选择。
+    @Test
+    fun `Registry 应只在唯一业务编号候选时推断 identifierField`() {
+        // Given：供应商具有当前编码和历史编码，二者均为唯一文本字段。
+        val fields = JsonArray()
+            .add(JsonObject().put("name", "supplier_code").put("type", "Text").put("unique", true))
+            .add(JsonObject().put("name", "legacy_code").put("type", "Text").put("unique", true))
+        val ambiguous = JsonObject()
+            .put("doctype", "Ambiguous Supplier")
+            .put("table", "test.ambiguous_supplier")
+            .put("fields", fields)
+
+        // When：没有显式 identifierField 时加载元数据。
+        val inferred = MetadataRegistry.from(ambiguous).get("ambiguous_supplier")
+
+        // Then：多个候选不猜测；明确指定后才将指定字段作为当前记录入口。
+        assertTrue(inferred.identifierField == null)
+        val explicit = JsonObject()
+            .put("doctype", "Ambiguous Supplier")
+            .put("table", "test.ambiguous_supplier")
+            .put("identifierField", "supplier_code")
+            .put("fields", fields.copy())
+        assertEquals("supplier_code", MetadataRegistry.from(explicit).get("ambiguous_supplier").identifierField)
+    }
+
+    // 场景：quickFilters 只允许字符串字段名，不接受重复 label / placeholder / width 的对象结构。
+    @Test
+    fun `Registry 应拒绝对象形式的快速筛选配置`() {
+        // Given：旧格式对象尝试在 quickFilters 中重复声明展示信息。
+        val invalid = JsonObject()
+            .put("doctype", "Object Quick Filter")
+            .put("table", "test.object_quick_filter")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("quickFilters", JsonArray().add(JsonObject()
+                    .put("field", "title")
+                    .put("label", "标题")
+                    .put("placeholder", "输入标题")
+                    .put("width", 240)))))
+
+        // When / Then：Registry 在 Metadata 加载阶段拒绝旧对象配置。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("快速搜索项必须是字符串字段名"))
+    }
+
+
 }
