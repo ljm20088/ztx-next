@@ -124,8 +124,13 @@ const scrollHint = computed(() => canScrollRight.value ? '可横向滚动查看�
 function updateScrollState() {
   const element = scrollRegion.value
   if (!element) return
-  hasHorizontalOverflow.value = element.scrollWidth > element.clientWidth + 1
-  canScrollRight.value = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
+  // clientWidth 排除稳定预留的垂直滚动条槽位；浏览器水平 scrollLeft 的真实终点按滚动容器内沿宽度计算。
+  const style = window.getComputedStyle(element)
+  const borderWidth = (Number.parseFloat(style.borderLeftWidth) || 0) +
+    (Number.parseFloat(style.borderRightWidth) || 0)
+  const scrollportWidth = element.offsetWidth - borderWidth
+  hasHorizontalOverflow.value = element.scrollWidth > scrollportWidth + 1
+  canScrollRight.value = element.scrollLeft + scrollportWidth < element.scrollWidth - 1
 }
 
 // Given 列表异步加载数据或动态更新列定义，When 表格完成重新渲染，Then 重新计算横向溢出提示。

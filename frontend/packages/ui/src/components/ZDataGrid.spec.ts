@@ -192,6 +192,34 @@ describe('ZDataGrid', () => {
     expect(wrapper.find('td[data-column-id="name"] strong').text()).toBe('PO-2026-002')
   })
   
+  // 场景：稳定垂直滚动条槽位不属于额外的水平滚动距离。
+  it('按滚动容器内沿宽度判断横向滚动终点', async () => {
+    // Given 一个预留 18px 垂直滚动条槽位的表格滚动区域。
+    const wrapper = mount(ZDataGrid, {
+      props: { data: [{ name: 'PO-1' }], columns: [{ accessorKey: 'name', header: '订单号' }] },
+    })
+    const region = wrapper.get('[data-testid="data-grid-scroll-region"]')
+    const element = region.element as HTMLElement
+    element.style.borderLeftWidth = '1px'
+    element.style.borderRightWidth = '1px'
+    Object.defineProperties(element, {
+      scrollWidth: { configurable: true, value: 500 },
+      clientWidth: { configurable: true, value: 300 },
+      offsetWidth: { configurable: true, value: 320 },
+      scrollLeft: { configurable: true, writable: true, value: 180 },
+    })
+
+    // When 内容滚动到真实最大值之前一像素，Then 仍提示可以继续横向滚动。
+    await region.trigger('scroll')
+    expect(wrapper.text()).toContain('可横向滚动查看全部字段')
+
+    // When 内容滚动到浏览器实际可到达的最右端（scrollLeft + offsetWidth - border），Then 提示应切换到最右端状态。
+    element.scrollLeft = 181
+    await region.trigger('scroll')
+    expect(wrapper.text()).toContain('已到最右侧，可向左滚动查看')
+    wrapper.unmount()
+  })
+
   // 场景：数据表格滚动区域应能通过键盘访问，并向辅助技术说明横向滚动用途。
   it('提供可访问的表格滚动区域', () => {
     // Given 一个可能需要横向滚动的数据表格。

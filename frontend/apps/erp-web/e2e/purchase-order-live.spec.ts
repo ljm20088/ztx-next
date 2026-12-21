@@ -371,60 +371,38 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const gridBounds = await gridRegion.boundingBox()
   expect(gridBounds).not.toBeNull()
   await gridRegion.hover()
-  const initialHorizontalScroll = await gridRegion.evaluate(element => ({
-    left: element.scrollLeft,
-    max: element.scrollWidth - element.clientWidth,
-  }))
+  const initialHorizontalScroll = await gridRegion.evaluate(element => {
+    const style = getComputedStyle(element)
+    const scrollportWidth = element.offsetWidth -
+      (Number.parseFloat(style.borderLeftWidth) || 0) -
+      (Number.parseFloat(style.borderRightWidth) || 0)
+    return { left: element.scrollLeft, max: element.scrollWidth - scrollportWidth }
+  })
   expect(initialHorizontalScroll.max).toBeGreaterThan(0)
   // 将指针固定在冻结行号单元格；普通文本单元格可能触发 Tooltip 并截获后续滚轮事件。
   const wheelTarget = gridRegion.locator('tbody tr').first().locator('td').first()
   // 发送多次真实水平滚轮输入；个别输入可能被浏览器合并或忽略，不以单次滚动是否推进作为失败条件。
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const currentScroll = await gridRegion.evaluate(element => ({
-      left: element.scrollLeft,
-      max: element.scrollWidth - element.clientWidth,
-    }))
+    const currentScroll = await gridRegion.evaluate(element => {
+      const style = getComputedStyle(element)
+      const scrollportWidth = element.offsetWidth -
+        (Number.parseFloat(style.borderLeftWidth) || 0) -
+        (Number.parseFloat(style.borderRightWidth) || 0)
+      return { left: element.scrollLeft, max: element.scrollWidth - scrollportWidth }
+    })
     if (currentScroll.left >= currentScroll.max - 1) break
     await wheelTarget.hover()
     await page.mouse.wheel(1200, 0)
     await page.waitForTimeout(100)
-    const afterWheel = await gridRegion.evaluate(element => {
-      const table = element.querySelector('table')
-      const fillColumn = element.querySelector('col.ztx-grid-fill-column')
-      const fillCell = element.querySelector('tbody tr td.ztx-grid-fill-cell')
-      const amountHeader = element.querySelector('th[data-column-id="total_amount"]')
-      const rect = (target: Element | null) => {
-        if (!target) return null
-        const bounds = target.getBoundingClientRect()
-        return { left: bounds.left, right: bounds.right, width: bounds.width }
-      }
-      const regionBounds = element.getBoundingClientRect()
-      const tableBounds = table?.getBoundingClientRect()
-      const style = getComputedStyle(element)
-      return {
-        left: element.scrollLeft,
-        max: element.scrollWidth - element.clientWidth,
-        scrollWidth: element.scrollWidth,
-        clientWidth: element.clientWidth,
-        offsetWidth: element.offsetWidth,
-        clientLeft: element.clientLeft,
-        scrollHeight: element.scrollHeight,
-        clientHeight: element.clientHeight,
-        region: { left: regionBounds.left, right: regionBounds.right, width: regionBounds.width },
-        table: tableBounds ? { left: tableBounds.left, right: tableBounds.right, width: tableBounds.width, scrollWidth: table?.scrollWidth } : null,
-        fillColumn: rect(fillColumn),
-        fillCell: rect(fillCell),
-        amountHeader: rect(amountHeader),
-        overflowX: style.overflowX,
-        scrollbarGutter: style.scrollbarGutter,
-      }
-    })
-    console.log('[DataGrid horizontal scroll diagnostic]', JSON.stringify({ attempt, before: currentScroll, afterWheel }))
   }
   // 最终仍必须真实抵达滚动容器右边界；不以 scrollLeft > 0 代替最右端验收。
-  await expect.poll(() => gridRegion.evaluate(element =>
-    element.scrollLeft + element.clientWidth >= element.scrollWidth - 1
-  ), { interval: 50, timeout: 5_000 }).toBe(true)
+  await expect.poll(() => gridRegion.evaluate(element => {
+    const style = getComputedStyle(element)
+    const scrollportWidth = element.offsetWidth -
+      (Number.parseFloat(style.borderLeftWidth) || 0) -
+      (Number.parseFloat(style.borderRightWidth) || 0)
+    return element.scrollLeft + scrollportWidth >= element.scrollWidth - 1
+  }), { interval: 50, timeout: 5_000 }).toBe(true)
   const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
   expect(selectionCellBounds).not.toBeNull()
   expect(Math.abs(selectionCellBounds!.x - gridBounds!.x - 1)).toBeLessThan(3)
