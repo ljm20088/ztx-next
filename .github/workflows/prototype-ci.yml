@@ -268,14 +268,20 @@ jobs:
           python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert not any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
           grep -Fq '需要显式迁移：Maintenance Request' /tmp/ztx-delete-field-plan.log
-          if ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'; then
+          set +e
+          ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare' > /tmp/ztx-delete-field-apply.log 2>&1
+          delete_field_apply_status=$?
+          set -e
+          if [ "$delete_field_apply_status" -eq 0 ]; then
             echo "删除已部署字段未被阻断"
             exit 1
           fi
+          grep -Fq '删除字段 fields.ci_schema_probe 需要显式迁移' /tmp/ztx-delete-field-apply.log
           # 恢复 Metadata 后重新 apply，应可恢复一致状态。
           python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
           touch "$metadata_file"
           python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
+          echo "已恢复 Maintenance Request ci_schema_probe Metadata"
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
           # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
