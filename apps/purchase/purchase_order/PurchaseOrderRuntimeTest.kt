@@ -1,6 +1,7 @@
 package com.ztx.erp.purchase.purchaseorder
 
 import com.ztx.erp.runtime.DocumentListQuery
+import com.ztx.erp.runtime.DocumentNumberRule
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
@@ -222,6 +223,30 @@ class PurchaseOrderRuntimeTest {
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
         var listCalls = 0
+
+        override fun getNumberRule(
+            doctype: String,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<DocumentNumberRule?> =
+            Future.succeededFuture(
+                if (doctype == "Purchase Order") {
+                    DocumentNumberRule(
+                        doctype = doctype,
+                        numberField = "purchase_order_no",
+                        mode = "AUTO",
+                        pattern = "PO{YY}{SEQ:4}",
+                        resetPeriod = "YEARLY",
+                        allowEditAfterCreate = false,
+                    )
+                } else {
+                    null
+                },
+            )
+
+        override fun nextNumber(
+            rule: DocumentNumberRule,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<String> = Future.succeededFuture("PO260001")
 
         override fun exists(
             doctype: String,
