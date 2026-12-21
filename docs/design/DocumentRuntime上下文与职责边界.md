@@ -58,3 +58,14 @@ PostgreSQL 集成验证应覆盖：
 - 主表版本递增与子表变化处于同一事务边界。
 
 这些验证应使用真实 PostgreSQL，而不是只使用 FakeDocumentStore。
+## 6. 业务编号与子表行号职责
+
+编号生成属于 Document Runtime 的通用文档保存机制；业务模块不分别实现编号流水。
+
+- Metadata 声明具体业务编号字段，例如 purchase_order_no、sales_order_no、supplier_code、item_code，不声明编号前缀、流水格式或自动生成脚本。
+- 系统编号配置按租户 + DocType 管理，每个 DocType 最多一条规则，规则指定编号字段、AUTO / MANUAL 模式、格式、重置周期和创建后是否允许编辑。
+- AUTO 编号由后端在首次成功保存时生成，使用 PostgreSQL 原子计数；前端不能生成或覆盖编号。MANUAL 编号由用户输入，后端验证必填和租户 / DocType 范围内唯一。
+- 修改已保存编号时，必须同时满足编号规则允许编辑、当前用户具有字段写入权限；后端执行最终校验，不能只依赖前端只读状态。
+- 流水分配与父文档保存处于同一事务边界；不能使用 MAX(编号)+1。修改规则只影响新单据，已使用编号不回收。
+- 子表的 line_no 由 Runtime 在保存父文档时按输入数组顺序重新分配为 1、2、3……；查询按 line_no ASC。重新排序只更新 line_no，不改变子表 id 或 parent id。
+- 所有业务关联仍使用 UUIDv4 id；业务编号和 line_no 均不是关联键。
