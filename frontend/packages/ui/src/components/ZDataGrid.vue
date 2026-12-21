@@ -41,7 +41,7 @@ const props = withDefaults(defineProps<{
   pinnedColumns: () => [],
   sorting: undefined,
   manualSorting: false,
-  showRowNumber: true,
+  showRowNumber: false,
   rowNumberOffset: 0,
 })
 
@@ -109,6 +109,11 @@ const table = useVueTable({
   initialState: { pagination: { pageSize: props.pageSize } },
 })
 
+const displayRowNumberOffset = computed(() =>
+  props.rowNumberOffset + (props.showPagination
+    ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize
+    : 0),
+)
 const filteredCount = computed(() => table.getFilteredRowModel().rows.length)
 const selectedCount = computed(() => table.getSelectedRowModel().rows.length)
 const scrollRegion = ref<HTMLElement | null>(null)
@@ -294,13 +299,13 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
             ]"
           >
             <td v-if="showRowNumber" class="sticky left-0 z-20 w-12 border-r border-ztx-border bg-inherit px-2 py-ztx-grid-cell-y text-center text-ztx-caption text-ztx-muted tabular-nums">
-              {{ rowNumberOffset + rowPosition + 1 }}
+              {{ displayRowNumberOffset + rowPosition + 1 }}
             </td>
             <td class="sticky z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y" :style="{ left: showRowNumber ? '48px' : '0' }">
               <ZCheckbox
                 compact
                 :model-value="row.getIsSelected()"
-                :aria-label="'选择第 ' + (rowNumberOffset + rowPosition + 1) + ' 行'"
+                :aria-label="'选择第 ' + (displayRowNumberOffset + rowPosition + 1) + ' 行'"
                 @update:model-value="toggleRow(row.id, $event)"
               />
             </td>

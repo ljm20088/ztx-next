@@ -68,6 +68,7 @@ describe('ZDataGrid', () => {
     const wrapper = mount(ZDataGrid, {
       props: {
         pageSize: 1,
+        showRowNumber: true,
         data: [{ name: 'Zeta' }, { name: 'Alpha' }],
         columns: [{ accessorKey: 'name', header: '企业名称', enableSorting: true }],
       },
@@ -81,13 +82,15 @@ describe('ZDataGrid', () => {
     await wrapper.find('tbody input[type="checkbox"]').setValue(true)
     // Then 第一条为排序后的Alpha，已选数量为一条
     expect(wrapper.find('tbody').text()).toContain('Alpha')
+    expect(wrapper.find('tbody tr').first().findAll('td')[0]?.text()).toBe('1')
     expect(wrapper.text()).toContain('已选 1 条')
     // When 切换到下一页
     const nextPage = wrapper.findAll('button').find(button => button.text().includes('下一页'))
     expect(nextPage).toBeDefined()
     await nextPage!.trigger('click')
-    // Then 下一页显示Zeta
+    // Then 下一页显示Zeta，且行号跨本地分页连续。
     expect(wrapper.find('tbody').text()).toContain('Zeta')
+    expect(wrapper.find('tbody tr').first().findAll('td')[0]?.text()).toBe('2')
   })
   // 场景：每页条数改变后，本地 TanStack 分页重回第一页且显示新的记录窗口。
   it('通过共享分页器调整每页条数并重置到第一页', async () => {
@@ -350,6 +353,7 @@ describe('ZDataGrid', () => {
       props: {
         data: [{ orderNo: 'PO-1', supplier: '供应商甲' }],
         pinnedColumns: ['orderNo', 'supplier'],
+        showRowNumber: true,
         columns: [
           { accessorKey: 'orderNo', header: '订单号', size: 120 },
           { accessorKey: 'supplier', header: '供应商', size: 200 },
@@ -451,6 +455,8 @@ describe('ZDataGrid', () => {
       props: {
         data: [{ name: 'Alpha' }, { name: 'Beta' }],
         columns: [{ accessorKey: 'name', header: '名称' }],
+        showRowNumber: true,
+        showPagination: false,
         rowNumberOffset: 20,
       },
     })
@@ -460,7 +466,8 @@ describe('ZDataGrid', () => {
     const firstRow = wrapper.findAll('tbody tr')[0]!
     expect(firstRow.findAll('td')[0]?.text()).toBe('21')
     expect(firstRow.findAll('td')[1]?.find('input[type="checkbox"]').exists()).toBe(true)
-    expect(firstRow.findAll('td')[0]?.attributes('style')).toContain('left: 0px')
+    expect(firstRow.findAll('td')[0]?.classes()).toContain('sticky')
+    expect(firstRow.findAll('td')[0]?.classes()).toContain('left-0')
     expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: 48px')
   })
 

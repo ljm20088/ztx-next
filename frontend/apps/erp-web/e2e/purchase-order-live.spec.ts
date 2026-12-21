@@ -257,6 +257,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('input[aria-label="采购日期"]')).toBeVisible()
   await expect(page.getByRole('combobox', { name: '状态', exact: true })).toBeVisible()
   await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
+  // Given 采购订单列表首屏已加载，When 检查表格左侧结构，Then 行号固定在复选框之前。
+  await expect(page.locator('thead th').first()).toHaveText('序号')
+  await expect(page.locator('thead th').nth(1).getByRole('checkbox')).toBeVisible()
+  await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('1')
 
   // Given 真实 API 列表已渲染采购订单数据，When 检查数值对齐、自定义 renderer 和滚动区域。
   await expect(page.locator('td[data-column-id="total_amount"]').first()).toHaveClass(/text-right/)
@@ -471,6 +475,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '第 2 页' }).click()
   await pageTwoResponse
   await expect(page.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('21')
   await expect(footerSummary).toContainText('已选 0 条')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
 
