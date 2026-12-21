@@ -358,7 +358,7 @@ class MetadataRegistry private constructor(
                 if (definition.field(field) == null) {
                     throw MetadataException("筛选配置引用了未知字段：$field", "views.list.filters")
                 }
-                if (field != "code" && definition.field(field)?.type == "Table") {
+                if (definition.field(field)?.type == "Table") {
                     throw MetadataException("Table 字段不能用于筛选：$field", "views.list.filters")
                 }
             }
