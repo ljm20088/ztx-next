@@ -5,7 +5,7 @@
   "table": "mfg.work_order",
   "label": "生产工单",
   "fields": [
-    { "name": "code", "label": "工单编号", "type": "Text", "required": true, "readOnly": true, "autoGenerate": true },
+    { "name": "work_order_no", "label": "工单编号", "type": "Text", "required": true, "unique": true, "readOnly": true },
     {
       "name": "subject",
       "label": "工单主题",
@@ -39,7 +39,7 @@
   "views": {
     "list": {
       "fields": [
-        "code",
+        "work_order_no",
         "subject",
         "status",
         "planned_start_date"
