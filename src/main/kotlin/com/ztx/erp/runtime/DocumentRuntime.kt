@@ -368,7 +368,7 @@ class DocumentRuntime(
                     result.add(
                         JsonObject()
                             .put("doctype", definition.doctype)
-                            .put("label", definition.doctype)
+                            .put("label", metadata.raw(definition.doctype).getString("label") ?: definition.doctype)
                             .put("numberFields", JsonArray(numberFields))
                             .put("rule", rule?.toJson()),
                     )
