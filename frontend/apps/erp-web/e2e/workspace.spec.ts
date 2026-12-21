@@ -161,7 +161,7 @@ test('工作区使用本地 Inter 字体资源并保留系统中文回退', asyn
     return {
       loaded: loadedFaces.some(face => face.status === 'loaded'),
       available: document.fonts.check('400 13px Inter'),
-      family: getComputedStyle(document.querySelector('.ztx-shell')!).fontFamily,
+      family: getComputedStyle(document.body).fontFamily,
     }
   })
 
