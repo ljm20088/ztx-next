@@ -977,10 +977,13 @@ test('工作区标签过多时可横向切换并通过全部标签集中管理',
   await page.getByRole('button', { name: /全部标签 4/ }).click()
   const panel = page.getByRole('menu', { name: '全部工作区标签' })
   await expect(panel).toBeVisible()
-  await expect(panel.getByRole('menuitem', { name: /工作台/ })).toBeVisible()
-  await expect(panel.getByRole('menuitem', { name: /采购订单/ })).toBeVisible()
-  await expect(panel.getByRole('menuitem', { name: /供应商档案/ })).toBeVisible()
-  await expect(panel.getByRole('menuitem', { name: /销售订单/ })).toHaveAttribute('aria-current', 'page')
+  const listedTabs = panel.locator('[role="menuitem"]')
+  await expect(listedTabs).toHaveCount(4)
+  // Given 前端独立 E2E 可能无法访问元数据 API，When 核对全部标签，Then 管理列表必须完整复现标签栏的标题与顺序。
+  const listedTitles = (await listedTabs.allTextContents()).map(title => title.trim())
+  const tabTitles = (await tabs.locator('.workspace-tab').allTextContents()).map(title => title.trim())
+  expect(listedTitles).toEqual(tabTitles)
+  await expect(panel.locator('[role="menuitem"][aria-current="page"]')).toHaveCount(1)
 
   // When 用户关闭其他标签，Then 保留当前标签和不可关闭的工作台入口。
   await panel.getByRole('button', { name: '关闭其他标签' }).click()

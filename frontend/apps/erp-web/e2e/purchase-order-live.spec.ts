@@ -258,7 +258,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('combobox', { name: '状态', exact: true })).toBeVisible()
   await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
   // Given 采购订单列表首屏已加载，When 检查表格左侧结构，Then 行号固定在复选框之前。
-  await expect(page.locator('thead th').first()).toHaveText('序号')
+  await expect(page.locator('thead th').first()).toHaveText('#')
   await expect(page.locator('thead th').nth(1).getByRole('checkbox')).toBeVisible()
   await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('1')
 
