@@ -234,16 +234,16 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring"
       @scroll.passive="updateScrollState"
     >
-      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + selectionColumnWidth + (showRowNumber ? rowNumberColumnWidth : 0)) + 'px)' }">
+      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ tableLayout: 'fixed', width: 'max(100%, ' + (table.getTotalSize() + selectionColumnWidth + (showRowNumber ? rowNumberColumnWidth : 0)) + 'px)' }">
         <colgroup>
-          <col v-if="showRowNumber" :style="{ width: rowNumberColumnWidth + 'px' }">
-          <col :style="{ width: selectionColumnWidth + 'px' }">
+          <col v-if="showRowNumber" class="ztx-grid-utility-column" :style="{ width: rowNumberColumnWidth + 'px' }">
+          <col class="ztx-grid-utility-column" :style="{ width: selectionColumnWidth + 'px' }">
           <col v-for="column in table.getVisibleLeafColumns()" :key="column.id" :style="{ width: column.getSize() + 'px' }">
         </colgroup>
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th v-if="showRowNumber" scope="col" aria-label="行号" class="sticky left-0 z-30 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">#</th>
-            <th class="sticky z-30 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
+            <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column sticky left-0 z-30 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">#</th>
+            <th class="ztx-grid-utility-column sticky z-30 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
               <div class="flex h-9 w-8 items-center justify-center">
                 <ZCheckbox
                   compact
@@ -308,10 +308,10 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 : 'bg-ztx-surface hover:bg-ztx-surface-warm',
             ]"
           >
-            <td v-if="showRowNumber" class="sticky left-0 z-20 h-8 border-r border-ztx-border bg-inherit p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">
+            <td v-if="showRowNumber" class="ztx-grid-utility-column sticky left-0 z-20 h-8 border-r border-ztx-border bg-inherit p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">
               <span class="inline-flex h-8 w-8 items-center justify-center">{{ displayRowNumberOffset + rowPosition + 1 }}</span>
             </td>
-            <td class="sticky z-10 h-8 border-r border-ztx-border bg-inherit p-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
+            <td class="ztx-grid-utility-column sticky z-10 h-8 border-r border-ztx-border bg-inherit p-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
               <div class="flex h-8 w-8 items-center justify-center">
                 <ZCheckbox
                   compact
@@ -373,6 +373,16 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 </template>
 
 <style scoped>
+/* 行号与选择列是 DataGrid 的结构列，禁止受业务列、页面样式或表格剩余宽度影响。 */
+.ztx-grid-utility-column {
+  box-sizing: border-box !important;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
 /* 触屏设备上扩大列宽手柄命中区域，视觉分隔线仍保持在列边界。 */
 @media (pointer: coarse) {
   .column-resize-handle {
