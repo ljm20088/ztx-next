@@ -583,6 +583,29 @@ class PgDocumentStore(
         }
     }
 
+    override fun isNumberAvailable(
+        rule: DocumentNumberRule,
+        value: String,
+        excludeId: UUID?,
+        context: RequestContext,
+    ): Future<Boolean> {
+        val definition = metadata.get(rule.doctype)
+        val field = definition.field(rule.numberField)
+            ?: return Future.failedFuture("编号规则引用的字段不存在：${rule.numberField}")
+        val column = quoteIdentifier(columnName(field))
+        val sql = if (excludeId == null) {
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2)"
+        } else {
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2 AND id <> $3)"
+        }
+        val values = if (excludeId == null) {
+            Tuple.of(context.tenantId, value)
+        } else {
+            Tuple.of(context.tenantId, value, excludeId)
+        }
+        return pool.preparedQuery(sql).execute(values).map { rows -> rows.first().getBoolean(0) }
+    }
+
     override fun nextNumber(
         rule: DocumentNumberRule,
         context: RequestContext,
