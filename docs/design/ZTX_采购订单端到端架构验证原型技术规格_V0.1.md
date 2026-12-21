@@ -1555,9 +1555,9 @@ DocType JSON 保留字段类型、required、readOnly、options、Link/Table 关
 
 第一阶段业务配置默认值：
 
-- Supplier 使用 `supplier_code`，编号模式为 MANUAL。
-- Item 使用企业内部 `item_code`，编号模式为 MANUAL。
-- MANUAL 表示新建时由用户录入；保存后是否允许修改，仍由编号规则和现有角色 / 字段权限共同控制。
+- Supplier 使用 `supplier_code`，编号模式为 MANUAL，当前默认 `allow_edit_after_create = TRUE`，保持既有可编辑行为。
+- Item 使用企业内部 `item_code`，编号模式为 MANUAL，当前默认 `allow_edit_after_create = TRUE`，保持既有可编辑行为。
+- MANUAL 表示新建时由用户录入；保存后是否允许修改由编号规则决定，并继续受角色 / 字段写入权限约束。当前原型尚无 RBAC 中间件，后续接入认证授权后完成权限联动。
 - 当前不自动生成 Supplier / Item 主编号。
 
 Item 可能有多个外部识别号，但它们不构成 Item 的多个主编号，也不构成多条 Item 编号生成规则：
