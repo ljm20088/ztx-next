@@ -1551,6 +1551,24 @@ DocType JSON 保留字段类型、required、readOnly、options、Link/Table 关
 - 编号分配使用 PostgreSQL 原子计数，不使用 MAX(编号)+1；同一租户、同一 DocType 内唯一。已使用编号不回收，允许流水有间隔。修改规则仅影响新单据。
 - 一条规则绑定一个 DocType 的一个编号字段；规则表按 tenant_id + doctype 唯一，自动流水按 tenant_id + doctype + period_key 唯一。
 
+### 11.7 Supplier / Item 主编号与物料外部识别号
+
+第一阶段业务配置默认值：
+
+- Supplier 使用 `supplier_code`，编号模式为 MANUAL。
+- Item 使用企业内部 `item_code`，编号模式为 MANUAL。
+- MANUAL 表示新建时由用户录入；保存后是否允许修改，仍由编号规则和现有角色 / 字段权限共同控制。
+- 当前不自动生成 Supplier / Item 主编号。
+
+Item 可能有多个外部识别号，但它们不构成 Item 的多个主编号，也不构成多条 Item 编号生成规则：
+
+- 供应商物料号：`supplier_item_no`，关联 supplier id；同一 Item 可对应多个 Supplier。
+- 制造商料号：`manufacturer_part_no`，关联 manufacturer id；同一 Item 可有多个制造商标识，可设置默认项。
+- 客户物料参考号：`customer_item_no`，关联 customer 或 customer group；待销售 / 客户模块具备真实使用场景后再实施。
+- 条码：可有多个条码值，可按条码类型及 UOM 区分；扫码能力需要时再实施。
+
+这些编号是带来源上下文的 Item 关联信息，不能替代内部 `item_code`，不能作为主键或 Link 目标，也不由 Document Number Runtime 生成。不要用通用 `alternate_code` 字段混存不同来源的编号。当前阶段只明确模型边界，不提前建设尚无业务消费者的完整子功能。
+
 ### 11.7 数据库迁移约定
 
 V1–V9 历史迁移保持不变。通用 code 和子表排序字段的语义调整通过 V10 或更高版本迁移：
