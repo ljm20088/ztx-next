@@ -371,15 +371,27 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const gridBounds = await gridRegion.boundingBox()
   expect(gridBounds).not.toBeNull()
   await gridRegion.hover()
-  const maxHorizontalScroll = await gridRegion.evaluate(element => element.scrollWidth - element.clientWidth)
-  expect(maxHorizontalScroll).toBeGreaterThan(0)
-  // 连续发送真实水平滚轮输入，直至滚动容器抵达最右边界，而不是只证明 scrollLeft 曾经大于零。
-  for (let attempt = 0; attempt < Math.ceil(maxHorizontalScroll / 600) + 2; attempt += 1) {
-    const currentScrollLeft = await gridRegion.evaluate(element => element.scrollLeft)
-    if (currentScrollLeft >= maxHorizontalScroll - 1) break
-    await page.mouse.wheel(600, 0)
+  const initialHorizontalScroll = await gridRegion.evaluate(element => ({
+    left: element.scrollLeft,
+    max: element.scrollWidth - element.clientWidth,
+  }))
+  expect(initialHorizontalScroll.max).toBeGreaterThan(0)
+  // 连续发送真实水平滚轮输入；每次滚动后重新读取可滚动距离，避免滚动条 / 视口布局变化造成旧最大值失效。
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const before = await gridRegion.evaluate(element => ({
+      left: element.scrollLeft,
+      max: element.scrollWidth - element.clientWidth,
+    }))
+    if (before.left >= before.max - 1) break
+    await page.mouse.wheel(Math.max(120, before.max - before.left + 80), 0)
+    await expect.poll(() => gridRegion.evaluate(element => {
+      const max = element.scrollWidth - element.clientWidth
+      return element.scrollLeft > before.left || element.scrollLeft >= max - 1
+    }), { interval: 50, timeout: 2_000 }).toBe(true)
   }
-  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThanOrEqual(maxHorizontalScroll - 1)
+  await expect.poll(() => gridRegion.evaluate(element =>
+    element.scrollLeft >= element.scrollWidth - element.clientWidth - 1
+  )).toBe(true)
   const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
   expect(selectionCellBounds).not.toBeNull()
   expect(Math.abs(selectionCellBounds!.x - gridBounds!.x - 1)).toBeLessThan(3)
