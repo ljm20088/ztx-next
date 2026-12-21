@@ -11,7 +11,7 @@
     "Unit"
   ],
   "fields": [
-    { "name": "code", "label": "采购订单编号", "type": "Text", "required": true, "readOnly": true, "autoGenerate": true },
+    { "name": "purchase_order_no", "label": "采购订单编号", "type": "Text", "required": true, "unique": true, "readOnly": true },
     {
       "name": "supplier",
       "label": "供应商",
@@ -71,13 +71,13 @@
   ],
   "views": {
     "list": {
-      "primaryField": "code",
+      "primaryField": "purchase_order_no",
       "pinnedColumns": [
-        "code",
+        "purchase_order_no",
         "supplier"
       ],
       "fields": [
-        "code",
+        "purchase_order_no",
         "supplier",
         {
           "field": "order_date",
@@ -97,7 +97,7 @@
         "total_amount"
       ],
       "sort": [
-        "code",
+        "purchase_order_no",
         "supplier",
         "order_date",
         "delivery_date",
@@ -111,9 +111,9 @@
         { "field": "status", "width": 150 }
       ],
       "search": {
-        "defaultField": "code",
+        "defaultField": "purchase_order_no",
         "fields": [
-          "code",
+          "purchase_order_no",
           "supplier",
           "status"
         ]
