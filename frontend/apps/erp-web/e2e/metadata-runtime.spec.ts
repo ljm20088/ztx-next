@@ -49,6 +49,13 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     body: JSON.stringify({ valid: true, metadata, version: 1 }),
   }))
 
+  // 编号配置 API 独立于 Metadata；不可用时仍应允许普通单据表单打开。
+  await page.route('**/api/v1/number-rules', route => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ message: '编号配置暂不可用' }),
+  }))
+
   await page.route(url => url.pathname.startsWith('/api/v1/references/'), async route => {
     const url = new URL(route.request().url())
     const target = url.pathname.split('/').at(-1)
