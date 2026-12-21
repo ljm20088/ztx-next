@@ -1,9 +1,6 @@
 name: ZTX CI Scheduler Smoke
 
 on:
-  push:
-    branches:
-      - fix/issue-18-visual-p0
   workflow_dispatch:
 
 permissions:

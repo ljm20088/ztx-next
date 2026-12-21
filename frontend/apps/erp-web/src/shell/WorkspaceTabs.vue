@@ -96,15 +96,15 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 <span class="min-w-0 truncate">{{ tab.title }}</span>
               </button>
             </ZTooltip>
-            <button
+            <ZIconButton
               v-if="tab.closable"
-              type="button"
-              class="tab-close absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-border hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-soft"
-              :aria-label="'关闭 ' + tab.title"
+              size="compact"
+              :label="'关闭 ' + tab.title"
+              button-class="absolute right-1 top-1/2 z-10 -translate-y-1/2"
               @click.stop="emit('close', tab.path)"
             >
-              <ZX :size="11" />
-            </button>
+              <ZX :size="12" />
+            </ZIconButton>
           </div>
         </template>
         <ZContextMenuItem :disabled="!tab.closable" @select="emit('close', tab.path)">
@@ -166,15 +166,15 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 </span>
                 <span v-if="activePath === tab.path" class="ml-2 shrink-0 text-[10px] text-ztx-primary">当前</span>
               </ZDropdownMenuItem>
-              <button
+              <ZIconButton
                 v-if="tab.closable"
-                type="button"
-                class="grid size-7 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-border hover:text-ztx-text"
-                :aria-label="'关闭 ' + tab.title"
+                size="compact"
+                :label="'关闭 ' + tab.title"
+                button-class="shrink-0"
                 @click.stop="emit('close', tab.path)"
               >
                 <ZX :size="12" />
-              </button>
+              </ZIconButton>
             </div>
           </div>
         </div>
@@ -189,6 +189,5 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 .workspace-tab { touch-action: manipulation; }
 @media (pointer: coarse) {
   .workspace-tab { padding-right: 2.5rem; }
-  .tab-close { width: 2.25rem; height: 2.25rem; }
 }
 </style>

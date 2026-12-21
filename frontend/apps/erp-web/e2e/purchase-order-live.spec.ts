@@ -371,8 +371,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const gridBounds = await gridRegion.boundingBox()
   expect(gridBounds).not.toBeNull()
   await gridRegion.hover()
-  await page.mouse.wheel(5000, 0)
-  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  const maxHorizontalScroll = await gridRegion.evaluate(element => element.scrollWidth - element.clientWidth)
+  expect(maxHorizontalScroll).toBeGreaterThan(0)
+  // 连续发送真实水平滚轮输入，直至滚动容器抵达最右边界，而不是只证明 scrollLeft 曾经大于零。
+  for (let attempt = 0; attempt < Math.ceil(maxHorizontalScroll / 600) + 2; attempt += 1) {
+    const currentScrollLeft = await gridRegion.evaluate(element => element.scrollLeft)
+    if (currentScrollLeft >= maxHorizontalScroll - 1) break
+    await page.mouse.wheel(600, 0)
+  }
+  await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThanOrEqual(maxHorizontalScroll - 1)
   const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
   expect(selectionCellBounds).not.toBeNull()
   expect(Math.abs(selectionCellBounds!.x - gridBounds!.x - 1)).toBeLessThan(3)

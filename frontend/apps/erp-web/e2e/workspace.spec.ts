@@ -33,7 +33,8 @@ async function expectCurrentNavigation(page: Page, moduleLabel: string, category
 }
 
 
-test('导航折叠按钮随状态移动并支持双击标签切换', async ({ page }) => {
+test('导航折叠按钮随状态移动并支持双击标签切换', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', '桌面按钮位置与鼠标双击仅在桌面 Chromium 项目验收')
   // Given 用户在桌面宽度打开工作区，并清除此前保存的导航偏好。
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => window.localStorage.removeItem('ztx-nav-collapsed'))
@@ -79,6 +80,47 @@ test('导航折叠按钮随状态移动并支持双击标签切换', async ({ pa
   await expect(sidebar).not.toHaveClass(/is-collapsed/)
   await expect(collapseButton).toBeVisible()
   await expect(brand.getByText('ZTX ERP', { exact: true })).toBeVisible()
+})
+
+test('Pad 触屏双击工作区标签可切换导航状态', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('pad-'), '真实触屏双击仅在 Pad 项目验收')
+  // Given Pad 项目使用自身配置的横屏 / 竖屏视口和触控能力。
+  await page.addInitScript(() => window.localStorage.removeItem('ztx-nav-collapsed'))
+  await page.goto('/workspace')
+
+  const viewportWidth = await page.evaluate(() => window.innerWidth)
+  expect([768, 1180]).toContain(viewportWidth)
+  const sidebar = page.getByRole('complementary', { name: '一级菜单' })
+  const brand = page.locator('.brand-lockup')
+  const tab = page.locator('.workspace-tab[aria-current="page"]')
+  const initialCollapsed = await sidebar.evaluate(element => element.classList.contains('is-collapsed'))
+
+  const tapActiveTabTwice = async () => {
+    const bounds = await tab.boundingBox()
+    expect(bounds).not.toBeNull()
+    const x = bounds!.x + bounds!.width / 2
+    const y = bounds!.y + bounds!.height / 2
+    // When 连续两次真实触屏点击同一标签，Then 浏览器应触发标签双击行为。
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+  }
+
+  await tapActiveTabTwice()
+  if (initialCollapsed) {
+    await expect(sidebar).not.toHaveClass(/is-collapsed/)
+    await expect(brand.getByText('ZTX ERP', { exact: true })).toBeVisible()
+  } else {
+    await expect(sidebar).toHaveClass(/is-collapsed/)
+    await expect(brand.locator('[aria-hidden="true"]')).toBeVisible()
+  }
+  // Then 真实触摸操作不得把 Pad 测试视口重置为桌面宽度。
+  expect(await page.evaluate(() => window.innerWidth)).toBe(viewportWidth)
+
+  // When 再次真实双击当前标签，Then 导航恢复原来的状态。
+  await tapActiveTabTwice()
+  if (initialCollapsed) await expect(sidebar).toHaveClass(/is-collapsed/)
+  else await expect(sidebar).not.toHaveClass(/is-collapsed/)
+  expect(await page.evaluate(() => window.innerWidth)).toBe(viewportWidth)
 })
 
 test('工作区外壳高度与内容间距适配桌面和 Pad 视口', async ({ page }) => {

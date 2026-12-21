@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'feat/issue-4-document-runtime', 'feat/issue-5-purchase-order-ui-runtime', 'fix/issue-18-visual-p0']
+    branches: [main]
 
 permissions:
   contents: read
@@ -27,15 +27,24 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
       - uses: pnpm/action-setup@v4
         with:
           version: '12.18.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
       - name: 安装真实 API 浏览器验收依赖
         working-directory: frontend
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --filter @ztx/erp-web... --frozen-lockfile
+      - name: 恢复 Playwright Chromium 缓存
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: 安装真实 API 浏览器
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
@@ -466,15 +475,17 @@ jobs:
         os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
       - uses: pnpm/action-setup@v4
         with:
           version: '12.18.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
       - name: 安装前端依赖
         working-directory: frontend
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --filter @ztx/erp-web... --frozen-lockfile
       - name: 验证操作系统中文字体文件
         shell: bash
         run: |
@@ -502,20 +513,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
       - uses: pnpm/action-setup@v4
         with:
           version: '12.18.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
       - name: 安装前端依赖
         working-directory: frontend
         run: pnpm install --frozen-lockfile
-      - name: ESLint、类型检查、单元测试和生产构建
+      - name: ESLint、单元测试和生产构建（构建包含 TypeScript 检查）
         working-directory: frontend
         run: |
           pnpm lint
-          pnpm typecheck
           pnpm test
           pnpm build
       - name: 检查 UI 组件库样式进入生产 CSS
@@ -531,6 +543,13 @@ jobs:
               exit 1
             fi
           done
+      - name: 恢复 Playwright Chromium 缓存
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: 安装 Playwright 浏览器
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium

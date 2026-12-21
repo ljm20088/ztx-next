@@ -464,9 +464,6 @@ onBeforeUnmount(()=>{
 
 
 <style>
-/* 标签栏保持单行；隐藏滚动条但保留触控手势与横向滚动能力。 */
-.workspace-tabs { scrollbar-width: none; overscroll-behavior-x: contain; }
-.workspace-tabs::-webkit-scrollbar { display: none; }
 /* Pad 触控菜单项不依赖 Hover，二级与三级入口统一提供至少 40px 命中高度。 */
 @media (pointer: coarse) {
   .category-entry,
