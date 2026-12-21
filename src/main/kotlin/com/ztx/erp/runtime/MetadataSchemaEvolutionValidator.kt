@@ -48,19 +48,29 @@ class MetadataSchemaEvolutionValidator {
     ) {
         val oldFields = fieldsByName(previous)
         val newFields = fieldsByName(current)
+        val oldCode = oldFields["code"]
+        val oldCodeRequired = oldCode?.getBoolean("required") ?: false
+        val legacyNumberReplacement = if (oldCode != null) {
+            newFields.values.singleOrNull { field ->
+                val fieldName = field.getString("name").orEmpty()
+                (fieldName.endsWith("_code") || fieldName.endsWith("_no")) &&
+                    field.getString("type") == "Text" &&
+                    field.getBoolean("required", false) == oldCodeRequired &&
+                    field.getBoolean("unique", false)
+            }
+        } else {
+            null
+        }
         (oldFields.keys - newFields.keys).forEach { name ->
-            val migratedToCommonCode = name in setOf("supplier_code", "item_code") &&
-                newFields["code"]?.getString("type") == "Text"
-            if (!migratedToCommonCode) {
+            if (name != "code" || legacyNumberReplacement == null) {
                 throw SchemaMigrationRequiredException("$doctype 删除字段 $location.$name 需要显式迁移")
             }
         }
         oldFields.forEach { (name, oldField) ->
-            val newField = newFields[name] ?: newFields["code"].takeIf {
-                name in setOf("supplier_code", "item_code") && it?.getString("type") == "Text"
-            } ?: throw SchemaMigrationRequiredException(
-                "$doctype 删除字段 $location.$name 需要显式迁移",
-            )
+            val newField = newFields[name] ?: if (name == "code") legacyNumberReplacement else null
+                ?: throw SchemaMigrationRequiredException(
+                    "$doctype 删除字段 $location.$name 需要显式迁移",
+                )
             val oldRequired = oldField.getBoolean("required") ?: false
             val newRequired = newField.getBoolean("required") ?: false
             if (
