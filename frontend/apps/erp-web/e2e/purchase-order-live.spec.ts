@@ -384,10 +384,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     }))
     if (before.left >= before.max - 1) break
     await page.mouse.wheel(Math.max(120, before.max - before.left + 80), 0)
-    await expect.poll(() => gridRegion.evaluate(element => {
+    await expect.poll(() => gridRegion.evaluate((element, previousLeft) => {
       const max = element.scrollWidth - element.clientWidth
-      return element.scrollLeft > before.left || element.scrollLeft >= max - 1
-    }), { interval: 50, timeout: 2_000 }).toBe(true)
+      return element.scrollLeft > previousLeft || element.scrollLeft >= max - 1
+    }, before.left), { interval: 50, timeout: 2_000 }).toBe(true)
   }
   await expect.poll(() => gridRegion.evaluate(element =>
     element.scrollLeft >= element.scrollWidth - element.clientWidth - 1
