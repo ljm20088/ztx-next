@@ -75,7 +75,7 @@ describe('normalizeMetadata', () => {
       },
     })
 
-    expect(result.list.quickFilters.map(item => item.field)).toEqual([
+    expect(result.list.quickFilters).toEqual([
       'title', 'supplier', 'status', 'due_date', 'unit_price', 'quantity', 'ratio',
     ])
     expect(result.fields.map(field => field.type)).toEqual([

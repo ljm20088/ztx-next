@@ -29,7 +29,7 @@ export interface RuntimeSection {
   fields: string[]
 }
 
-export export interface RuntimeDefinition {
+export interface RuntimeDefinition {
   doctype: string
   label?: string
   identifierField?: string
