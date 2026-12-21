@@ -244,9 +244,8 @@ class SchemaPlanner {
 
     private fun tableSpecs(definition: DocumentDefinition): List<SchemaTable> {
         val mainParts = splitTable(definition.table)
-        val codeField = definition.field("code")
-        val mainColumns = commonDocumentColumns(codeField?.required ?: false).toMutableList()
-        definition.fields.filter { it.type != "Table" && it.name != "code" }.forEach { field ->
+        val mainColumns = commonDocumentColumns().toMutableList()
+        definition.fields.filter { it.type != "Table" }.forEach { field ->
             val column = columnName(field)
             require(column !in reservedColumns) {
                 "字段 ${field.name} 与系统列冲突"
@@ -259,10 +258,11 @@ class SchemaPlanner {
                 table = mainParts.second,
                 columns = mainColumns,
                 constraints =
-                    listOf(
-                        "CONSTRAINT ${quote(indexName(mainParts.second, "pk"))} PRIMARY KEY (\"id\")",
-                        "CONSTRAINT ${quote(indexName(mainParts.second, "tenant_code"))} UNIQUE (\"tenant_id\", \"code\")",
-                    ),
+                    listOf("CONSTRAINT ${quote(indexName(mainParts.second, "pk"))} PRIMARY KEY (\"id\")") +
+                        definition.fields.filter { it.unique }.map { field ->
+                            "CONSTRAINT ${quote(indexName(mainParts.second, "tenant_${field.name}"))} " +
+                                "UNIQUE (\"tenant_id\", ${quote(columnName(field))})"
+                        },
                 indexes =
                     listOf(
                         "CREATE INDEX IF NOT EXISTS ${quote(indexName(mainParts.second, "tenant_created"))} " +
@@ -279,7 +279,7 @@ class SchemaPlanner {
                         SchemaColumn("id", "UUID", true),
                         SchemaColumn("tenant_id", "UUID", true, tenantDefault),
                         SchemaColumn(parentColumn, "UUID", true),
-                        SchemaColumn("code", "VARCHAR(140)", true),
+                        SchemaColumn("line_no", "INTEGER", true),
                         SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
                     )
                 child.fields.filter { it.type != "Table" }.forEach { field ->
@@ -298,8 +298,8 @@ class SchemaPlanner {
                             "CONSTRAINT ${quote(indexName(parts.second, "pk"))} PRIMARY KEY (\"id\")",
                             "CONSTRAINT ${quote(indexName(parts.second, "parent_fk"))} FOREIGN KEY (${quote(parentColumn)}) " +
                                 "REFERENCES ${qualified(mainParts.first, mainParts.second)} (\"id\") ON DELETE CASCADE",
-                            "CONSTRAINT ${quote(indexName(parts.second, "parent_code"))} " +
-                                "UNIQUE (${quote(parentColumn)}, \"code\")",
+                            "CONSTRAINT ${quote(indexName(parts.second, "parent_line_no"))} " +
+                                "UNIQUE (\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
                         ),
                     indexes =
                         listOf(
@@ -312,11 +312,10 @@ class SchemaPlanner {
         return listOf(main) + children
     }
 
-    private fun commonDocumentColumns(codeRequired: Boolean): List<SchemaColumn> =
+    private fun commonDocumentColumns(): List<SchemaColumn> =
         listOf(
             SchemaColumn("id", "UUID", true),
             SchemaColumn("tenant_id", "UUID", true, tenantDefault),
-            SchemaColumn("code", "VARCHAR(140)", codeRequired),
             SchemaColumn("version", "BIGINT", true, "1"),
             SchemaColumn("created_by", "UUID", true, tenantDefault),
             SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
