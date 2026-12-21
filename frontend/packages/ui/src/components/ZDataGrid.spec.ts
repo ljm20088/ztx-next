@@ -482,4 +482,44 @@ describe('ZDataGrid', () => {
   })
 
 
+  // 场景：不同业务列表必须复用完全相同的行号列与复选框列宽度，不受业务列定义影响。
+  it('在不同列配置下始终锁定行号列与复选框列为 32px', () => {
+    // Given 两个业务字段结构不同的列表，均启用行号列。
+    const wrappers = [
+      mount(ZDataGrid, {
+        props: {
+          data: [{ orderNo: 'PO-1', supplier: '供应商甲' }],
+          columns: [{ accessorKey: 'orderNo', header: '订单号', size: 120 }],
+          showRowNumber: true,
+        },
+      }),
+      mount(ZDataGrid, {
+        props: {
+          data: [{ code: 'SUP-1', name: '供应商甲', status: '启用' }],
+          columns: [
+            { accessorKey: 'code', header: '供应商编号', size: 180 },
+            { accessorKey: 'name', header: '供应商名称', size: 260 },
+            { accessorKey: 'status', header: '状态', size: 100 },
+          ],
+          showRowNumber: true,
+        },
+      }),
+    ]
+
+    // When：分别读取表头、数据单元格与 colgroup 的结构列。
+    // Then：两种列表中的行号列和复选框列均由同一结构类强制锁定为 32px。
+    for (const wrapper of wrappers) {
+      const utilityColumns = wrapper.findAll('.ztx-grid-utility-column')
+      expect(utilityColumns.length).toBeGreaterThanOrEqual(6)
+      expect(utilityColumns.every(column => {
+        const style = column.attributes('style') ?? ''
+        return style.includes('width: 32px') &&
+          style.includes('min-width: 32px') &&
+          style.includes('max-width: 32px')
+      })).toBe(true)
+      expect(wrapper.findAll('colgroup col.ztx-grid-utility-column')).toHaveLength(2)
+      wrapper.unmount()
+    }
+  })
+
 })
