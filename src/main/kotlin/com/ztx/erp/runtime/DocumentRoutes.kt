@@ -157,7 +157,7 @@ internal fun writeFailure(
     val badRequest = validation != null || failure is IllegalArgumentException
     val status =
         when (validation?.code) {
-            "VERSION_CONFLICT" -> 409
+            "VERSION_CONFLICT", "NUMBER_LOCKED", "DUPLICATE_NUMBER" -> 409
             else -> if (badRequest) 400 else 500
         }
     val message = failure.message ?: "请求处理失败"
