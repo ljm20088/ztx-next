@@ -943,3 +943,38 @@ test('工作台与报表使用语义化宽内容档位', async ({ page }) => {
   expect(reportMaxWidth).toBe('1440px')
   expect(contentTokens).toEqual({ standard: '1180px', wide: '1440px' })
 })
+
+
+test('工作区标签过多时可横向切换并通过全部标签集中管理', async ({ page }) => {
+  // Given 用户连续打开工作台、采购订单、供应商档案和销售订单，标签数量超过顶部可视空间。
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('/workspace')
+  await page.getByRole('button', { name: '采购管理', exact: true }).click()
+  await page.getByRole('button', { name: '日常业务', exact: true }).click()
+  await page.getByRole('menuitem', { name: /采购订单/ }).click()
+  await page.getByRole('button', { name: '采购管理', exact: true }).click()
+  await page.getByRole('button', { name: '基础档案', exact: true }).click()
+  await page.getByRole('menuitem', { name: /供应商档案/ }).click()
+  await page.getByRole('button', { name: '销售管理', exact: true }).click()
+  await page.getByRole('button', { name: '日常业务', exact: true }).click()
+  await page.getByRole('menuitem', { name: /销售订单/ }).click()
+
+  const tabs = page.getByRole('navigation', { name: '工作区标签' })
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(4)
+  await expect(page.getByRole('button', { name: /全部标签 4/ })).toBeVisible()
+
+  // When 用户打开全部标签管理入口，Then 列表展示所有已打开页面且当前标签有明确状态。
+  await page.getByRole('button', { name: /全部标签 4/ }).click()
+  const panel = page.getByRole('menu', { name: '全部工作区标签' })
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('menuitem', { name: /工作台/ })).toBeVisible()
+  await expect(panel.getByRole('menuitem', { name: /采购订单/ })).toBeVisible()
+  await expect(panel.getByRole('menuitem', { name: /供应商档案/ })).toBeVisible()
+  await expect(panel.getByRole('menuitem', { name: /销售订单/ })).toHaveAttribute('aria-current', 'page')
+
+  // When 用户关闭其他标签，Then 保留当前标签和不可关闭的工作台入口。
+  await panel.getByRole('button', { name: '关闭其他标签' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(2)
+  await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('销售订单')
+})
