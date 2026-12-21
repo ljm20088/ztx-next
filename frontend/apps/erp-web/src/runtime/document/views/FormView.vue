@@ -242,13 +242,17 @@ async function load() {
   conflict.value = false
   message.value = ''
   try {
-    const [meta, numbering] = await Promise.all([
-      documentClient.getMetadata(identity.doctype),
-      requestJson<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' }),
-    ])
+    const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
-    numberRule.value = numbering.items.find(item => item.doctype === identity.doctype)?.rule ?? null
+    // 编号规则是独立系统配置；离线 Metadata / UI 测试及规则 API 暂不可用时，不阻断普通文档打开。
+    numberRule.value = null
+    try {
+      const numbering = await requestJson<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' })
+      numberRule.value = numbering.items.find(item => item.doctype === identity.doctype)?.rule ?? null
+    } catch {
+      numberRule.value = null
+    }
     if (numberRule.value) {
       const numberMetadataField = definition.value.fields.find(field => field.name === numberRule.value?.numberField)
       if (numberMetadataField) {
