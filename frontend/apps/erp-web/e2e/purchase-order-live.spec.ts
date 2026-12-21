@@ -376,6 +376,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     max: element.scrollWidth - element.clientWidth,
   }))
   expect(initialHorizontalScroll.max).toBeGreaterThan(0)
+  // 将指针固定在冻结行号单元格；普通文本单元格可能触发 Tooltip 并截获后续滚轮事件。
+  const wheelTarget = gridRegion.locator('tbody tr').first().locator('td').first()
   // 发送多次真实水平滚轮输入；个别输入可能被浏览器合并或忽略，不以单次滚动是否推进作为失败条件。
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const currentScroll = await gridRegion.evaluate(element => ({
@@ -383,7 +385,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       max: element.scrollWidth - element.clientWidth,
     }))
     if (currentScroll.left >= currentScroll.max - 1) break
-    await gridRegion.hover()
+    await wheelTarget.hover()
     await page.mouse.wheel(1200, 0)
     await page.waitForTimeout(100)
   }
