@@ -524,4 +524,32 @@ describe('ZDataGrid', () => {
     }
   })
 
+
+
+  // 场景：没有行号列时，选择列仍贴住最左侧，业务冻结列从选择列之后开始。
+  it('未启用行号时选择列保持左侧起点且冻结业务列不重叠', () => {
+    // Given 一个只显示复选框列和冻结业务列的列表。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ code: 'SUP-001' }],
+        columns: [{ accessorKey: 'code', header: '供应商编号', size: 144 }],
+        pinnedColumns: ['code'],
+        showRowNumber: false,
+      },
+    })
+
+    // When：读取选择列表头、选择列单元格和第一个业务冻结列。
+    const selectionHeader = wrapper.get('thead th')
+    const selectionCell = wrapper.get('tbody td:nth-child(1)')
+    const businessHeader = wrapper.get('th[data-column-id="code"]')
+    const businessCell = wrapper.get('td[data-column-id="code"]')
+
+    // Then：选择列从最左侧开始，业务冻结列避开选择列的响应式宽度。
+    expect(selectionHeader.attributes('style')).toContain('left: 0px')
+    expect(selectionCell.attributes('style')).toContain('left: 0px')
+    expect(businessHeader.attributes('style')).toContain('left: var(--ztx-grid-leading-width)')
+    expect(businessCell.attributes('style')).toContain('left: var(--ztx-grid-leading-width)')
+    wrapper.unmount()
+  })
+
 })
