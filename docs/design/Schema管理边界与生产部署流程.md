@@ -72,3 +72,7 @@ CI 使用真实 PostgreSQL 验证：
 4. 删除一个 Metadata 管理的索引后，生产 validate 必须失败且索引仍保持缺失。
 5. 显式执行 apply 后，缺失索引被恢复；再次执行生产 validate 成功。
 6. Flyway 已应用迁移的历史记录不因 Schema Synchronizer 执行而改变。
+
+## 6. 开发环境 Metadata 热更新边界
+
+开发环境可监控工作区 \`apps/**/*.json\` 并热更新纯 Runtime Metadata，不执行数据库结构变更。热更新发布前必须校验新旧 Metadata 的数据库结构兼容性；字段 / 表结构变化仍先经过本文件规定的 Schema Plan 与同步流程。生产环境不启用文件监听，发布仍采用受控部署准备和启动校验。

@@ -11,3 +11,7 @@ database:
 schema:
   flyway-mode: migrate
   sync-mode: apply
+
+metadata:
+  hot-reload: true
+  directory: apps

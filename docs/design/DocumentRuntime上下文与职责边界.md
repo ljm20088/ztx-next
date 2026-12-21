@@ -73,3 +73,14 @@ PostgreSQL 集成验证应覆盖：
 - Supplier 与 Item 的初始主编号模式均为 MANUAL：分别写入 supplier_code 和 item_code，由用户录入；当前默认 allow_edit_after_create = TRUE，以保持既有可编辑行为。未来接入认证授权后，修改仍需同时通过编号规则和字段权限。
 - Item 的 supplier_item_no、manufacturer_part_no、customer_item_no、barcode 是有来源上下文的外部识别信息，不是 Item 主编号规则。它们应分别关联 Supplier、Manufacturer、Customer / Customer Group 或条码单位信息；同一 Item 可拥有多条对应关系。不要用通用 alternate_code 混存，也不要由编号流水引擎生成。
 - 只在相应采购、制造、销售或扫码流程真实需要时再实现对应映射子表；当前阶段不提前创建不存在的业务目标或无消费者数据。
+
+## 7. Metadata Runtime Snapshot 与开发环境热更新
+
+- DocType JSON 在应用启动时解析成不可变 \`MetadataRegistry\`；请求不会直接读取 JSON 文件。
+- 开发环境启用文件内容指纹轮询，递归监控工作区 \`apps/**/*.json\`。文件变化后重新加载全部 JSON，并执行与启动阶段相同的完整 Metadata 校验。
+- 每次发布以 \`MetadataRuntimeSnapshot\` 为整体，通过 \`AtomicReference\` 原子替换。快照包含 Metadata、DocumentRuntime、对应的 Store 与 Kotlin 行为注册表；单个请求取得一次快照后，全程使用同一版本。
+- 新快照发布失败时保留当前快照，记录错误；不会因临时不完整 JSON 让运行中的服务失效。
+- 热更新只允许运行时定义变化：字段标签、选项、只读状态、展示字段、列表 / 表单 / 搜索 / 筛选等配置。当前阶段不允许新增 / 删除 DocType、增删字段、改变字段类型 / 必填 / 唯一 / Link 目标、表映射、子表结构或业务 module。
+- 结构性变化需要先停止服务，执行现有 Schema Plan / Schema Synchronizer 流程，再重新启动应用。文件监听器本身不执行数据库 DDL，也不更新数据库中的 Schema State。
+- 生产环境不启动文件监听器，仍以部署产物中的 classpath JSON 和只读 Schema 校验为准。
+- 服务端新请求立即使用新快照；已经打开的前端页面不会被强制替换定义。开发者刷新页面或重新打开 DocType 后读取新 Metadata，避免覆盖用户正在编辑的表单。
