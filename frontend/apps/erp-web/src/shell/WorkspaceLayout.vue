@@ -82,17 +82,7 @@ function onAccountMenuPointerLeave(event:PointerEvent){
  // Given 用户点击头像打开账户菜单，When 鼠标移出头像与菜单区域，Then 延迟关闭菜单；触屏上不因抬起关闭。
  if(event.pointerType!=='touch')scheduleAccountClose()
 }
-function selectModule(id:string){
- if(navCollapsed.value&&activeModuleId.value===id){collapsedMenuOpen.value=!collapsedMenuOpen.value;return}
- activeModuleId.value=id
- openCategoryId.value=activeMenuModules.value.find(item=>item.id===id)?.categories[0]?.id??null
- flyoutOpen.value=false;openedByHover=false;clearCloseTimer();collapsedMenuOpen.value=navCollapsed.value
-}
-function onModulePointerEnter(id:string){
- if(!navCollapsed.value||isTouch.value)return
- clearCloseTimer();activeModuleId.value=id
- openCategoryId.value=activeMenuModules.value.find(item=>item.id===id)?.categories[0]?.id??null
- flyoutOpen.value=false;openedByHover=false;collapsedMenuOpen.value=true
+function positionCollapsedMenu(id:string){
  void nextTick(()=>{
   const trigger=moduleButtons.get(id)?.getBoundingClientRect(),root=navRoot.value,menuElement=collapsedMenuRef.value
   if(!trigger||!root||!menuElement)return
@@ -108,6 +98,24 @@ function onModulePointerEnter(id:string){
   collapsedMenuTop.value=Math.max(minimumTop,Math.min(preferredTop,maximumTop))
   collapsedMenuLeft.value=Math.min(root.getBoundingClientRect().right-1,window.innerWidth-menuRect.width-8)
  })
+}
+function selectModule(id:string){
+ if(navCollapsed.value&&activeModuleId.value===id){
+  collapsedMenuOpen.value=!collapsedMenuOpen.value
+  if(collapsedMenuOpen.value)positionCollapsedMenu(id)
+  return
+ }
+ activeModuleId.value=id
+ openCategoryId.value=activeMenuModules.value.find(item=>item.id===id)?.categories[0]?.id??null
+ flyoutOpen.value=false;openedByHover=false;clearCloseTimer();collapsedMenuOpen.value=navCollapsed.value
+ if(navCollapsed.value)positionCollapsedMenu(id)
+}
+function onModulePointerEnter(id:string){
+ if(!navCollapsed.value||isTouch.value)return
+ clearCloseTimer();activeModuleId.value=id
+ openCategoryId.value=activeMenuModules.value.find(item=>item.id===id)?.categories[0]?.id??null
+ flyoutOpen.value=false;openedByHover=false;collapsedMenuOpen.value=true
+ positionCollapsedMenu(id)
 }
 function onModuleClick(id:string,event:MouseEvent){
  // Given 桌面端指针悬停已打开二级菜单，When 随后的 click 事件到达，Then 不重复切换菜单状态。
