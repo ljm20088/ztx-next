@@ -363,7 +363,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 用户滚动到表格最右侧，Then 固定选择列仍贴合滚动区域左边缘，滚动提示同步告知可向左返回。
   const gridBounds = await gridRegion.boundingBox()
   expect(gridBounds).not.toBeNull()
-  await gridRegion.evaluate(element => { element.scrollLeft = element.scrollWidth; element.dispatchEvent(new Event('scroll')) })
+  await gridRegion.hover()
+  await page.mouse.wheel(5000, 0)
   await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
   const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
   expect(selectionCellBounds).not.toBeNull()
