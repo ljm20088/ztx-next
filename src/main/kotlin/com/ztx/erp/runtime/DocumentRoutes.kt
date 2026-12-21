@@ -11,6 +11,26 @@ fun registerDocumentRoutes(
     runtime: DocumentRuntime?,
 ) {
     router.route("/api/v1/documents/*").handler(BodyHandler.create())
+    router.route("/api/v1/number-rules/*").handler(BodyHandler.create())
+    router.get("/api/v1/number-rules").handler { context ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
+            documentRuntime.listNumberRules(requestContext)
+                .onSuccess { context.json(JsonObject().put("items", it)) }
+                .onFailure { writeFailure(context, it) }
+        }
+    }
+    router.put("/api/v1/number-rules/:doctype").handler { context ->
+        withRuntime(context, runtime) { documentRuntime, requestContext ->
+            val body = context.body().asJsonObject()
+                ?: throw IllegalArgumentException("请求体必须是 JSON 对象")
+            documentRuntime.saveNumberRule(
+                context.pathParam("doctype") ?: "",
+                body,
+                requestContext,
+            ).onSuccess { context.json(it) }
+                .onFailure { writeFailure(context, it) }
+        }
+    }
     router.get("/api/v1/references/:target").handler { context ->
         withRuntime(context, runtime) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""
