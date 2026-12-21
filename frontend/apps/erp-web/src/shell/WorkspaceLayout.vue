@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZBell, ZChevronRight, ZBrandMark, ZMaximize2, ZUserRound, ZX, ZIconButton, ZTooltip, ZContextMenu, ZContextMenuItem, ZContextMenuSeparator } from '@ztx/ui'
+import { ZBell, ZChevronRight, ZBrandMark, ZMaximize2, ZUserRound, ZX, ZIconButton, ZTooltip } from '@ztx/ui'
+import WorkspaceTabs from './WorkspaceTabs.vue'
 import { menuModules, platformMenuModules, findFeature, findNavigationTarget } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
 import { confirmAction } from '../shared/overlays'
@@ -17,21 +18,12 @@ const navCollapsed=ref(navPreference===null?navViewportQuery.matches:navPreferen
 const collapsedMenuOpen=ref(false)
 const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
-const tabsViewport=ref<HTMLElement|null>(null)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
 let openedByHover=false
 const activeMenuModules=computed(()=>isPlatformWorkspace.value?platformMenuModules:menuModules)
 const activeModule=computed(()=>activeMenuModules.value.find(item=>item.id===activeModuleId.value)??activeMenuModules.value[0]!)
 const activeCategory=computed(()=>activeModule.value.categories.find(item=>item.id===openCategoryId.value))
-watch(()=>workspace.activePath,async()=>{
- await nextTick()
- tabsViewport.value?.querySelector<HTMLElement>('.workspace-tab[aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'})
-})
-watch(()=>workspace.tabs.length,async()=>{
- await nextTick()
- tabsViewport.value?.querySelector<HTMLElement>('.workspace-tab[aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'nearest'})
-})
 // 路由壳层只提供加载期间的通用占位标题；最终业务名称由 DocType Metadata 同步到工作区标签。
 function businessDocLabel(value:unknown){return String(value??'').replaceAll('_',' ')}
 watch(()=>route.fullPath,()=>{
@@ -298,92 +290,16 @@ onBeforeUnmount(()=>{
           <strong class="text-ztx-nav font-bold tracking-ztx-brand">ZTX ERP</strong>
         </div>
       </div>
-      <nav ref="tabsViewport" class="workspace-tabs flex h-ztx-topbar min-h-ztx-topbar min-w-0 flex-1 items-stretch overflow-x-auto" aria-label="工作区标签">
-        <div
-          v-for="tab in workspace.tabs"
-          :key="tab.path"
-          class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-44 flex-none items-stretch"
-        >
-          <ZTooltip :text="tab.title">
-            <button
-              class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted border-b-2 border-b-transparent transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text"
-              :class="{ 'is-active': workspace.activePath === tab.path, 'border-b-ztx-primary font-medium text-ztx-primary-strong': workspace.activePath === tab.path }"
-              :aria-current="workspace.activePath === tab.path ? 'page' : undefined"
-              @click="activateTab(tab.path)"
-            >
-              <span class="min-w-0 truncate">{{ tab.title }}</span>
-              
-            </button>
-          </ZTooltip>
-          <button
-            v-if="tab.closable"
-            type="button"
-            class="tab-close absolute right-1 top-1/2 grid h-ztx-icon-button w-ztx-icon-button -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-border hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-soft"
-            :aria-label="'关闭 ' + tab.title"
-            @click.stop="closeTab(tab.path, $event)"
-          >
-            <ZX :size="12" />
-          </button>
-        </div>
-      </nav>
-      <ZContextMenu
-        v-for="(tab, index) in workspace.tabs"
-        :key="tab.path"
-        :label="tab.title + ' 标签操作'"
-      >
-        <template #trigger>
-          <div
-            class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-44 flex-none items-stretch"
-            :data-tab-path="tab.path"
-          >
-            <ZTooltip :text="tab.title">
-              <button
-                class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 pr-9 text-ztx-body text-ztx-muted border-b-2 border-b-transparent transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text"
-                :class="{ 'is-active': workspace.activePath === tab.path, 'border-b-ztx-primary font-medium text-ztx-primary-strong': workspace.activePath === tab.path }"
-                :aria-current="workspace.activePath === tab.path ? 'page' : undefined"
-                @click="activateTab(tab.path)"
-              >
-                <span class="min-w-0 truncate">{{ tab.title }}</span>
-              </button>
-            </ZTooltip>
-            <button
-              v-if="tab.closable"
-              type="button"
-              class="tab-close absolute right-1 top-1/2 grid h-ztx-icon-button w-ztx-icon-button -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-border hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-soft"
-              :aria-label="'关闭 ' + tab.title"
-              @click.stop="closeTab(tab.path, $event)"
-            >
-              <ZX :size="12" />
-            </button>
-          </div>
-        </template>
-        <ZContextMenuItem :disabled="!tab.closable" @select="closeTab(tab.path)">
-          关闭当前标签
-        </ZContextMenuItem>
-        <ZContextMenuSeparator />
-        <ZContextMenuItem
-          :disabled="!workspace.tabs.slice(0, index).some(item => item.closable)"
-          @select="closeTabsToLeft(tab.path)"
-        >
-          关闭左侧标签
-        </ZContextMenuItem>
-        <ZContextMenuItem
-          :disabled="!workspace.tabs.slice(index + 1).some(item => item.closable)"
-          @select="closeTabsToRight(tab.path)"
-        >
-          关闭右侧标签
-        </ZContextMenuItem>
-        <ZContextMenuItem
-          :disabled="!workspace.tabs.some((item, itemIndex) => itemIndex !== index && item.closable)"
-          @select="closeOtherTabs(tab.path)"
-        >
-          关闭其他标签
-        </ZContextMenuItem>
-        <ZContextMenuSeparator />
-        <ZContextMenuItem tone="danger" :disabled="!workspace.tabs.some(item => item.closable)" @select="closeAllTabs">
-          关闭全部标签
-        </ZContextMenuItem>
-      </ZContextMenu>
+      <WorkspaceTabs
+        :tabs="workspace.tabs"
+        :active-path="workspace.activePath"
+        @activate="activateTab"
+        @close="closeTab"
+        @close-left="closeTabsToLeft"
+        @close-right="closeTabsToRight"
+        @close-others="closeOtherTabs"
+        @close-all="closeAllTabs"
+      />
       <div class="header-actions flex shrink-0 items-center gap-1">
         <ZIconButton label="全屏" @click="toggleFullscreen">
           <ZMaximize2 />

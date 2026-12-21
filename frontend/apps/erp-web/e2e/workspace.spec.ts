@@ -973,6 +973,17 @@ test('标签页右键菜单可按当前标签位置批量管理', async ({ page 
     return bounds.left >= viewport.left - 1 && bounds.right <= viewport.right + 1
   })).toBe(true)
 
+  // Given 标签栏已真实溢出，When 点击右侧叠层图标，Then 仍可集中查看、切换和单独关闭已打开的页面。
+  const overviewButton = page.getByRole('button', { name: '已打开的标签，6 个' })
+  await expect(overviewButton).toBeVisible()
+  await expect(overviewButton.locator('[data-testid="workspace-tab-count"]')).toHaveText('6')
+  await overviewButton.click()
+  const overview = page.getByTestId('workspace-tab-overview')
+  await expect(overview).toBeVisible()
+  await expect(overview.getByRole('menuitem')).toHaveCount(6)
+  await overview.getByRole('menuitem', { name: /销售订单/ }).click()
+  await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('销售订单')
+
   const openTabMenu = async (title: string) => {
     const tab = tabs.locator('.workspace-tab-item').filter({ hasText: title })
     await tab.scrollIntoViewIfNeeded()
