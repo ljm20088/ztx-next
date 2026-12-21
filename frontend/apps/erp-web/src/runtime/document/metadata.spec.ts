@@ -150,15 +150,25 @@ describe('normalizeMetadata', () => {
   })
 
 
-  it('normalizes the common code field without changing metadata field-name semantics', () => {
+  it('preserves explicit business number fields without injecting a generic code field', () => {
     const result = normalizeMetadata({
-      doctype: 'Internal Document',
-      fields: [{ name: 'subject', label: '主题', type: 'Text' }],
-      views: { list: { fields: ['code', 'subject'] } },
+      doctype: 'Purchase Order',
+      fields: [
+        { name: 'purchase_order_no', label: '采购订单号', type: 'Text', required: true, unique: true },
+        { name: 'subject', label: '主题', type: 'Text' },
+      ],
+      views: { list: { fields: ['purchase_order_no', 'subject'] } },
     })
 
-    expect(result.list.columns).toEqual(['code', 'subject'])
-    expect(result.fields[0]).toMatchObject({ name: 'code', label: '编码', type: 'input', readOnly: true })
+    expect(result.list.columns).toEqual(['purchase_order_no', 'subject'])
+    expect(result.fields[0]).toMatchObject({
+      name: 'purchase_order_no',
+      label: '采购订单号',
+      type: 'input',
+      required: true,
+      unique: true,
+    })
+    expect(result.fields.some(field => field.name === 'code')).toBe(false)
     expect(result.fields[1]?.name).toBe('subject')
   })
 
