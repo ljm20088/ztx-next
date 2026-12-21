@@ -444,9 +444,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     filterButton: '30px',
     refreshButton: '30px',
   })
-  // 表格边框合并与设备像素比可能产生 0.5px 子像素，表头和行高均按 1px 容差核验。
-  expect(Math.abs(Number.parseFloat(exactHeights.tableHeader) - 36)).toBeLessThanOrEqual(1)
-  expect(Math.abs(tableRow - 32)).toBeLessThanOrEqual(1)
+  // DataGrid 在 coarse-pointer 下使用 40px 表头 / 行高；桌面保持 36px / 32px，边框与设备像素比允许 1px 误差。
+  const expectedGridHeader = isCoarsePointer ? 40 : 36
+  const expectedGridRow = isCoarsePointer ? 40 : 32
+  expect(Math.abs(Number.parseFloat(exactHeights.tableHeader) - expectedGridHeader)).toBeLessThanOrEqual(1)
+  expect(Math.abs(tableRow - expectedGridRow)).toBeLessThanOrEqual(1)
   // 通过日期快速搜索验证 21 条记录分页，条件必须作为结构化 filters 发送到服务端。
   const dateQuickInput = page.locator('input[aria-label="采购日期"]')
   await expect(dateQuickInput).toHaveAttribute('placeholder', '采购日期')
