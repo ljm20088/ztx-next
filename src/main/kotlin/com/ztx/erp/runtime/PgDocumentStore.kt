@@ -600,7 +600,7 @@ class PgDocumentStore(
         """.trimIndent()
         return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, rule.doctype, periodKey)).map { rows ->
             val sequence = rows.first().getLong("current_value")
-            val sequenceToken = Regex("""\{SEQ:(\d{1,2})\}""").find(rule.pattern!!)
+            val sequenceToken = Regex("""[{]SEQ:([0-9]{1,2})[}]""").find(rule.pattern!!)
                 ?: throw IllegalStateException("编号格式缺少 SEQ 模板")
             val width = sequenceToken.groupValues[1].toInt()
             rule.pattern
