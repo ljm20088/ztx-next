@@ -427,6 +427,12 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
   padding-right: 0 !important;
 }
 
+.ztx-grid-row-number-column {
+  width: var(--ztx-grid-row-number-width) !important;
+  min-width: var(--ztx-grid-row-number-width) !important;
+  max-width: var(--ztx-grid-row-number-width) !important;
+}
+
 .ztx-grid-header-row {
   height: var(--ztx-grid-header-height) !important;
 }
