@@ -36,41 +36,10 @@ interface DocumentStore {
 
     fun create(
         doctype: String,
-        input: JsonObject,
-        context: RequestContext = RequestContext.prototype(),
-    ): Future<JsonObject> {
-        val definition = metadata.get(doctype)
-        val submittedData = JsonObject(input.encode())
-        val data = JsonObject(input.encode())
-        val behaviorContext = DocumentContext(context)
-        behaviors.beforeCreate(definition.doctype, data, behaviorContext)
-        behaviors.validate(definition.doctype, data, behaviorContext)
-        behaviors.beforeSave(definition.doctype, data, behaviorContext)
-        return store.getNumberRule(definition.doctype, context).compose { rule ->
-            val numberFuture =
-                if (rule?.mode == "AUTO") {
-                    val supplied = submittedData.getValue(rule.numberField)
-                    if (supplied != null && supplied.toString().isNotBlank()) {
-                        Future.failedFuture<Void>(
-                            DocumentValidationException("自动编号由系统生成，不能由请求指定", rule.numberField, "READ_ONLY"),
-                        )
-                    } else {
-                        store.nextNumber(rule, context).map { number ->
-                            data.put(rule.numberField, number)
-                            null
-                        }
-                    }
-                } else {
-                    Future.succeededFuture<Void>()
-                }
-            numberFuture.compose {
-                validateDocument(definition, data, creating = true, submittedData = submittedData)
-                validateReferences(definition, data, context).compose {
-                    store.create(definition.doctype, definition, data, context)
-                }
-            }
-        }
-    }
+        definition: DocumentDefinition,
+        data: JsonObject,
+        context: RequestContext,
+    ): Future<JsonObject>
 
     fun get(
         doctype: String,
@@ -81,64 +50,12 @@ interface DocumentStore {
 
     fun update(
         doctype: String,
-        id: String,
-        input: JsonObject,
-        context: RequestContext = RequestContext.prototype(),
-    ): Future<JsonObject?> {
-        val definition = metadata.get(doctype)
-        val documentId = parseId(id)
-        val version =
-            input.getLong("version")
-                ?: throw DocumentValidationException("缺少版本号", "version", "VERSION_REQUIRED")
-        val submittedData = JsonObject(input.encode())
-        val data = JsonObject(input.encode())
-        return store.getNumberRule(definition.doctype, context).compose { rule ->
-            store.get(definition.doctype, definition, documentId, context).compose { current ->
-                when {
-                    current == null -> Future.succeededFuture<JsonObject?>(null)
-                    current.getLong("version") != version ->
-                        Future.failedFuture(
-                            DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
-                        )
-                    else -> {
-                        val numberField = rule?.numberField
-                        if (numberField != null) {
-                            val currentNumber = current.getValue(numberField)
-                            val submittedNumber = submittedData.getValue(numberField)
-                            val changed = submittedData.containsKey(numberField) && submittedNumber != currentNumber
-                            if (changed && !rule.allowEditAfterCreate) {
-                                return@compose Future.failedFuture<JsonObject?>(
-                                    DocumentValidationException("编号规则不允许修改已保存的编号", numberField, "NUMBER_LOCKED"),
-                                )
-                            }
-                            if (!rule.allowEditAfterCreate || !submittedData.containsKey(numberField)) {
-                                data.put(numberField, currentNumber)
-                            }
-                        }
-                        val behaviorContext = DocumentContext(context)
-                        behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
-                        behaviors.validate(definition.doctype, data, behaviorContext)
-                        behaviors.beforeSave(definition.doctype, data, behaviorContext)
-                        if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
-                            data.put(numberField, current.getValue(numberField))
-                        }
-                        validateDocument(definition, data, creating = false, submittedData = submittedData)
-                        validateReferences(definition, data, context).compose {
-                            store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
-                                if (updated == null) {
-                                    Future.failedFuture(
-                                        DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
-                                    )
-                                } else {
-                                    Future.succeededFuture(updated)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+        definition: DocumentDefinition,
+        id: UUID,
+        version: Long,
+        data: JsonObject,
+        context: RequestContext,
+    ): Future<JsonObject?>
 
     fun list(
         doctype: String,
@@ -194,10 +111,29 @@ class DocumentRuntime(
         behaviors.beforeCreate(definition.doctype, data, behaviorContext)
         behaviors.validate(definition.doctype, data, behaviorContext)
         behaviors.beforeSave(definition.doctype, data, behaviorContext)
-        assignGeneratedCode(definition, data)
-        validateDocument(definition, data, creating = true, submittedData = submittedData)
-        return validateReferences(definition, data, context).compose {
-            store.create(definition.doctype, definition, data, context)
+        return store.getNumberRule(definition.doctype, context).compose { rule ->
+            val numberFuture =
+                if (rule?.mode == "AUTO") {
+                    val supplied = submittedData.getValue(rule.numberField)
+                    if (supplied != null && supplied.toString().isNotBlank()) {
+                        Future.failedFuture<Void>(
+                            DocumentValidationException("自动编号由系统生成，不能由请求指定", rule.numberField, "READ_ONLY"),
+                        )
+                    } else {
+                        store.nextNumber(rule, context).map { number ->
+                            data.put(rule.numberField, number)
+                            null
+                        }
+                    }
+                } else {
+                    Future.succeededFuture<Void>()
+                }
+            numberFuture.compose {
+                validateDocument(definition, data, creating = true, submittedData = submittedData)
+                validateReferences(definition, data, context).compose {
+                    store.create(definition.doctype, definition, data, context)
+                }
+            }
         }
     }
 
@@ -236,30 +172,46 @@ class DocumentRuntime(
                 ?: throw DocumentValidationException("缺少版本号", "version", "VERSION_REQUIRED")
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
-        return store.get(definition.doctype, definition, documentId, context).compose { current ->
-            when {
-                current == null -> Future.succeededFuture<JsonObject?>(null)
-                current.getLong("version") != version ->
-                    Future.failedFuture(
-                        DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
-                    )
-                else -> {
-                    val generatedCode = definition.field("code")?.takeIf { it.autoGenerate }
-                    if (generatedCode != null) data.put("code", current.getString("code"))
-                    val behaviorContext = DocumentContext(context)
-                    behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
-                    behaviors.validate(definition.doctype, data, behaviorContext)
-                    behaviors.beforeSave(definition.doctype, data, behaviorContext)
-                    if (generatedCode != null) data.put("code", current.getString("code"))
-                    validateDocument(definition, data, creating = false, submittedData = submittedData)
-                    validateReferences(definition, data, context).compose {
-                        store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
-                            if (updated == null) {
-                                Future.failedFuture(
-                                    DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
+        return store.getNumberRule(definition.doctype, context).compose { rule ->
+            store.get(definition.doctype, definition, documentId, context).compose { current ->
+                when {
+                    current == null -> Future.succeededFuture<JsonObject?>(null)
+                    current.getLong("version") != version ->
+                        Future.failedFuture(
+                            DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
+                        )
+                    else -> {
+                        val numberField = rule?.numberField
+                        if (numberField != null) {
+                            val currentNumber = current.getValue(numberField)
+                            val submittedNumber = submittedData.getValue(numberField)
+                            val changed = submittedData.containsKey(numberField) && submittedNumber != currentNumber
+                            if (changed && !rule.allowEditAfterCreate) {
+                                return@compose Future.failedFuture<JsonObject?>(
+                                    DocumentValidationException("编号规则不允许修改已保存的编号", numberField, "NUMBER_LOCKED"),
                                 )
-                            } else {
-                                Future.succeededFuture(updated)
+                            }
+                            if (!rule.allowEditAfterCreate || !submittedData.containsKey(numberField)) {
+                                data.put(numberField, currentNumber)
+                            }
+                        }
+                        val behaviorContext = DocumentContext(context)
+                        behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
+                        behaviors.validate(definition.doctype, data, behaviorContext)
+                        behaviors.beforeSave(definition.doctype, data, behaviorContext)
+                        if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
+                            data.put(numberField, current.getValue(numberField))
+                        }
+                        validateDocument(definition, data, creating = false, submittedData = submittedData)
+                        validateReferences(definition, data, context).compose {
+                            store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
+                                if (updated == null) {
+                                    Future.failedFuture(
+                                        DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
+                                    )
+                                } else {
+                                    Future.succeededFuture(updated)
+                                }
                             }
                         }
                     }
