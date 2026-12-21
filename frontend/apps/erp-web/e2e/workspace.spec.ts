@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   // 工作区用例预置租户会话；未登录与会话过期由 tenant-auth.spec.ts 单独验证。
@@ -7,6 +7,21 @@ test.beforeEach(async ({ page }) => {
     body: JSON.stringify({ id: 'tenant-user-1', username: 'tenant.admin', tenantId: 'tenant-1', tenantCode: 'demo', role: 'TENANT_ADMIN' }),
   }))
 })
+
+
+async function expectCurrentNavigation(page: Page, moduleLabel: string, categoryLabel: string) {
+  const navigation = page.getByRole('complementary', { name: '一级菜单' })
+  await expect(navigation.locator('.module-entry.is-active')).toHaveAttribute('aria-label', moduleLabel)
+  const inlineCategory = navigation.locator('.category-entry.is-current')
+  if (await inlineCategory.count()) {
+    await expect(inlineCategory).toHaveText(categoryLabel)
+    return
+  }
+
+  // Pad 默认使用折叠导航；展开当前一级模块后，校验 Teleport 中的二级分类仍指向当前页签。
+  await navigation.getByRole('button', { name: moduleLabel, exact: true }).click()
+  await expect(page.locator('.collapsed-category-popover .category-entry.is-current')).toHaveText(categoryLabel)
+}
 
 
 test('工作区外壳高度与内容间距适配桌面和 Pad 视口', async ({ page }) => {
@@ -703,9 +718,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   })
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
-  const navigation = page.getByRole('complementary', { name: '一级菜单' })
-  await expect(navigation.locator('.module-entry.is-active')).toHaveAttribute('aria-label', '采购管理')
-  await expect(navigation.locator('.category-entry.is-current')).toHaveText('日常业务')
+  await expectCurrentNavigation(page, '采购管理', '日常业务')
   const statusSelect = page.getByRole('combobox', { name: '状态', exact: true })
   await expect(statusSelect).toContainText('草稿')
   await expect(statusSelect).toHaveAttribute('id', 'doc-status')
@@ -736,8 +749,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   // When 用户切换到工作台标签，Then 不提示放弃，原表单保持为未保存状态。
   await tabs.getByRole('button', { name: /工作台/ }).click()
   await expect(page).toHaveURL(/\/workspace$/)
-  await expect(navigation.locator('.module-entry.is-active')).toHaveAttribute('aria-label', '工作台')
-  await expect(navigation.locator('.category-entry.is-current')).toHaveText('我的工作')
+  await expectCurrentNavigation(page, '工作台', '我的工作')
   await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
@@ -746,16 +758,14 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await page.getByRole('button', { name: '低代码开发', exact: true }).click()
   await page.getByRole('menuitem', { name: /表单设计器/ }).click()
   await expect(page.getByTestId('placeholder-state')).toHaveText('该功能尚未开放')
-  await expect(navigation.locator('.module-entry.is-active')).toHaveAttribute('aria-label', '管理中心')
-  await expect(navigation.locator('.category-entry.is-current')).toHaveText('低代码开发')
+  await expectCurrentNavigation(page, '管理中心', '低代码开发')
   await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
   // When 从其他功能返回原表单，Then 编辑值保持不变。
   await documentTab.click()
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-EDITED')
-  await expect(navigation.locator('.module-entry.is-active')).toHaveAttribute('aria-label', '采购管理')
-  await expect(navigation.locator('.category-entry.is-current')).toHaveText('日常业务')
+  await expectCurrentNavigation(page, '采购管理', '日常业务')
   await expect(tabs.getByLabel('未保存修改')).toBeVisible()
 
   // When 用户从其他功能关闭一个仍有未保存修改的非活动标签，Then 必须明确确认。
