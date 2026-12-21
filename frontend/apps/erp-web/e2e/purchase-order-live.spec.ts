@@ -388,6 +388,38 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     await wheelTarget.hover()
     await page.mouse.wheel(1200, 0)
     await page.waitForTimeout(100)
+    const afterWheel = await gridRegion.evaluate(element => {
+      const table = element.querySelector('table')
+      const fillColumn = element.querySelector('col.ztx-grid-fill-column')
+      const fillCell = element.querySelector('tbody tr td.ztx-grid-fill-cell')
+      const amountHeader = element.querySelector('th[data-column-id="total_amount"]')
+      const rect = (target: Element | null) => {
+        if (!target) return null
+        const bounds = target.getBoundingClientRect()
+        return { left: bounds.left, right: bounds.right, width: bounds.width }
+      }
+      const regionBounds = element.getBoundingClientRect()
+      const tableBounds = table?.getBoundingClientRect()
+      const style = getComputedStyle(element)
+      return {
+        left: element.scrollLeft,
+        max: element.scrollWidth - element.clientWidth,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        offsetWidth: element.offsetWidth,
+        clientLeft: element.clientLeft,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+        region: { left: regionBounds.left, right: regionBounds.right, width: regionBounds.width },
+        table: tableBounds ? { left: tableBounds.left, right: tableBounds.right, width: tableBounds.width, scrollWidth: table?.scrollWidth } : null,
+        fillColumn: rect(fillColumn),
+        fillCell: rect(fillCell),
+        amountHeader: rect(amountHeader),
+        overflowX: style.overflowX,
+        scrollbarGutter: style.scrollbarGutter,
+      }
+    })
+    console.log('[DataGrid horizontal scroll diagnostic]', JSON.stringify({ attempt, before: currentScroll, afterWheel }))
   }
   // 最终仍必须真实抵达滚动容器右边界；不以 scrollLeft > 0 代替最右端验收。
   await expect.poll(() => gridRegion.evaluate(element =>
