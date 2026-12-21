@@ -262,7 +262,6 @@ class MetadataRegistry private constructor(
                 table = json.getString("table") ?: throw MetadataException("缺少主表映射", "table"),
                 fields = fields,
                 children = children,
-                listFields = (listFields.ifEmpty { fields.map { it.name } }).distinct(),
                 displayField = json.getString("displayField"),
                 identifierField = json.getString("identifierField") ?: fields
                     .filter { it.type == "Text" && it.unique && (it.name.endsWith("_no") || it.name.endsWith("_code")) }

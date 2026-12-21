@@ -6,7 +6,7 @@ import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, 
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
-import { inferListColumnWidth, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { inferListColumnWidth, listColumnWidthLimits, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { createXlsxWorkbook } from './xlsx-export'
@@ -170,14 +170,15 @@ const columns = computed(() => visibleFields.value.map(field => {
   const canNavigate = isIdentifier || (field.type === 'link' && !!field.target)
   const isStatusField = definition.value?.form.statusField === field.name
   const numeric = ['money', 'quantity', 'decimal'].includes(field.type)
+  const widthLimits = listColumnWidthLimits(field.type)
   return {
     id: field.name,
     meta: { align: numeric ? 'right' : field.type === 'date' ? 'center' : 'left', tabularNums: numeric || field.type === 'date' },
     accessorFn: (row: DocumentRecord) => displayFieldValue(row, field),
     header: field.label || field.name,
     size: inferListColumnWidth(field, rows.value.map(record => displayFieldValue(record, field))),
-    minSize: field.type === 'link' ? 144 : field.type === 'date' ? 112 : 100,
-    maxSize: field.type === 'link' ? 280 : field.type === 'date' ? 148 : ['money', 'quantity', 'decimal'].includes(field.type) ? 164 : 320,
+    minSize: widthLimits.min,
+    maxSize: widthLimits.max,
     enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
     cell: field.type === 'date'
       ? ({ row }: { row: { original: DocumentRecord } }) => displayFieldValue(row.original, field)
