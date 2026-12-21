@@ -369,14 +369,14 @@ describe('ZDataGrid', () => {
     const supplierCell = wrapper.get('td[data-column-id="supplier"]')
 
     // Then 首个业务冻结列避开 32px 行号列与 32px 选择列，后续冻结列按前序列宽累计偏移。
-    expect(orderHeader.attributes('style')).toContain('left: 64px')
-    expect(supplierHeader.attributes('style')).toContain('left: 184px')
-    expect(orderCell.attributes('style')).toContain('left: 64px')
-    expect(supplierCell.attributes('style')).toContain('left: 184px')
+    expect(orderHeader.attributes('style')).toContain('left: var(--ztx-grid-leading-width)')
+    expect(supplierHeader.attributes('style')).toContain('left: calc(var(--ztx-grid-leading-width) + 120px)')
+    expect(orderCell.attributes('style')).toContain('left: calc(var(--ztx-grid-leading-width) + 0px)')
+    expect(supplierCell.attributes('style')).toContain('left: calc(var(--ztx-grid-leading-width) + 120px)')
 
     // Then 表头冻结层级高于普通内容层级，且表头与单元格均保持 sticky。
     expect(orderHeader.attributes('style')).toContain('position: sticky')
-    expect(orderHeader.attributes('style')).toContain('var(--ztx-layer-sticky)')
+    expect(orderHeader.attributes('style')).toContain('var(--ztx-layer-navigation)')
     expect(supplierCell.attributes('style')).toContain('position: sticky')
     expect(supplierCell.attributes('style')).toContain('var(--ztx-layer-content)')
   })
@@ -468,22 +468,24 @@ describe('ZDataGrid', () => {
     expect(firstRow.findAll('td')[1]?.find('input[type="checkbox"]').exists()).toBe(true)
     expect(firstRow.findAll('td')[0]?.classes()).toContain('sticky')
     expect(firstRow.findAll('td')[0]?.classes()).toContain('left-0')
-    expect(firstRow.findAll('td')[0]?.attributes('style')).toContain('width: 32px')
-    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: 32px')
-    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('width: 32px')
-    expect(headerCells[0]?.attributes('style')).toContain('width: 32px')
-    expect(headerCells[1]?.attributes('style')).toContain('width: 32px')
-    expect(firstRow.findAll('td')[0]?.classes()).toContain('h-8')
+    expect(firstRow.findAll('td')[0]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: var(--ztx-grid-utility-width)')
+    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(headerCells[0]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(headerCells[1]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(firstRow.findAll('td')[0]?.classes()).toContain('ztx-grid-utility-cell')
     expect(firstRow.findAll('td')[0]?.classes()).toContain('bg-inherit')
-    expect(firstRow.findAll('td')[1]?.classes()).toContain('h-8')
+    expect(firstRow.findAll('td')[1]?.classes()).toContain('ztx-grid-utility-cell')
+    expect(headerCells[0]?.classes()).toContain('top-0')
+    expect(headerCells[1]?.classes()).toContain('top-0')
     expect(wrapper.findAll('colgroup col')).toHaveLength(3)
-    expect(wrapper.findAll('colgroup col')[0]?.attributes('style')).toContain('width: 32px')
-    expect(wrapper.findAll('colgroup col')[1]?.attributes('style')).toContain('width: 32px')
+    expect(wrapper.findAll('colgroup col')[0]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(wrapper.findAll('colgroup col')[1]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
   })
 
 
   // 场景：不同业务列表必须复用完全相同的行号列与复选框列宽度，不受业务列定义影响。
-  it('在不同列配置下始终锁定行号列与复选框列为 32px', () => {
+  it('在不同列配置下使用同一响应式结构列尺寸变量', () => {
     // Given 两个业务字段结构不同的列表，均启用行号列。
     const wrappers = [
       mount(ZDataGrid, {
@@ -507,15 +509,15 @@ describe('ZDataGrid', () => {
     ]
 
     // When：分别读取表头、数据单元格与 colgroup 的结构列。
-    // Then：两种列表中的行号列和复选框列均由同一结构类强制锁定为 32px。
+    // Then：两种列表中的行号列和复选框列均使用同一尺寸变量，由桌面 / 触控媒体规则决定实际尺寸。
     for (const wrapper of wrappers) {
       const utilityColumns = wrapper.findAll('.ztx-grid-utility-column')
       expect(utilityColumns.length).toBeGreaterThanOrEqual(6)
       expect(utilityColumns.every(column => {
         const style = column.attributes('style') ?? ''
-        return style.includes('width: 32px') &&
-          style.includes('min-width: 32px') &&
-          style.includes('max-width: 32px')
+        return style.includes('width: var(--ztx-grid-utility-width)') &&
+          style.includes('min-width: var(--ztx-grid-utility-width)') &&
+          style.includes('max-width: var(--ztx-grid-utility-width)')
       })).toBe(true)
       expect(wrapper.findAll('colgroup col.ztx-grid-utility-column')).toHaveLength(2)
       wrapper.unmount()
