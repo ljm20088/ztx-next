@@ -241,8 +241,8 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
     >
       <table class="w-full border-separate border-spacing-0 table-fixed text-left text-ztx-body" :style="{ tableLayout: 'fixed', width: 'max(100%, calc(' + table.getTotalSize() + 'px + var(--ztx-grid-leading-width)))' }">
         <colgroup>
-          <col v-if="showRowNumber" class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)' }">
-          <col class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)' }">
+          <col v-if="showRowNumber" class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+          <col class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
           <col v-for="column in table.getVisibleLeafColumns()" :key="column.id" :style="{ width: column.getSize() + 'px' }">
         </colgroup>
         <thead class="bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
