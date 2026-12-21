@@ -32,7 +32,7 @@ interface DocumentStore {
         value: String,
         excludeId: UUID?,
         context: RequestContext,
-    ): Future<Boolean> = Future.succeededFuture(true)
+    ): Future<Boolean>
 
     fun exists(
         doctype: String,
