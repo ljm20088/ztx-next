@@ -73,9 +73,28 @@ class SchemaEvolutionTest {
         }
     }
 
-    // 场景：业务编号字段改名必须通过显式数据库迁移，不能回退到通用 code
+    // 场景：V10 已迁移的通用 code 可以映射到唯一的业务编号字段
     @Test
-    fun `业务编号字段改名必须要求显式迁移`() {
+    fun `通用 code 应允许迁移为明确的业务编号字段`() {
+        val previous = metadata().put(
+            "fields",
+            JsonArray()
+                .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
+                .add(JsonObject().put("name", "code").put("type", "Text").put("required", true)),
+        )
+        val current = metadata().put(
+            "fields",
+            JsonArray()
+                .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
+                .add(JsonObject().put("name", "supplier_code").put("type", "Text").put("required", true).put("unique", true)),
+        )
+
+        assertDoesNotThrow { validator.validate(previous, current) }
+    }
+
+    // 场景：普通业务编号字段改名仍必须要求显式迁移
+    @Test
+    fun `普通业务编号字段改名必须要求显式迁移`() {
         val previous = metadata().put(
             "fields",
             JsonArray()
