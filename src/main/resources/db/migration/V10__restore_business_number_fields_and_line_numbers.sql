@@ -152,8 +152,8 @@ INSERT INTO platform.document_number_rule
     (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
 VALUES
     ('00000000-0000-0000-0000-000000000001', 'Purchase Order', 'purchase_order_no', 'AUTO', 'PO{YY}{SEQ:4}', 'YEARLY', FALSE),
-    ('00000000-0000-0000-0000-000000000001', 'Supplier', 'supplier_code', 'MANUAL', NULL, 'NEVER', FALSE),
-    ('00000000-0000-0000-0000-000000000001', 'Item', 'item_code', 'MANUAL', NULL, 'NEVER', FALSE),
+    ('00000000-0000-0000-0000-000000000001', 'Supplier', 'supplier_code', 'MANUAL', NULL, 'NEVER', TRUE),
+    ('00000000-0000-0000-0000-000000000001', 'Item', 'item_code', 'MANUAL', NULL, 'NEVER', TRUE),
     ('00000000-0000-0000-0000-000000000001', 'Work Order', 'work_order_no', 'AUTO', 'WO{YY}{SEQ:4}', 'YEARLY', FALSE),
     ('00000000-0000-0000-0000-000000000001', 'Maintenance Request', 'maintenance_request_no', 'AUTO', 'MR{YY}{SEQ:4}', 'YEARLY', FALSE)
 ON CONFLICT (tenant_id, doctype) DO NOTHING;
