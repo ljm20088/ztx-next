@@ -468,7 +468,12 @@ describe('ZDataGrid', () => {
     expect(firstRow.findAll('td')[1]?.find('input[type="checkbox"]').exists()).toBe(true)
     expect(firstRow.findAll('td')[0]?.classes()).toContain('sticky')
     expect(firstRow.findAll('td')[0]?.classes()).toContain('left-0')
-    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: 40px')
+    expect(firstRow.findAll('td')[0]?.attributes('style')).toContain('width: 36px')
+    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: 36px')
+    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('width: 32px')
+    expect(headerCells[0]?.attributes('style')).toContain('width: 36px')
+    expect(headerCells[1]?.attributes('style')).toContain('width: 32px')
+    expect(firstRow.findAll('td')[0]?.classes()).toContain('bg-ztx-surface')
   })
 
 

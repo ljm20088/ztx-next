@@ -109,6 +109,9 @@ const table = useVueTable({
   initialState: { pagination: { pageSize: props.pageSize } },
 })
 
+const rowNumberColumnWidth = 36
+const selectionColumnWidth = 32
+
 const displayRowNumberOffset = computed(() =>
   props.rowNumberOffset + (props.showPagination
     ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize
@@ -194,7 +197,7 @@ function togglePage(checked: boolean) {
 function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefined {
   const index = props.pinnedColumns.indexOf(columnId)
   if (index < 0) return undefined
-  const left = 36 + (props.showRowNumber ? 40 : 0) + props.pinnedColumns.slice(0, index)
+  const left = selectionColumnWidth + (props.showRowNumber ? rowNumberColumnWidth : 0) + props.pinnedColumns.slice(0, index)
     .reduce((width, id) => width + (table.getColumn(id)?.getSize() ?? 0), 0)
   return {
     position: 'sticky',
@@ -231,11 +234,11 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring"
       @scroll.passive="updateScrollState"
     >
-      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36 + (showRowNumber ? 40 : 0)) + 'px)' }">
+      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + selectionColumnWidth + (showRowNumber ? rowNumberColumnWidth : 0)) + 'px)' }">
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th v-if="showRowNumber" class="sticky left-0 z-30 w-10 border-r border-ztx-border bg-ztx-surface-soft px-1 text-center">序号</th>
-            <th class="sticky z-30 w-9 border-r border-ztx-border bg-ztx-surface-soft px-2" :style="{ left: showRowNumber ? '40px' : '0' }">
+            <th v-if="showRowNumber" class="sticky left-0 z-30 border-r border-ztx-border bg-ztx-surface-soft px-1 text-center" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">序号</th>
+            <th class="sticky z-30 border-r border-ztx-border bg-ztx-surface-soft px-2" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
               <ZCheckbox
                 compact
                 :model-value="table.getIsAllPageRowsSelected()"
@@ -292,16 +295,16 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
             :key="row.id"
             :data-selected="row.getIsSelected() ? 'true' : undefined"
             :class="[
-              'h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 transition-colors',
+              'group h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 transition-colors',
               row.getIsSelected()
                 ? 'bg-ztx-accent-soft hover:bg-ztx-surface-warm'
                 : 'bg-ztx-surface hover:bg-ztx-surface-warm',
             ]"
           >
-            <td v-if="showRowNumber" class="sticky left-0 z-20 w-10 border-r border-ztx-border bg-ztx-surface-soft px-1 py-ztx-grid-cell-y text-center text-ztx-caption text-ztx-muted tabular-nums group-hover:bg-ztx-surface-warm">
+            <td v-if="showRowNumber" class="sticky left-0 z-20 border-r border-ztx-border bg-ztx-surface px-1 py-ztx-grid-cell-y text-center text-ztx-caption text-ztx-muted tabular-nums group-hover:bg-ztx-surface-warm" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">
               {{ displayRowNumberOffset + rowPosition + 1 }}
             </td>
-            <td class="sticky z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y" :style="{ left: showRowNumber ? '40px' : '0' }">
+            <td class="sticky z-10 border-r border-ztx-border bg-inherit px-2 py-ztx-grid-cell-y" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
               <ZCheckbox
                 compact
                 :model-value="row.getIsSelected()"
