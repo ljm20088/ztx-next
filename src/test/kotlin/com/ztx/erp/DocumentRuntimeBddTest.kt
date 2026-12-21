@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentListQuery
+import com.ztx.erp.runtime.DocumentNumberRule
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
@@ -183,29 +184,39 @@ class DocumentRuntimeBddTest {
         assertEquals("asset_name", raw.getJsonArray("fields").getJsonObject(0).getString("name"))
     }
 
-    // 场景：声明自动生成的 code 时 Runtime 生成编号并拒绝客户端伪造
+    // 场景：系统编号规则生成主编号并拒绝客户端伪造
     @Test
-    fun autoGenerateCodeIsGeneratedByRuntimeAndReadOnly() {
-        // Given：DocType 声明只读、必填且自动生成的 code 字段。
+    fun `自动编号规则应生成具体业务编号并拒绝客户端伪造`() {
+        // Given：DocType 声明唯一业务编号字段，编号规则配置为 AUTO。
         val metadata = MetadataRegistry.from(
             JsonObject()
-                .put("doctype", "Generated Code Document")
-                .put("table", "test.generated_code_document")
+                .put("doctype", "Generated Number Document")
+                .put("table", "test.generated_number_document")
                 .put("fields", JsonArray()
-                    .add(JsonObject().put("name", "code").put("type", "Text").put("required", true)
-                        .put("readOnly", true).put("autoGenerate", true))
+                    .add(JsonObject().put("name", "document_no").put("type", "Text").put("required", true).put("unique", true))
                     .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))),
         )
-        val store = FakeDocumentStore()
+        val store = FakeDocumentStore().apply {
+            numberRule = DocumentNumberRule(
+                doctype = "Generated Number Document",
+                numberField = "document_no",
+                mode = "AUTO",
+                pattern = "GCD-{SEQ:4}",
+                resetPeriod = "NEVER",
+                allowEditAfterCreate = false,
+            )
+        }
         val runtime = DocumentRuntime(metadata, store)
-        // When：不提交 code 创建记录，再尝试提交伪造编号。
-        val created = runtime.create("generated_code_document", JsonObject().put("subject", "测试订单"))
+
+        // When：不提交编号创建记录，再尝试提交伪造编号。
+        val created = runtime.create("generated_number_document", JsonObject().put("subject", "测试订单"))
             .toCompletionStage().toCompletableFuture().join()
         val failure = assertThrows(DocumentValidationException::class.java) {
-            runtime.create("generated_code_document", JsonObject().put("code", "GCD-FORGED").put("subject", "伪造订单"))
+            runtime.create("generated_number_document", JsonObject().put("document_no", "GCD-FORGED").put("subject", "伪造订单"))
         }
-        // Then：Runtime 生成稳定格式编号，且客户端伪造不会进入 Store。
-        assertTrue(created.getString("code").matches(Regex("GCD-[0-9A-F]{8}")))
+
+        // Then：Runtime 调用统一编号机制，且拒绝客户端指定的自动编号。
+        assertEquals("GCD-0001", created.getString("document_no"))
         assertEquals("READ_ONLY", failure.code)
         assertEquals(1, store.createCalls)
     }
@@ -222,7 +233,7 @@ class DocumentRuntimeBddTest {
             runtime
                 .create(
                     "supplier",
-                    JsonObject().put("code", "SUP-001").put("supplier_name", "测试供应商").put("status", "Active"),
+                    JsonObject().put("supplier_code", "SUP-001").put("supplier_name", "测试供应商").put("status", "Active"),
                 ).toCompletionStage()
                 .toCompletableFuture()
                 .join()
@@ -230,14 +241,14 @@ class DocumentRuntimeBddTest {
             runtime
                 .create(
                     "item",
-                    JsonObject().put("code", "ITEM-001").put("item_name", "测试物料").put("item_type", "Raw Material"),
+                    JsonObject().put("item_code", "ITEM-001").put("item_name", "测试物料").put("item_type", "Raw Material"),
                 ).toCompletionStage()
                 .toCompletableFuture()
                 .join()
 
         // Then：两个 DocType 均由相同的 Store 接口处理。
-        assertEquals("SUP-001", supplier.getString("code"))
-        assertEquals("ITEM-001", item.getString("code"))
+        assertEquals("SUP-001", supplier.getString("supplier_code"))
+        assertEquals("ITEM-001", item.getString("item_code"))
         assertEquals(2, store.createCalls)
     }
 
@@ -357,7 +368,7 @@ class DocumentRuntimeBddTest {
             assertThrows(DocumentValidationException::class.java) {
                 runtime.create(
                     "supplier",
-                    JsonObject().put("code", "   ").put("supplier_name", "测试供应商"),
+                    JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商"),
                 )
             }
 
@@ -492,6 +503,18 @@ class DocumentRuntimeBddTest {
 
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
+        var numberRule: DocumentNumberRule? = null
+        var nextNumberValue = 0
+
+        override fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?> =
+            Future.succeededFuture(numberRule?.takeIf { it.doctype == doctype })
+
+        override fun nextNumber(rule: DocumentNumberRule, context: RequestContext): Future<String> {
+            nextNumberValue++
+            val token = Regex("""[{]SEQ:([0-9]{1,2})[}]""").find(rule.pattern.orEmpty())
+                ?: return Future.failedFuture("测试编号格式无效")
+            return Future.succeededFuture("GCD-" + nextNumberValue.toString().padStart(token.groupValues[1].toInt(), '0'))
+        }
 
         override fun exists(
             doctype: String,
@@ -563,15 +586,15 @@ class DocumentRuntimeBddTest {
                 .put("doctype", "Legacy Search")
                 .put("name", "legacy_search")
                 .put("table", "test.legacy_search")
-                .put("fields", JsonArray().add(JsonObject().put("name", "code").put("type", "Text")))
+                .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
                 .put("views", JsonObject().put("list", JsonObject()
-                    .put("fields", JsonArray().add("code"))
-                    .put("search", JsonArray().add("code")))),
+                    .put("fields", JsonArray().add("title"))
+                    .put("search", JsonArray().add("title")))),
         ).get("Legacy Search")
         // Then：结构化白名单和默认字段准确保留，旧数组仍可解析。
         assertEquals(listOf("title", "description"), definition.searchFields)
         assertEquals("title", definition.defaultSearchField)
-        assertEquals(listOf("code"), legacy.searchFields)
+        assertEquals(listOf("title"), legacy.searchFields)
         assertEquals(null, legacy.defaultSearchField)
     }
 
