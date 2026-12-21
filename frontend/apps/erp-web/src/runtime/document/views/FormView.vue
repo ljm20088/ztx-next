@@ -43,7 +43,7 @@ const status = computed(() => {
   return field ? String(document[field] ?? '') : ''
 })
 const statusLabel = computed(() => definition.value?.form.statusLabels[status.value] ?? status.value)
-const numberField = computed(() => definition.value?.fields.find(field => field.unique))
+const numberField = computed(() => definition.value?.fields.find(field => field.name === numberRule.value?.numberField) ?? definition.value?.fields.find(field => field.unique))
 const displayNumber = computed(() => {
   const field = numberField.value
   return field ? String(document[field.name] ?? '') : ''
