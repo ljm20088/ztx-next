@@ -73,8 +73,9 @@ class SchemaEvolutionTest {
         }
     }
 
+    // 场景：业务编号字段改名必须通过显式数据库迁移，不能回退到通用 code
     @Test
-    fun supplierAndItemCodeRenameUsesExplicitMigrationAlias() {
+    fun `业务编号字段改名必须要求显式迁移`() {
         val previous = metadata().put(
             "fields",
             JsonArray()
@@ -85,10 +86,12 @@ class SchemaEvolutionTest {
             "fields",
             JsonArray()
                 .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
-                .add(JsonObject().put("name", "code").put("type", "Text").put("required", true)),
+                .add(JsonObject().put("name", "vendor_number").put("type", "Text").put("required", true)),
         )
 
-        assertDoesNotThrow { validator.validate(previous, current) }
+        assertThrows(SchemaMigrationRequiredException::class.java) {
+            validator.validate(previous, current)
+        }
     }
 
     @Test
