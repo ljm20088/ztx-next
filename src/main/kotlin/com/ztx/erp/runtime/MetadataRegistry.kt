@@ -34,7 +34,6 @@ data class DocumentDefinition(
     val displayField: String? = null,
     val identifierField: String? = null,
     val module: String = "",
-    val isChild: Boolean = false,
     val filterFields: List<String> = listFields,
     val sortFields: List<String> = listFields,
     val searchFields: List<String> = listFields,
@@ -156,12 +155,11 @@ class MetadataRegistry private constructor(
                     .joinToString { resources[it].first }
                 throw MetadataException("doctype 推导出的技术标识重复：" + duplicateName.key + "，资源：" + paths, "doctype")
             }
-            // 子 DocType 身份由父级 Table.target 推断；isChild 仅暂时兼容旧 Metadata。
-            val referencedChildNames = parsed.flatMap { parent ->
-                parent.fields.filter { it.type == "Table" }.mapNotNull { it.target }
+            // 子 DocType 身份只由父级 Table.target 推断，不重复维护 isChild 标记。
+            val childNames = parsed.flatMap { definition ->
+                definition.fields.filter { it.type == "Table" }.mapNotNull { it.target }
             }.toSet()
-            val childNames = referencedChildNames + parsed.filter { it.isChild }.map { it.name }
-            val childDefinitions = parsed.filter { it.name in childNames }.map { it.copy(isChild = true) }
+            val childDefinitions = parsed.filter { it.name in childNames }
             val rootDefinitions = parsed.filterNot { it.name in childNames }
             val childrenByName = childDefinitions.associateBy { it.name }
 
@@ -267,7 +265,6 @@ class MetadataRegistry private constructor(
                     .filter { it.type == "Text" && it.unique && (it.name.endsWith("_no") || it.name.endsWith("_code")) }
                     .singleOrNull()?.name,
                 module = json.getString("module") ?: "",
-                isChild = json.getBoolean("isChild") ?: false,
                 listFields = resolvedListFields,
                 filterFields = configuredFields("filters").ifEmpty { resolvedListFields },
                 sortFields = configuredFields("sort").ifEmpty { (resolvedListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },

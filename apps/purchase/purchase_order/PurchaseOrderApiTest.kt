@@ -78,14 +78,16 @@ class PurchaseOrderApiTest {
         assertTrue(purchaseOrder.listFields.contains("order_date"))
         val child = purchaseOrder.children.single()
 
-        // Then：子表有独立 DocType 身份，但不作为可独立 CRUD 的根 DocType 暴露。
+        // Then：模块、业务标识和子 DocType 身份均由路径 / 字段关系推断，不需要 JSON 重复标记。
+        assertEquals("purchase", purchaseOrder.module)
+        assertEquals("purchase_order_no", purchaseOrder.identifierField)
         assertEquals("purchase_order_item", itemsField?.target)
         assertEquals("Purchase Order Item", child.doctype)
         assertEquals("items", child.name)
         assertEquals("pur.purchase_order_line", child.table)
         val exposedChild = registry.raw("purchase_order").getJsonArray("children").getJsonObject(0)
         assertEquals("Purchase Order Item", exposedChild.getString("doctype"))
-        assertTrue(exposedChild.getBoolean("isChild"))
+        assertFalse(exposedChild.containsKey("isChild"))
         assertFalse(registry.all().any { it.doctype == "Purchase Order Item" })
     }
 

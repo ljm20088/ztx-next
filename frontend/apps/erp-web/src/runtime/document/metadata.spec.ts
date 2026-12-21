@@ -24,10 +24,7 @@ describe('normalizeMetadata', () => {
       }],
       views: {
         list: {
-          fields: [
-            'supplier',
-            { field: 'order_date', width: 144, minWidth: 120, maxWidth: 200 },
-          ],
+          fields: ['supplier', 'order_date'],
           pinnedColumns: ['supplier'],
           quickFilters: ['supplier', 'order_date'],
         },
@@ -193,5 +190,26 @@ describe('normalizeMetadata', () => {
     expect(inferListColumnWidth({ name: 'note', label: '备注', type: 'input' }, ['简短内容']))
       .toBe(120)
   })
+
+  // 场景：列表和表单未单独配置时，Runtime 按默认约定生成视图。
+  it('推断列表筛选排序搜索字段与默认表单分区', () => {
+    const result = normalizeMetadata({
+      doctype: 'Simple DocType',
+      fields: [
+        { name: 'number', label: '编号', type: 'Text' },
+        { name: 'description', label: '描述', type: 'Text' },
+        { name: 'items', label: '明细', type: 'Table', target: 'simple_item' },
+      ],
+    })
+    expect(result.list.columns).toEqual(['number', 'description'])
+    expect(result.list.filters).toEqual(['number', 'description'])
+    expect(result.list.sort).toEqual(['number', 'description', 'modified_at'])
+    expect(result.list.search).toEqual(['number', 'description'])
+    expect(result.form.sections).toEqual([{
+      label: '基本信息',
+      fields: ['number', 'description', 'items'],
+    }])
+  })
+
 
 })

@@ -417,24 +417,16 @@ class DocumentRuntimeBddTest {
         assertEquals(0, store.createCalls)
     }
 
-    // 场景：每个子 DocType 必须且只能归属于一个父 Table 字段
+    // 场景：同一个子 DocType 只能被一个父 Table 字段引用
     @Test
-    fun `Registry 应拒绝没有父级引用或被多个父级引用的子 DocType`() {
-        // Given：一个独立子 DocType，但没有任何父 Table 字段引用它。
+    fun `Registry 应拒绝多个父级同时引用同一个 Table target`() {
+        // Given：两个父 DocType 都引用同一个子 DocType。
         val child =
             JsonObject()
                 .put("doctype", "Order Line")
-                .put("name", "order_line")
-                .put("isChild", true)
                 .put("table", "pur.order_line")
                 .put("fields", JsonArray().add(JsonObject().put("name", "description").put("type", "Text")))
 
-        // When / Then：没有父级引用时加载失败。
-        assertThrows(MetadataException::class.java) {
-            MetadataRegistry.fromAll(listOf(child))
-        }
-
-        // Given：两个父 DocType 都引用同一个子 DocType。
         fun parent(
             doctype: String,
             name: String,
@@ -515,7 +507,6 @@ class DocumentRuntimeBddTest {
                 JsonObject()
                     .put("doctype", "Work Order Task")
                     .put("name", "work_order_task")
-                    .put("isChild", true)
                     .put("table", "mfg.work_order_task")
                     .put(
                         "fields",

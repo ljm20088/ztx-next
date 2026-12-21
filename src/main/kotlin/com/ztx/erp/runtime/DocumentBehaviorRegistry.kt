@@ -60,7 +60,7 @@ class DocumentBehaviorRegistry private constructor(
                     .distinctBy { it.name }
                     .sortedBy { it.name }
 
-            val definitions = metadata.all().filterNot { it.isChild }
+            val definitions = metadata.all()
             val definitionsByDoctype = definitions.associateBy { it.doctype }
             val extensionsByDoctype = linkedMapOf<String, MutableList<Pair<Int, DocumentBehaviorExtension>>>()
             val overridesByDoctype = linkedMapOf<String, MutableList<Class<*>>>()

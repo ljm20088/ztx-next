@@ -261,6 +261,22 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 真实 API 列表已渲染采购订单数据，When 检查数值对齐、自定义 renderer 和滚动区域。
   await expect(page.locator('td[data-column-id="total_amount"]').first()).toHaveClass(/text-right/)
   await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
+  // Given 采购订单列表有真实数据，When 点击采购订单业务编号，Then 打开当前采购订单记录；日期等普通字段不提供导航。
+  const identifierLink = page.locator('td[data-column-id="purchase_order_no"] button').first()
+  await expect(identifierLink).toBeVisible()
+  const visibleOrderNumber = (await identifierLink.innerText()).trim()
+  await expect(page.locator('td[data-column-id="order_date"] button')).toHaveCount(0)
+  await identifierLink.click()
+  await expect(page).toHaveURL(/\\/developer\\/documents\\/purchase_order\\//)
+  await expect(page.getByLabel('采购订单编号', { exact: true })).toHaveValue(visibleOrderNumber)
+
+  // Given 当前单据表单已打开，When 点击工作区中原列表标签返回，Then 仍可通过供应商 Link 打开关联档案。
+  await page.goto('/developer/lists/purchase_order')
+  await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
+  await page.locator('td[data-column-id="supplier"] button').first().click()
+  await expect(page).toHaveURL(/\\/developer\\/documents\\/Supplier\\//)
+  await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
+
   const liveGridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(liveGridRegion).toBeVisible()
   await expect(liveGridRegion.locator('thead')).toHaveCSS('position', 'sticky')
