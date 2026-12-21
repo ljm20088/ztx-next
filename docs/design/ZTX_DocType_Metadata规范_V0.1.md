@@ -175,40 +175,82 @@ MetadataRegistry 加载全部 JSON 后：
 - 保持父单据统一保存子表的 Runtime / Store 行为。
 
 
-## 10. Document 通用字段规范（2026-12-20）
 
-### 10.1 记录身份与通用字段
+## 10. Document 身份、业务编号与子表行号规范（2026-12-21 修订）
 
-所有 DocType 主表和子表统一采用以下系统字段：
+### 10.1 记录身份与字段边界
 
-| 字段 | 适用范围 | 数据库规则 | 用途 |
-|---|---|---|---|
-| `id` | 所有主表、子表 | `UUID PRIMARY KEY NOT NULL` | 记录永久身份；使用 UUIDv4；所有 Link 和 Document 查询、关联均使用 id |
-| `code` | 所有主表、子表 | `VARCHAR(140)`；主表可空，子表必填 | 业务编码、单据编号；子表同时作为行排序键 |
-| `name` | 业务记录表 | 不设置通用列 | 不再承担记录身份、业务编号或业务名称用途 |
-| `fields[].name` | Metadata JSON | 保持现有结构 | 字段技术名称；不改名、不删除 |
+| 字段 | 适用范围 | 规则 |
+|---|---|---|
+| **id** | 所有主表、子表 | 必须；UUIDv4；主键、关联和 Document 查询统一使用 id |
+| **业务编号字段** | 需要业务编号的 DocType | 使用有明确业务含义的字段名，例如 purchase_order_no、sales_order_no、supplier_code、item_code；不设置通用 code 列 |
+| **line_no** | 所有子表记录 | 后端维护的整数行号；用于明细顺序，不承担业务编号含义 |
+| **数据库通用 name** | 所有业务记录表 | 不设置通用列 |
+| **Metadata 根级 name** | DocType JSON | 不配置；内部技术标识由 doctype 推导 |
+| **fields[].name** | Metadata 字段定义 | 保持现有结构和语义，不改名、不删除 |
 
-业务名称由具体 DocType 定义，例如 `supplier_name`、`item_name`；不同业务对象不强制使用同一个名称字段。Metadata JSON 根级不再声明 `name`，DocType 内部技术标识由 `doctype` 推导；字段定义中的 `fields[].name` 保持原样。
+业务名称继续使用具体字段，例如 supplier_name、item_name。业务编号也必须使用具体字段，例如采购订单的 purchase_order_no、销售订单的 sales_order_no、供应商的 supplier_code、物料的 item_code。没有业务编号需求的 DocType 不需要增加编号字段。
 
-### 10.2 code 的使用规则
+id 是唯一的内部记录身份。所有 Link、父子关系和 Document 查询继续通过 id 关联；业务编号仅供业务人员识别、查询和沟通，编号变更不得影响记录关系。
 
-- 每张 DocType 主表都有通用 `code` 列，但允许为 NULL；只有确实需要业务编码/单据编号的 DocType 才在 `fields` 中声明 `name: "code"`。
-- 主表 `code` 在同一租户、同一 DocType 内唯一；当前每个 DocType 对应独立物理表，数据库唯一约束为 `(tenant_id, code)`。PostgreSQL 的普通 UNIQUE 约束允许多条 NULL，因此不需要为无编码记录生成虚假编号。
-- `code` 既可以由用户录入，也可以按字段定义选择由 Runtime 生成；未声明 `code` 字段的 DocType 不生成业务编码。
-- `code` 不承担主键或关联职责。所有关联和 Document 查询继续使用 `id`；业务编码变更不得影响关联关系。
+### 10.2 业务编号字段
 
-需要自动生成编码时，字段定义可选择声明 `autoGenerate: true`；该配置只允许用于 Text 类型的 `code` 字段，且自动生成字段必须为必填、只读。未声明该配置时，由正常字段规则决定是否录入和必填。
+- 主表不再预留通用 code 数据库列。
+- 业务编号作为普通的、明确命名的 Metadata 字段声明，并由 Schema Planner 映射为对应的物理列。
+- Metadata 只声明字段的业务名称、类型、必填等字段属性；不在字段 JSON 中声明编号前缀、流水格式、生成方式或编辑策略。
+- 业务编号是否唯一由编号管理规则和数据库约束共同保障，作用范围为同一租户、同一 DocType。
+- 不要求每个 DocType 都有编号字段；未配置编号字段的 DocType 不生成业务编号。
+- 对需要业务编号的字段，字段类型应为文本类标量字段，编号管理配置必须指向该 DocType 中真实存在的字段。
 
-### 10.3 子表使用 code 排序，不再设置 idx / line_no
+示例字段语义：
 
-- 子表每行仍必须有独立 UUIDv4 `id`。
-- 子表使用通用 `code` 作为所属父记录内的排序键，不再增加 `idx` 或 `line_no`。
-- Runtime 按父单据传入的明细顺序生成固定宽度的递增字符串，例如 `000010`、`000020`、`000030`，并按 `code ASC` 读取；固定宽度保证字符串排序与数值顺序一致，步长为 10 便于后续插入。
-- 子表 `code` 仅要求在同一父记录内唯一；不同父记录可以重复。子表保存仍由父单据在同一事务中完成。
-- 更新明细顺序时，Runtime 根据提交数组的顺序重新分配行 `code`；明细关联身份始终由 `id` 保持。
+| DocType | Metadata 字段 | 示例 |
+|---|---|---|
+| PurchaseOrder | purchase_order_no | PO260001 |
+| SalesOrder | sales_order_no | SO260001 |
+| Supplier | supplier_code | SUP001 |
+| Item | item_code | ITEM001 |
 
-### 10.4 迁移与兼容要求
+### 10.3 子表使用 line_no 排序
 
-- 不回写或修改已经发布的 Flyway 历史迁移；删除旧通用 `name`、旧业务编码列及 `line_no` 必须通过新增版本迁移完成。
-- 迁移旧数据时，将原有业务编码迁入通用 `code`；原有明细 `line_no` 转为固定宽度 `code`，确认数据迁移后再删除旧列。
-- Schema Synchronizer 的目标结构不得重新创建通用 `name` 或 `line_no`；生产普通启动仍只读校验，不自动执行迁移或 DDL。
+- 每条子表记录仍必须有独立 UUIDv4 id。
+- 子表不设置通用 code，也不使用 idx。
+- Runtime 在保存父单据时，按提交明细数组的顺序重新分配整数 line_no：第一行为 1，第二行为 2，依此类推。
+- 数据库按父记录范围保证 line_no 唯一；约束至少包含租户、父记录和 line_no。
+- 查询子表明细统一按 line_no ASC 排序。
+- 明细重排只更新 line_no，不改变仍然存在的明细 id；父子关系继续使用 id。
+- line_no 是系统维护的排序字段，不由用户手工填写，也不作为业务编号或跨单据引用标识。
+
+### 10.4 编号管理配置
+
+编号生成规则属于独立的系统配置，不属于 Metadata 字段定义，也不由每个业务模块自行实现。
+
+- 每个租户、每个 DocType 最多配置一条有效编号规则；不支持多个编号系列或创建时选择系列。
+- 规则必须指定该 DocType 已声明的业务编号字段，例如 PurchaseOrder 对应 purchase_order_no。
+- 第一版支持两种模式：AUTO（后端自动编号）和 MANUAL（用户手工输入）。
+- 自动编号格式采用简单模板，例如 PO{YY}{SEQ:4}、SO{YY}{SEQ:4}；第一版只需支持固定前缀、两位年份和固定宽度流水号。
+- 流水周期第一版支持 NEVER 和 YEARLY；YEARLY 按租户时区的自然年重置。
+- 规则单独配置创建后是否允许编辑。允许编辑不代表所有人都能修改，仍须同时通过现有角色权限和字段写入权限；不允许编辑时，后端拒绝更新。
+- AUTO 模式的编号由后端在首次成功保存新单据时生成，不由前端生成，也不因打开或关闭未保存表单而消耗流水号。客户端提交的伪造自动编号不得覆盖后端生成值。
+- MANUAL 模式由用户提供编号，后端执行必填、格式（如有）及唯一性校验。
+- 修改规则只影响后续新建单据，不批量改写历史编号。
+- 编号流水由 PostgreSQL 原子分配，禁止使用 MAX(编号)+1；并发创建不得产生重复编号。流水号允许出现间隔，已使用编号不得因单据取消或删除而重新分配。
+
+建议的配置数据边界：
+
+| 配置 | 用途 |
+|---|---|
+| document_number_rule | 保存租户、DocType、编号字段、AUTO / MANUAL、格式、重置周期及创建后编辑策略；tenant_id + doctype 唯一 |
+| document_number_counter | 保存自动编号流水；按 tenant_id + doctype + period_key 唯一 |
+
+规则表只保存配置，流水表只保存计数状态。无需为每个 DocType 编写独立编号生成代码。
+
+### 10.5 迁移要求
+
+- 不修改已经存在的 Flyway V1–V9 历史迁移；本次字段语义调整通过 V10 或更高版本的新迁移完成。
+- 将当前通用主表 code 中已有的业务值迁移到对应的具体业务字段，例如 Supplier.code → supplier_code、Item.code → item_code；采购订单、销售订单等按各自 DocType 的明确编号字段迁移。
+- 将当前子表 code 的排序顺序转换为整数 line_no；按原 code ASC 的顺序为每个父记录分配 1、2、3……，保留子表 id 和父记录关联。
+- 数据迁移并验证完成后，删除主表和子表的通用 code 列；子表保留 line_no。
+- 新增对应的业务编号字段级唯一约束，以及子表父记录范围内的 line_no 唯一约束。
+- Schema Planner 的目标结构不得重新创建通用 code、通用 name 或 idx；子表必须包含系统维护的 line_no。
+- 生产普通启动仍只读校验，不自动执行 Flyway 迁移或 DDL。
