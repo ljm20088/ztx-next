@@ -221,6 +221,44 @@ class DocumentRuntimeBddTest {
         assertEquals(1, store.createCalls)
     }
 
+    // 场景：手工编号在保存前必须通过同租户和 DocType 范围内的唯一性检查
+    @Test
+    fun manualNumberIsRejectedWhenAlreadyUsed() {
+        // Given：DocType 的唯一业务编号采用 MANUAL 模式，Store 表示该编号已被占用。
+        val metadata = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Manual Number Document")
+                .put("table", "test.manual_number_document")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "document_no").put("type", "Text").put("required", true).put("unique", true))
+                    .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))),
+        )
+        val store = FakeDocumentStore().apply {
+            numberRule = DocumentNumberRule(
+                doctype = "Manual Number Document",
+                numberField = "document_no",
+                mode = "MANUAL",
+                pattern = null,
+                resetPeriod = "NEVER",
+                allowEditAfterCreate = false,
+            )
+            numberAvailable = false
+        }
+        val runtime = DocumentRuntime(metadata, store)
+
+        // When：用户提交已存在的手工编号。
+        val failure = assertThrows(DocumentValidationException::class.java) {
+            runtime.create(
+                "manual_number_document",
+                JsonObject().put("document_no", "MAT-001").put("subject", "重复物料编号"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：后端返回重复编号错误，且数据库 Store 没有收到创建请求。
+        assertEquals("DUPLICATE_NUMBER", failure.code)
+        assertEquals(0, store.createCalls)
+    }
+
     // 场景：供应商和物料通过同一套元数据 Runtime 创建
     @Test
     fun `供应商和物料应通过通用 Runtime 创建`() {
@@ -504,7 +542,15 @@ class DocumentRuntimeBddTest {
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
         var numberRule: DocumentNumberRule? = null
+        var numberAvailable = true
         var nextNumberValue = 0
+
+        override fun isNumberAvailable(
+            rule: DocumentNumberRule,
+            value: String,
+            excludeId: UUID?,
+            context: RequestContext,
+        ): Future<Boolean> = Future.succeededFuture(numberAvailable)
 
         override fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?> =
             Future.succeededFuture(numberRule?.takeIf { it.doctype == doctype })
