@@ -32,6 +32,7 @@ data class DocumentDefinition(
     val children: List<ChildDefinition>,
     val listFields: List<String>,
     val displayField: String? = null,
+    val identifierField: String? = null,
     val module: String = "",
     val isChild: Boolean = false,
     val filterFields: List<String> = listFields,
@@ -76,6 +77,8 @@ class MetadataRegistry private constructor(
     fun raw(name: String): JsonObject {
         val definition = get(name)
         val metadata = rawDefinitions.getValue(definition.doctype).copy()
+        if (definition.identifierField != null) metadata.put("identifierField", definition.identifierField)
+        else metadata.remove("identifierField")
         if (definition.children.isNotEmpty()) {
             val childMetadata = JsonArray()
             definition.children.forEach { child ->
@@ -92,6 +95,9 @@ class MetadataRegistry private constructor(
             setOf("Text", "Link", "Date", "Select", "Money", "Quantity", "Decimal", "Table")
 
         private const val MODULE_RESOURCE_ROOT = "apps"
+
+        private fun moduleFromResourcePath(path: String): String? =
+            Regex("(?:^|[/!])apps/([^/]+)/").find(path)?.groupValues?.get(1)
 
         private fun technicalName(doctype: String): String {
             val normalized = doctype.trim()
@@ -130,7 +136,10 @@ class MetadataRegistry private constructor(
             val parsed =
                 resources.map { (path, json) ->
                     try {
-                        parse(json)
+                        val definition = parse(json)
+                        definition.copy(
+                            module = json.getString("module") ?: moduleFromResourcePath(path) ?: definition.module,
+                        )
                     } catch (failure: MetadataException) {
                         throw MetadataException(failure.message ?: "元数据无效", path + ":" + failure.location)
                     }
@@ -147,8 +156,13 @@ class MetadataRegistry private constructor(
                     .joinToString { resources[it].first }
                 throw MetadataException("doctype 推导出的技术标识重复：" + duplicateName.key + "，资源：" + paths, "doctype")
             }
-            val childDefinitions = parsed.filter { it.isChild }
-            val rootDefinitions = parsed.filterNot { it.isChild }
+            // 子 DocType 身份由父级 Table.target 推断；isChild 仅暂时兼容旧 Metadata。
+            val referencedChildNames = parsed.flatMap { parent ->
+                parent.fields.filter { it.type == "Table" }.mapNotNull { it.target }
+            }.toSet()
+            val childNames = referencedChildNames + parsed.filter { it.isChild }.map { it.name }
+            val childDefinitions = parsed.filter { it.name in childNames }.map { it.copy(isChild = true) }
+            val rootDefinitions = parsed.filterNot { it.name in childNames }
             val childrenByName = childDefinitions.associateBy { it.name }
 
             val parentReferences =
@@ -166,12 +180,12 @@ class MetadataRegistry private constructor(
                     )
             }
             val parentReferencesByTarget = parentReferences.groupBy { it.third }
-            childDefinitions.forEachIndexed { index, child ->
+            childDefinitions.forEach { child ->
                 val referenceCount = parentReferencesByTarget[child.name].orEmpty().size
                 if (referenceCount != 1) {
                     throw MetadataException(
                         "子表必须且只能被一个父 DocType 的 Table 字段引用，实际引用数：$referenceCount",
-                        "metadata[$index].name",
+                        "metadata[${parsed.indexOf(child)}].name",
                     )
                 }
             }
@@ -215,25 +229,17 @@ class MetadataRegistry private constructor(
             val list = views?.getJsonObject("list")
             val listFields =
                 list?.getJsonArray("fields")?.mapIndexed { index, value ->
-                    when (value) {
-                        is String -> value
-                        is JsonObject -> value.getString("field")
-                            ?: throw MetadataException("列表列配置缺少 field", "views.list.fields[$index].field")
-                        else -> throw MetadataException("列表列必须是字段名或对象配置", "views.list.fields[$index]")
-                    }
+                    value as? String
+                        ?: throw MetadataException("列表字段必须是字符串字段名", "views.list.fields[$index]")
                 } ?: emptyList()
             fun configuredFields(key: String): List<String> =
                 list?.getJsonArray(key)?.mapIndexed { index, value ->
-                    when (value) {
-                        is String -> value
-                        is JsonObject -> value.getString("field")
-                            ?: throw MetadataException("$key 配置缺少 field", "views.list.$key[$index].field")
-                        else -> throw MetadataException("$key 配置必须是字段名或对象配置", "views.list.$key[$index]")
-                    }
+                    value as? String
+                        ?: throw MetadataException("$key 配置必须是字符串字段名", "views.list.$key[$index]")
                 } ?: emptyList()
             val quickFilterFields = list?.getJsonArray("quickFilters")?.mapIndexed { index, value ->
-                val item = value as? JsonObject ?: throw MetadataException("快速搜索项必须是对象", "views.list.quickFilters[$index]")
-                item.getString("field") ?: throw MetadataException("快速搜索项缺少 field", "views.list.quickFilters[$index].field")
+                value as? String
+                    ?: throw MetadataException("快速搜索项必须是字符串字段名", "views.list.quickFilters[$index]")
             } ?: emptyList()
             val searchConfig = list?.getValue("search")
             val configuredSearchFields = when (searchConfig) {
@@ -247,9 +253,8 @@ class MetadataRegistry private constructor(
                 else -> throw MetadataException("搜索配置必须是数组或对象", "views.list.search")
             }
             val defaultSort = list?.getJsonObject("defaultSort")
-            val fallbackListFields = (listFields.ifEmpty { fields.map { it.name } })
-                .filter { fieldName -> fields.firstOrNull { it.name == fieldName }?.type != "Table" }
-                .distinct()
+            val fallbackListFields = fields.filter { it.type != "Table" }.map { it.name }
+            val resolvedListFields = (listFields.ifEmpty { fallbackListFields }).distinct()
             return DocumentDefinition(
                 doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype"),
                 name = technicalName(json.getString("doctype")!!),
@@ -259,11 +264,15 @@ class MetadataRegistry private constructor(
                 children = children,
                 listFields = (listFields.ifEmpty { fields.map { it.name } }).distinct(),
                 displayField = json.getString("displayField"),
+                identifierField = json.getString("identifierField") ?: fields
+                    .filter { it.type == "Text" && it.unique && (it.name.endsWith("_no") || it.name.endsWith("_code")) }
+                    .singleOrNull()?.name,
                 module = json.getString("module") ?: "",
                 isChild = json.getBoolean("isChild") ?: false,
-                filterFields = configuredFields("filters").ifEmpty { fallbackListFields },
-                sortFields = configuredFields("sort").ifEmpty { (fallbackListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
-                searchFields = configuredSearchFields.ifEmpty { fallbackListFields },
+                listFields = resolvedListFields,
+                filterFields = configuredFields("filters").ifEmpty { resolvedListFields },
+                sortFields = configuredFields("sort").ifEmpty { (resolvedListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
+                searchFields = configuredSearchFields.ifEmpty { resolvedListFields },
                 quickFilterFields = quickFilterFields,
                 defaultSearchField = (searchConfig as? JsonObject)?.getString("defaultField"),
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
@@ -309,6 +318,13 @@ class MetadataRegistry private constructor(
                     throw MetadataException("展示字段必须是 Text 类型", "displayField")
                 }
             }
+            definition.identifierField?.let { identifierField ->
+                val field = definition.field(identifierField)
+                    ?: throw MetadataException("业务标识字段未定义", "identifierField")
+                if (field.type != "Text" || !field.unique) {
+                    throw MetadataException("业务标识字段必须是唯一文本字段", "identifierField")
+                }
+            }
             validateFields(definition.fields, "fields")
             val childNames = definition.children.map { it.name }.toSet()
             if (childNames.size != definition.children.size) {
@@ -337,8 +353,10 @@ class MetadataRegistry private constructor(
             }
             validateLinks(definition.fields, "fields")
             definition.listFields.forEach { field ->
-                if (definition.field(field) == null) {
-                    throw MetadataException("DocType ${definition.doctype} 的视图引用了未知字段：$field", "views.list.fields")
+                val listField = definition.field(field)
+                    ?: throw MetadataException("DocType ${definition.doctype} 的视图引用了未知字段：$field", "views.list.fields")
+                if (listField.type == "Table") {
+                    throw MetadataException("Table 字段不能作为列表列：$field", "views.list.fields")
                 }
             }
             if (definition.quickFilterFields.size != definition.quickFilterFields.toSet().size) {
