@@ -408,7 +408,7 @@ function handleSaveError(cause: unknown) {
     const errors = cause.detail.fieldErrors ?? []
     for (const item of errors) fieldErrors[item.field] = item.message
     if (errors.length) focusFirstInvalidField()
-    conflict.value = cause.detail.code === 'VERSION_CONFLICT' || cause.status === 409
+    conflict.value = cause.detail.code === 'VERSION_CONFLICT'
     error.value = conflict.value
       ? `这张${definition.value?.label || doctype.value}已被其他用户修改。请重新加载最新版本后再继续。`
       : formatApiError(cause)
