@@ -281,6 +281,10 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
     const region = page.getByTestId('data-grid-scroll-region')
     await expect(region).toBeVisible()
     await expect(region.locator('tbody tr')).toHaveCount(8)
+    await page.screenshot({
+      path: `artifacts/frontend-visual-captures/grid-utility-columns-${path.split('/').at(-1)}-${page.context().browser()?.browserType().name() ?? 'browser'}.png`,
+      fullPage: false,
+    })
     return region.evaluate(element => {
       const rect = (node: Element) => node.getBoundingClientRect().width
       const numberHeader = element.querySelector('thead th[aria-label="行号"]')!
@@ -289,6 +293,7 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
       const selectionCell = element.querySelector('tbody tr:first-child td:nth-child(2)')!
       const utilityCols = [...element.querySelectorAll('colgroup col.ztx-grid-utility-column')]
       const widths = utilityCols.map(rect)
+      const fillerColumn = element.querySelector('colgroup col.ztx-grid-fill-column')!
       const coarse = matchMedia('(pointer: coarse)').matches
       return {
         expected: coarse ? 40 : 32,
@@ -298,6 +303,7 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
         selectionCell: rect(selectionCell),
         utilityCols: widths,
         fillerCount: element.querySelectorAll('colgroup col.ztx-grid-fill-column').length,
+        fillerWidth: rect(fillerColumn),
         tableWidth: rect(element.querySelector('table')!),
         scrollportWidth: element.clientWidth,
       }
@@ -314,7 +320,10 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
       expect(width).toBeCloseTo(layout.expected, 0)
     }
     expect(layout.fillerCount).toBe(1)
+    expect(layout.fillerWidth).toBeGreaterThanOrEqual(0)
   }
+  // 供应商列表业务列更少，剩余空间应由最后的填充列吸收，而不是分配给两列结构列。
+  expect(supplier.fillerWidth).toBeGreaterThan(0)
   expect(purchase.numberHeader).toBeCloseTo(supplier.numberHeader, 0)
   expect(purchase.selectionHeader).toBeCloseTo(supplier.selectionHeader, 0)
   expect(purchase.numberCell).toBeCloseTo(supplier.numberCell, 0)
