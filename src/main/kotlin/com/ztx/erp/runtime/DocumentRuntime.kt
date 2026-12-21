@@ -112,27 +112,23 @@ class DocumentRuntime(
         behaviors.validate(definition.doctype, data, behaviorContext)
         behaviors.beforeSave(definition.doctype, data, behaviorContext)
         return store.getNumberRule(definition.doctype, context).compose { rule ->
-            val numberFuture =
-                if (rule?.mode == "AUTO") {
-                    val supplied = submittedData.getValue(rule.numberField)
-                    if (supplied != null && supplied.toString().isNotBlank()) {
-                        Future.failedFuture<Void>(
-                            DocumentValidationException("自动编号由系统生成，不能由请求指定", rule.numberField, "READ_ONLY"),
-                        )
-                    } else {
-                        store.nextNumber(rule, context).map { number ->
-                            data.put(rule.numberField, number)
-                            null
-                        }
-                    }
+            val numberField = rule?.takeIf { it.mode == "AUTO" }?.numberField
+            val supplied = numberField?.let(submittedData::getValue)
+            if (numberField != null && supplied != null && supplied.toString().isNotBlank()) {
+                return@compose Future.failedFuture(
+                    DocumentValidationException("自动编号由系统生成，不能由请求指定", numberField, "READ_ONLY"),
+                )
+            }
+            // 先用占位值完成其他字段校验，再分配流水；普通校验失败不会消耗编号。
+            if (numberField != null) data.put(numberField, "__PENDING_NUMBER__")
+            validateDocument(definition, data, creating = true, submittedData = submittedData)
+            validateReferences(definition, data, context).compose {
+                val generated = if (rule != null && rule.mode == "AUTO") {
+                    store.nextNumber(rule, context).map { data.put(rule.numberField, it) }
                 } else {
                     Future.succeededFuture<Void>()
                 }
-            numberFuture.compose {
-                validateDocument(definition, data, creating = true, submittedData = submittedData)
-                validateReferences(definition, data, context).compose {
-                    store.create(definition.doctype, definition, data, context)
-                }
+                generated.compose { store.create(definition.doctype, definition, data, context) }
             }
         }
     }
@@ -402,13 +398,19 @@ class DocumentRuntime(
         }
         val pattern = input.getString("pattern")?.trim()?.takeIf { it.isNotEmpty() }
         if (mode == "AUTO") {
-            val sequenceToken = Regex("""\\{SEQ:(\\d{1,2})\\}""").findAll(pattern.orEmpty()).toList()
-            if (sequenceToken.size != 1 || sequenceToken.single().groupValues[1].toIntOrNull() !in 1..12 ||
-                pattern.orEmpty().count { it == '{' } != 2 || pattern.orEmpty().count { it == '}' } != 2
+            val sequenceTokens = Regex("""[{]SEQ:([0-9]{1,2})[}]""").findAll(pattern.orEmpty()).toList()
+            val hasYearToken = pattern.orEmpty().contains("{YY}")
+            val literalPrefix = pattern.orEmpty()
+                .replace("{YY}", "")
+                .replace(sequenceTokens.singleOrNull()?.value.orEmpty(), "")
+            if (sequenceTokens.size != 1 || sequenceTokens.single().groupValues[1].toIntOrNull() !in 1..12 ||
+                literalPrefix.contains("{") || literalPrefix.contains("}") ||
+                !literalPrefix.matches(Regex("[A-Za-z0-9_-]*")) ||
+                pattern.orEmpty().indexOf("{YY}") != pattern.orEmpty().lastIndexOf("{YY}")
             ) {
-                throw DocumentValidationException("自动编号格式必须包含一个 {SEQ:位数}，并可选包含 {YY}", "pattern", "INVALID_NUMBER_PATTERN")
+                throw DocumentValidationException("自动编号格式应为固定前缀 + 可选 {YY} + 一个 {SEQ:位数}", "pattern", "INVALID_NUMBER_PATTERN")
             }
-            if (resetPeriod == "YEARLY" && !pattern.orEmpty().contains("{YY}")) {
+            if (resetPeriod == "YEARLY" && !hasYearToken) {
                 throw DocumentValidationException("年度重置的编号格式必须包含 {YY}", "pattern", "INVALID_NUMBER_PATTERN")
             }
         } else if (pattern != null) {
