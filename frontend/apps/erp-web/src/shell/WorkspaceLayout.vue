@@ -57,7 +57,7 @@ function scheduleClose(){clearCloseTimer();closeTimer=setTimeout(()=>{flyoutOpen
 function onGlobalMenuPointerMove(event:PointerEvent){
  if(!collapsedMenuOpen.value&&!flyoutOpen.value)return
  const target=event.target
- if(target instanceof Element && target.closest('.module-entry, .collapsed-category-popover, .feature-flyout')){
+ if(target instanceof Element && target.closest('.module-entry, .category-entry, .collapsed-category-popover, .feature-flyout')){
   clearCloseTimer()
   return
  }
