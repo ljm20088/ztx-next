@@ -946,8 +946,8 @@ test('工作台与报表使用语义化宽内容档位', async ({ page }) => {
 
 
 test('工作区标签过多时可横向切换并通过全部标签集中管理', async ({ page }) => {
-  // Given 用户连续打开工作台、采购订单、供应商档案和销售订单，标签数量超过顶部可视空间。
-  await page.setViewportSize({ width: 1024, height: 768 })
+  // Given 用户在 Pad 竖屏宽度连续打开工作台、采购订单、供应商档案和销售订单。
+  await page.setViewportSize({ width: 768, height: 1024 })
   await page.goto('/workspace')
   await page.getByRole('button', { name: '采购管理', exact: true }).click()
   await page.getByRole('button', { name: '日常业务', exact: true }).click()
@@ -960,6 +960,16 @@ test('工作区标签过多时可横向切换并通过全部标签集中管理',
   await page.getByRole('menuitem', { name: /销售订单/ }).click()
 
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
+  // Then 标签栏确实发生横向溢出，而不是仅因标签数量达到阈值就显示管理入口。
+  await expect.poll(() => tabs.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  // Then 最近激活的标签自动滚入可视区域，用户不必手动寻找当前页面。
+  await expect.poll(() => tabs.evaluate(element => {
+    const active = element.querySelector<HTMLElement>('.workspace-tab[aria-current="page"]')
+    if (!active) return false
+    const viewport = element.getBoundingClientRect()
+    const bounds = active.getBoundingClientRect()
+    return bounds.left >= viewport.left - 1 && bounds.right <= viewport.right + 1
+  })).toBe(true)
   await expect(tabs.locator('.workspace-tab-item')).toHaveCount(4)
   await expect(page.getByRole('button', { name: /全部标签 4/ })).toBeVisible()
 
