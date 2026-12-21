@@ -283,14 +283,14 @@ jobs:
           python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           echo "已恢复 Maintenance Request ci_schema_probe Metadata"
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
-          # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
+          # 数据库字段类型低于 Metadata 声明的 Text 时，受控 apply 可无损扩容为 TEXT；不兼容变化仍由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
-          grep -Fq '安全扩容为 VARCHAR(140)：md.supplier.supplier_code' /tmp/ztx-varchar-widen-plan.log
+          grep -Fq '安全扩容为 TEXT：md.supplier.supplier_code' /tmp/ztx-varchar-widen-plan.log
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
-          varchar_length=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code';")
-          printf 'VARCHAR length after apply: <%s>\\n' "$varchar_length"
-          test "$(printf '%s' "$varchar_length" | tr -d '[:space:]')" = "140"
+          supplier_code_type=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT data_type FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code';")
+          printf 'supplier_code data type after apply: <%s>\\n' "$supplier_code_type"
+          test "$(printf '%s' "$supplier_code_type" | tr -d '[:space:]')" = "text"
           # 将数据库小数位从 6 人为缩小到 4，模拟可能丢失精度的结构漂移。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,4);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
