@@ -920,6 +920,7 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
     return {
       viewport: rect(element),
       clientLeft: element.clientLeft,
+      clientTop: element.clientTop,
       scrollTop: element.scrollTop,
       scrollLeft: element.scrollLeft,
       scrollHeight: element.scrollHeight,
@@ -946,7 +947,7 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
   expect(geometry.numberCell.width).toBeCloseTo(expectedWidth, 0)
   expect(geometry.selectionHeader.width).toBeCloseTo(expectedWidth, 0)
   expect(geometry.selectionCell.width).toBeCloseTo(expectedWidth, 0)
-  expect(Math.abs(geometry.numberHeader.y - (geometry.viewport.y + geometry.clientLeft))).toBeLessThan(3)
+  expect(Math.abs(geometry.numberHeader.y - (geometry.viewport.y + geometry.clientTop))).toBeLessThan(3)
   expect(geometry.scrollbarGutter).toContain('stable')
 
   // Then：Pad 模式下整个复选框单元格可点击，而不是只有中间 16px 的小方框。
