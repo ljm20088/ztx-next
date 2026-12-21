@@ -371,7 +371,7 @@ describe('ZDataGrid', () => {
     // Then 首个业务冻结列避开 32px 行号列与 32px 选择列，后续冻结列按前序列宽累计偏移。
     expect(orderHeader.attributes('style')).toContain('left: var(--ztx-grid-leading-width)')
     expect(supplierHeader.attributes('style')).toContain('left: calc(var(--ztx-grid-leading-width) + 120px)')
-    expect(orderCell.attributes('style')).toContain('left: calc(var(--ztx-grid-leading-width) + 0px)')
+    expect(orderCell.attributes('style')).toContain('left: var(--ztx-grid-leading-width)')
     expect(supplierCell.attributes('style')).toContain('left: calc(var(--ztx-grid-leading-width) + 120px)')
 
     // Then 表头冻结层级高于普通内容层级，且表头与单元格均保持 sticky。
