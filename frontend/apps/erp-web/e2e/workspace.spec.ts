@@ -20,7 +20,16 @@ async function expectCurrentNavigation(page: Page, moduleLabel: string, category
 
   // Pad 默认使用折叠导航；展开当前一级模块后，校验 Teleport 中的二级分类仍指向当前页签。
   await navigation.getByRole('button', { name: moduleLabel, exact: true }).click()
-  await expect(page.locator('.collapsed-category-popover .category-entry.is-current')).toHaveText(categoryLabel)
+  const popover = page.locator('.collapsed-category-popover')
+  await expect(popover.locator('.category-entry.is-current')).toHaveText(categoryLabel)
+  const [popoverBounds, headerBounds] = await Promise.all([
+    popover.boundingBox(),
+    page.locator('.workspace-header').boundingBox(),
+  ])
+  expect(popoverBounds).not.toBeNull()
+  expect(headerBounds).not.toBeNull()
+  // Given Pad 折叠导航弹出二级菜单，When 菜单显示，Then 顶部页签必须保持可点击。
+  expect(popoverBounds!.y).toBeGreaterThanOrEqual(headerBounds!.y + headerBounds!.height + 7)
 }
 
 
