@@ -1,8 +1,5 @@
 {
   "doctype": "Maintenance Request Task",
-  "version": 1,
-  "module": "maintenance",
-  "isChild": true,
   "table": "mtn.maintenance_request_task",
   "label": "维修任务",
   "fields": [

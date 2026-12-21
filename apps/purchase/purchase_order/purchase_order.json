@@ -1,17 +1,19 @@
 {
   "doctype": "Purchase Order",
-  "version": 1,
-  "module": "purchase",
   "table": "pur.purchase_order",
   "label": "采购订单",
   "referenceTargets": [
-    "Supplier",
     "Currency",
-    "Item",
     "Unit"
   ],
   "fields": [
-    { "name": "purchase_order_no", "label": "采购订单编号", "type": "Text", "required": true, "unique": true },
+    {
+      "name": "purchase_order_no",
+      "label": "采购订单编号",
+      "type": "Text",
+      "required": true,
+      "unique": true
+    },
     {
       "name": "supplier",
       "label": "供应商",
@@ -71,7 +73,6 @@
   ],
   "views": {
     "list": {
-      "primaryField": "purchase_order_no",
       "pinnedColumns": [
         "purchase_order_no",
         "supplier"
@@ -79,12 +80,7 @@
       "fields": [
         "purchase_order_no",
         "supplier",
-        {
-          "field": "order_date",
-          "width": 140,
-          "minWidth": 120,
-          "maxWidth": 180
-        },
+        "order_date",
         "delivery_date",
         "status",
         "total_amount"
@@ -96,19 +92,10 @@
         "status",
         "total_amount"
       ],
-      "sort": [
-        "purchase_order_no",
+      "quickFilters": [
         "supplier",
         "order_date",
-        "delivery_date",
-        "status",
-        "total_amount",
-        "modified_at"
-      ],
-      "quickFilters": [
-        { "field": "supplier", "width": 220 },
-        { "field": "order_date", "width": 160 },
-        { "field": "status", "width": 150 }
+        "status"
       ],
       "search": {
         "defaultField": "purchase_order_no",
@@ -117,10 +104,6 @@
           "supplier",
           "status"
         ]
-      },
-      "defaultSort": {
-        "field": "modified_at",
-        "direction": "desc"
       }
     },
     "form": {

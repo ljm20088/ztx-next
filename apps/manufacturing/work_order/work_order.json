@@ -1,11 +1,15 @@
 {
   "doctype": "Work Order",
-  "version": 1,
-  "module": "manufacturing",
   "table": "mfg.work_order",
   "label": "生产工单",
   "fields": [
-    { "name": "work_order_no", "label": "工单编号", "type": "Text", "required": true, "unique": true },
+    {
+      "name": "work_order_no",
+      "label": "工单编号",
+      "type": "Text",
+      "required": true,
+      "unique": true
+    },
     {
       "name": "subject",
       "label": "工单主题",
@@ -37,14 +41,7 @@
     }
   ],
   "views": {
-    "list": {
-      "fields": [
-        "work_order_no",
-        "subject",
-        "status",
-        "planned_start_date"
-      ]
-    },
+    "list": {},
     "form": {
       "sections": [
         {
