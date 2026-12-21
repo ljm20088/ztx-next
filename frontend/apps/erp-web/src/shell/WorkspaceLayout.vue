@@ -258,7 +258,7 @@ onBeforeUnmount(()=>{
               @click="activateTab(tab.path)"
             >
               <span class="min-w-0 truncate">{{ tab.title }}</span>
-              <span v-if="tab.dirty" class="inline-block size-1.5 shrink-0 rounded-full bg-ztx-warning" aria-label="未保存修改" />
+              
             </button>
           </ZTooltip>
           <button
