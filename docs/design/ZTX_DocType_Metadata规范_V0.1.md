@@ -245,6 +245,38 @@ id 是唯一的内部记录身份。所有 Link、父子关系和 Document 查�
 
 规则表只保存配置，流水表只保存计数状态。无需为每个 DocType 编写独立编号生成代码。
 
+### 10.5 Supplier / Item 当前编号策略与物料其他识别号
+
+当前业务默认策略：
+
+- Supplier 主记录使用 `supplier_code` 作为供应商自身编号，编号模式配置为 MANUAL，由用户录入。
+- Item 主记录使用 `item_code` 作为企业内部物料编号，编号模式配置为 MANUAL，由用户录入。
+- Supplier / Item 的 MANUAL 表示当前编号由用户维护，不代表编号必须永久不可修改；保存后的编辑仍由编号规则的允许编辑策略与角色 / 字段权限共同决定。
+- 当前阶段不为 Supplier 或 Item 自动生成编号，不因保留 AUTO 能力而提前增加自动编码规则。
+
+物料可能同时存在多种编号或外部识别号，必须区分“企业内部物料编号”与“外部主体使用的物料标识”：
+
+| 识别号 | 归属 / 适用范围 | 用途 |
+|---|---|---|
+| `item_code` | 企业内部，一条 Item 一个主编号 | 内部采购、库存、销售、报表和业务关联展示 |
+| `supplier_item_no` | Supplier + Item 关系 | 供应商目录中的物料号 / 订货号 |
+| `manufacturer_part_no` | Manufacturer + Item 关系 | 制造商使用的零件号 / 型号 |
+| `customer_item_no` | Customer + Item 关系 | 客户自己的物料号或参考号 |
+| `barcode` | Item，可有多个 | 扫码识别；可按条码类型及包装单位区分 |
+
+规则：
+
+1. 一个 Item 只保留一个企业内部主编号 `item_code`；不同供应商、制造商或客户的外部编号不能覆盖或替代它。
+2. 一个 Item 可以有多条供应商物料号映射；每条映射必须关联明确的 supplier id，并保存供应商原始编号。
+3. 一个 Item 可以有多条制造商料号映射；每条映射必须关联明确的 manufacturer id，并保存制造商原始料号，可标记默认制造商。
+4. 客户物料参考号必须关联明确的 customer 或 customer group；在 Customer 模块尚未实施前，不提前创建无目标的字段或假数据。
+5. 一个 Item 可以有多个条码；条码可进一步关联条码类型和 UOM。条码不替代 `item_code`。
+6. 外部编号 / 条码是带上下文的业务识别关系，不属于 Item 主编号生成规则；它们不使用 `document_number_rule`，也不参与 Document id 关联。
+7. 不建立一个含义模糊的通用 `alternate_code` 字段来容纳所有外部编号。不同来源的识别号应使用明确字段和对应关系。
+8. 第一阶段 Supplier 与 Item 主编号均保持 MANUAL。供应商物料号、制造商料号、客户物料参考号和多条码可以按采购、制造、销售、扫码等实际业务逐步增加；未有真实消费者前不提前实现全部子功能。
+
+这些设计参考 ERPNext 的 Item Supplier、Item Manufacturer、Customer Items 和 Item Barcode 思路：内部 Item Code 保持稳定，外部编号按供应商、制造商或客户关系维护，而不是把多种编号混为一个主编号。参考：[Supplier's Item Code](https://docs.frappe.io/erpnext/maintaining-suppliers-part-no-in-item)、[Item](https://docs.frappe.io/erpnext/item)、[Manufacturer](https://docs.frappe.io/erpnext/manufacturer)。
+
 ### 10.5 迁移要求
 
 - 不修改已经存在的 Flyway V1–V9 历史迁移；本次字段语义调整通过 V10 或更高版本的新迁移完成。
