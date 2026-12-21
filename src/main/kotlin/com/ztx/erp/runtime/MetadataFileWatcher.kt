@@ -15,8 +15,8 @@ import java.util.concurrent.TimeUnit
 class MetadataFileWatcher(
     directory: Path,
     private val snapshots: MetadataRuntimeSnapshots,
-    private val buildSnapshot: (MetadataRegistry, MetadataRuntimeSnapshot) -> MetadataRuntimeSnapshot,
     private val pollIntervalMillis: Long = 750,
+    private val buildSnapshot: (MetadataRegistry, MetadataRuntimeSnapshot) -> MetadataRuntimeSnapshot,
 ) : AutoCloseable {
     private val root = directory.toAbsolutePath().normalize()
     private val scheduler: ScheduledExecutorService =
