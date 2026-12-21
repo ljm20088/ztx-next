@@ -376,26 +376,27 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     max: element.scrollWidth - element.clientWidth,
   }))
   expect(initialHorizontalScroll.max).toBeGreaterThan(0)
-  // 连续发送真实水平滚轮输入；每次滚动后重新读取可滚动距离，避免滚动条 / 视口布局变化造成旧最大值失效。
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const before = await gridRegion.evaluate(element => ({
+  // 发送多次真实水平滚轮输入；个别输入可能被浏览器合并或忽略，不以单次滚动是否推进作为失败条件。
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const currentScroll = await gridRegion.evaluate(element => ({
       left: element.scrollLeft,
       max: element.scrollWidth - element.clientWidth,
     }))
-    if (before.left >= before.max - 1) break
-    await page.mouse.wheel(Math.max(120, before.max - before.left + 80), 0)
-    await expect.poll(() => gridRegion.evaluate((element, previousLeft) => {
-      const max = element.scrollWidth - element.clientWidth
-      return element.scrollLeft > previousLeft || element.scrollLeft >= max - 1
-    }, before.left), { interval: 50, timeout: 2_000 }).toBe(true)
+    if (currentScroll.left >= currentScroll.max - 1) break
+    await gridRegion.hover()
+    await page.mouse.wheel(1200, 0)
+    await page.waitForTimeout(100)
   }
+  // 最终仍必须真实抵达滚动容器右边界；不以 scrollLeft > 0 代替最右端验收。
   await expect.poll(() => gridRegion.evaluate(element =>
-    element.scrollLeft >= element.scrollWidth - element.clientWidth - 1
-  )).toBe(true)
+    element.scrollLeft + element.clientWidth >= element.scrollWidth - 1
+  ), { interval: 50, timeout: 5_000 }).toBe(true)
   const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
   expect(selectionCellBounds).not.toBeNull()
   expect(Math.abs(selectionCellBounds!.x - gridBounds!.x - 1)).toBeLessThan(3)
   await expect.poll(() => page.getByText('已到最右侧，可向左滚动查看').count()).toBe(1)
+  // Then 最右侧业务字段必须实际进入视口，而不是仅有非零滚动偏移。
+  await expect(page.locator('th[data-column-id="total_amount"]').first()).toBeInViewport()
 
   await page.setViewportSize(desktopViewport)
 
