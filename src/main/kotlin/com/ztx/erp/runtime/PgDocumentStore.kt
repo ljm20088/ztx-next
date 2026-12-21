@@ -10,6 +10,7 @@ import io.vertx.sqlclient.Tuple
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 
 class PgDocumentStore(
@@ -35,12 +36,11 @@ class PgDocumentStore(
     ): Future<JsonObject> {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now()
-        val fields = definition.fields.filter { it.type != "Table" && it.name != "code" && data.containsKey(it.name) }
+        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
         val columns =
             listOf(
                 "id",
                 "tenant_id",
-                "code",
                 "version",
                 "created_by",
                 "created_at",
@@ -52,7 +52,6 @@ class PgDocumentStore(
                 .tuple()
                 .addValue(id)
                 .addValue(context.tenantId)
-                .addValue(data.getValue("code")?.toString())
                 .addValue(1L)
                 .addValue(context.userId)
                 .addValue(now)
@@ -186,13 +185,11 @@ class PgDocumentStore(
                 "WHERE link_target.id = t.${quoteIdentifier(columnName(field))} AND link_target.tenant_id = t.tenant_id)"
         }
         fun textExpression(fieldName: String): String {
-            if (fieldName == "code") return "t.${quoteIdentifier("code")}"
             val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}::text"
         }
         fun sortExpression(fieldName: String): String {
             if (fieldName == "modified_at" || fieldName == "created_at") return "t.${quoteIdentifier(fieldName)}"
-            if (fieldName == "code") return "t.${quoteIdentifier("code")}"
             val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}"
         }
@@ -200,7 +197,7 @@ class PgDocumentStore(
         val conditions = mutableListOf("t.tenant_id = $1")
         if (!query.search.isNullOrBlank()) {
             val fields = query.searchFields.ifEmpty { definition.searchFields.ifEmpty { definition.listFields } }
-                .filter { it == "code" || definition.field(it) != null }
+                .filter { definition.field(it) != null }
             if (fields.isNotEmpty()) {
                 val parameter = bind("%" + query.search.trim() + "%")
                 conditions += fields.joinToString(" OR ", prefix = "(", postfix = ")") { field ->
@@ -220,8 +217,8 @@ class PgDocumentStore(
                 "condition" -> {
                     val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
                     val field = definition.field(fieldName)
-                    val expression = if (fieldName == "code") "t.${quoteIdentifier("code")}"
-                        else "t.${quoteIdentifier(columnName(field!!))}"
+                        ?: throw IllegalArgumentException("未知筛选字段：$fieldName")
+                    val expression = "t.${quoteIdentifier(columnName(field))}"
                     val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
                     return when (operator) {
                         "is_set" -> "$expression IS NOT NULL"
@@ -367,15 +364,15 @@ class PgDocumentStore(
                     val line = value as JsonObject
                     val requestedId = line.getString("id")?.let(UUID::fromString)
                     val id = requestedId?.takeIf { it in ids } ?: UUID.randomUUID()
-                    val fields = child.fields.filter { it.type != "Table" && it.name != "code" && line.containsKey(it.name) }
-                    val columns = listOf("id", "tenant_id", parentColumn, "code") + fields.map(::columnName)
+                    val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
+                    val columns = listOf("id", "tenant_id", parentColumn, "line_no") + fields.map(::columnName)
                     val values =
                         Tuple
                             .tuple()
                             .addValue(id)
                             .addValue(context.tenantId)
                             .addValue(parentId)
-                            .addValue(((index + 1) * 10).toString().padStart(6, '0'))
+                            .addValue(index + 1)
                     fields.forEach { field ->
                         values.addValue(databaseValue(field, line.getValue(field.name)))
                     }
@@ -409,7 +406,7 @@ class PgDocumentStore(
             val parentColumn = definition.name + "_id"
             val sql =
                 "SELECT * FROM ${tableName(child.table)} " +
-                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY code ASC"
+                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no ASC"
             result =
                 result.compose { current ->
                     pool.preparedQuery(sql).execute(Tuple.of(parentId, context.tenantId)).compose { rows ->
@@ -468,7 +465,6 @@ class PgDocumentStore(
         val document =
             JsonObject()
                 .put("id", row.getUUID("id").toString())
-                .put("code", row.getString("code"))
                 .put("version", row.getLong("version"))
                 .put("created_at", row.getOffsetDateTime("created_at")?.toString())
                 .put("modified_at", row.getOffsetDateTime("modified_at")?.toString())
@@ -485,7 +481,7 @@ class PgDocumentStore(
         val document =
             JsonObject()
                 .put("id", row.getUUID("id").toString())
-                .put("code", row.getString("code"))
+                .put("line_no", row.getInteger("line_no"))
         child.fields.filter { it.type != "Table" }.forEach { field ->
             document.put(field.name, jsonValue(row.getValue(columnName(field))))
         }
@@ -523,4 +519,94 @@ class PgDocumentStore(
     }
 
     private fun placeholder(position: Int): String = "\u0024" + position
+
+    override fun getNumberRule(
+        doctype: String,
+        context: RequestContext,
+    ): Future<DocumentNumberRule?> {
+        val sql = """
+            SELECT doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
+            FROM platform.document_number_rule
+            WHERE tenant_id = $1 AND doctype = $2
+        """.trimIndent()
+        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, doctype)).map { rows ->
+            rows.firstOrNull()?.let { row ->
+                DocumentNumberRule(
+                    doctype = row.getString("doctype"),
+                    numberField = row.getString("number_field"),
+                    mode = row.getString("mode"),
+                    pattern = row.getString("pattern"),
+                    resetPeriod = row.getString("reset_period"),
+                    allowEditAfterCreate = row.getBoolean("allow_edit_after_create"),
+                )
+            }
+        }
+    }
+
+    override fun saveNumberRule(
+        rule: DocumentNumberRule,
+        context: RequestContext,
+    ): Future<DocumentNumberRule> {
+        val sql = """
+            INSERT INTO platform.document_number_rule
+                (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (tenant_id, doctype) DO UPDATE SET
+                number_field = EXCLUDED.number_field,
+                mode = EXCLUDED.mode,
+                pattern = EXCLUDED.pattern,
+                reset_period = EXCLUDED.reset_period,
+                allow_edit_after_create = EXCLUDED.allow_edit_after_create,
+                modified_at = now()
+            RETURNING doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
+        """.trimIndent()
+        return pool.preparedQuery(sql).execute(
+            Tuple.of(
+                context.tenantId,
+                rule.doctype,
+                rule.numberField,
+                rule.mode,
+                rule.pattern,
+                rule.resetPeriod,
+                rule.allowEditAfterCreate,
+            ),
+        ).map { rows ->
+            val row = rows.first()
+            DocumentNumberRule(
+                doctype = row.getString("doctype"),
+                numberField = row.getString("number_field"),
+                mode = row.getString("mode"),
+                pattern = row.getString("pattern"),
+                resetPeriod = row.getString("reset_period"),
+                allowEditAfterCreate = row.getBoolean("allow_edit_after_create"),
+            )
+        }
+    }
+
+    override fun nextNumber(
+        rule: DocumentNumberRule,
+        context: RequestContext,
+    ): Future<String> {
+        require(rule.mode == "AUTO" && !rule.pattern.isNullOrBlank()) { "编号规则未配置自动编号格式" }
+        // 当前原型的租户上下文尚未提供时区；先使用 UTC，自租户时区配置接入后替换此默认值。
+        val now = LocalDate.now(ZoneOffset.UTC)
+        val periodKey = if (rule.resetPeriod == "YEARLY") now.year.toString() else "never"
+        val sql = """
+            INSERT INTO platform.document_number_counter (tenant_id, doctype, period_key, current_value)
+            VALUES ($1, $2, $3, 1)
+            ON CONFLICT (tenant_id, doctype, period_key)
+            DO UPDATE SET current_value = platform.document_number_counter.current_value + 1
+            RETURNING current_value
+        """.trimIndent()
+        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, rule.doctype, periodKey)).map { rows ->
+            val sequence = rows.first().getLong("current_value")
+            val sequenceToken = Regex("""\{SEQ:(\d{1,2})\}""").find(rule.pattern!!)
+                ?: throw IllegalStateException("编号格式缺少 SEQ 模板")
+            val width = sequenceToken.groupValues[1].toInt()
+            rule.pattern
+                .replace("{YY}", (now.year % 100).toString().padStart(2, '0'))
+                .replace(sequenceToken.value, sequence.toString().padStart(width, '0'))
+        }
+    }
+
 }
