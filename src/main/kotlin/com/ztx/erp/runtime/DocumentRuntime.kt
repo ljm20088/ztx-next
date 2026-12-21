@@ -27,6 +27,13 @@ interface DocumentStore {
     fun nextNumber(rule: DocumentNumberRule, context: RequestContext): Future<String> =
         Future.failedFuture("自动编号未实现")
 
+    fun isNumberAvailable(
+        rule: DocumentNumberRule,
+        value: String,
+        excludeId: UUID?,
+        context: RequestContext,
+    ): Future<Boolean> = Future.succeededFuture(true)
+
     fun exists(
         doctype: String,
         definition: DocumentDefinition,
@@ -131,7 +138,27 @@ class DocumentRuntime(
                 } else {
                     Future.succeededFuture()
                 }
-                generated.compose { store.create(definition.doctype, definition, data, context) }
+                generated.compose {
+                    val configuredRule = rule
+                    if (configuredRule == null) {
+                        store.create(definition.doctype, definition, data, context)
+                    } else {
+                        val numberValue = data.getValue(configuredRule.numberField)?.toString().orEmpty()
+                        store.isNumberAvailable(configuredRule, numberValue, null, context).compose { available ->
+                            if (!available) {
+                                Future.failedFuture(
+                                    DocumentValidationException(
+                                        "编号已存在，请输入其他编号",
+                                        configuredRule.numberField,
+                                        "DUPLICATE_NUMBER",
+                                    ),
+                                )
+                            } else {
+                                store.create(definition.doctype, definition, data, context)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -203,13 +230,32 @@ class DocumentRuntime(
                         }
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
                         validateReferences(definition, data, context).compose {
-                            store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
-                                if (updated == null) {
+                            val numberChanged = numberField != null &&
+                                data.getValue(numberField) != current.getValue(numberField)
+                            val availability = if (numberChanged && rule != null) {
+                                store.isNumberAvailable(rule, data.getValue(numberField).toString(), documentId, context)
+                            } else {
+                                Future.succeededFuture(true)
+                            }
+                            availability.compose { available ->
+                                if (!available) {
                                     Future.failedFuture(
-                                        DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
+                                        DocumentValidationException(
+                                            "编号已存在，请输入其他编号",
+                                            numberField ?: "number",
+                                            "DUPLICATE_NUMBER",
+                                        ),
                                     )
                                 } else {
-                                    Future.succeededFuture(updated)
+                                    store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
+                                        if (updated == null) {
+                                            Future.failedFuture(
+                                                DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
+                                            )
+                                        } else {
+                                            Future.succeededFuture(updated)
+                                        }
+                                    }
                                 }
                             }
                         }
