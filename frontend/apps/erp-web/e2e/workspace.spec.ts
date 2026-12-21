@@ -254,8 +254,10 @@ test('一级点击、二级悬停后指针可移入三级浮层', async ({ page 
   const category = page.getByRole('button', { name: '低代码开发', exact: true })
   await category.hover()
 
-  // Then 三级功能菜单出现
+  // Then 三级功能菜单出现；鼠标停留在二级菜单上超过关闭延时，也不应被误判为离开导航。
   const feature = page.getByRole('menuitem', { name: /DocType 管理/ })
+  await expect(feature).toBeVisible()
+  await page.waitForTimeout(300)
   await expect(feature).toBeVisible()
 
   // When 鼠标从二级菜单移动到右侧三级浮层
