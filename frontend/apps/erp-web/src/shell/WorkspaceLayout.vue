@@ -17,12 +17,22 @@ const navCollapsed=ref(navPreference===null?navViewportQuery.matches:navPreferen
 const collapsedMenuOpen=ref(false)
 const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
+const tabsViewport=ref<HTMLElement|null>(null),tabOverflowOpen=ref(false)
+const showTabOverflow=computed(()=>workspace.tabs.length>3)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
 let openedByHover=false
 const activeMenuModules=computed(()=>isPlatformWorkspace.value?platformMenuModules:menuModules)
 const activeModule=computed(()=>activeMenuModules.value.find(item=>item.id===activeModuleId.value)??activeMenuModules.value[0]!)
 const activeCategory=computed(()=>activeModule.value.categories.find(item=>item.id===openCategoryId.value))
+watch(()=>workspace.activePath,async()=>{
+ await nextTick()
+ tabsViewport.value?.querySelector<HTMLElement>('.workspace-tab[aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'})
+})
+watch(()=>workspace.tabs.length,async()=>{
+ await nextTick()
+ tabsViewport.value?.querySelector<HTMLElement>('.workspace-tab[aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+})
 // 路由壳层只提供加载期间的通用占位标题；最终业务名称由 DocType Metadata 同步到工作区标签。
 function businessDocLabel(value:unknown){return String(value??'').replaceAll('_',' ')}
 watch(()=>route.fullPath,()=>{
@@ -220,6 +230,40 @@ async function closeTab(path:string,event:Event){
  if(tab?.dirty)workspace.markTabDiscarded(path)
  workspace.closeTab(path)
 }
+async function closeTabGroup(paths:string[]){
+ const targets=[...new Set(paths)].filter(path=>workspace.tabs.some(tab=>tab.path===path&&tab.closable))
+ if(!targets.length)return
+ const dirty=workspace.tabs.filter(tab=>targets.includes(tab.path)&&tab.dirty)
+ if(dirty.length){
+  const confirmed=await confirmAction({
+   title:'放弃未保存的修改？',
+   description:dirty.length===1?'关闭后，该标签页尚未保存的修改将被丢弃。':`将关闭 ${targets.length} 个标签，其中 ${dirty.length} 个标签有未保存修改。关闭后，这些修改将被丢弃。`,
+   confirmLabel:'放弃修改并关闭',
+   cancelLabel:'继续编辑',
+   tone:'danger',
+  })
+  if(!confirmed)return
+ }
+ const currentTabs=[...workspace.tabs]
+ const activeIndex=currentTabs.findIndex(tab=>tab.path===workspace.activePath)
+ const remaining=currentTabs.filter(tab=>!targets.includes(tab.path))
+ if(targets.includes(workspace.activePath)){
+  const fallback=currentTabs.slice(0,activeIndex).reverse().find(tab=>!targets.includes(tab.path))??remaining[0]
+  if(fallback){
+   const failure=await router.push(fallback.path)
+   if(failure)return
+  }
+ }
+ for(const tab of dirty)workspace.markTabDiscarded(tab.path)
+ for(const path of targets)workspace.closeTab(path)
+ tabOverflowOpen.value=false
+}
+function closeOtherTabs(){void closeTabGroup(workspace.tabs.filter(tab=>tab.path!==workspace.activePath).map(tab=>tab.path))}
+function closeTabsToRight(){
+ const index=workspace.tabs.findIndex(tab=>tab.path===workspace.activePath)
+ void closeTabGroup(workspace.tabs.slice(index+1).map(tab=>tab.path))
+}
+function closeAllTabs(){void closeTabGroup(workspace.tabs.map(tab=>tab.path))}
 function toggleFullscreen(){if(!document.fullscreenElement)void document.documentElement.requestFullscreen?.();else void document.exitFullscreen?.()}
 function onGlobalKeydown(event:KeyboardEvent){if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}}
 onMounted(()=>{
@@ -244,7 +288,7 @@ onBeforeUnmount(()=>{
           <strong class="text-ztx-nav font-bold tracking-ztx-brand">ZTX ERP</strong>
         </div>
       </div>
-      <nav class="workspace-tabs flex h-ztx-topbar min-h-ztx-topbar min-w-0 flex-1 items-stretch overflow-x-auto" aria-label="工作区标签">
+      <nav ref="tabsViewport" class="workspace-tabs flex h-ztx-topbar min-h-ztx-topbar min-w-0 flex-1 items-stretch overflow-x-auto" aria-label="工作区标签">
         <div
           v-for="tab in workspace.tabs"
           :key="tab.path"
@@ -272,6 +316,39 @@ onBeforeUnmount(()=>{
           </button>
         </div>
       </nav>
+      <div v-if="showTabOverflow" class="tab-overflow-root relative flex h-ztx-topbar shrink-0 items-center">
+        <button
+          type="button"
+          class="tab-overflow-trigger inline-flex h-8 items-center gap-1 rounded-ztx-sm px-2 text-ztx-caption text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text"
+          aria-haspopup="menu"
+          :aria-expanded="tabOverflowOpen"
+          @click="tabOverflowOpen=!tabOverflowOpen"
+        >
+          全部标签 <span class="tab-count tabular-nums">{{ workspace.tabs.length }}</span>
+          <ZChevronRight :size="13" class="rotate-90" />
+        </button>
+        <div v-if="tabOverflowOpen" class="tab-overflow-panel absolute right-0 top-[calc(100%+4px)] z-[var(--ztx-layer-popover)] w-72 max-w-[min(18rem,calc(100vw-16px))] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="全部工作区标签" data-ztx-overlay>
+          <div class="flex items-center justify-between gap-2 border-b border-ztx-border px-3 py-2">
+            <strong class="text-ztx-body text-ztx-text">已打开的页面</strong>
+            <span class="text-ztx-caption text-ztx-muted">{{ workspace.tabs.length }} 个</span>
+          </div>
+          <div class="max-h-[min(50dvh,22rem)] overflow-y-auto overscroll-contain py-1">
+            <div v-for="tab in workspace.tabs" :key="tab.path" class="flex min-h-9 items-center gap-1 px-1.5" role="none">
+              <button type="button" role="menuitem" class="min-w-0 flex-1 truncate rounded px-2 py-2 text-left text-ztx-body hover:bg-ztx-surface-soft" :class="{'bg-ztx-surface-warm font-medium text-ztx-primary-strong':workspace.activePath===tab.path}" :aria-current="workspace.activePath===tab.path?'page':undefined" @click="activateTab(tab.path);tabOverflowOpen=false">
+                {{ tab.title }}
+              </button>
+              <button v-if="tab.closable" type="button" class="grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-border hover:text-ztx-text" :aria-label="'关闭 '+tab.title" @click="closeTab(tab.path,$event)">
+                <ZX :size="12" />
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-0.5 border-t border-ztx-border p-1.5">
+            <button type="button" class="rounded px-2.5 py-2 text-left text-ztx-caption text-ztx-text hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40" :disabled="!workspace.tabs.some(tab=>tab.closable&&tab.path!==workspace.activePath)" @click="closeOtherTabs">关闭其他标签</button>
+            <button type="button" class="rounded px-2.5 py-2 text-left text-ztx-caption text-ztx-text hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40" :disabled="!workspace.tabs.slice(workspace.tabs.findIndex(tab=>tab.path===workspace.activePath)+1).some(tab=>tab.closable)" @click="closeTabsToRight">关闭右侧标签</button>
+            <button type="button" class="rounded px-2.5 py-2 text-left text-ztx-caption text-ztx-danger hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40" :disabled="!workspace.tabs.some(tab=>tab.closable)" @click="closeAllTabs">关闭全部标签</button>
+          </div>
+        </div>
+      </div>
       <div class="header-actions flex shrink-0 items-center gap-1">
         <ZIconButton label="全屏" @click="toggleFullscreen">
           <ZMaximize2 />
@@ -442,6 +519,10 @@ onBeforeUnmount(()=>{
 
 
 <style>
+/* 标签栏保持单行；隐藏滚动条但保留触控手势与横向滚动能力。 */
+.workspace-tabs { scrollbar-width: none; overscroll-behavior-x: contain; }
+.workspace-tabs::-webkit-scrollbar { display: none; }
+.tab-overflow-panel { max-height: calc(100dvh - var(--ztx-topbar-height) - 12px); }
 /* Pad 触控菜单项不依赖 Hover，二级与三级入口统一提供至少 40px 命中高度。 */
 @media (pointer: coarse) {
   .category-entry,
