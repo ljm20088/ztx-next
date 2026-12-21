@@ -409,7 +409,7 @@ class DocumentRuntime(
             chain = chain.compose {
                 store.getNumberRule(definition.doctype, context).map { rule ->
                     val numberFields = definition.fields
-                        .filter { it.type == "Text" && it.unique && it.required && (it.name.endsWith("_code") || it.name.endsWith("_no")) }
+                        .filter { it.type == "Text" && it.unique && it.required }
                         .map { JsonObject().put("name", it.name).put("label", it.label) }
                     result.add(
                         JsonObject()
@@ -434,7 +434,7 @@ class DocumentRuntime(
         val numberField = input.getString("numberField")?.trim().orEmpty()
         val field = definition.field(numberField)
             ?: throw DocumentValidationException("编号字段未在 Metadata 中声明", "numberField", "INVALID_NUMBER_FIELD")
-        if (field.type != "Text" || !field.required || !field.unique || !(numberField.endsWith("_code") || numberField.endsWith("_no"))) {
+        if (field.type != "Text" || !field.required || !field.unique) {
             throw DocumentValidationException("编号字段必须是必填且唯一的 Text 字段", "numberField", "INVALID_NUMBER_FIELD")
         }
         val mode = input.getString("mode")?.uppercase() ?: "MANUAL"
