@@ -82,6 +82,10 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
       ],
       "sort": [
         "purchase_order_no"
+      ],
+      "pinnedColumns": [
+        "purchase_order_no",
+        "supplier"
       ]
     }
   }
@@ -130,7 +134,20 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
     element.scrollWidth > element.clientWidth + 1 && element.scrollHeight > element.clientHeight + 1,
   )).toBe(true)
 
-  // When：同时滚动到右侧和底部，检查冻结标题与行号 / 选择列是否仍然对齐。
+  // Given：纵向滚动条已经出现时，记录可用宽度；暂时移除多余行模拟滚动条消失，再恢复。
+  const clientWidthWithVerticalOverflow = await region.evaluate(element => {
+    const body = element.querySelector('tbody')!
+    const existingRows = [...body.querySelectorAll('tr')]
+    const removedRows = existingRows.slice(5)
+    removedRows.forEach(row => row.remove())
+    const withoutOverflow = element.clientWidth
+    removedRows.forEach(row => body.append(row))
+    return { withoutOverflow, withOverflow: element.clientWidth }
+  })
+  // Then：滚动条槽位稳定，纵向溢出出现 / 消失不会改变可用宽度。
+  expect(clientWidthWithVerticalOverflow.withOverflow).toBe(clientWidthWithVerticalOverflow.withoutOverflow)
+
+  // When：同时滚动到右侧和底部，检查冻结标题与行号 / 选择列及业务冻结列仍然对齐。
   await region.evaluate(element => {
     element.scrollLeft = element.scrollWidth
     element.scrollTop = element.scrollHeight
@@ -143,6 +160,10 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
     const lastRow = element.querySelector('tbody tr:last-child')!
     const numberCell = lastRow.querySelector('td:nth-child(1)')!
     const selectionCell = lastRow.querySelector('td:nth-child(2)')!
+    const orderHeader = element.querySelector('th[data-column-id="purchase_order_no"]')!
+    const orderCell = lastRow.querySelector('td[data-column-id="purchase_order_no"]')!
+    const supplierHeader = element.querySelector('th[data-column-id="supplier"]')!
+    const supplierCell = lastRow.querySelector('td[data-column-id="supplier"]')!
     const checkboxLabel = selectionCell.querySelector('label.ztx-checkbox')!
     const checkboxHeaderLabel = selectionHeader.querySelector('label.ztx-checkbox')!
     const rect = (node: Element) => {
@@ -162,6 +183,10 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
       selectionHeader: rect(selectionHeader),
       numberCell: rect(numberCell),
       selectionCell: rect(selectionCell),
+      orderHeader: rect(orderHeader),
+      orderCell: rect(orderCell),
+      supplierHeader: rect(supplierHeader),
+      supplierCell: rect(supplierCell),
       checkboxLabel: rect(checkboxLabel),
       checkboxHeaderLabel: rect(checkboxHeaderLabel),
       coarse: matchMedia('(pointer: coarse)').matches,
@@ -175,10 +200,16 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
   expect(geometry.numberCell.x).toBeCloseTo(geometry.numberHeader.x, 0)
   expect(geometry.selectionHeader.x).toBeCloseTo(geometry.numberHeader.x + expectedWidth, 0)
   expect(geometry.selectionCell.x).toBeCloseTo(geometry.selectionHeader.x, 0)
+  expect(geometry.orderHeader.x).toBeCloseTo(geometry.selectionHeader.x + expectedWidth, 0)
+  expect(geometry.orderCell.x).toBeCloseTo(geometry.orderHeader.x, 0)
+  expect(geometry.supplierCell.x).toBeCloseTo(geometry.supplierHeader.x, 0)
+  expect(geometry.supplierHeader.x).toBeCloseTo(geometry.orderHeader.x + geometry.orderHeader.width, 0)
   expect(geometry.numberHeader.width).toBeCloseTo(expectedWidth, 0)
   expect(geometry.numberCell.width).toBeCloseTo(expectedWidth, 0)
   expect(geometry.selectionHeader.width).toBeCloseTo(expectedWidth, 0)
   expect(geometry.selectionCell.width).toBeCloseTo(expectedWidth, 0)
+  expect(geometry.orderHeader.y).toBeCloseTo(geometry.numberHeader.y, 0)
+  expect(geometry.supplierHeader.y).toBeCloseTo(geometry.numberHeader.y, 0)
   expect(Math.abs(geometry.numberHeader.y - (geometry.viewport.y + geometry.clientTop))).toBeLessThan(3)
   expect(geometry.scrollbarGutter).toContain('stable')
 
