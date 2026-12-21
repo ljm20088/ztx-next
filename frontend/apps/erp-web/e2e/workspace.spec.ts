@@ -971,12 +971,26 @@ test('工作区标签过多时可横向切换并通过全部标签集中管理',
     return bounds.left >= viewport.left - 1 && bounds.right <= viewport.right + 1
   })).toBe(true)
   await expect(tabs.locator('.workspace-tab-item')).toHaveCount(4)
-  await expect(page.getByRole('button', { name: /全部标签 4/ })).toBeVisible()
+  const trigger = page.getByRole('button', { name: '已打开标签 4 个' })
+  await expect(trigger).toHaveText('V4')
 
-  // When 用户打开全部标签管理入口，Then 列表展示所有已打开页面且当前标签有明确状态。
-  await page.getByRole('button', { name: /全部标签 4/ }).click()
+  // Given 当前页面列表存在冻结表头，When 标签浮层打开，Then 工作区顶栏层级必须高于列表 sticky 表头，不能被表头遮挡。
+  await trigger.hover()
   const panel = page.getByRole('menu', { name: '全部工作区标签' })
   await expect(panel).toBeVisible()
+  const layerOrder = await page.evaluate(() => ({
+    workspaceHeader: Number(getComputedStyle(document.querySelector('.workspace-header')!).zIndex),
+    gridHeader: Number(getComputedStyle(document.querySelector('.ztx-grid-utility-column') ?? document.querySelector('thead th')!).zIndex),
+  }))
+  expect(layerOrder.workspaceHeader).toBeGreaterThan(layerOrder.gridHeader)
+
+  // When 鼠标从入口与浮层整体移开，Then 浮层自动收起；重新悬停可再次打开。
+  await page.mouse.move(20, 900)
+  await expect(panel).toBeHidden()
+  await trigger.hover()
+  await expect(panel).toBeVisible()
+
+  // When 用户打开标签列表，Then 展示全部已打开页面且当前标签有明确状态。
   const listedTabs = panel.locator('[role="menuitem"]')
   await expect(listedTabs).toHaveCount(4)
   // Given 前端独立 E2E 可能无法访问元数据 API，When 核对全部标签，Then 管理列表必须完整复现标签栏的标题与顺序。

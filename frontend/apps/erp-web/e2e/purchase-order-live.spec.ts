@@ -289,7 +289,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   const liveGridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(liveGridRegion).toBeVisible()
-  await expect(liveGridRegion.locator('thead')).toHaveCSS('position', 'sticky')
+  await expect(liveGridRegion.locator('thead th').first()).toHaveCSS('position', 'sticky')
 
   // Given 桌面或 Pad 触屏设备，When 检查列宽手柄的真实命中区域。
   const liveResizeHandle = page.locator('.column-resize-handle').first()

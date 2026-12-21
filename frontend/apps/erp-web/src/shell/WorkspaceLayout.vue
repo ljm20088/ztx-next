@@ -18,6 +18,7 @@ const collapsedMenuOpen=ref(false)
 const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
 const tabsViewport=ref<HTMLElement|null>(null),tabOverflowOpen=ref(false)
+let tabOverflowCloseTimer:ReturnType<typeof setTimeout>|undefined
 const showTabOverflow=computed(()=>workspace.tabs.length>3)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
@@ -258,14 +259,35 @@ async function closeTabGroup(paths:string[]){
  for(const path of targets)workspace.closeTab(path)
  tabOverflowOpen.value=false
 }
-function closeOtherTabs(){void closeTabGroup(workspace.tabs.filter(tab=>tab.path!==workspace.activePath).map(tab=>tab.path))}
-function closeTabsToRight(){
- const index=workspace.tabs.findIndex(tab=>tab.path===workspace.activePath)
- void closeTabGroup(workspace.tabs.slice(index+1).map(tab=>tab.path))
+function clearTabOverflowCloseTimer(){
+ if(tabOverflowCloseTimer)clearTimeout(tabOverflowCloseTimer)
+ tabOverflowCloseTimer=undefined
 }
+function openTabOverflow(){
+ clearTabOverflowCloseTimer()
+ tabOverflowOpen.value=true
+}
+function onTabOverflowPointerEnter(event:PointerEvent){
+ if(event.pointerType==='touch')return
+ openTabOverflow()
+}
+function onTabOverflowPointerLeave(event:PointerEvent){
+ if(event.pointerType==='touch')return
+ clearTabOverflowCloseTimer()
+ tabOverflowCloseTimer=setTimeout(()=>{tabOverflowOpen.value=false;tabOverflowCloseTimer=undefined},140)
+}
+function onTabOverflowClick(event:MouseEvent){
+ // Given 鼠标悬停已展开列表，When 用户点击入口，Then 不立即反向关闭；触屏与键盘仍可主动切换。
+ if(event.detail>0&&!isTouch.value){openTabOverflow();return}
+ tabOverflowOpen.value=!tabOverflowOpen.value
+}
+function closeOtherTabs(){void closeTabGroup(workspace.tabs.filter(tab=>tab.path!==workspace.activePath).map(tab=>tab.path))}
 function closeAllTabs(){void closeTabGroup(workspace.tabs.map(tab=>tab.path))}
 function toggleFullscreen(){if(!document.fullscreenElement)void document.documentElement.requestFullscreen?.();else void document.exitFullscreen?.()}
-function onGlobalKeydown(event:KeyboardEvent){if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}}
+function onGlobalKeydown(event:KeyboardEvent){
+ if(event.key==='Escape'&&tabOverflowOpen.value){tabOverflowOpen.value=false;clearTabOverflowCloseTimer();return}
+ if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}
+}
 onMounted(()=>{
  isTouch.value=window.matchMedia('(pointer: coarse)').matches
  window.addEventListener('keydown',onGlobalKeydown)
@@ -273,7 +295,7 @@ onMounted(()=>{
  window.addEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
 onBeforeUnmount(()=>{
- clearCloseTimer();clearAccountCloseTimer()
+ clearCloseTimer();clearAccountCloseTimer();clearTabOverflowCloseTimer()
  window.removeEventListener('keydown',onGlobalKeydown)
  window.removeEventListener('resize',onWindowResize)
  window.removeEventListener('scroll',refreshOpenFlyoutPosition,true)
@@ -281,7 +303,7 @@ onBeforeUnmount(()=>{
 </script>
 <template>
   <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text">
-    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
+    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-popover)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <ZBrandMark />
         <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-1 leading-none">
@@ -316,16 +338,21 @@ onBeforeUnmount(()=>{
           </button>
         </div>
       </nav>
-      <div v-if="showTabOverflow" class="tab-overflow-root relative flex h-ztx-topbar shrink-0 items-center">
+      <div
+        v-if="showTabOverflow"
+        class="tab-overflow-root relative flex h-ztx-topbar shrink-0 items-center"
+        @pointerenter="onTabOverflowPointerEnter"
+        @pointerleave="onTabOverflowPointerLeave"
+      >
         <button
           type="button"
-          class="tab-overflow-trigger inline-flex h-8 items-center gap-1 rounded-ztx-sm px-2 text-ztx-caption text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text"
+          class="tab-overflow-trigger inline-flex h-8 items-center rounded-ztx-sm px-2 text-ztx-caption font-medium tabular-nums text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text"
           aria-haspopup="menu"
+          :aria-label="`已打开标签 ${workspace.tabs.length} 个`"
           :aria-expanded="tabOverflowOpen"
-          @click="tabOverflowOpen=!tabOverflowOpen"
+          @click="onTabOverflowClick"
         >
-          全部标签 <span class="tab-count tabular-nums">{{ workspace.tabs.length }}</span>
-          <ZChevronRight :size="13" class="rotate-90" />
+          V{{ workspace.tabs.length }}
         </button>
         <div v-if="tabOverflowOpen" class="tab-overflow-panel absolute right-0 top-[calc(100%+4px)] z-[var(--ztx-layer-popover)] w-72 max-w-[min(18rem,calc(100vw-16px))] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="全部工作区标签" data-ztx-overlay>
           <div class="flex items-center justify-between gap-2 border-b border-ztx-border px-3 py-2">
@@ -344,7 +371,6 @@ onBeforeUnmount(()=>{
           </div>
           <div class="grid grid-cols-1 gap-0.5 border-t border-ztx-border p-1.5">
             <button type="button" class="rounded px-2.5 py-2 text-left text-ztx-caption text-ztx-text hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40" :disabled="!workspace.tabs.some(tab=>tab.closable&&tab.path!==workspace.activePath)" @click="closeOtherTabs">关闭其他标签</button>
-            <button type="button" class="rounded px-2.5 py-2 text-left text-ztx-caption text-ztx-text hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40" :disabled="!workspace.tabs.slice(workspace.tabs.findIndex(tab=>tab.path===workspace.activePath)+1).some(tab=>tab.closable)" @click="closeTabsToRight">关闭右侧标签</button>
             <button type="button" class="rounded px-2.5 py-2 text-left text-ztx-caption text-ztx-danger hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40" :disabled="!workspace.tabs.some(tab=>tab.closable)" @click="closeAllTabs">关闭全部标签</button>
           </div>
         </div>
