@@ -380,7 +380,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(gridDimensions.scrollWidth).toBeGreaterThan(gridDimensions.clientWidth)
   await gridRegion.evaluate(element => { element.scrollLeft = element.scrollWidth })
   await expect.poll(() => gridRegion.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
-  await expect(gridRegion.locator('thead')).toHaveCSS('position', 'sticky')
+  await expect(gridRegion.locator('thead th').first()).toHaveCSS('position', 'sticky')
   await expect(page.locator('td[data-column-id="total_amount"]').first()).toBeInViewport()
 
   // Given 采购订单列表包含可调整列宽的表格，When 检查当前指针类型，Then 触屏设备的手柄命中区域应达到 40px，桌面保持紧凑。

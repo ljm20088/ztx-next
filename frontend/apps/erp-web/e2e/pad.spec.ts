@@ -68,13 +68,13 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
   await expect(supplier).toHaveValue('SUP-001')
   await supplier.fill('SUP-EDITED')
 
-  // When 用户切换到工作台，Then 不将切换误判为放弃修改，表单标签仍显示未保存标记。
+  // When 用户切换到工作台，Then 不将切换误判为放弃修改，标签不显示未保存标记。
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
   const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: 'Pad 验收单据' })
   const closeDocumentTab = tabs.getByLabel(/关闭 Pad 验收单据/)
   await tabs.getByRole('button', { name: /工作台/ }).click()
   await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0)
-  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
+  await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
 
   // When 用户关闭有未保存修改的单据标签，Then 才显示保护 Dialog。
   await closeDocumentTab.click()
@@ -105,7 +105,7 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
   await expect(dialog).toBeHidden()
   await documentTab.click()
   await expect(supplier).toHaveValue('SUP-EDITED')
-  await expect(tabs.getByLabel('未保存修改')).toBeVisible()
+  await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
 })
 
 
