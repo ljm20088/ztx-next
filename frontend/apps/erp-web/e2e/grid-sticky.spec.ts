@@ -226,3 +226,97 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
     fullPage: false,
   })
 })
+
+
+test('采购订单列表与供应商档案列表的行号列和复选框列使用相同固定宽度', async ({ page }) => {
+  // Given：同一租户内加载真实的两个 DocType Metadata，业务列数量分别不同。
+  await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'grid-compare-user', username: 'grid.compare', tenantId: 'tenant-1', tenantCode: 'demo', role: 'TENANT_ADMIN' }),
+  }))
+
+  const purchaseMetadata = {"doctype":"Purchase Order","table":"pur.purchase_order","label":"采购订单","fields":[{"name":"purchase_order_no","label":"采购订单编号","type":"Text","required":true,"unique":true},{"name":"supplier","label":"供应商","type":"Link","target":"Supplier"},{"name":"order_date","label":"采购日期","type":"Date"},{"name":"delivery_date","label":"要求交货日期","type":"Date"},{"name":"status","label":"状态","type":"Select","options":["Draft","Submitted"]},{"name":"total_amount","label":"订单总金额","type":"Money"}],"views":{"list":{"pinnedColumns":["purchase_order_no","supplier"],"fields":["purchase_order_no","supplier","order_date","delivery_date","status","total_amount"]}}}
+
+  const supplierMetadata = {"doctype":"Supplier","table":"md.supplier","label":"供应商","displayField":"supplier_name","fields":[{"name":"supplier_code","label":"供应商编码","type":"Text","required":true,"unique":true},{"name":"supplier_name","label":"供应商名称","type":"Text","required":true},{"name":"status","label":"状态","type":"Select","options":["Active","Disabled"]}],"views":{"list":{}}}
+
+  const purchaseRows = Array.from({ length: 8 }, (_, index) => ({
+    id: `po-${index + 1}`,
+    purchase_order_no: `PO-2026-${String(index + 1).padStart(4, '0')}`,
+    supplier: 'supplier-1',
+    supplier_display: '示例供应商有限公司',
+    order_date: '2026-12-01',
+    delivery_date: '2026-12-10',
+    status: 'Draft',
+    total_amount: 1000 + index,
+  }))
+  const supplierRows = Array.from({ length: 8 }, (_, index) => ({
+    id: `supplier-${index + 1}`,
+    supplier_code: `SUP-${String(index + 1).padStart(4, '0')}`,
+    supplier_name: `供应商档案${index + 1}`,
+    status: 'Active',
+  }))
+
+  await page.route('**/api/v1/metadata/*', route => {
+    const doctype = new URL(route.request().url()).pathname.split('/').at(-1)
+    const metadata = doctype === 'supplier' ? supplierMetadata : purchaseMetadata
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ valid: true, metadata, version: 1 }),
+    })
+  })
+  await page.route('**/api/v1/documents/*', route => {
+    const doctype = new URL(route.request().url()).pathname.split('/').at(-1)
+    const items = doctype === 'supplier' ? supplierRows : purchaseRows
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items, total: items.length, page: 1, pageSize: 100 }),
+    })
+  })
+
+  async function readUtilityWidths(path: string) {
+    await page.goto(path)
+    const region = page.getByTestId('data-grid-scroll-region')
+    await expect(region).toBeVisible()
+    await expect(region.locator('tbody tr')).toHaveCount(8)
+    return region.evaluate(element => {
+      const rect = (node: Element) => node.getBoundingClientRect().width
+      const numberHeader = element.querySelector('thead th[aria-label="行号"]')!
+      const selectionHeader = element.querySelector('thead th:nth-child(2)')!
+      const numberCell = element.querySelector('tbody tr:first-child td:nth-child(1)')!
+      const selectionCell = element.querySelector('tbody tr:first-child td:nth-child(2)')!
+      const utilityCols = [...element.querySelectorAll('colgroup col.ztx-grid-utility-column')]
+      const widths = utilityCols.map(rect)
+      const coarse = matchMedia('(pointer: coarse)').matches
+      return {
+        expected: coarse ? 40 : 32,
+        numberHeader: rect(numberHeader),
+        selectionHeader: rect(selectionHeader),
+        numberCell: rect(numberCell),
+        selectionCell: rect(selectionCell),
+        utilityCols: widths,
+        fillerCount: element.querySelectorAll('colgroup col.ztx-grid-fill-column').length,
+        tableWidth: rect(element.querySelector('table')!),
+        scrollportWidth: element.clientWidth,
+      }
+    })
+  }
+
+  // When：相同浏览器视口依次打开采购订单和供应商档案列表，读取布局完成后的真实像素宽度。
+  const purchase = await readUtilityWidths('/developer/lists/purchase_order')
+  const supplier = await readUtilityWidths('/developer/lists/supplier')
+
+  // Then：两页中表头、数据单元格和 colgroup 的行号 / 复选框列都严格为同一固定宽度。
+  for (const layout of [purchase, supplier]) {
+    for (const width of [layout.numberHeader, layout.selectionHeader, layout.numberCell, layout.selectionCell, ...layout.utilityCols]) {
+      expect(width).toBeCloseTo(layout.expected, 0)
+    }
+    expect(layout.fillerCount).toBe(1)
+  }
+  expect(purchase.numberHeader).toBeCloseTo(supplier.numberHeader, 0)
+  expect(purchase.selectionHeader).toBeCloseTo(supplier.selectionHeader, 0)
+  expect(purchase.numberCell).toBeCloseTo(supplier.numberCell, 0)
+  expect(purchase.selectionCell).toBeCloseTo(supplier.selectionCell, 0)
+})

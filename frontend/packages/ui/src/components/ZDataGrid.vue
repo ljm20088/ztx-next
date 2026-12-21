@@ -244,6 +244,8 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
           <col v-if="showRowNumber" class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
           <col class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
           <col v-for="column in table.getVisibleLeafColumns()" :key="column.id" :style="{ width: column.getSize() + 'px' }">
+          <!-- 固定业务列之后由唯一的填充列吸收剩余宽度，禁止剩余空间分摊到行号 / 复选框列。 -->
+          <col class="ztx-grid-fill-column">
         </colgroup>
         <thead class="bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="(headerGroup, headerGroupIndex) in table.getHeaderGroups()" :key="headerGroup.id" class="ztx-grid-header-row h-ztx-table-header border-b border-ztx-border">
@@ -299,6 +301,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 />
               </div>
             </th>
+            <th aria-hidden="true" class="ztx-grid-fill-cell sticky top-0 z-30 bg-ztx-surface-soft" :style="{ top: headerTop(headerGroupIndex) }"></th>
           </tr>
         </thead>
         <tbody>
@@ -352,9 +355,10 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 <span v-else>{{ cell.renderValue() }}</span>
               </div>
             </td>
+            <td aria-hidden="true" class="ztx-grid-fill-cell"></td>
           </tr>
           <tr v-if="table.getRowModel().rows.length === 0">
-            <td :colspan="table.getVisibleLeafColumns().length + 1 + (showRowNumber ? 1 : 0)" class="px-ztx-grid-cell-x">
+            <td :colspan="table.getVisibleLeafColumns().length + 2 + (showRowNumber ? 1 : 0)" class="px-ztx-grid-cell-x">
               <slot name="empty-state">暂无数据</slot>
             </td>
           </tr>
@@ -389,6 +393,15 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 
 .ztx-grid-has-row-number {
   --ztx-grid-leading-width: 64px;
+}
+
+/* 最后一列专门吸收容器剩余宽度，业务列与两列结构列不被拉伸。 */
+.ztx-grid-fill-column {
+  width: auto;
+}
+
+.ztx-grid-fill-cell {
+  padding: 0;
 }
 
 /* 行号与选择列宽度只由 DataGrid 统一变量控制。 */

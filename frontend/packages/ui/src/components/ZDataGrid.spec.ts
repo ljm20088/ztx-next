@@ -478,7 +478,8 @@ describe('ZDataGrid', () => {
     expect(firstRow.findAll('td')[1]?.classes()).toContain('ztx-grid-utility-cell')
     expect(headerCells[0]?.classes()).toContain('top-0')
     expect(headerCells[1]?.classes()).toContain('top-0')
-    expect(wrapper.findAll('colgroup col')).toHaveLength(3)
+    expect(wrapper.findAll('colgroup col')).toHaveLength(4)
+    expect(wrapper.findAll('colgroup col.ztx-grid-fill-column')).toHaveLength(1)
     expect(wrapper.findAll('colgroup col')[0]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
     expect(wrapper.findAll('colgroup col')[1]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
   })
@@ -520,6 +521,7 @@ describe('ZDataGrid', () => {
           style.includes('max-width: var(--ztx-grid-utility-width)')
       })).toBe(true)
       expect(wrapper.findAll('colgroup col.ztx-grid-utility-column')).toHaveLength(2)
+      expect(wrapper.findAll('colgroup col.ztx-grid-fill-column')).toHaveLength(1)
       wrapper.unmount()
     }
   })
