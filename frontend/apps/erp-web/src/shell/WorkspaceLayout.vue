@@ -101,7 +101,11 @@ function onModulePointerEnter(id:string){
   const firstItem=menuElement.querySelector<HTMLElement>('.category-entry')
   const firstItemOffset=firstItem?firstItem.getBoundingClientRect().top-menuRect.top:42
   const preferredTop=trigger.top-firstItemOffset
-  collapsedMenuTop.value=Math.max(8,Math.min(preferredTop,window.innerHeight-menuRect.height-8))
+  // 折叠二级菜单不能覆盖顶部工作区页签；优先从顶栏下方开始，再尽量贴近当前一级图标。
+  const headerBottom=document.querySelector<HTMLElement>('.workspace-header')?.getBoundingClientRect().bottom??44
+  const minimumTop=Math.max(8,headerBottom+8)
+  const maximumTop=Math.max(minimumTop,window.innerHeight-menuRect.height-8)
+  collapsedMenuTop.value=Math.max(minimumTop,Math.min(preferredTop,maximumTop))
   collapsedMenuLeft.value=Math.min(root.getBoundingClientRect().right-1,window.innerWidth-menuRect.width-8)
  })
 }
