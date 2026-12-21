@@ -69,13 +69,13 @@ fun main(args: Array<String>) {
 private fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) {
     val suppliers = (1..8).map { index ->
         createOnce(pool, runtime, context, "Supplier", "supplier-$index", JsonObject()
-            .put("code", "DEMO-SUP-%03d".format(index))
+            .put("supplier_code", "DEMO-SUP-%03d".format(index))
             .put("supplier_name", listOf("华东精密制造", "宏达工业材料", "新科电子元件", "远洋机电", "恒信金属", "联创塑胶", "瑞丰包装", "嘉禾工业")[index - 1] + if (index == 8) "（长名称演示供应商）" else "")
             .put("status", "Active"))
     }
     val items = (1..12).map { index ->
         createOnce(pool, runtime, context, "Item", "item-$index", JsonObject()
-            .put("code", "DEMO-ITEM-%03d".format(index))
+            .put("item_code", "DEMO-ITEM-%03d".format(index))
             .put("item_name", listOf("不锈钢板材", "精密轴承", "工业连接器", "铝合金型材", "控制模块", "密封圈", "包装纸箱", "电机组件", "传感器", "紧固件", "线束组件", "定制加工服务")[index - 1])
             .put("item_type", listOf("Raw Material", "Component", "Finished Good", "Service")[index % 4])
             .put("description", if (index == 12) "演示长描述：用于验证物料描述在列表、表单和详情区域中的换行与溢出处理。" else "ZTX 演示物料"))
