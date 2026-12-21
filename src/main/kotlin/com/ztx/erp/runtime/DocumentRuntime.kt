@@ -123,10 +123,13 @@ class DocumentRuntime(
             if (numberField != null) data.put(numberField, "__PENDING_NUMBER__")
             validateDocument(definition, data, creating = true, submittedData = submittedData)
             validateReferences(definition, data, context).compose {
-                val generated = if (rule != null && rule.mode == "AUTO") {
-                    store.nextNumber(rule, context).map { data.put(rule.numberField, it) }
+                val generated: Future<Void> = if (rule != null && rule.mode == "AUTO") {
+                    store.nextNumber(rule, context).map { number ->
+                        data.put(rule.numberField, number)
+                        null
+                    }
                 } else {
-                    Future.succeededFuture<Void>()
+                    Future.succeededFuture()
                 }
                 generated.compose { store.create(definition.doctype, definition, data, context) }
             }
