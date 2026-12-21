@@ -117,7 +117,7 @@ const displayRowNumberOffset = computed(() =>
 const rowNumberWidth = computed(() => Math.max(32, 24 + String(displayRowNumberOffset.value + Math.max(props.data.length, 1)).length * 8))
 const gridStyle = computed(() => ({
   '--ztx-grid-row-number-width': rowNumberWidth.value + 'px',
-  '--ztx-grid-leading-width': (rowNumberWidth.value + 32) + 'px',
+  '--ztx-grid-leading-width': (props.showRowNumber ? rowNumberWidth.value + 32 : 32) + 'px',
 }))
 const filteredCount = computed(() => table.getFilteredRowModel().rows.length)
 const selectedCount = computed(() => table.getSelectedRowModel().rows.length)
