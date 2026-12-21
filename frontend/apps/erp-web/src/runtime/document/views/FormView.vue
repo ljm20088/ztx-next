@@ -2,7 +2,7 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
-import { ApiRequestError, formatApiError } from '../../../shared/api'
+import { ApiRequestError, formatApiError, requestJson } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
@@ -15,6 +15,9 @@ const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
 const definition = ref<RuntimeDefinition | null>(null)
+type NumberRule = { doctype: string; numberField: string; mode: 'AUTO' | 'MANUAL'; pattern: string | null; resetPeriod: 'NEVER' | 'YEARLY'; allowEditAfterCreate: boolean }
+type NumberRuleEntry = { doctype: string; numberFields: Array<{ name: string; label: string }>; rule: NumberRule | null }
+const numberRule = ref<NumberRule | null>(null)
 const document = reactive<DocumentData>({})
 const linkOptions = reactive<Record<string, ZLinkOption[]>>({})
 const linkLabels = reactive<Record<string, string>>({})
@@ -40,6 +43,11 @@ const status = computed(() => {
   return field ? String(document[field] ?? '') : ''
 })
 const statusLabel = computed(() => definition.value?.form.statusLabels[status.value] ?? status.value)
+const numberField = computed(() => definition.value?.fields.find(field => field.unique))
+const displayNumber = computed(() => {
+  const field = numberField.value
+  return field ? String(document[field.name] ?? '') : ''
+})
 const editable = computed(() =>
   !documentId.value || !definition.value?.form.statusField ||
   definition.value.form.editableValues.includes(status.value),
@@ -234,9 +242,21 @@ async function load() {
   conflict.value = false
   message.value = ''
   try {
-    const meta = await documentClient.getMetadata(identity.doctype)
+    const [meta, numbering] = await Promise.all([
+      documentClient.getMetadata(identity.doctype),
+      requestJson<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' }),
+    ])
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
+    numberRule.value = numbering.items.find(item => item.doctype === identity.doctype)?.rule ?? null
+    if (numberRule.value) {
+      const numberMetadataField = definition.value.fields.find(field => field.name === numberRule.value?.numberField)
+      if (numberMetadataField) {
+        numberMetadataField.readOnly = !identity.id
+          ? numberRule.value.mode === 'AUTO'
+          : !numberRule.value.allowEditAfterCreate
+      }
+    }
     const documentLabel = definition.value.label || identity.doctype
     message.value = route.query.saved === '1' ? `${documentLabel}已保存` : ''
     workspace.updateTabTitle(identity.path, identity.id ? `${documentLabel} · ${identity.id.slice(0, 8)}` : `${documentLabel} · 新建`)
@@ -245,7 +265,7 @@ async function load() {
       const loaded = await documentClient.get(identity.doctype, identity.id)
       if (!isCurrent(identity)) return
       Object.assign(document, loaded)
-      workspace.updateTabTitle(identity.path, `${documentLabel} · ${String(loaded.name ?? identity.id).slice(0, 24)}`)
+      workspace.updateTabTitle(identity.path, `${documentLabel} · ${String(loaded[numberField.value?.name ?? 'id'] ?? identity.id).slice(0, 24)}`)
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
     }
@@ -353,7 +373,7 @@ function fieldError(path: string) {
 function cleanRows(field: RuntimeField, value: unknown) {
   if (!Array.isArray(value)) return []
   const childFields = (field.childFields ?? []).filter(child => !child.readOnly)
-  const allowed = new Set(['id', 'code', ...childFields.map(child => child.name)])
+  const allowed = new Set(['id', 'line_no', ...childFields.map(child => child.name)])
   return value.map(rowValue => {
     const row = rowValue as DocumentData
     const payload = Object.fromEntries(Object.entries(row).filter(([key]) => allowed.has(key)))
@@ -480,7 +500,7 @@ onActivated(() => {
         <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
         <ZStatusTag v-if="definition?.form.statusField && status" :status="status" :label="statusLabel" />
       </div>
-      <span v-if="document.code" class="text-ztx-caption tabular-nums text-ztx-muted">{{ document.code }}</span>
+      <span v-if="displayNumber" class="text-ztx-caption tabular-nums text-ztx-muted">{{ displayNumber }}</span>
     </div>
 
     <ZAlert v-if="error" :tone="conflict ? 'warning' : 'error'" role="alert">{{ error }}</ZAlert>
@@ -705,7 +725,7 @@ onActivated(() => {
 
     <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
       <span class="text-ztx-caption text-ztx-muted">
-        {{ documentId ? '单据 ' + (document.code || documentId) : '新建' + (definition?.label || doctype) }}
+        {{ documentId ? '单据 ' + (displayNumber || documentId) : '新建' + (definition?.label || doctype) }}
         <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
       </span>
       <div class="flex items-center gap-2">
