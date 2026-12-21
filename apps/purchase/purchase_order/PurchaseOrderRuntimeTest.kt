@@ -248,6 +248,13 @@ class PurchaseOrderRuntimeTest {
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<String> = Future.succeededFuture("PO260001")
 
+        override fun isNumberAvailable(
+            rule: DocumentNumberRule,
+            value: String,
+            excludeId: UUID?,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<Boolean> = Future.succeededFuture(true)
+
         override fun exists(
             doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
