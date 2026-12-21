@@ -133,8 +133,8 @@ function inferIdentifierField(fields: RuntimeField[], explicit: unknown): string
   return candidates.length === 1 ? candidates[0]?.name : undefined
 }
 
-/** 根据表头和当前页内容估算列宽；固定类型边界，长文本不会无限撑宽。 */
-export function inferListColumnWidth(field: Pick<RuntimeField, 'name' | 'label' | 'type'>, values: unknown[] = []): number {
+/** 列宽上下限按字段类型统一约束，自动估算和用户拖动共用同一边界。 */
+export function listColumnWidthLimits(type: string): { min: number; max: number } {
   const bounds: Record<string, { min: number; max: number }> = {
     date: { min: 112, max: 148 },
     select: { min: 88, max: 144 },
@@ -145,9 +145,14 @@ export function inferListColumnWidth(field: Pick<RuntimeField, 'name' | 'label' 
     input: { min: 120, max: 320 },
     table: { min: 120, max: 200 },
   }
-  const limit = bounds[field.type] ?? { min: 120, max: 320 }
+  return bounds[type] ?? { min: 120, max: 320 }
+}
+
+/** 根据表头和当前页内容估算列宽；固定类型边界，长文本不会无限撑宽。 */
+export function inferListColumnWidth(field: Pick<RuntimeField, 'name' | 'label' | 'type'>, values: unknown[] = []): number {
+  const limit = listColumnWidthLimits(field.type)
   const measure = (value: unknown) => Array.from(String(value ?? '')).reduce((width, character) =>
-    width + (/[\u2e80-\u9fff\uf900-\ufaff]/.test(character) ? 13 : 7), 0)
+    width + (/[\\u2e80-\\u9fff\\uf900-\\ufaff]/.test(character) ? 13 : 7), 0)
   const contentWidth = Math.max(
     measure(field.label || field.name),
     ...values.map(measure),
