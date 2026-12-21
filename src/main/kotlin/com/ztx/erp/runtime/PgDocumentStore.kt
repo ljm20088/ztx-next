@@ -589,7 +589,8 @@ class PgDocumentStore(
         excludeId: UUID?,
         context: RequestContext,
     ): Future<Boolean> {
-        val definition = metadata.get(rule.doctype)
+        val definition = metadata.all().firstOrNull { it.doctype == rule.doctype }
+            ?: return Future.failedFuture("编号规则引用的 DocType 不存在：" + rule.doctype)
         val field = definition.field(rule.numberField)
             ?: return Future.failedFuture("编号规则引用的字段不存在：${rule.numberField}")
         val column = quoteIdentifier(columnName(field))
