@@ -399,11 +399,12 @@ class DocumentRuntime(
         val pattern = input.getString("pattern")?.trim()?.takeIf { it.isNotEmpty() }
         if (mode == "AUTO") {
             val sequenceTokens = Regex("""[{]SEQ:([0-9]{1,2})[}]""").findAll(pattern.orEmpty()).toList()
+            val sequenceWidth = sequenceTokens.singleOrNull()?.groupValues?.get(1)?.toIntOrNull()
             val hasYearToken = pattern.orEmpty().contains("{YY}")
             val literalPrefix = pattern.orEmpty()
                 .replace("{YY}", "")
                 .replace(sequenceTokens.singleOrNull()?.value.orEmpty(), "")
-            if (sequenceTokens.size != 1 || sequenceTokens.single().groupValues[1].toIntOrNull() !in 1..12 ||
+            if (sequenceTokens.size != 1 || sequenceWidth == null || sequenceWidth !in 1..12 ||
                 literalPrefix.contains("{") || literalPrefix.contains("}") ||
                 !literalPrefix.matches(Regex("[A-Za-z0-9_-]*")) ||
                 pattern.orEmpty().indexOf("{YY}") != pattern.orEmpty().lastIndexOf("{YY}")
