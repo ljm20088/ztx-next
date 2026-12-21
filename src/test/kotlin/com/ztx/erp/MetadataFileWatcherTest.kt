@@ -5,6 +5,7 @@ import com.ztx.erp.runtime.MetadataFileWatcher
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.MetadataRuntimeSnapshot
 import com.ztx.erp.runtime.MetadataRuntimeSnapshots
+import com.ztx.erp.runtime.loadFromDirectory
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull

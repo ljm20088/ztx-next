@@ -76,9 +76,9 @@ PostgreSQL 集成验证应覆盖：
 
 ## 7. Metadata Runtime Snapshot 与开发环境热更新
 
-- DocType JSON 在应用启动时解析成不可变 \`MetadataRegistry\`；请求不会直接读取 JSON 文件。
-- 开发环境启用文件内容指纹轮询，递归监控工作区 \`apps/**/*.json\`。文件变化后重新加载全部 JSON，并执行与启动阶段相同的完整 Metadata 校验。
-- 每次发布以 \`MetadataRuntimeSnapshot\` 为整体，通过 \`AtomicReference\` 原子替换。快照包含 Metadata、DocumentRuntime、对应的 Store 与 Kotlin 行为注册表；单个请求取得一次快照后，全程使用同一版本。
+- DocType JSON 在应用启动时解析成不可变 `MetadataRegistry`；请求不会直接读取 JSON 文件。
+- 开发环境启用文件内容指纹轮询，递归监控工作区 `apps/**/*.json`。文件变化后重新加载全部 JSON，并执行与启动阶段相同的完整 Metadata 校验。
+- 每次发布以 `MetadataRuntimeSnapshot` 为整体，通过 `AtomicReference` 原子替换。快照包含 Metadata、DocumentRuntime、对应的 Store 与 Kotlin 行为注册表；单个请求取得一次快照后，全程使用同一版本。
 - 新快照发布失败时保留当前快照，记录错误；不会因临时不完整 JSON 让运行中的服务失效。
 - 热更新只允许运行时定义变化：字段标签、选项、只读状态、展示字段、列表 / 表单 / 搜索 / 筛选等配置。当前阶段不允许新增 / 删除 DocType、增删字段、改变字段类型 / 必填 / 唯一 / Link 目标、表映射、子表结构或业务 module。
 - 结构性变化需要先停止服务，执行现有 Schema Plan / Schema Synchronizer 流程，再重新启动应用。文件监听器本身不执行数据库 DDL，也不更新数据库中的 Schema State。
