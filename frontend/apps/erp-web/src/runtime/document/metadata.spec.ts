@@ -38,7 +38,7 @@ describe('normalizeMetadata', () => {
     expect(result.doctype).toBe('Purchase Order')
     expect(result.list.columns).toEqual(['supplier', 'order_date'])
     expect(result.list.pinnedColumns).toEqual(['supplier'])
-    expect(result.list.quickFilters).toEqual([{ field: 'supplier' }, { field: 'order_date' }])
+    expect(result.list.quickFilters).toEqual(['supplier', 'order_date'])
     expect(result.identifierField).toBe('purchase_order_no')
     expect(result.form.fields).toEqual(['supplier', 'order_date', 'items'])
     expect(result.form.sections.map(section => section.label)).toEqual(['基本信息', '采购明细'])

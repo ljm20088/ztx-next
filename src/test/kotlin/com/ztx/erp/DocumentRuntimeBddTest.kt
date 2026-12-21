@@ -731,7 +731,6 @@ class DocumentRuntimeBddTest {
         val child = JsonObject()
             .put("doctype", "Unsupported Quick Filter Line")
             .put("name", "line")
-            .put("isChild", true)
             .put("table", "test.unsupported_quick_filter_line")
             .put("fields", JsonArray().add(JsonObject().put("name", "description").put("type", "Text")))
 

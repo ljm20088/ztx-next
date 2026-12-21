@@ -29,11 +29,7 @@ export interface RuntimeSection {
   fields: string[]
 }
 
-export interface RuntimeQuickFilter {
-  field: string
-}
-
-export interface RuntimeDefinition {
+export export interface RuntimeDefinition {
   doctype: string
   label?: string
   identifierField?: string
@@ -45,7 +41,7 @@ export interface RuntimeDefinition {
     sort: string[]
     search: string[]
     defaultSearchField?: string
-    quickFilters: RuntimeQuickFilter[]
+    quickFilters: string[]
   }
   form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[]; statusLabels: Record<string, string> }
 }
@@ -207,7 +203,7 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
         ? String((list.search as Record<string, unknown>).defaultField)
         : undefined,
       quickFilters: Array.isArray(list.quickFilters)
-        ? list.quickFilters.flatMap(item => typeof item === 'string' ? [{ field: item }] : [])
+        ? list.quickFilters.filter((item): item is string => typeof item === 'string')
         : [],
     },
     form: {

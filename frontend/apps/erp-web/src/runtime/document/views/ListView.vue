@@ -54,12 +54,12 @@ function countFilterConditions(group: FilterGroup): number {
     count + (node.type === 'condition' ? 1 : countFilterConditions(node)), 0)
 }
 const activeFilterCount = computed(() => quickFilterConditions.value.length + countFilterConditions(appliedFilters.value))
-const quickFilterConditions = computed(() => (definition.value?.list.quickFilters ?? []).flatMap(item => {
-  const value = quickFilterValues.value[item.field]?.trim()
+const quickFilterConditions = computed(() => (definition.value?.list.quickFilters ?? []).flatMap(fieldName => {
+  const value = quickFilterValues.value[fieldName]?.trim()
   if (!value) return []
-  const field = definition.value?.fields.find(candidate => candidate.name === item.field)
+  const field = definition.value?.fields.find(candidate => candidate.name === fieldName)
   if (!field) return []
-  return [{ type: 'condition' as const, field: item.field, operator: field.type === 'input' ? 'contains' : 'eq', value }]
+  return [{ type: 'condition' as const, field: fieldName, operator: field.type === 'input' ? 'contains' : 'eq', value }]
 }))
 const combinedFilters = computed<FilterGroup>(() =>
   combineFilters(quickFilterConditions.value, appliedFilters.value),
@@ -220,7 +220,7 @@ async function load() {
       // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
       if (!definition.value || definition.value.doctype !== requestedDoctype) {
         definition.value = normalizeMetadata(meta.metadata)
-        quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, quickFilterValues.value[item.field] ?? '']))
+        quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(fieldName => [fieldName, quickFilterValues.value[fieldName] ?? '']))
         quickLinkOptions.value = {}
         // 恢复的关联字段显示名称属于已保存的列表查询状态，加载 Metadata 时不能清空。
         workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
@@ -265,8 +265,8 @@ function setQuickFilter(field: string, value: string) {
   searchTimer = setTimeout(searchNow, 300)
 }
 function invalidateQuickLinkSearches() {
-  for (const item of definition.value?.list.quickFilters ?? []) {
-    quickLinkSearchGeneration.set(item.field, (quickLinkSearchGeneration.get(item.field) ?? 0) + 1)
+  for (const fieldName of definition.value?.list.quickFilters ?? []) {
+    quickLinkSearchGeneration.set(fieldName, (quickLinkSearchGeneration.get(fieldName) ?? 0) + 1)
   }
 }
 async function searchQuickLink(field: RuntimeField, query: string) {
@@ -319,14 +319,14 @@ function clearAllFilters() {
   invalidateQuickLinkSearches()
   filters.value = { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = { type: 'group', logic: 'and', children: [] }
-  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
+  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(fieldName => [fieldName, '']))
   quickLinkLabels.value = {}
   filtersOpen.value = false
   searchNow()
 }
 function clearQuery() {
   invalidateQuickLinkSearches()
-  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
+  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(fieldName => [fieldName, '']))
   quickLinkLabels.value = {}
   filters.value = { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = { type: 'group', logic: 'and', children: [] }
@@ -403,45 +403,45 @@ onUnmounted(() => {
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-wrap items-center gap-2">
       <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1200px]:basis-full">
-        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-[160px] max-w-[240px] flex-1 basis-[180px]">
+        <div v-for="fieldName in definition.list.quickFilters" :key="fieldName" class="min-w-[160px] max-w-[240px] flex-1 basis-[180px]">
           <ZLinkSelect
-            v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
-            :model-value="quickFilterValues[item.field] ?? ''"
-            :display-value="quickLinkLabels[item.field] ?? ''"
-            :options="quickLinkOptions[item.field] ?? []"
-            :placeholder="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @search="searchQuickLink(definition.fields.find(field => field.name === item.field)!, $event)"
-            @update:modelValue="setQuickFilter(item.field, $event)"
-            @select="quickLinkLabels[item.field] = $event.label"
+            v-if="definition.fields.find(field => field.name === fieldName)?.type === 'link'"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :display-value="quickLinkLabels[fieldName] ?? ''"
+            :options="quickLinkOptions[fieldName] ?? []"
+            :placeholder="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            @search="searchQuickLink(definition.fields.find(field => field.name === fieldName)!, $event)"
+            @update:modelValue="setQuickFilter(fieldName, $event)"
+            @select="quickLinkLabels[fieldName] = $event.label"
           />
           <ZSelect
-            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'select'"
-            :model-value="quickFilterValues[item.field] ?? ''"
-            :options="[{ value: '', label: definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
-            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            v-else-if="definition.fields.find(field => field.name === fieldName)?.type === 'select'"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :options="[{ value: '', label: definition.fields.find(field => field.name === fieldName)?.label ?? fieldName }, ...(definition.fields.find(field => field.name === fieldName)?.options ?? []).map(option => ({ value: option, label: option }))]"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
             trigger-class="w-full"
-            @update:modelValue="setQuickFilter(item.field, $event)"
+            @update:modelValue="setQuickFilter(fieldName, $event)"
           />
           <ZDatePicker
-            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'date'"
+            v-else-if="definition.fields.find(field => field.name === fieldName)?.type === 'date'"
             class="w-full"
-            :model-value="quickFilterValues[item.field] ?? ''"
-            :placeholder="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @update:modelValue="setQuickFilter(item.field, $event)"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :placeholder="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            @update:modelValue="setQuickFilter(fieldName, $event)"
             @enter="searchNow"
           />
           <ZInput
             v-else
             class="w-full"
-            :model-value="quickFilterValues[item.field] ?? ''"
-            :type="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
-            :step="numberInputStep(definition.fields.find(field => field.name === item.field))"
-            :show-stepper="definition.fields.find(field => field.name === item.field)?.showStepper"
-            :placeholder="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @input="setQuickFilter(item.field, $event)"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :type="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === fieldName)?.type ?? '') ? 'number' : 'text'"
+            :step="numberInputStep(definition.fields.find(field => field.name === fieldName))"
+            :show-stepper="definition.fields.find(field => field.name === fieldName)?.showStepper"
+            :placeholder="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            @input="setQuickFilter(fieldName, $event)"
             @enter="searchNow"
           />
         </div>
