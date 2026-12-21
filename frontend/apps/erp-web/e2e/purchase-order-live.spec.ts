@@ -269,6 +269,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.locator('td[data-column-id="supplier"] button').first().click()
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/Supplier/')
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
+  const workspaceTabs = page.getByRole('navigation', { name: '工作区标签' })
+  const supplierTab = workspaceTabs.locator('.workspace-tab-item').filter({ hasText: '供应商档案' }).locator('.workspace-tab')
+  await expect(supplierTab).toBeVisible()
+  expect(await supplierTab.innerText()).not.toContain('属性')
 
   // Given 供应商档案已打开，When 浏览器返回，Then 原采购订单列表仍可继续操作。
   await page.goBack()
@@ -282,8 +286,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await identifierLink.click()
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/purchase_order/')
   await expect(page.getByTestId('document-form').getByText(visibleOrderNumber, { exact: true })).toBeVisible()
+  const purchaseOrderTab = page.getByRole('navigation', { name: '工作区标签' })
+    .locator('.workspace-tab-item').filter({ hasText: visibleOrderNumber }).locator('.workspace-tab')
+  await expect(purchaseOrderTab).toHaveText(`${visibleOrderNumber}属性`)
 
-  // Given 当前采购订单已打开，When 浏览器返回，Then 列表可见，供后续滚动 / 列宽交互验收。
+  // Given 当前采购订单已打开，When 浏览器返回，Then 列表可见，供后续滚动 / 列宽验收。
   await page.goBack()
   await expect(page.locator('td[data-column-id="purchase_order_no"] button').first()).toBeVisible()
 

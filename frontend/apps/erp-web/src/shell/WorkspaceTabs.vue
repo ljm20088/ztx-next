@@ -6,6 +6,8 @@ import {
   ZContextMenuSeparator,
   ZDropdownMenu,
   ZDropdownMenuItem,
+  ZChevronRight,
+  ZIconButton,
   ZLayers3,
   ZX,
   ZTooltip,
@@ -15,6 +17,7 @@ import type { WorkspaceTab } from './workspace/workspace'
 const props = defineProps<{
   tabs: WorkspaceTab[]
   activePath: string
+  navCollapsed: boolean
 }>()
 
 const emit = defineEmits<{
@@ -24,6 +27,7 @@ const emit = defineEmits<{
   'close-right': [path: string]
   'close-others': [path: string]
   'close-all': []
+  'toggle-navigation': []
 }>()
 
 const tabsViewport = ref<HTMLElement | null>(null)
@@ -63,6 +67,11 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 
 <template>
   <div class="flex min-w-0 flex-1 items-stretch">
+    <div v-if="navCollapsed" class="flex h-ztx-topbar shrink-0 items-center pr-1">
+      <ZIconButton label="展开导航栏" @click="emit('toggle-navigation')">
+        <ZChevronRight :size="17" />
+      </ZIconButton>
+    </div>
     <nav
       ref="tabsViewport"
       class="workspace-tabs flex h-ztx-topbar min-h-ztx-topbar min-w-0 flex-1 items-stretch overflow-x-auto"
@@ -78,10 +87,11 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
           <div class="workspace-tab-item relative inline-flex min-h-11 min-w-28 max-w-44 flex-none items-stretch">
             <ZTooltip :text="tab.title">
               <button
-                class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap border-b-2 border-b-transparent px-3 pr-9 text-ztx-body text-ztx-muted transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text"
+                class="workspace-tab relative inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap border-b-2 border-b-transparent px-3 pr-8 text-ztx-body text-ztx-muted transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text"
                 :class="{ 'is-active': activePath === tab.path, 'border-b-ztx-primary font-medium text-ztx-primary-strong': activePath === tab.path }"
                 :aria-current="activePath === tab.path ? 'page' : undefined"
                 @click="emit('activate', tab.path)"
+                @dblclick.stop.prevent="emit('toggle-navigation')"
               >
                 <span class="min-w-0 truncate">{{ tab.title }}</span>
               </button>
@@ -89,11 +99,11 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
             <button
               v-if="tab.closable"
               type="button"
-              class="tab-close absolute right-1 top-1/2 grid h-ztx-icon-button w-ztx-icon-button -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-border hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-soft"
+              class="tab-close absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-border hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-surface-soft"
               :aria-label="'关闭 ' + tab.title"
               @click.stop="emit('close', tab.path)"
             >
-              <ZX :size="12" />
+              <ZX :size="11" />
             </button>
           </div>
         </template>
@@ -176,4 +186,9 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 <style scoped>
 .workspace-tabs { scrollbar-width: none; overscroll-behavior-x: contain; }
 .workspace-tabs::-webkit-scrollbar { display: none; }
+.workspace-tab { touch-action: manipulation; }
+@media (pointer: coarse) {
+  .workspace-tab { padding-right: 2.5rem; }
+  .tab-close { width: 2.25rem; height: 2.25rem; }
+}
 </style>

@@ -48,6 +48,13 @@ const displayNumber = computed(() => {
   const field = numberField.value
   return field ? String(document[field.name] ?? '') : ''
 })
+function documentTabTitle(documentLabel: string, record: DocumentData, fallbackId: string) {
+  const fieldName = numberRule.value?.numberField ?? numberField.value?.name
+  const documentNumber = fieldName ? String(record[fieldName] ?? '') : ''
+  if (numberRule.value?.mode === 'AUTO' && documentNumber) return `${documentNumber}属性`
+  const identifier = documentNumber || fallbackId
+  return `${documentLabel} · ${identifier.slice(0, 24)}`
+}
 const editable = computed(() =>
   !documentId.value || !definition.value?.form.statusField ||
   definition.value.form.editableValues.includes(status.value),
@@ -269,7 +276,7 @@ async function load() {
       const loaded = await documentClient.get(identity.doctype, identity.id)
       if (!isCurrent(identity)) return
       Object.assign(document, loaded)
-      workspace.updateTabTitle(identity.path, `${documentLabel} · ${String(loaded[numberField.value?.name ?? 'id'] ?? identity.id).slice(0, 24)}`)
+      workspace.updateTabTitle(identity.path, documentTabTitle(documentLabel, loaded as unknown as DocumentData, identity.id))
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
     }
@@ -453,7 +460,18 @@ async function save() {
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
       if (!failure && route.path === targetPath) {
         workspace.replaceTabPath(identity.path, targetPath)
+        workspace.updateTabTitle(targetPath, documentTabTitle(
+          definition.value.label || identity.doctype,
+          saved as unknown as DocumentData,
+          saved.id,
+        ))
       }
+    } else {
+      workspace.updateTabTitle(identity.path, documentTabTitle(
+        definition.value.label || identity.doctype,
+        saved as unknown as DocumentData,
+        identity.id,
+      ))
     }
   } catch (cause) {
     if (isCurrent(identity)) handleSaveError(cause)

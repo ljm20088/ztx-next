@@ -289,10 +289,17 @@ onBeforeUnmount(()=>{
         <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-1 leading-none">
           <strong class="text-ztx-nav font-bold tracking-ztx-brand">ZTX ERP</strong>
         </div>
+        <div v-if="!navCollapsed" class="ml-auto shrink-0">
+          <ZIconButton label="折叠导航栏" @click="toggleNavigation">
+            <ZChevronRight :size="17" class="rotate-180" />
+          </ZIconButton>
+        </div>
       </div>
       <WorkspaceTabs
         :tabs="workspace.tabs"
         :active-path="workspace.activePath"
+        :nav-collapsed="navCollapsed"
+        @toggle-navigation="toggleNavigation"
         @activate="activateTab"
         @close="closeTab"
         @close-left="closeTabsToLeft"
@@ -415,19 +422,6 @@ onBeforeUnmount(()=>{
           </button>
         </div>
         </Teleport>
-        <div class="rail-footer flex items-center justify-start gap-2.5 border-t border-ztx-border px-3.5 py-3 text-ztx-caption" :class="{ 'justify-center px-1.5 py-2.5': navCollapsed }">
-          <span class="environment-dot size-[7px] shrink-0 rounded-full bg-ztx-success-indicator shadow-[0_0_0_3px_rgba(108,148,110,0.12)]" />
-          <span class="environment-label" :class="{ hidden: navCollapsed }">演示环境</span>
-          <button
-            class="nav-collapse-toggle ml-auto grid size-ztx-icon-button place-items-center rounded-ztx-sm border border-ztx-border bg-ztx-surface text-ztx-muted hover:bg-ztx-surface-warm hover:text-ztx-primary-strong"
-            type="button"
-            :aria-label="navCollapsed ? '展开导航栏' : '折叠导航栏'"
-            :aria-expanded="!navCollapsed"
-            @click="toggleNavigation"
-          >
-            <ZChevronRight :size="17" :class="{ 'rotate-180': !navCollapsed }" />
-          </button>
-        </div>
         <Teleport to="body">
         <Transition name="flyout">
           <div

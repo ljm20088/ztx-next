@@ -33,6 +33,54 @@ async function expectCurrentNavigation(page: Page, moduleLabel: string, category
 }
 
 
+test('导航折叠按钮随状态移动并支持双击标签切换', async ({ page }) => {
+  // Given 用户在桌面宽度打开工作区，并清除此前保存的导航偏好。
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => window.localStorage.removeItem('ztx-nav-collapsed'))
+  await page.goto('/workspace')
+
+  const brand = page.locator('.brand-lockup')
+  const sidebar = page.getByRole('complementary', { name: '一级菜单' })
+  const tabs = page.getByRole('navigation', { name: '工作区标签' })
+  const collapseButton = page.getByRole('button', { name: '折叠导航栏' })
+
+  // Then 展开时按钮位于品牌区右侧，品牌名称和标识同时可见。
+  await expect(collapseButton).toBeVisible()
+  await expect(brand.getByText('ZTX ERP', { exact: true })).toBeVisible()
+  const [brandBounds, collapseBounds] = await Promise.all([
+    brand.boundingBox(),
+    collapseButton.boundingBox(),
+  ])
+  expect(brandBounds).not.toBeNull()
+  expect(collapseBounds).not.toBeNull()
+  expect(collapseBounds!.x).toBeGreaterThan(brandBounds!.x + brandBounds!.width / 2)
+
+  // Then 导航底部不再显示固定的演示环境标识或折叠按钮。
+  await expect(page.locator('.rail-footer')).toHaveCount(0)
+  await expect(page.getByText('演示环境', { exact: true })).toHaveCount(0)
+
+  // When 双击工作台标签，Then 导航折叠，品牌图形保留，按钮移动到工作台标签左侧。
+  await tabs.locator('.workspace-tab[aria-current="page"]').dblclick()
+  await expect(sidebar).toHaveClass(/is-collapsed/)
+  await expect(brand.locator('[aria-hidden="true"]')).toBeVisible()
+  await expect(brand.getByText('ZTX ERP', { exact: true })).toHaveCount(0)
+  const expandButton = page.getByRole('button', { name: '展开导航栏' })
+  await expect(expandButton).toBeVisible()
+  const [expandBounds, firstTabBounds] = await Promise.all([
+    expandButton.boundingBox(),
+    tabs.locator('.workspace-tab-item').first().boundingBox(),
+  ])
+  expect(expandBounds).not.toBeNull()
+  expect(firstTabBounds).not.toBeNull()
+  expect(expandBounds!.x + expandBounds!.width).toBeLessThanOrEqual(firstTabBounds!.x)
+
+  // When 点击标签栏左侧的展开按钮，Then 导航恢复，按钮返回品牌区右侧。
+  await expandButton.click()
+  await expect(sidebar).not.toHaveClass(/is-collapsed/)
+  await expect(collapseButton).toBeVisible()
+  await expect(brand.getByText('ZTX ERP', { exact: true })).toBeVisible()
+})
+
 test('工作区外壳高度与内容间距适配桌面和 Pad 视口', async ({ page }) => {
   // Given 用户进入工作区，桌面主内容区使用 24px 水平留白。
   await page.setViewportSize({ width: 1280, height: 800 })
