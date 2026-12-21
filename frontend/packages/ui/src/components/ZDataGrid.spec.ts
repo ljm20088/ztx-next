@@ -368,11 +368,11 @@ describe('ZDataGrid', () => {
     const orderCell = wrapper.get('td[data-column-id="orderNo"]')
     const supplierCell = wrapper.get('td[data-column-id="supplier"]')
 
-    // Then 首个业务冻结列避开 48px 行号列与 36px 选择列，后续冻结列按前序列宽累计偏移。
-    expect(orderHeader.attributes('style')).toContain('left: 84px')
-    expect(supplierHeader.attributes('style')).toContain('left: 204px')
-    expect(orderCell.attributes('style')).toContain('left: 84px')
-    expect(supplierCell.attributes('style')).toContain('left: 204px')
+    // Then 首个业务冻结列避开 40px 行号列与 36px 选择列，后续冻结列按前序列宽累计偏移。
+    expect(orderHeader.attributes('style')).toContain('left: 76px')
+    expect(supplierHeader.attributes('style')).toContain('left: 196px')
+    expect(orderCell.attributes('style')).toContain('left: 76px')
+    expect(supplierCell.attributes('style')).toContain('left: 196px')
 
     // Then 表头冻结层级高于普通内容层级，且表头与单元格均保持 sticky。
     expect(orderHeader.attributes('style')).toContain('position: sticky')
@@ -468,7 +468,7 @@ describe('ZDataGrid', () => {
     expect(firstRow.findAll('td')[1]?.find('input[type="checkbox"]').exists()).toBe(true)
     expect(firstRow.findAll('td')[0]?.classes()).toContain('sticky')
     expect(firstRow.findAll('td')[0]?.classes()).toContain('left-0')
-    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: 48px')
+    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: 40px')
   })
 
 
