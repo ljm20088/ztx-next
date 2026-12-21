@@ -12,6 +12,7 @@ export interface RuntimeField {
   type: string
   required?: boolean
   readOnly?: boolean
+  unique?: boolean
   target?: string
   defaultValue?: unknown
   options?: string[]
@@ -104,6 +105,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     type: runtimeFieldType(value.type),
     required: value.required === true,
     readOnly: value.readOnly === true,
+    unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
@@ -171,9 +173,6 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
     .filter(item => !!item && typeof item === 'object' && (item as Record<string, unknown>).pinned === true)
     .map(item => String((item as Record<string, unknown>).field))
   const pinnedColumns = fieldNames(list.pinnedColumns, inferredPinnedColumns)
-  if (listColumns.includes('code') && !fields.some(field => field.name === 'code')) {
-    fields.unshift({ name: 'code', label: '编码', type: 'input', readOnly: true })
-  }
   const sections = rawSections.map(section => ({
     label: typeof section.label === 'string' ? section.label : '基本信息',
     fields: fieldNames(section.fields),
