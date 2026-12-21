@@ -109,7 +109,7 @@ const table = useVueTable({
   initialState: { pagination: { pageSize: props.pageSize } },
 })
 
-const rowNumberColumnWidth = 36
+const rowNumberColumnWidth = 32
 const selectionColumnWidth = 32
 
 const displayRowNumberOffset = computed(() =>
@@ -235,9 +235,14 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       @scroll.passive="updateScrollState"
     >
       <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + selectionColumnWidth + (showRowNumber ? rowNumberColumnWidth : 0)) + 'px)' }">
+        <colgroup>
+          <col v-if="showRowNumber" :style="{ width: rowNumberColumnWidth + 'px' }">
+          <col :style="{ width: selectionColumnWidth + 'px' }">
+          <col v-for="column in table.getVisibleLeafColumns()" :key="column.id" :style="{ width: column.getSize() + 'px' }">
+        </colgroup>
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th v-if="showRowNumber" class="sticky left-0 z-30 border-r border-ztx-border bg-ztx-surface-soft px-1 text-center" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">序号</th>
+            <th v-if="showRowNumber" scope="col" aria-label="行号" class="sticky left-0 z-30 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">#</th>
             <th class="sticky z-30 border-r border-ztx-border bg-ztx-surface-soft px-2" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
               <ZCheckbox
                 compact
@@ -301,16 +306,18 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 : 'bg-ztx-surface hover:bg-ztx-surface-warm',
             ]"
           >
-            <td v-if="showRowNumber" class="sticky left-0 z-20 border-r border-ztx-border bg-ztx-surface px-1 py-ztx-grid-cell-y text-center text-ztx-caption text-ztx-muted tabular-nums group-hover:bg-ztx-surface-warm" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">
-              {{ displayRowNumberOffset + rowPosition + 1 }}
+            <td v-if="showRowNumber" class="sticky left-0 z-20 h-8 border-r border-ztx-border bg-inherit p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">
+              <span class="inline-flex h-8 w-8 items-center justify-center">{{ displayRowNumberOffset + rowPosition + 1 }}</span>
             </td>
-            <td class="sticky z-10 border-r border-ztx-border bg-inherit px-2 py-ztx-grid-cell-y" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
-              <ZCheckbox
-                compact
-                :model-value="row.getIsSelected()"
-                :aria-label="'选择第 ' + (displayRowNumberOffset + rowPosition + 1) + ' 行'"
-                @update:model-value="toggleRow(row.id, $event)"
-              />
+            <td class="sticky z-10 h-8 border-r border-ztx-border bg-inherit p-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
+              <div class="flex h-8 w-8 items-center justify-center">
+                <ZCheckbox
+                  compact
+                  :model-value="row.getIsSelected()"
+                  :aria-label="'选择第 ' + (displayRowNumberOffset + rowPosition + 1) + ' 行'"
+                  @update:model-value="toggleRow(row.id, $event)"
+                />
+              </div>
             </td>
             <td
               v-for="cell in row.getVisibleCells()"
