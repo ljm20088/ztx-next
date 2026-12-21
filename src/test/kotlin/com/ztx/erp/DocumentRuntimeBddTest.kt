@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
+import java.util.concurrent.CompletionException
 
 class DocumentRuntimeBddTest {
     // 场景：元数据引用不存在的 DocType 时必须在加载阶段拒绝
@@ -211,13 +212,14 @@ class DocumentRuntimeBddTest {
         // When：不提交编号创建记录，再尝试提交伪造编号。
         val created = runtime.create("generated_number_document", JsonObject().put("subject", "测试订单"))
             .toCompletionStage().toCompletableFuture().join()
-        val failure = assertThrows(DocumentValidationException::class.java) {
+        val failure = assertThrows(CompletionException::class.java) {
             runtime.create("generated_number_document", JsonObject().put("document_no", "GCD-FORGED").put("subject", "伪造订单"))
+                .toCompletionStage().toCompletableFuture().join()
         }
 
         // Then：Runtime 调用统一编号机制，且拒绝客户端指定的自动编号。
         assertEquals("GCD-0001", created.getString("document_no"))
-        assertEquals("READ_ONLY", failure.code)
+        assertEquals("READ_ONLY", (failure.cause as DocumentValidationException).code)
         assertEquals(1, store.createCalls)
     }
 
@@ -247,7 +249,7 @@ class DocumentRuntimeBddTest {
         val runtime = DocumentRuntime(metadata, store)
 
         // When：用户提交已存在的手工编号。
-        val failure = assertThrows(DocumentValidationException::class.java) {
+        val failure = assertThrows(CompletionException::class.java) {
             runtime.create(
                 "manual_number_document",
                 JsonObject().put("document_no", "MAT-001").put("subject", "重复物料编号"),
@@ -255,7 +257,7 @@ class DocumentRuntimeBddTest {
         }
 
         // Then：后端返回重复编号错误，且数据库 Store 没有收到创建请求。
-        assertEquals("DUPLICATE_NUMBER", failure.code)
+        assertEquals("DUPLICATE_NUMBER", (failure.cause as DocumentValidationException).code)
         assertEquals(0, store.createCalls)
     }
 
@@ -403,15 +405,15 @@ class DocumentRuntimeBddTest {
 
         // When：供应商编码只有空格。
         val failure =
-            assertThrows(DocumentValidationException::class.java) {
+            assertThrows(CompletionException::class.java) {
                 runtime.create(
                     "supplier",
                     JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商"),
-                )
+                ).toCompletionStage().toCompletableFuture().join()
             }
 
         // Then：必填校验拒绝空白值。
-        assertEquals("REQUIRED", failure.code)
+        assertEquals("REQUIRED", (failure.cause as DocumentValidationException).code)
         assertEquals(0, store.createCalls)
     }
 
