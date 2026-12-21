@@ -11,7 +11,7 @@
     "Unit"
   ],
   "fields": [
-    { "name": "purchase_order_no", "label": "采购订单编号", "type": "Text", "required": true, "unique": true, "readOnly": true },
+    { "name": "purchase_order_no", "label": "采购订单编号", "type": "Text", "required": true, "unique": true },
     {
       "name": "supplier",
       "label": "供应商",
