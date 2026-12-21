@@ -243,14 +243,16 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
             <th v-if="showRowNumber" scope="col" aria-label="行号" class="sticky left-0 z-30 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">#</th>
-            <th class="sticky z-30 border-r border-ztx-border bg-ztx-surface-soft px-2" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
-              <ZCheckbox
-                compact
-                :model-value="table.getIsAllPageRowsSelected()"
-                :indeterminate="table.getIsSomePageRowsSelected()"
-                aria-label="选择当前页全部行"
-                @update:model-value="togglePage"
-              />
+            <th class="sticky z-30 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
+              <div class="flex h-9 w-8 items-center justify-center">
+                <ZCheckbox
+                  compact
+                  :model-value="table.getIsAllPageRowsSelected()"
+                  :indeterminate="table.getIsSomePageRowsSelected()"
+                  aria-label="选择当前页全部行"
+                  @update:model-value="togglePage"
+                />
+              </div>
             </th>
             <th
               v-for="header in headerGroup.headers"
