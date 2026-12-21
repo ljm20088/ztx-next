@@ -115,10 +115,12 @@ PR #14 保持 Draft / Open / Unmerged，等待用户本地验收。Submit / Canc
 
 列表交互由 UI Runtime 提供，不在通用页面或表格组件中识别具体 DocType：
 
-- `views.list.primaryField` 声明当前单据列表的主记录链接字段；点击后打开当前 DocType 的记录。
-- `Link` 字段根据字段元数据中的 `target` 打开关联 DocType 记录；普通字段不产生导航。
-- `views.list.pinnedColumns` 声明需要冻结的列；通用表格只消费列 ID，不判断采购订单或供应商。
-- `views.list.fields` 支持字符串字段名，也支持包含 `field`、`width`、`minWidth`、`maxWidth` 的列配置。未配置宽度时按字段类型使用通用默认值。
-- 列宽设置键按当前用户标识和 DocType 列表隔离；同一列表下次打开恢复，不影响其他列表。
+- 当前 DocType 的唯一业务标识字段可以打开当前记录；默认从唯一 Text 字段名后缀 _no / _code 推断，歧义时由根级 identifierField 指定。
+- Link 字段根据字段 Metadata 的 target 打开关联记录；导航使用 UUID id。普通字段不产生导航。
+- views.list.pinnedColumns 声明需要冻结的列；通用表格只消费列 ID，不判断具体 DocType。
+- views.list.fields 只使用字符串字段名；省略时默认显示全部非 Table 字段。列宽根据表头及当前页内容估算，并按字段类型限制上下限。
+- 列表行号固定在复选框之前，跨服务端分页连续，不写入业务 Metadata 或数据库。
+- quickFilters 仅声明字段名数组；字段 label 作为占位文字 / aria 名称，控件宽度自适应。
+- 缺省模块从 apps/{module}/... 路径推断；子 DocType 从父级 Table.target 推断。默认简单表单使用一个“基本信息”分区。
 
 采购订单仅在自己的 Metadata 中声明主链接字段、冻结列和金额计算；通用 `MetadataListView`、`ZDataGrid`、`DocumentFormView` 不包含采购订单或供应商字段特例。表单计算只执行白名单操作，不执行任意表达式或脚本。当前原型尚未接入真实登录身份，因此用户标识仍使用浏览器现有本地标识；身份认证接入后应替换为会话中的用户 ID。

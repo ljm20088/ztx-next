@@ -20,8 +20,6 @@
 ```json
 {
   "doctype": "Purchase Order",
-  "version": 1,
-  "module": "purchase",
   "table": "pur.purchase_order",
   "label": "采购订单",
   "fields": [],
@@ -35,7 +33,7 @@
 |---|---|---|
 | `doctype` | DocType 业务名称 | 必填；用于业务类型识别和显示语义 |
 | `version` | Metadata 版本 | 可选，默认 1 |
-| `module` | 所属业务模块 | 可选 |
+| `module` | 所属业务模块 | 从 apps/{module}/... 路径推断；标准路径下不写入 JSON |
 | `table` | 物理数据库表映射 | 必填；使用 schema.table |
 | `label` | 用户界面显示名称 | 可选；用于本地化显示 |
 | `fields` | 字段定义 | 普通字段和 Table 字段 |
@@ -82,9 +80,6 @@ Link 的 `target` 指向目标 DocType 的业务名称（doctype）；外部引�
 ```json
 {
   "doctype": "Purchase Order Item",
-  "version": 1,
-  "module": "purchase",
-  "isChild": true,
   "table": "pur.purchase_order_line",
   "label": "采购订单明细",
   "fields": []
@@ -93,9 +88,10 @@ Link 的 `target` 指向目标 DocType 的业务名称（doctype）；外部引�
 
 子表只需要声明：
 
-- `isChild: true`：标记该 DocType 是子表。
 - `table`：子表物理表。
 - `fields`：子表自己的字段。
+
+是否为子 DocType 不单独配置；Registry 根据父 DocType 的 Table.target 推断。
 
 子表不再声明 `parent` 或 `parentField`。父子关系只由父 DocType 的 Table 字段声明：
 
@@ -113,8 +109,8 @@ Link 的 `target` 指向目标 DocType 的业务名称（doctype）；外部引�
 1. Table 的 `target` 使用目标子 DocType 的推导技术标识，例如 `Purchase Order Item` 对应 `purchase_order_item`；不得混用 doctype 显示名称、字段名或临时别名。
 2. 每个子 DocType 必须且只能被一个父 DocType 的一个 Table 字段引用。
 3. Table 字段的 `name` 就是父单据 JSON 中的集合字段名。
-4. 子表不允许再包含 Table 字段；当前原型不支持嵌套子表。
-5. 子表不允许作为普通顶层单据独立执行 CRUD。
+4. 被 Table.target 引用的 DocType 自动识别为子 DocType；不配置 isChild。子表不允许再包含 Table 字段；当前原型不支持嵌套子表。
+5. 子表不作为普通顶层单据独立执行 CRUD。
 6. 父子关系由 Registry 在加载所有 Metadata 后统一解析；解析后的内部 ChildDefinition 可包含父字段名、子表字段和物理表信息，但这些是派生数据，不是第二份配置。
 
 ## 5. 文件组织
@@ -286,3 +282,61 @@ id 是唯一的内部记录身份。所有 Link、父子关系和 Document 查�
 - 新增对应的业务编号字段级唯一约束，以及子表父记录范围内的 line_no 唯一约束。
 - Schema Planner 的目标结构不得重新创建通用 code、通用 name 或 idx；子表必须包含系统维护的 line_no。
 - 生产普通启动仍只读校验，不自动执行 Flyway 迁移或 DDL。
+
+## 11. Metadata 精简与约定推断（2026-12-21 确认）
+
+### 11.1 根级属性与文件路径约定
+
+- doctype、table、fields 是基本定义；label、displayField、identifierField 按需声明。
+- 根级 name 不写入 JSON，内部技术标识由 doctype 推导；fields[].name 是字段名，必须保留。
+- version 默认 1，第一阶段省略，不在每个 DocType 重复写入。
+- module 从资源路径 apps/{module}/... 推断；标准路径下不重复声明。非标准加载来源无法推断时，才允许显式提供。
+- 子 DocType 不声明 isChild。Registry 根据父 DocType 的 Table.target 反向识别子 DocType；每个被引用的子 DocType 必须且只能被一个父 Table 字段引用。
+- referenceTargets 只列外部 Provider 目标；Supplier、Item 等已有内部 DocType 不重复声明。
+
+### 11.2 字段定义默认值
+
+- fields[].name 与 fields[].type 必填；面向用户的中文标签应明确填写 label，未填写时 Runtime 使用字段名兜底。
+- required、readOnly、unique 默认均为 false；只在为 true 时写入 JSON。
+- Link / Table 字段保留 target；Select 字段保留 options；计算字段保留实际需要的 calculation。
+- 不声明没有业务需求的默认值、边界、精度等属性；只有业务规则确实依赖这些值时才配置。
+- 不设通用业务 code 或通用数据库 name；业务编号使用明确字段名，例如 purchase_order_no、supplier_code、item_code。数据库记录关系始终使用 UUID id。
+
+### 11.3 业务标识字段与 Link 展示字段
+
+- displayField 只决定其他 DocType 的 Link 控件 / 列表单元格显示目标记录的哪个文本字段。
+- 当前 DocType 的业务标识字段用于打开当前记录，与 displayField 是不同概念。
+- 默认从字段定义推断业务标识：唯一 Text 字段且字段名以 _no 或 _code 结尾；只有恰好一个候选时才自动确定。
+- 候选为零个时不产生当前记录的业务编号导航；候选多个时不猜测。只有确实存在歧义，才显式配置根级 identifierField 指定其中一个唯一 Text 字段。
+- 列表只有业务标识字段可以打开当前单据；Link 字段打开 target 指向的关联记录。普通文本、金额、日期、状态等字段不导航。所有导航仍以记录 UUID id 为目标，业务编号不代替主键。
+
+### 11.4 列表与表单视图默认值
+
+- views.list.fields 省略时，默认使用全部非 Table 字段，保持 Metadata 字段定义顺序。
+- 配置 views.list.fields 时只写字符串字段名数组；只有需要改变列顺序或排除部分字段时才配置。列宽、最小宽度、最大宽度不写入 DocType JSON。
+- 默认 filters 为列表列字段；默认 sort 为列表列字段加 modified_at；默认 search 为列表列字段。只有业务白名单确实不同才显式配置。
+- 默认排序为 modified_at desc；不写与默认一致的 defaultSort。只有需要改变默认排序时才显式配置。
+- pinnedColumns 仅在确实需要冻结列时配置。
+- quickFilters 表示要直接展示在列表顶部的快捷筛选字段；这是业务对常用查询入口的选择，不自动把所有字段都放到顶部。它只接受字段名字符串数组，例如 [supplier, status]。
+- 快捷筛选的占位文字和可访问名称均使用字段自身的 label；不重复配置 label / placeholder。控件宽度根据字段类型和可用空间自适应，不写入 Metadata。
+- views.form.sections 省略时，默认生成一个“基本信息”分区，包含当前 DocType 全部字段（包括 Table 字段）；只有确实需要特殊分组或分区标题时才显式配置。
+- 列宽根据表头与当前页实际内容估算，并按类型设置上下限；长文本截断并可查看完整内容。用户拖动后的列宽沿用现有按用户和 DocType 隔离的本地记忆。
+
+### 11.5 列表行号
+
+- 所有 DocType 列表统一显示行号，顺序为：行号 → 复选框 → 业务列。行号固定在最左侧，不属于业务字段，不进入 Metadata 或数据库。
+- 行号按当前服务端排序结果显示；跨页连续，计算规则为 (page - 1) × pageSize + 当前页行序号。筛选后重新从 1 开始。
+- 冻结业务列的 sticky left 偏移必须同时考虑行号列和复选框列宽度。
+- 行号、复选框均不触发单据导航。
+
+### 11.6 简化后的 Metadata 示例
+
+采购订单的关键声明可以简化为：
+
+    doctype: Purchase Order
+    table: pur.purchase_order
+    label: 采购订单
+    fields: [purchase_order_no, supplier, order_date, status, items]
+    views.list.quickFilters: [supplier, status]
+
+该示例省略了可按约定推断的字段、表单与列表默认配置。实际 Purchase Order 仍保留总金额计算、筛选白名单、搜索白名单、冻结列和其他已确认业务声明；示例不替代完整业务 Metadata。
