@@ -417,8 +417,8 @@ jobs:
           ./gradlew demoDataReset
           remaining_demo_records=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
           test "$remaining_demo_records" = "0"
-          remaining_ci_suppliers=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='CI-SUP-001';")
-          remaining_ci_items=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code='CI-ITEM-001';")
+          remaining_ci_suppliers=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='CI-SUP-CHANGED';")
+          remaining_ci_items=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code='CI-ITEM-CHANGED';")
           test "$remaining_ci_suppliers" = "1"
           test "$remaining_ci_items" = "1"
 
