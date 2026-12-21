@@ -5,7 +5,7 @@
   "table": "mtn.maintenance_request",
   "label": "维修申请",
   "fields": [
-    { "name": "maintenance_request_no", "label": "维修申请编号", "type": "Text", "required": true, "unique": true, "readOnly": true },
+    { "name": "maintenance_request_no", "label": "维修申请编号", "type": "Text", "required": true, "unique": true },
     {"name": "subject", "label": "主题", "type": "Text", "required": true},
     {"name": "needed_date", "label": "要求日期", "type": "Date"},
     {"name": "status", "label": "状态", "type": "Select", "options": ["Open", "Completed", "Cancelled"]},
