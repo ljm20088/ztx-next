@@ -413,8 +413,8 @@ class DocumentRuntime(
                         .map { JsonObject().put("name", it.name).put("label", it.label) }
                     result.add(
                         JsonObject()
-                            .put("doctype", definition.doctype)
-                            .put("label", metadata.raw(definition.doctype).getString("label") ?: definition.doctype)
+                            .put("doctype", definition.name)
+                            .put("label", metadata.raw(definition.name).getString("label") ?: definition.doctype)
                             .put("numberFields", JsonArray(numberFields))
                             .put("rule", rule?.toJson()),
                     )
