@@ -945,24 +945,26 @@ test('工作台与报表使用语义化宽内容档位', async ({ page }) => {
 })
 
 
-test('工作区标签过多时可横向切换并通过全部标签集中管理', async ({ page }) => {
-  // Given 用户在 Pad 竖屏宽度连续打开工作台、采购订单、供应商档案和销售订单。
+test('标签页右键菜单可按当前标签位置批量管理', async ({ page }) => {
+  // Given 用户在 Pad 竖屏连续打开采购、销售、库存和生产页面，形成多个工作区标签。
   await page.setViewportSize({ width: 768, height: 1024 })
   await page.goto('/workspace')
-  await page.getByRole('button', { name: '采购管理', exact: true }).click()
-  await page.getByRole('button', { name: '日常业务', exact: true }).click()
-  await page.getByRole('menuitem', { name: /采购订单/ }).click()
-  await page.getByRole('button', { name: '采购管理', exact: true }).click()
-  await page.getByRole('button', { name: '基础档案', exact: true }).click()
-  await page.getByRole('menuitem', { name: /供应商档案/ }).click()
-  await page.getByRole('button', { name: '销售管理', exact: true }).click()
-  await page.getByRole('button', { name: '日常业务', exact: true }).click()
-  await page.getByRole('menuitem', { name: /销售订单/ }).click()
+  const openFeature = async (module: string, category: string, feature: RegExp) => {
+    await page.getByRole('button', { name: module, exact: true }).click()
+    await page.getByRole('button', { name: category, exact: true }).click()
+    await page.getByRole('menuitem', { name: feature }).click()
+  }
+  await openFeature('采购管理', '日常业务', /采购订单/)
+  await openFeature('采购管理', '基础档案', /供应商档案/)
+  await openFeature('销售管理', '日常业务', /销售订单/)
+  await openFeature('库存管理', '日常业务', /其他入库/)
+  await openFeature('生产管理', '生产业务', /生产工单/)
 
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
-  // Then 标签栏确实发生横向溢出，而不是仅因标签数量达到阈值就显示管理入口。
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(6)
+  // Then 标签仍然只有一行；六个标签在 Pad 竖屏应真实发生横向溢出。
   await expect.poll(() => tabs.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
-  // Then 最近激活的标签自动滚入可视区域，用户不必手动寻找当前页面。
+  // Then 最新激活标签自动进入可视区域。
   await expect.poll(() => tabs.evaluate(element => {
     const active = element.querySelector<HTMLElement>('.workspace-tab[aria-current="page"]')
     if (!active) return false
@@ -970,42 +972,55 @@ test('工作区标签过多时可横向切换并通过全部标签集中管理',
     const bounds = active.getBoundingClientRect()
     return bounds.left >= viewport.left - 1 && bounds.right <= viewport.right + 1
   })).toBe(true)
+
+  const openTabMenu = async (title: string) => {
+    const tab = tabs.locator('.workspace-tab-item').filter({ hasText: title })
+    await tab.scrollIntoViewIfNeeded()
+    await tab.click({ button: 'right' })
+    const menu = page.getByRole('menu', { name: title + ' 标签操作' })
+    await expect(menu).toBeVisible()
+    return menu
+  }
+
+  // When 用户在销售订单标签上右键，Then 菜单以该标签为参照展示关闭操作。
+  let menu = await openTabMenu('销售订单')
+  await expect(menu.getByRole('menuitem', { name: '关闭当前标签' })).toBeEnabled()
+  await expect(menu.getByRole('menuitem', { name: '关闭左侧标签' })).toBeEnabled()
+  await expect(menu.getByRole('menuitem', { name: '关闭右侧标签' })).toBeEnabled()
+  await expect(menu.getByRole('menuitem', { name: '关闭其他标签' })).toBeEnabled()
+  await expect(menu.getByRole('menuitem', { name: '关闭全部标签' })).toBeEnabled()
+
+  // Given 右键菜单使用 Portal 挂载到 body，When 与 DataGrid sticky header 比较，Then 菜单层级应高于表头且不受顶栏层叠上下文限制。
+  const menuLayer = await menu.evaluate(element => ({
+    inBody: document.body.contains(element),
+    zIndex: Number(getComputedStyle(element).zIndex),
+  }))
+  expect(menuLayer.inBody).toBe(true)
+  expect(menuLayer.zIndex).toBeGreaterThan(40)
+
+  // When 选择关闭左侧标签，Then 只关闭销售订单左边的采购订单和供应商，固定工作台不受影响。
+  await menu.getByRole('menuitem', { name: '关闭左侧标签' }).click()
   await expect(tabs.locator('.workspace-tab-item')).toHaveCount(4)
-  const trigger = page.getByRole('button', { name: '已打开标签 4 个' })
-  await expect(trigger).toHaveText('V4')
+  await expect(tabs.locator('.workspace-tab').filter({ hasText: '销售订单' })).toBeVisible()
 
-  // Given 当前页面列表存在冻结表头，When 标签浮层打开，Then 工作区顶栏层级必须高于列表 sticky 表头，不能被表头遮挡。
-  await trigger.hover()
-  const panel = page.getByRole('menu', { name: '全部工作区标签' })
-  await expect(panel).toBeVisible()
-  const layerOrder = await page.evaluate(() => {
-    const gridHeader = document.querySelector('.ztx-grid-utility-column') ?? document.querySelector('thead th')
-    return {
-      workspaceHeader: Number(getComputedStyle(document.querySelector('.workspace-header')!).zIndex),
-      // Given 部分页面在独立前端测试模式下没有实际表格数据，When 目标列表未渲染，Then 仍按 ZDataGrid 的 sticky header z-40 层级验证顶栏优先级。
-      gridHeader: gridHeader ? Number(getComputedStyle(gridHeader).zIndex) : 40,
-    }
-  })
-  expect(layerOrder.workspaceHeader).toBeGreaterThan(layerOrder.gridHeader)
-
-  // When 鼠标从入口与浮层整体移开，Then 浮层自动收起；重新悬停可再次打开。
-  await page.mouse.move(20, 900)
-  await expect(panel).toBeHidden()
-  await trigger.hover()
-  await expect(panel).toBeVisible()
-
-  // When 用户打开标签列表，Then 展示全部已打开页面且当前标签有明确状态。
-  const listedTabs = panel.locator('[role="menuitem"]')
-  await expect(listedTabs).toHaveCount(4)
-  // Given 前端独立 E2E 可能无法访问元数据 API，When 核对全部标签，Then 管理列表必须完整复现标签栏的标题与顺序。
-  const listedTitles = (await listedTabs.allTextContents()).map(title => title.trim())
-  const tabTitles = (await tabs.locator('.workspace-tab').allTextContents()).map(title => title.trim())
-  expect(listedTitles).toEqual(tabTitles)
-  await expect(panel.locator('[role="menuitem"][aria-current="page"]')).toHaveCount(1)
-
-  // When 用户关闭其他标签，Then 保留当前标签和不可关闭的工作台入口。
-  await panel.getByRole('button', { name: '关闭其他标签' }).click()
-  await expect(panel).toHaveCount(0)
+  // When 再次在销售订单标签上右键并关闭右侧，Then 仅移除右边的库存和生产页面。
+  menu = await openTabMenu('销售订单')
+  await menu.getByRole('menuitem', { name: '关闭右侧标签' }).click()
   await expect(tabs.locator('.workspace-tab-item')).toHaveCount(2)
-  await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('销售订单')
+
+  // Given 用户重新打开其他业务页面，When 在销售订单标签上执行关闭其他，Then 以右键目标标签为参照保留它。
+  await openFeature('采购管理', '日常业务', /采购订单/)
+  await openFeature('采购管理', '基础档案', /供应商档案/)
+  menu = await openTabMenu('销售订单')
+  await menu.getByRole('menuitem', { name: '关闭其他标签' }).click()
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(2)
+  await expect(tabs.locator('.workspace-tab').filter({ hasText: '销售订单' })).toBeVisible()
+
+  // Given 又打开了额外页面，When 在目标标签菜单选择关闭全部，Then 只保留不可关闭的默认工作台。
+  await openFeature('采购管理', '日常业务', /采购订单/)
+  await openFeature('采购管理', '基础档案', /供应商档案/)
+  menu = await openTabMenu('销售订单')
+  await menu.getByRole('menuitem', { name: '关闭全部标签' }).click()
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(1)
+  await expect(tabs.locator('.workspace-tab').filter({ hasText: '工作台' })).toBeVisible()
 })

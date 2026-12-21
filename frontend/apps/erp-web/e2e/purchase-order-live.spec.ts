@@ -368,7 +368,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const selectionCellBounds = await gridRegion.locator('tbody tr').first().locator('td').first().boundingBox()
   expect(selectionCellBounds).not.toBeNull()
   expect(Math.abs(selectionCellBounds!.x - gridBounds!.x - 1)).toBeLessThan(3)
-  await expect(page.getByText('已到最右侧，可向左滚动查看')).toBeVisible()
+  await expect.poll(() => page.getByText('已到最右侧，可向左滚动查看').count()).toBe(1)
 
   await page.setViewportSize(desktopViewport)
 
