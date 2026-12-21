@@ -330,7 +330,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
             <td v-if="showRowNumber" class="ztx-grid-utility-column ztx-grid-row-number-column ztx-grid-utility-cell sticky left-0 z-20 border-r border-ztx-border bg-ztx-surface-soft p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: 'var(--ztx-grid-row-number-width)', minWidth: 'var(--ztx-grid-row-number-width)', maxWidth: 'var(--ztx-grid-row-number-width)' }">
               <span class="ztx-grid-index-content inline-flex items-center justify-center">{{ displayRowNumberOffset + rowPosition + 1 }}</span>
             </td>
-            <td class="ztx-grid-utility-column ztx-grid-utility-cell sticky z-10 border-r border-ztx-border bg-inherit p-0" :style="{ left: showRowNumber ? 'var(--ztx-grid-utility-width)' : '0px', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+            <td class="ztx-grid-utility-column ztx-grid-utility-cell sticky z-10 border-r border-ztx-border bg-inherit p-0" :style="{ left: showRowNumber ? 'var(--ztx-grid-row-number-width)' : '0px', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
               <div class="ztx-grid-checkbox-hit-area flex items-center justify-center">
                 <ZCheckbox
                   compact
