@@ -11,7 +11,7 @@ data class FieldDefinition(
     val target: String? = null,
     val options: List<String> = emptyList(),
     val readOnly: Boolean = false,
-    val autoGenerate: Boolean = false,
+    val unique: Boolean = false,
 )
 
 data class ChildDefinition(
@@ -288,7 +288,7 @@ class MetadataRegistry private constructor(
                     target = field.getString("target"),
                     options = field.getJsonArray("options")?.map { it.toString() } ?: emptyList(),
                     readOnly = field.getBoolean("readOnly") ?: false,
-                    autoGenerate = field.getBoolean("autoGenerate") ?: false,
+                    unique = field.getBoolean("unique") ?: false,
                 )
             } ?: emptyList()
     }
@@ -324,8 +324,8 @@ class MetadataRegistry private constructor(
                 if (child.fields.any { it.type == "Table" }) {
                     throw MetadataException("子表 DocType 不支持嵌套 Table 字段", "children[$index].fields")
                 }
-                if (child.fields.any { it.name == "code" }) {
-                    throw MetadataException("子表 code 由 Runtime 管理排序，不应重复声明为业务字段", "children[$index].fields.code")
+                if (child.fields.any { it.name == "line_no" || it.name == "code" }) {
+                    throw MetadataException("子表 line_no 由 Runtime 管理排序，不应重复声明为业务字段", "children[$index].fields")
                 }
                 validateFields(child.fields, "children[$index].fields")
                 validateLinks(child.fields, "children[$index].fields")
@@ -337,7 +337,7 @@ class MetadataRegistry private constructor(
             }
             validateLinks(definition.fields, "fields")
             definition.listFields.forEach { field ->
-                if (field != "code" && definition.field(field) == null) {
+                if (definition.field(field) == null) {
                     throw MetadataException("DocType ${definition.doctype} 的视图引用了未知字段：$field", "views.list.fields")
                 }
             }
@@ -355,7 +355,7 @@ class MetadataRegistry private constructor(
                 }
             }
             definition.filterFields.distinct().forEach { field ->
-                if (field != "code" && definition.field(field) == null) {
+                if (definition.field(field) == null) {
                     throw MetadataException("筛选配置引用了未知字段：$field", "views.list.filters")
                 }
                 if (field != "code" && definition.field(field)?.type == "Table") {
@@ -363,7 +363,7 @@ class MetadataRegistry private constructor(
                 }
             }
             definition.sortFields.distinct().forEach { field ->
-                if (field !in setOf("code", "modified_at", "created_at") && definition.field(field) == null) {
+                if (field !in setOf("modified_at", "created_at") && definition.field(field) == null) {
                     throw MetadataException("排序配置引用了未知字段：$field", "views.list.sort")
                 }
                 if (definition.field(field)?.type == "Table") {
@@ -376,7 +376,7 @@ class MetadataRegistry private constructor(
                 }
             }
             definition.searchFields.distinct().forEach { field ->
-                if (field != "code" && definition.field(field) == null) {
+                if (definition.field(field) == null) {
                     throw MetadataException("搜索配置引用了未知字段：$field", "views.list.search")
                 }
                 if (definition.field(field)?.type == "Table") {
@@ -416,11 +416,11 @@ class MetadataRegistry private constructor(
             if (field.name == "name") {
                 throw MetadataException("业务字段不得使用通用 name，请定义具体业务字段", "$location.${field.name}")
             }
-            if (field.name == "code" && field.type != "Text") {
-                throw MetadataException("通用 code 必须使用 Text 类型", "$location.code.type")
+            if (field.name == "code" || field.name == "line_no") {
+                throw MetadataException("code / line_no 为系统保留字段，请使用明确的业务字段名称", "$location.${field.name}")
             }
-            if (field.autoGenerate && (field.name != "code" || field.type != "Text" || !field.readOnly || !field.required)) {
-                throw MetadataException("autoGenerate 仅允许用于必填、只读的 Text 类型 code 字段", "$location.${field.name}.autoGenerate")
+            if (field.unique && field.type == "Table") {
+                throw MetadataException("Table 字段不能设置 unique", "$location.${field.name}.unique")
             }
             if (field.type !in supportedTypes) {
                 throw MetadataException("不支持的字段类型：${field.type}", "$location.${field.name}.type")
