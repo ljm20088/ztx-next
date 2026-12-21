@@ -195,3 +195,57 @@ export const platformMenuModules:MenuModule[] = [
 export function findFeature(path:string):MenuFeature|undefined {
   return [...menuModules,...platformMenuModules].flatMap(item=>item.categories).flatMap(item=>item.features).find(item=>item.path===path)
 }
+
+
+export interface NavigationTarget { moduleId: string; categoryId: string }
+
+const metadataNavigationPaths: Record<string, string> = {
+  purchase_order: '/purchase/orders',
+  supplier: '/purchase/suppliers',
+  item: '/purchase/items',
+  work_order: '/production/orders',
+}
+
+function normalizeDocType(value: string): string {
+  return value
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase()
+}
+
+function findFeatureLocation(modules: MenuModule[], path: string): NavigationTarget | undefined {
+  for (const module of modules) {
+    for (const category of module.categories) {
+      if (category.features.some(item => item.path === path)) {
+        return { moduleId: module.id, categoryId: category.id }
+      }
+    }
+  }
+  return undefined
+}
+
+/**
+ * 根据当前路由定位导航分支。动态 Metadata 页面通过 DocType 对应到现有业务入口，
+ * 不依赖已打开的其他 Tab，也不将菜单悬停状态当作当前页面位置。
+ */
+export function findNavigationTarget(path: string, doctype = ''): NavigationTarget | undefined {
+  const modules = path.startsWith('/platform/') ? platformMenuModules : menuModules
+  const directMatch = findFeatureLocation(modules, path)
+  if (directMatch) return directMatch
+
+  const normalizedDocType = normalizeDocType(doctype)
+  const metadataPath = metadataNavigationPaths[normalizedDocType]
+  if (metadataPath) {
+    const metadataMatch = findFeatureLocation(modules, metadataPath)
+    if (metadataMatch) return metadataMatch
+  }
+
+  if (path.startsWith('/reports/')) {
+    return findFeatureLocation(modules, '/reports/overview')
+  }
+  if (path === '/tenant/account') {
+    return findFeatureLocation(modules, '/workspace/security')
+  }
+  return undefined
+}
