@@ -30,6 +30,8 @@ const props = withDefaults(defineProps<{
   pinnedColumns?: string[]
   sorting?: SortingState
   manualSorting?: boolean
+  showRowNumber?: boolean
+  rowNumberOffset?: number
 }>(), {
   pageSize: 20,
   searchable: true,
@@ -39,6 +41,8 @@ const props = withDefaults(defineProps<{
   pinnedColumns: () => [],
   sorting: undefined,
   manualSorting: false,
+  showRowNumber: true,
+  rowNumberOffset: 0,
 })
 
 type ZtxColumnMeta = { align?: 'left' | 'center' | 'right'; tabularNums?: boolean }
@@ -185,7 +189,7 @@ function togglePage(checked: boolean) {
 function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefined {
   const index = props.pinnedColumns.indexOf(columnId)
   if (index < 0) return undefined
-  const left = 36 + props.pinnedColumns.slice(0, index)
+  const left = 36 + (props.showRowNumber ? 48 : 0) + props.pinnedColumns.slice(0, index)
     .reduce((width, id) => width + (table.getColumn(id)?.getSize() ?? 0), 0)
   return {
     position: 'sticky',
@@ -222,10 +226,11 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring"
       @scroll.passive="updateScrollState"
     >
-      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36) + 'px)' }">
+      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ width: 'max(100%, ' + (table.getTotalSize() + 36 + (showRowNumber ? 48 : 0)) + 'px)' }">
         <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th class="sticky left-0 z-30 w-9 border-r border-ztx-border bg-ztx-surface-soft px-3">
+            <th v-if="showRowNumber" class="sticky left-0 z-30 w-12 border-r border-ztx-border bg-ztx-surface-soft px-2 text-center">序号</th>
+            <th class="sticky z-30 w-9 border-r border-ztx-border bg-ztx-surface-soft px-3" :style="{ left: showRowNumber ? '48px' : '0' }">
               <ZCheckbox
                 compact
                 :model-value="table.getIsAllPageRowsSelected()"
@@ -278,7 +283,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
         </thead>
         <tbody>
           <tr
-            v-for="row in table.getRowModel().rows"
+            v-for="(row, rowPosition) in table.getRowModel().rows"
             :key="row.id"
             :data-selected="row.getIsSelected() ? 'true' : undefined"
             :class="[
@@ -288,11 +293,14 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 : 'bg-ztx-surface hover:bg-ztx-surface-warm',
             ]"
           >
-            <td class="sticky left-0 z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y">
+            <td v-if="showRowNumber" class="sticky left-0 z-20 w-12 border-r border-ztx-border bg-inherit px-2 py-ztx-grid-cell-y text-center text-ztx-caption text-ztx-muted tabular-nums">
+              {{ rowNumberOffset + rowPosition + 1 }}
+            </td>
+            <td class="sticky z-10 border-r border-ztx-border bg-inherit px-ztx-grid-cell-x py-ztx-grid-cell-y" :style="{ left: showRowNumber ? '48px' : '0' }">
               <ZCheckbox
                 compact
                 :model-value="row.getIsSelected()"
-                :aria-label="'选择第 ' + (row.index + 1) + ' 行'"
+                :aria-label="'选择第 ' + (rowNumberOffset + rowPosition + 1) + ' 行'"
                 @update:model-value="toggleRow(row.id, $event)"
               />
             </td>
@@ -324,7 +332,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
             </td>
           </tr>
           <tr v-if="table.getRowModel().rows.length === 0">
-            <td :colspan="table.getVisibleLeafColumns().length + 1" class="px-ztx-grid-cell-x">
+            <td :colspan="table.getVisibleLeafColumns().length + 1 + (showRowNumber ? 1 : 0)" class="px-ztx-grid-cell-x">
               <slot name="empty-state">暂无数据</slot>
             </td>
           </tr>

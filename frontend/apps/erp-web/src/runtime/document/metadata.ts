@@ -31,28 +31,16 @@ export interface RuntimeSection {
 
 export interface RuntimeQuickFilter {
   field: string
-  label?: string
-  placeholder?: string
-  width?: number
-}
-
-export interface RuntimeListColumn {
-  field: string
-  width?: number
-  minWidth?: number
-  maxWidth?: number
-  pinned?: boolean
 }
 
 export interface RuntimeDefinition {
   doctype: string
   label?: string
+  identifierField?: string
   fields: RuntimeField[]
   list: {
     columns: string[]
-    primaryField?: string
     pinnedColumns: string[]
-    columnOptions: Record<string, RuntimeListColumn>
     filters: string[]
     sort: string[]
     search: string[]
@@ -132,11 +120,39 @@ export function numberInputStep(field?: Pick<RuntimeField, 'type' | 'precision' 
 
 function fieldNames(values: unknown, fallback: string[] = []): string[] {
   if (!Array.isArray(values)) return fallback
-  return values.map(value => {
-    if (typeof value === 'string') return value
-    if (value && typeof value === 'object' && 'field' in value) return String((value as Record<string, unknown>).field)
-    return ''
-  }).filter(Boolean)
+  return values.filter((value): value is string => typeof value === 'string')
+}
+
+function inferIdentifierField(fields: RuntimeField[], explicit: unknown): string | undefined {
+  if (typeof explicit === 'string' && explicit.length > 0) return explicit
+  const candidates = fields.filter(field =>
+    field.type === 'input' &&
+    field.unique === true &&
+    (field.name.endsWith('_no') || field.name.endsWith('_code')),
+  )
+  return candidates.length === 1 ? candidates[0]?.name : undefined
+}
+
+/** 根据表头和当前页内容估算列宽；固定类型边界，长文本不会无限撑宽。 */
+export function inferListColumnWidth(field: Pick<RuntimeField, 'name' | 'label' | 'type'>, values: unknown[] = []): number {
+  const bounds: Record<string, { min: number; max: number }> = {
+    date: { min: 112, max: 148 },
+    select: { min: 88, max: 144 },
+    money: { min: 108, max: 164 },
+    quantity: { min: 108, max: 156 },
+    decimal: { min: 108, max: 156 },
+    link: { min: 144, max: 280 },
+    input: { min: 120, max: 320 },
+    table: { min: 120, max: 200 },
+  }
+  const limit = bounds[field.type] ?? { min: 120, max: 320 }
+  const measure = (value: unknown) => Array.from(String(value ?? '')).reduce((width, character) =>
+    width + (/[\\u2e80-\\u9fff\\uf900-\\ufaff]/.test(character) ? 13 : 7), 0)
+  const contentWidth = Math.max(
+    measure(field.label || field.name),
+    ...values.map(measure),
+  ) + 32
+  return Math.max(limit.min, Math.min(limit.max, Math.ceil(contentWidth)))
 }
 
 /** 将规范 DocType JSON 转成 UI Runtime 使用的轻量视图模型，不复制业务规则。 */
@@ -155,40 +171,26 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const form = views.form && typeof views.form === 'object' ? views.form as Record<string, unknown> : {}
   const rawSections = Array.isArray(form.sections) ? form.sections as Record<string, unknown>[] : []
   const rawListFields = Array.isArray(list.fields) ? list.fields : []
-  const listColumns = fieldNames(rawListFields, fields.map(field => field.name))
-  const columnOptions: Record<string, RuntimeListColumn> = {}
-  for (const item of rawListFields) {
-    if (!item || typeof item !== 'object' || !('field' in item)) continue
-    const option = item as Record<string, unknown>
-    const field = String(option.field)
-    columnOptions[field] = {
-      field,
-      width: typeof option.width === 'number' ? option.width : undefined,
-      minWidth: typeof option.minWidth === 'number' ? option.minWidth : undefined,
-      maxWidth: typeof option.maxWidth === 'number' ? option.maxWidth : undefined,
-      pinned: option.pinned === true,
-    }
-  }
-  const inferredPinnedColumns = rawListFields
-    .filter(item => !!item && typeof item === 'object' && (item as Record<string, unknown>).pinned === true)
-    .map(item => String((item as Record<string, unknown>).field))
-  const pinnedColumns = fieldNames(list.pinnedColumns, inferredPinnedColumns)
-  const sections = rawSections.map(section => ({
-    label: typeof section.label === 'string' ? section.label : '基本信息',
-    fields: fieldNames(section.fields),
-  })).filter(section => section.fields.length > 0)
+  const defaultListFields = fields.filter(field => field.type !== 'table').map(field => field.name)
+  const listColumns = fieldNames(rawListFields, defaultListFields)
+  const pinnedColumns = fieldNames(list.pinnedColumns)
+  const sections = rawSections.length
+    ? rawSections.map(section => ({
+        label: typeof section.label === 'string' ? section.label : '基本信息',
+        fields: fieldNames(section.fields),
+      })).filter(section => section.fields.length > 0)
+    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name) }] : []
   const formFields = sections.flatMap(section => section.fields)
   return {
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
+    identifierField: inferIdentifierField(fields, value.identifierField),
     fields,
     list: {
       columns: listColumns,
-      primaryField: typeof list.primaryField === 'string' ? list.primaryField : undefined,
       pinnedColumns,
-      columnOptions,
       filters: fieldNames(list.filters, listColumns),
-      sort: fieldNames(list.sort, listColumns),
+      sort: fieldNames(list.sort, [...listColumns, 'modified_at']),
       search: fieldNames(
         list.search && typeof list.search === 'object' && !Array.isArray(list.search)
           ? (list.search as Record<string, unknown>).fields
@@ -199,17 +201,9 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
         typeof (list.search as Record<string, unknown>).defaultField === 'string'
         ? String((list.search as Record<string, unknown>).defaultField)
         : undefined,
-      quickFilters: Array.isArray(list.quickFilters) ? list.quickFilters.flatMap(item => {
-        if (!item || typeof item !== 'object') return []
-        const option = item as Record<string, unknown>
-        if (typeof option.field !== 'string') return []
-        return [{
-          field: option.field,
-          label: typeof option.label === 'string' ? option.label : undefined,
-          placeholder: typeof option.placeholder === 'string' ? option.placeholder : undefined,
-          width: typeof option.width === 'number' ? Math.max(120, Math.min(360, option.width)) : undefined,
-        }]
-      }) : [],
+      quickFilters: Array.isArray(list.quickFilters)
+        ? list.quickFilters.flatMap(item => typeof item === 'string' ? [{ field: item }] : [])
+        : [],
     },
     form: {
       fields: formFields,

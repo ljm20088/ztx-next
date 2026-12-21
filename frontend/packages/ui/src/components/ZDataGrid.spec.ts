@@ -445,4 +445,24 @@ describe('ZDataGrid', () => {
     expect(handle.attributes('aria-label')).not.toContain('function')
   })
 
+  // 场景：列表行号固定在最左侧复选框之前，并在服务端翻页时保持连续。
+  it('将连续行号固定显示在复选框之前', () => {
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'Alpha' }, { name: 'Beta' }],
+        columns: [{ accessorKey: 'name', header: '名称' }],
+        rowNumberOffset: 20,
+      },
+    })
+    const headerCells = wrapper.findAll('thead th')
+    expect(headerCells[0]?.text()).toBe('序号')
+    expect(headerCells[1]?.find('input[type="checkbox"]').exists()).toBe(true)
+    const firstRow = wrapper.findAll('tbody tr')[0]!
+    expect(firstRow.findAll('td')[0]?.text()).toBe('21')
+    expect(firstRow.findAll('td')[1]?.find('input[type="checkbox"]').exists()).toBe(true)
+    expect(firstRow.findAll('td')[0]?.attributes('style')).toContain('left: 0px')
+    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: 48px')
+  })
+
+
 })

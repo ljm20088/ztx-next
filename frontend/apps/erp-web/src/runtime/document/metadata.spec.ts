@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeMetadata, numberInputStep } from './metadata'
+import { inferListColumnWidth, normalizeMetadata, numberInputStep } from './metadata'
 
 describe('normalizeMetadata', () => {
   it('maps canonical DocType fields, views and child DocType fields to the ERP view model', () => {
     const result = normalizeMetadata({
       doctype: 'Purchase Order',
+      identifierField: 'purchase_order_no',
       fields: [
+        { name: 'purchase_order_no', label: '采购订单号', type: 'Text', unique: true },
         { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier' },
         { name: 'order_date', label: '采购日期', type: 'Date' },
         { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
@@ -26,12 +28,8 @@ describe('normalizeMetadata', () => {
             'supplier',
             { field: 'order_date', width: 144, minWidth: 120, maxWidth: 200 },
           ],
-          primaryField: 'supplier',
           pinnedColumns: ['supplier'],
-          quickFilters: [
-            { field: 'supplier', width: 220 },
-            { field: 'order_date', label: '日期', placeholder: '选择日期' },
-          ],
+          quickFilters: ['supplier', 'order_date'],
         },
         form: { statusField: 'document_state', editableValues: ['Open'], statusLabels: { Open: '进行中' }, sections: [
           { label: '基本信息', fields: ['supplier', 'order_date'] },
@@ -42,12 +40,9 @@ describe('normalizeMetadata', () => {
 
     expect(result.doctype).toBe('Purchase Order')
     expect(result.list.columns).toEqual(['supplier', 'order_date'])
-    expect(result.list.primaryField).toBe('supplier')
     expect(result.list.pinnedColumns).toEqual(['supplier'])
-    expect(result.list.quickFilters).toEqual([
-      { field: 'supplier', label: undefined, placeholder: undefined, width: 220 },
-      { field: 'order_date', label: '日期', placeholder: '选择日期', width: undefined },
-    ])
+    expect(result.list.quickFilters).toEqual([{ field: 'supplier' }, { field: 'order_date' }])
+    expect(result.identifierField).toBe('purchase_order_no')
     expect(result.list.columnOptions.order_date).toEqual({
       field: 'order_date', width: 144, minWidth: 120, maxWidth: 200, pinned: false,
     })
@@ -81,15 +76,7 @@ describe('normalizeMetadata', () => {
       views: {
         list: {
           fields: ['title', 'supplier', 'status', 'due_date', 'unit_price', 'quantity', 'ratio'],
-          quickFilters: [
-            { field: 'title' },
-            { field: 'supplier' },
-            { field: 'status' },
-            { field: 'due_date' },
-            { field: 'unit_price' },
-            { field: 'quantity' },
-            { field: 'ratio' },
-          ],
+          quickFilters: ['title', 'supplier', 'status', 'due_date', 'unit_price', 'quantity', 'ratio'],
         },
       },
     })
@@ -161,6 +148,7 @@ describe('normalizeMetadata', () => {
     })
 
     expect(result.list.columns).toEqual(['purchase_order_no', 'subject'])
+    expect(result.identifierField).toBe('purchase_order_no')
     expect(result.fields[0]).toMatchObject({
       name: 'purchase_order_no',
       label: '采购订单号',
@@ -170,6 +158,43 @@ describe('normalizeMetadata', () => {
     })
     expect(result.fields.some(field => field.name === 'code')).toBe(false)
     expect(result.fields[1]?.name).toBe('subject')
+  })
+
+  // 场景：唯一的业务编号字段按字段名约定自动推断，普通字段和 Table 字段不进入默认列表。
+  it('推断唯一业务标识字段并默认只显示普通字段', () => {
+    const result = normalizeMetadata({
+      doctype: 'Purchase Order',
+      fields: [
+        { name: 'purchase_order_no', label: '采购订单编号', type: 'Text', unique: true },
+        { name: 'subject', label: '主题', type: 'Text' },
+        { name: 'items', label: '明细', type: 'Table', target: 'purchase_order_item' },
+      ],
+    })
+
+    expect(result.identifierField).toBe('purchase_order_no')
+    expect(result.list.columns).toEqual(['purchase_order_no', 'subject'])
+    expect(result.form.sections).toEqual([{ label: '基本信息', fields: ['purchase_order_no', 'subject', 'items'] }])
+  })
+
+  // 场景：多个可能的业务编号不能被擅自选中，只有显式指定后才作为当前记录入口。
+  it('业务标识候选不唯一时要求显式指定', () => {
+    const fields = [
+      { name: 'supplier_code', label: '供应商编码', type: 'Text', unique: true },
+      { name: 'legacy_code', label: '旧编码', type: 'Text', unique: true },
+    ]
+    expect(normalizeMetadata({ doctype: 'Supplier', fields }).identifierField).toBeUndefined()
+    expect(normalizeMetadata({ doctype: 'Supplier', fields, identifierField: 'supplier_code' }).identifierField)
+      .toBe('supplier_code')
+  })
+
+  // 场景：列宽依据表头和当前页内容估算，并始终受字段类型上下限约束。
+  it('按内容估算列宽并限制最大宽度', () => {
+    expect(inferListColumnWidth({ name: 'order_date', label: '日期', type: 'date' }, ['2026-12-21']))
+      .toBe(112)
+    expect(inferListColumnWidth({ name: 'supplier', label: '供应商', type: 'link' }, ['东京都非常长的工业设备制造供应商株式会社'.repeat(5)]))
+      .toBe(280)
+    expect(inferListColumnWidth({ name: 'note', label: '备注', type: 'input' }, ['简短内容']))
+      .toBe(120)
   })
 
 })

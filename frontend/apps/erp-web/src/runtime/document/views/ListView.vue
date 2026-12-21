@@ -6,7 +6,7 @@ import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, 
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
-import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { inferListColumnWidth, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { createXlsxWorkbook } from './xlsx-export'
@@ -156,19 +156,6 @@ const filterableFields = computed(() => {
     ? current.fields.filter(field => current.list.filters.includes(field.name))
     : []
 })
-function defaultColumnWidth(field: RuntimeField) {
-  const widths: Record<string, number> = {
-    date: 140,
-    select: 128,
-    money: 160,
-    quantity: 132,
-    decimal: 132,
-    link: 220,
-    table: 200,
-    input: 180,
-  }
-  return widths[field.type] ?? 180
-}
 
 function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown {
   if (field.type === 'date') {
@@ -179,9 +166,8 @@ function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown
 }
 
 const columns = computed(() => visibleFields.value.map(field => {
-  const option = definition.value?.list.columnOptions[field.name]
-  const isPrimary = definition.value?.list.primaryField === field.name
-  const canNavigate = isPrimary || (field.type === 'link' && !!field.target)
+  const isIdentifier = definition.value?.identifierField === field.name
+  const canNavigate = isIdentifier || (field.type === 'link' && !!field.target)
   const isStatusField = definition.value?.form.statusField === field.name
   const numeric = ['money', 'quantity', 'decimal'].includes(field.type)
   return {
@@ -189,9 +175,9 @@ const columns = computed(() => visibleFields.value.map(field => {
     meta: { align: numeric ? 'right' : field.type === 'date' ? 'center' : 'left', tabularNums: numeric || field.type === 'date' },
     accessorFn: (row: DocumentRecord) => displayFieldValue(row, field),
     header: field.label || field.name,
-    size: option?.width ?? defaultColumnWidth(field),
-    minSize: option?.minWidth ?? (field.type === 'link' ? 160 : 100),
-    maxSize: option?.maxWidth ?? 520,
+    size: inferListColumnWidth(field, rows.value.map(record => displayFieldValue(record, field))),
+    minSize: field.type === 'link' ? 144 : field.type === 'date' ? 112 : 100,
+    maxSize: field.type === 'link' ? 280 : field.type === 'date' ? 148 : ['money', 'quantity', 'decimal'].includes(field.type) ? 164 : 320,
     enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
     cell: field.type === 'date'
       ? ({ row }: { row: { original: DocumentRecord } }) => displayFieldValue(row.original, field)
@@ -203,8 +189,8 @@ const columns = computed(() => visibleFields.value.map(field => {
         }
       : canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
           const record = row.original
-          const targetDoctype = isPrimary ? doctype.value : field.target
-          const targetId = isPrimary ? record.id : record[field.name]
+          const targetDoctype = isIdentifier ? doctype.value : field.target
+          const targetId = isIdentifier ? record.id : record[field.name]
           const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
           return targetDoctype && typeof targetId === 'string' && targetId
             ? h('button', {
@@ -416,14 +402,14 @@ onUnmounted(() => {
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-wrap items-center gap-2">
       <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1200px]:basis-full">
-        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-[140px] shrink-0" :style="{ width: (item.width ?? 190) + 'px' }">
+        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-[160px] max-w-[240px] flex-1 basis-[180px]">
           <ZLinkSelect
             v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
             :model-value="quickFilterValues[item.field] ?? ''"
             :display-value="quickLinkLabels[item.field] ?? ''"
             :options="quickLinkOptions[item.field] ?? []"
-            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :placeholder="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @search="searchQuickLink(definition.fields.find(field => field.name === item.field)!, $event)"
             @update:modelValue="setQuickFilter(item.field, $event)"
             @select="quickLinkLabels[item.field] = $event.label"
@@ -431,8 +417,8 @@ onUnmounted(() => {
           <ZSelect
             v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'select'"
             :model-value="quickFilterValues[item.field] ?? ''"
-            :options="[{ value: '', label: item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
-            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :options="[{ value: '', label: definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
+            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             trigger-class="w-full"
             @update:modelValue="setQuickFilter(item.field, $event)"
           />
@@ -440,8 +426,8 @@ onUnmounted(() => {
             v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'date'"
             class="w-full"
             :model-value="quickFilterValues[item.field] ?? ''"
-            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :placeholder="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @update:modelValue="setQuickFilter(item.field, $event)"
             @enter="searchNow"
           />
@@ -452,8 +438,8 @@ onUnmounted(() => {
             :type="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
             :step="numberInputStep(definition.fields.find(field => field.name === item.field))"
             :show-stepper="definition.fields.find(field => field.name === item.field)?.showStepper"
-            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :placeholder="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            :aria-label="definition.fields.find(field => field.name === item.field)?.label ?? item.field"
             @input="setQuickFilter(item.field, $event)"
             @enter="searchNow"
           />
@@ -508,7 +494,7 @@ onUnmounted(() => {
     <ZAlert v-if="error && rows.length" tone="error" role="alert">{{ error }}</ZAlert>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
-      :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
+      :row-number-offset="(page - 1) * pageSize" :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
       @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event">
       <template #empty-state>
         <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
