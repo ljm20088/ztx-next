@@ -162,6 +162,7 @@ export const menuModules:MenuModule[] = [
         feature('appearance','界面偏好','/system/appearance','调整主题与界面密度'),
         feature('notifications','通知设置','/system/notifications','设置站内通知偏好'),
         feature('global-settings','企业参数','/system/settings','维护企业级系统参数'),
+        feature('numbering','编号管理','/system/numbering','配置各业务单据编号生成与编辑规则'),
       ]},
       {id:'low-code',label:'低代码开发',features:[
         feature('doctypes','DocType 管理','/developer/doctypes','定义低代码业务对象'),
