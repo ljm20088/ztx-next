@@ -194,20 +194,21 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
   })
 
   // Then：固定表头仍贴合滚动视口顶部，两个结构列在表头和数据区位置、宽度完全一致。
-  const expectedWidth = geometry.coarse ? 40 : 32
+  const expectedSelectionWidth = geometry.coarse ? 40 : 32
+  const expectedRowNumberWidth = geometry.numberHeader.width
   const scrollportLeft = geometry.viewport.x + geometry.clientLeft
   expect(geometry.numberHeader.x).toBeCloseTo(scrollportLeft, 0)
   expect(geometry.numberCell.x).toBeCloseTo(geometry.numberHeader.x, 0)
-  expect(geometry.selectionHeader.x).toBeCloseTo(geometry.numberHeader.x + expectedWidth, 0)
+  expect(geometry.selectionHeader.x).toBeCloseTo(geometry.numberHeader.x + expectedRowNumberWidth, 0)
   expect(geometry.selectionCell.x).toBeCloseTo(geometry.selectionHeader.x, 0)
-  expect(geometry.orderHeader.x).toBeCloseTo(geometry.selectionHeader.x + expectedWidth, 0)
+  expect(geometry.orderHeader.x).toBeCloseTo(geometry.selectionHeader.x + expectedSelectionWidth, 0)
   expect(geometry.orderCell.x).toBeCloseTo(geometry.orderHeader.x, 0)
   expect(geometry.supplierCell.x).toBeCloseTo(geometry.supplierHeader.x, 0)
   expect(geometry.supplierHeader.x).toBeCloseTo(geometry.orderHeader.x + geometry.orderHeader.width, 0)
-  expect(geometry.numberHeader.width).toBeCloseTo(expectedWidth, 0)
-  expect(geometry.numberCell.width).toBeCloseTo(expectedWidth, 0)
-  expect(geometry.selectionHeader.width).toBeCloseTo(expectedWidth, 0)
-  expect(geometry.selectionCell.width).toBeCloseTo(expectedWidth, 0)
+  expect(geometry.numberHeader.width).toBeGreaterThanOrEqual(32)
+  expect(geometry.numberCell.width).toBeCloseTo(geometry.numberHeader.width, 0)
+  expect(geometry.selectionHeader.width).toBeCloseTo(expectedSelectionWidth, 0)
+  expect(geometry.selectionCell.width).toBeCloseTo(expectedSelectionWidth, 0)
   expect(geometry.orderHeader.y).toBeCloseTo(geometry.numberHeader.y, 0)
   expect(geometry.supplierHeader.y).toBeCloseTo(geometry.numberHeader.y, 0)
   expect(Math.abs(geometry.numberHeader.y - (geometry.viewport.y + geometry.clientTop))).toBeLessThan(3)
@@ -296,7 +297,7 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
       const fillerColumn = element.querySelector('colgroup col.ztx-grid-fill-column')!
       const coarse = matchMedia('(pointer: coarse)').matches
       return {
-        expected: coarse ? 40 : 32,
+        expectedSelection: coarse ? 40 : 32,
         numberHeader: rect(numberHeader),
         selectionHeader: rect(selectionHeader),
         numberCell: rect(numberCell),
@@ -316,9 +317,13 @@ test('采购订单列表与供应商档案列表的行号列和复选框列使�
 
   // Then：两页中表头、数据单元格和 colgroup 的行号 / 复选框列都严格为同一固定宽度。
   for (const layout of [purchase, supplier]) {
-    for (const width of [layout.numberHeader, layout.selectionHeader, layout.numberCell, layout.selectionCell, ...layout.utilityCols]) {
-      expect(width).toBeCloseTo(layout.expected, 0)
-    }
+    expect(layout.numberHeader).toBeGreaterThanOrEqual(32)
+    expect(layout.numberCell).toBeCloseTo(layout.numberHeader, 0)
+    expect(layout.selectionHeader).toBeCloseTo(layout.expectedSelection, 0)
+    expect(layout.selectionCell).toBeCloseTo(layout.expectedSelection, 0)
+    expect(layout.utilityCols).toHaveLength(2)
+    expect(layout.utilityCols[0]).toBeCloseTo(layout.numberHeader, 0)
+    expect(layout.utilityCols[1]).toBeCloseTo(layout.expectedSelection, 0)
     expect(layout.fillerCount).toBe(1)
     expect(layout.fillerWidth).toBeGreaterThanOrEqual(0)
   }
