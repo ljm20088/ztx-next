@@ -114,6 +114,11 @@ const displayRowNumberOffset = computed(() =>
     ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize
     : 0),
 )
+const rowNumberWidth = computed(() => Math.max(32, 24 + String(displayRowNumberOffset.value + Math.max(props.data.length, 1)).length * 8))
+const gridStyle = computed(() => ({
+  '--ztx-grid-row-number-width': rowNumberWidth.value + 'px',
+  '--ztx-grid-leading-width': (rowNumberWidth.value + 32) + 'px',
+}))
 const filteredCount = computed(() => table.getFilteredRowModel().rows.length)
 const selectedCount = computed(() => table.getSelectedRowModel().rows.length)
 const scrollRegion = ref<HTMLElement | null>(null)
@@ -242,11 +247,12 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       data-testid="data-grid-scroll-region"
       tabindex="0"
       :class="['ztx-grid-scroll-region min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring', showRowNumber ? 'ztx-grid-has-row-number' : '']"
+      :style="gridStyle"
       @scroll.passive="updateScrollState"
     >
       <table class="w-full border-separate border-spacing-0 table-fixed text-left text-ztx-body" :style="{ tableLayout: 'fixed', width: 'max(100%, calc(' + table.getTotalSize() + 'px + var(--ztx-grid-leading-width)))' }">
         <colgroup>
-          <col v-if="showRowNumber" class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+          <col v-if="showRowNumber" class="ztx-grid-utility-column ztx-grid-row-number-column" :style="{ width: 'var(--ztx-grid-row-number-width)', minWidth: 'var(--ztx-grid-row-number-width)', maxWidth: 'var(--ztx-grid-row-number-width)' }">
           <col class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
           <col v-for="column in table.getVisibleLeafColumns()" :key="column.id" :style="{ width: column.getSize() + 'px' }">
           <!-- 固定业务列之后由唯一的填充列吸收剩余宽度，禁止剩余空间分摊到行号 / 复选框列。 -->
@@ -254,7 +260,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
         </colgroup>
         <thead class="bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="(headerGroup, headerGroupIndex) in table.getHeaderGroups()" :key="headerGroup.id" class="ztx-grid-header-row h-ztx-table-header border-b border-ztx-border">
-            <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column sticky top-0 left-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ top: headerTop(headerGroupIndex), width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">#</th>
+            <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column ztx-grid-row-number-column sticky top-0 left-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ top: headerTop(headerGroupIndex), width: 'var(--ztx-grid-row-number-width)', minWidth: 'var(--ztx-grid-row-number-width)', maxWidth: 'var(--ztx-grid-row-number-width)' }">#</th>
             <th class="ztx-grid-utility-column sticky top-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ top: headerTop(headerGroupIndex), left: showRowNumber ? 'var(--ztx-grid-utility-width)' : '0px', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
               <div class="ztx-grid-checkbox-hit-area flex items-center justify-center">
                 <ZCheckbox
@@ -283,9 +289,10 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 >
                   <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
                   <span
+                    v-if="header.column.getIsSorted()"
                     aria-hidden="true"
-                    :class="header.column.getIsSorted() ? 'font-bold text-ztx-primary' : 'text-ztx-muted'"
-                  >{{ header.column.getIsSorted() === 'asc' ? '↑' : header.column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
+                    class="text-[10px] font-medium text-ztx-primary"
+                  >{{ header.column.getIsSorted() === 'asc' ? '↑' : '↓' }}</span>
                 </button>
                 <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
                 <span
@@ -321,7 +328,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
                 : 'bg-ztx-surface hover:bg-ztx-surface-warm',
             ]"
           >
-            <td v-if="showRowNumber" class="ztx-grid-utility-column ztx-grid-utility-cell sticky left-0 z-20 border-r border-ztx-border bg-inherit p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+            <td v-if="showRowNumber" class="ztx-grid-utility-column ztx-grid-row-number-column ztx-grid-utility-cell sticky left-0 z-20 border-r border-ztx-border bg-ztx-surface-soft p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: 'var(--ztx-grid-row-number-width)', minWidth: 'var(--ztx-grid-row-number-width)', maxWidth: 'var(--ztx-grid-row-number-width)' }">
               <span class="ztx-grid-index-content inline-flex items-center justify-center">{{ displayRowNumberOffset + rowPosition + 1 }}</span>
             </td>
             <td class="ztx-grid-utility-column ztx-grid-utility-cell sticky z-10 border-r border-ztx-border bg-inherit p-0" :style="{ left: showRowNumber ? 'var(--ztx-grid-utility-width)' : '0px', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
@@ -390,6 +397,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 /* DataGrid 使用单一滚动视口；稳定预留滚动条槽位，避免内容溢出时列宽跳动。 */
 .ztx-grid-scroll-region {
   --ztx-grid-utility-width: 32px;
+  --ztx-grid-row-number-width: 32px;
   --ztx-grid-leading-width: 32px;
   --ztx-grid-row-height: 32px;
   --ztx-grid-header-height: 36px;
@@ -397,7 +405,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 }
 
 .ztx-grid-has-row-number {
-  --ztx-grid-leading-width: 64px;
+  --ztx-grid-leading-width: calc(var(--ztx-grid-row-number-width) + var(--ztx-grid-utility-width));
 }
 
 /* 最后一列专门吸收容器剩余宽度，业务列与两列结构列不被拉伸。 */
@@ -447,6 +455,12 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
   max-width: var(--ztx-grid-utility-width);
   height: var(--ztx-grid-row-height);
   min-height: var(--ztx-grid-row-height);
+}
+
+.ztx-grid-row-number-column .ztx-grid-index-content {
+  width: var(--ztx-grid-row-number-width);
+  min-width: var(--ztx-grid-row-number-width);
+  max-width: var(--ztx-grid-row-number-width);
 }
 
 .ztx-grid-checkbox-hit-area :deep(.ztx-checkbox) {
