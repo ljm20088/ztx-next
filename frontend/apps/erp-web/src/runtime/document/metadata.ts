@@ -153,7 +153,6 @@ export function inferListColumnWidth(field: Pick<RuntimeField, 'name' | 'label' 
   const limit = listColumnWidthLimits(field.type)
   const measure = (value: unknown) => Array.from(String(value ?? '')).reduce((width, character) =>
     width + (/[\u2e80-\u9fff\uf900-\ufaff]/.test(character) ? 13 : 7), 0)
-    width + (/[\\u2e80-\\u9fff\\uf900-\\ufaff]/.test(character) ? 13 : 7), 0)
   const contentWidth = Math.max(
     measure(field.label || field.name),
     ...values.map(measure),
