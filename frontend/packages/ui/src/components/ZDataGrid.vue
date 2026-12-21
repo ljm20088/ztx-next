@@ -109,9 +109,6 @@ const table = useVueTable({
   initialState: { pagination: { pageSize: props.pageSize } },
 })
 
-const rowNumberColumnWidth = 32
-const selectionColumnWidth = 32
-
 const displayRowNumberOffset = computed(() =>
   props.rowNumberOffset + (props.showPagination
     ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize
@@ -197,12 +194,14 @@ function togglePage(checked: boolean) {
 function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefined {
   const index = props.pinnedColumns.indexOf(columnId)
   if (index < 0) return undefined
-  const left = selectionColumnWidth + (props.showRowNumber ? rowNumberColumnWidth : 0) + props.pinnedColumns.slice(0, index)
+  const businessOffset = props.pinnedColumns.slice(0, index)
     .reduce((width, id) => width + (table.getColumn(id)?.getSize() ?? 0), 0)
   return {
     position: 'sticky',
-    left: left + 'px',
-    zIndex: header ? 'var(--ztx-layer-sticky)' : 'var(--ztx-layer-content)',
+    left: businessOffset
+      ? `calc(var(--ztx-grid-leading-width) + ${businessOffset}px)`
+      : 'var(--ztx-grid-leading-width)',
+    zIndex: header ? 'var(--ztx-layer-navigation)' : 'var(--ztx-layer-content)',
     background: header ? 'var(--ztx-surface-soft)' : 'inherit',
   }
 }
@@ -231,20 +230,20 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
       aria-label="数据表格，可横向滚动查看全部字段"
       data-testid="data-grid-scroll-region"
       tabindex="0"
-      class="min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring"
+      :class="['ztx-grid-scroll-region min-h-0 min-w-0 flex-1 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface shadow-ztx-card ztx-focus-ring', showRowNumber ? 'ztx-grid-has-row-number' : '']"
       @scroll.passive="updateScrollState"
     >
-      <table class="w-full border-collapse table-fixed text-left text-ztx-body" :style="{ tableLayout: 'fixed', width: 'max(100%, ' + (table.getTotalSize() + selectionColumnWidth + (showRowNumber ? rowNumberColumnWidth : 0)) + 'px)' }">
+      <table class="w-full border-separate border-spacing-0 table-fixed text-left text-ztx-body" :style="{ tableLayout: 'fixed', width: 'max(100%, calc(' + table.getTotalSize() + 'px + var(--ztx-grid-leading-width)))' }">
         <colgroup>
-          <col v-if="showRowNumber" class="ztx-grid-utility-column" :style="{ width: rowNumberColumnWidth + 'px' }">
-          <col class="ztx-grid-utility-column" :style="{ width: selectionColumnWidth + 'px' }">
+          <col v-if="showRowNumber" class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)' }">
+          <col class="ztx-grid-utility-column" :style="{ width: 'var(--ztx-grid-utility-width)' }">
           <col v-for="column in table.getVisibleLeafColumns()" :key="column.id" :style="{ width: column.getSize() + 'px' }">
         </colgroup>
-        <thead class="sticky top-0 z-[var(--ztx-layer-sticky)] bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
-          <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="h-ztx-table-header border-b border-ztx-border">
-            <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column sticky left-0 z-30 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">#</th>
-            <th class="ztx-grid-utility-column sticky z-30 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
-              <div class="flex h-9 w-8 items-center justify-center">
+        <thead class="bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
+          <tr v-for="(headerGroup, headerGroupIndex) in table.getHeaderGroups()" :key="headerGroup.id" class="ztx-grid-header-row border-b border-ztx-border">
+            <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column sticky top-0 left-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ top: 'calc(var(--ztx-grid-header-height) * ' + headerGroupIndex + ')', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">#</th>
+            <th class="ztx-grid-utility-column sticky top-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ top: 'calc(var(--ztx-grid-header-height) * ' + headerGroupIndex + ')', left: 'var(--ztx-grid-utility-width)', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+              <div class="ztx-grid-checkbox-hit-area flex items-center justify-center">
                 <ZCheckbox
                   compact
                   :model-value="table.getIsAllPageRowsSelected()"
@@ -258,9 +257,9 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               v-for="header in headerGroup.headers"
               :key="header.id"
               :data-column-id="header.column.id"
-              :class="['relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y', columnAlignmentClass(header.column.columnDef.meta)]"
+              :class="['sticky top-0 z-30 relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y', columnAlignmentClass(header.column.columnDef.meta)]"
               :aria-sort="header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : 'none'"
-              :style="{ width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
+              :style="{ top: 'calc(var(--ztx-grid-header-height) * ' + headerGroupIndex + ')', width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
             >
               <div class="relative flex min-w-0 items-center pr-2" :class="{ 'justify-end': columnMeta(header.column.columnDef.meta).align === 'right', 'justify-center': columnMeta(header.column.columnDef.meta).align === 'center' }">
                 <button
@@ -302,17 +301,17 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
             :key="row.id"
             :data-selected="row.getIsSelected() ? 'true' : undefined"
             :class="[
-              'group h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 transition-colors',
+              'ztx-grid-row group h-ztx-table-row-compact border-b border-ztx-border last:border-b-0 transition-colors',
               row.getIsSelected()
                 ? 'bg-ztx-accent-soft hover:bg-ztx-surface-warm'
                 : 'bg-ztx-surface hover:bg-ztx-surface-warm',
             ]"
           >
-            <td v-if="showRowNumber" class="ztx-grid-utility-column sticky left-0 z-20 h-8 border-r border-ztx-border bg-inherit p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: rowNumberColumnWidth + 'px', minWidth: rowNumberColumnWidth + 'px', maxWidth: rowNumberColumnWidth + 'px' }">
-              <span class="inline-flex h-8 w-8 items-center justify-center">{{ displayRowNumberOffset + rowPosition + 1 }}</span>
+            <td v-if="showRowNumber" class="ztx-grid-utility-column ztx-grid-utility-cell sticky left-0 z-20 border-r border-ztx-border bg-inherit p-0 text-center text-ztx-caption text-ztx-muted tabular-nums" :style="{ width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+              <span class="ztx-grid-index-content inline-flex items-center justify-center">{{ displayRowNumberOffset + rowPosition + 1 }}</span>
             </td>
-            <td class="ztx-grid-utility-column sticky z-10 h-8 border-r border-ztx-border bg-inherit p-0" :style="{ left: (showRowNumber ? rowNumberColumnWidth : 0) + 'px', width: selectionColumnWidth + 'px', minWidth: selectionColumnWidth + 'px', maxWidth: selectionColumnWidth + 'px' }">
-              <div class="flex h-8 w-8 items-center justify-center">
+            <td class="ztx-grid-utility-column ztx-grid-utility-cell sticky z-10 border-r border-ztx-border bg-inherit p-0" :style="{ left: 'var(--ztx-grid-utility-width)', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+              <div class="ztx-grid-checkbox-hit-area flex items-center justify-center">
                 <ZCheckbox
                   compact
                   :model-value="row.getIsSelected()"
@@ -373,14 +372,68 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
 </template>
 
 <style scoped>
-/* 行号与选择列是 DataGrid 的结构列，禁止受业务列、页面样式或表格剩余宽度影响。 */
+/* DataGrid 使用单一滚动视口；稳定预留滚动条槽位，避免内容溢出时列宽跳动。 */
+.ztx-grid-scroll-region {
+  --ztx-grid-utility-width: 32px;
+  --ztx-grid-leading-width: 32px;
+  --ztx-grid-row-height: 32px;
+  --ztx-grid-header-height: 36px;
+  scrollbar-gutter: stable;
+}
+
+.ztx-grid-has-row-number {
+  --ztx-grid-leading-width: 64px;
+}
+
+/* 行号与选择列宽度只由 DataGrid 统一变量控制。 */
 .ztx-grid-utility-column {
   box-sizing: border-box !important;
-  width: 32px !important;
-  min-width: 32px !important;
-  max-width: 32px !important;
+  width: var(--ztx-grid-utility-width) !important;
+  min-width: var(--ztx-grid-utility-width) !important;
+  max-width: var(--ztx-grid-utility-width) !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
+}
+
+.ztx-grid-header-row {
+  height: var(--ztx-grid-header-height) !important;
+}
+
+.ztx-grid-row {
+  height: var(--ztx-grid-row-height) !important;
+}
+
+.ztx-grid-utility-cell,
+.ztx-grid-index-content,
+.ztx-grid-checkbox-hit-area {
+  width: var(--ztx-grid-utility-width);
+  min-width: var(--ztx-grid-utility-width);
+  max-width: var(--ztx-grid-utility-width);
+  height: var(--ztx-grid-row-height);
+  min-height: var(--ztx-grid-row-height);
+}
+
+.ztx-grid-checkbox-hit-area :deep(.ztx-checkbox) {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Pad / 触控模式：两列与数据行统一 40px，复选框点击热区也达到 40×40px。 */
+@media (pointer: coarse) {
+  .ztx-grid-scroll-region {
+    --ztx-grid-utility-width: 40px;
+    --ztx-grid-leading-width: 40px;
+    --ztx-grid-row-height: 40px;
+    --ztx-grid-header-height: 40px;
+  }
+
+  .ztx-grid-has-row-number {
+    --ztx-grid-leading-width: 80px;
+  }
 }
 
 /* 触屏设备上扩大列宽手柄命中区域，视觉分隔线仍保持在列边界。 */
