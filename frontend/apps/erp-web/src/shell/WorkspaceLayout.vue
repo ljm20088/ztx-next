@@ -2,12 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ZBell, ZChevronRight, ZBrandMark, ZMaximize2, ZUserRound, ZX, ZIconButton, ZTooltip } from '@ztx/ui'
-import { menuModules, platformMenuModules, findFeature } from './navigation/menu'
+import { menuModules, platformMenuModules, findFeature, findNavigationTarget } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
 import { confirmAction } from '../shared/overlays'
 const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore()
 const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&route.path!='/platform/login')
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
+const routeModuleId=ref('workspace'),routeCategoryId=ref<string|null>('personal')
 const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
 const navPreference=localStorage.getItem('ztx-nav-collapsed')
 const navViewportQuery=window.matchMedia('(max-width: 1024px)')
@@ -29,9 +30,11 @@ watch(()=>route.fullPath,()=>{
  if(path==='/'||path==='/tenant/login'||path==='/platform/login')return
  const platform=path.startsWith('/platform/')
  workspace.setMode(platform?'platform':'tenant')
- const modules=platform?platformMenuModules:menuModules
- activeModuleId.value=modules[0]?.id??''
- openCategoryId.value=modules[0]?.categories[0]?.id??null
+ const navigation=findNavigationTarget(path,String(route.params.doctype??''))
+ routeModuleId.value=navigation?.moduleId??''
+ routeCategoryId.value=navigation?.categoryId??null
+ activeModuleId.value=routeModuleId.value
+ openCategoryId.value=routeCategoryId.value
  const feature=findFeature(path)
  // Tab 标题由路由壳层同步决定；异步表单请求不再修改工作区标签元数据。
  const doctypeLabel=businessDocLabel(route.params.doctype)
@@ -53,7 +56,7 @@ watch(()=>route.fullPath,()=>{
 function setCategoryButton(id:string,element:HTMLButtonElement|null){if(element)categoryButtons.set(id,element);else categoryButtons.delete(id)}
 function setModuleButton(id:string,element:HTMLButtonElement|null){if(element)moduleButtons.set(id,element);else moduleButtons.delete(id)}
 function clearCloseTimer(){if(closeTimer)clearTimeout(closeTimer);closeTimer=undefined}
-function scheduleClose(){clearCloseTimer();closeTimer=setTimeout(()=>{flyoutOpen.value=false;collapsedMenuOpen.value=false;openedByHover=false},220)}
+function scheduleClose(){clearCloseTimer();closeTimer=setTimeout(()=>{flyoutOpen.value=false;collapsedMenuOpen.value=false;openedByHover=false;activeModuleId.value=routeModuleId.value;openCategoryId.value=routeCategoryId.value},220)}
 function onGlobalMenuPointerMove(event:PointerEvent){
  if(!collapsedMenuOpen.value&&!flyoutOpen.value)return
  const target=event.target
@@ -324,7 +327,10 @@ onBeforeUnmount(()=>{
                 :key="category.id"
                 :ref="element => setCategoryButton(category.id, element as HTMLButtonElement | null)"
                 class="category-entry flex transition-colors min-h-9 w-full items-center justify-between gap-2 rounded-ztx-sm px-2.5 text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
-                 :class="{ 'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen }"
+                 :class="{
+              'is-current bg-ztx-surface-warm font-semibold text-ztx-primary-strong': routeCategoryId === category.id && !(openCategoryId === category.id && flyoutOpen),
+              'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen
+            }"
                 :aria-expanded="openCategoryId === category.id && flyoutOpen"
                 aria-haspopup="menu"
                 @pointerenter="onCategoryPointerEnter(category.id)"
@@ -354,7 +360,10 @@ onBeforeUnmount(()=>{
             :key="category.id"
             :ref="element => setCategoryButton(category.id, element as HTMLButtonElement | null)"
             class="category-entry flex min-h-9 transition-colors w-full items-center justify-between gap-2 rounded-md px-2.5 text-ztx-nav text-ztx-text-secondary hover:bg-ztx-surface-soft hover:text-ztx-primary-strong"
-            :class="{ 'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen }"
+            :class="{
+              'is-current bg-ztx-surface-warm font-semibold text-ztx-primary-strong': routeCategoryId === category.id && !(openCategoryId === category.id && flyoutOpen),
+              'is-open bg-ztx-surface-soft font-semibold text-ztx-primary-strong': openCategoryId === category.id && flyoutOpen
+            }"
             :aria-expanded="openCategoryId === category.id && flyoutOpen"
             aria-haspopup="menu"
             @pointerenter="onCategoryPointerEnter(category.id)"
