@@ -84,7 +84,7 @@ jobs:
               {"name":"description","label":"描述","type":"Text"}
             ],
             "views": {
-              "list": {"fields":["code","subject"]},
+              "list": {"fields":["subject"]},
               "form": {"sections":[{"label":"基本信息","fields":["subject","description"]}]}
             }
           }
@@ -119,30 +119,30 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE (table_schema, table_name, column_name, data_type, is_nullable) IN (('mfg','work_order','status','text','NO'), ('mfg','work_order','subject','text','NO'), ('mfg','work_order_task','operation','text','NO'), ('mfg','work_order_task','work_center','text','YES'));" | python -c 'import sys; assert sys.stdin.read().strip() == "4"'
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/live
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
-          supplier=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"code":"CI-SUP-001","supplier_name":"CI Test Supplier","status":"Active"}')
+          supplier=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-SUP-001","supplier_name":"CI Test Supplier","status":"Active"}')
           supplier_id=$(printf '%s' "$supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-          item=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/item -H 'content-type: application/json' -d '{"code":"CI-ITEM-001","item_name":"CI Test Item","item_type":"Raw Material","description":"CI master data"}')
+          item=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/item -H 'content-type: application/json' -d '{"item_code":"CI-ITEM-001","item_name":"CI Test Item","item_type":"Raw Material","description":"CI master data"}')
           item_id=$(printf '%s' "$item" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-          printf '%s' "$supplier" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["code"] == "CI-SUP-001"; assert d["version"] == 1'
-          printf '%s' "$item" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["code"] == "CI-ITEM-001"; assert d["version"] == 1'
+          printf '%s' "$supplier" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["supplier_code"] == "CI-SUP-001"; assert d["version"] == 1'
+          printf '%s' "$item" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["item_code"] == "CI-ITEM-001"; assert d["version"] == 1'
           curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id | python -c 'import json,sys; assert json.load(sys.stdin)["supplier_name"] == "CI Test Supplier"'
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/supplier?page=1&pageSize=10' | python -c 'import json,sys; assert json.load(sys.stdin)["total"] == 1'
-          supplier_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"code":"CI-SUP-001","supplier_name":"CI Updated Supplier","status":"Active"}')
+          supplier_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"supplier_code":"CI-SUP-001","supplier_name":"CI Updated Supplier","status":"Active"}')
           printf '%s' "$supplier_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] == "CI Updated Supplier"'
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id/values/supplier_name" | python -c 'import json,sys; assert json.load(sys.stdin)["value"] == "CI Updated Supplier"'
-          supplier_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-supplier-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"code":"CI-SUP-001","supplier_name":"Stale Supplier","status":"Active"}')
+          supplier_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-supplier-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$supplier_id" -H 'content-type: application/json' -d '{"version":1,"supplier_code":"CI-SUP-001","supplier_name":"Stale Supplier","status":"Active"}')
           test "$supplier_conflict_status" = "409"
           curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/documents/item/$item_id | python -c 'import json,sys; assert json.load(sys.stdin)["item_name"] == "CI Test Item"'
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/item?page=1&pageSize=10' | python -c 'import json,sys; assert json.load(sys.stdin)["total"] == 1'
-          item_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"code":"CI-ITEM-001","item_name":"CI Updated Item","item_type":"Raw Material","description":"CI master data"}')
+          item_update=$(curl --fail --silent --show-error -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"item_code":"CI-ITEM-001","item_name":"CI Updated Item","item_type":"Raw Material","description":"CI master data"}')
           printf '%s' "$item_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["item_name"] == "CI Updated Item"'
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/item/$item_id/values/item_name" | python -c 'import json,sys; assert json.load(sys.stdin)["value"] == "CI Updated Item"'
-          item_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-item-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"code":"CI-ITEM-001","item_name":"Stale Item","item_type":"Raw Material","description":"CI master data"}')
+          item_conflict_status=$(curl --silent --max-time 10 --output /tmp/ztx-item-conflict.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/item/$item_id" -H 'content-type: application/json' -d '{"version":1,"item_code":"CI-ITEM-001","item_name":"Stale Item","item_type":"Raw Material","description":"CI master data"}')
           test "$item_conflict_status" = "409"
           payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-01","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":2,"unit_price":12.5},{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":5}]}' "$supplier_id" "$item_id" "$item_id")
           created=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$payload")
           order_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-          printf '%s' "$created" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"] == "Draft"; assert d["version"] == 1; assert d["code"].startswith("PO-"); assert [x["code"] for x in d["items"]] == ["000010", "000020"]; assert round(d["total_amount"], 2) == 30.00; assert len(d["items"]) == 2; assert d["supplier_display"] == "CI Updated Supplier"; assert d["items"][0]["item_display"] == "CI Updated Item"; assert d["items"][0]["id"]'
+          printf '%s' "$created" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"] == "Draft"; assert d["version"] == 1; assert d["purchase_order_no"].startswith("PO"); assert [x["line_no"] for x in d["items"]] == [1, 2]; assert round(d["total_amount"], 2) == 30.00; assert len(d["items"]) == 2; assert d["supplier_display"] == "CI Updated Supplier"; assert d["items"][0]["item_display"] == "CI Updated Item"; assert d["items"][0]["id"]'
           curl --fail --silent --show-error 'http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["items"][0]["supplier_display"] == "CI Updated Supplier"'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["items"]) == 2; assert d["items"][0]["quantity"] == 2'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/purchase_order?page=1&pageSize=20" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["page"] == 1; assert d["pageSize"] == 20; assert d["total"] >= 1'
@@ -197,10 +197,10 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state WHERE doctype = 'Maintenance Request' AND metadata_hash <> '';" | grep -q '^1$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q ^1
           # 两个请求同时使用同一版本更新同一供应商，只允许一个成功。
-          concurrent_supplier=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"code":"CI-CONCURRENT-001","supplier_name":"Concurrent Supplier","status":"Active"}')
+          concurrent_supplier=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Supplier","status":"Active"}')
           concurrent_supplier_id=$(printf '%s' "$concurrent_supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-          concurrent_payload_a='{"version":1,"code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner A","status":"Active"}'
-          concurrent_payload_b='{"version":1,"code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner B","status":"Active"}'
+          concurrent_payload_a='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner A","status":"Active"}'
+          concurrent_payload_b='{"version":1,"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Winner B","status":"Active"}'
           curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-a.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_a" > /tmp/ztx-concurrent-a.status &
           concurrent_pid_a=$!
           curl --silent --show-error --max-time 10 -o /tmp/ztx-concurrent-b.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" -H 'content-type: application/json' -d "$concurrent_payload_b" > /tmp/ztx-concurrent-b.status &
@@ -262,11 +262,11 @@ jobs:
           cp /tmp/maintenance_request.with_probe.json "$metadata_file"
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
           # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN code TYPE VARCHAR(32);'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
-          grep -Fq '安全扩容为 VARCHAR(140)：md.supplier.code' /tmp/ztx-varchar-widen-plan.log
+          grep -Fq '安全扩容为 VARCHAR(140)：md.supplier.supplier_code' /tmp/ztx-varchar-widen-plan.log
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
-          varchar_length=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='code';")
+          varchar_length=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code';")
           printf 'VARCHAR length after apply: <%s>\\n' "$varchar_length"
           test "$(printf '%s' "$varchar_length" | tr -d '[:space:]')" = "140"
           # 将数据库小数位从 6 人为缩小到 4，模拟可能丢失精度的结构漂移。
@@ -279,7 +279,7 @@ jobs:
           fi
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,6);'
           # 删除已部署唯一约束必须被只读校验发现，apply 不得擅自重建。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_code;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_line_no;'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-constraint-drift-plan.log
           if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
@@ -290,7 +290,7 @@ jobs:
             echo "Schema Synchronizer 不应自动重建缺失的唯一约束"
             exit 1
           fi
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_code UNIQUE (purchase_order_id, code);'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_line_no UNIQUE (tenant_id, purchase_order_id, line_no);'
           # 外键存在但目标表错误时，也必须被视为结构漂移。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT fk_purchase_order_line_parent;'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
@@ -403,8 +403,8 @@ jobs:
           ./gradlew demoDataReset
           remaining_demo_records=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
           test "$remaining_demo_records" = "0"
-          remaining_ci_suppliers=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE code='CI-SUP-001';")
-          remaining_ci_items=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE code='CI-ITEM-001';")
+          remaining_ci_suppliers=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='CI-SUP-001';")
+          remaining_ci_items=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code='CI-ITEM-001';")
           test "$remaining_ci_suppliers" = "1"
           test "$remaining_ci_items" = "1"
 
