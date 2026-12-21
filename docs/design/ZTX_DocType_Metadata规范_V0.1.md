@@ -32,12 +32,12 @@
 | 属性 | 含义 | 规则 |
 |---|---|---|
 | `doctype` | DocType 业务名称 | 必填；用于业务类型识别和显示语义 |
-| `version` | Metadata 版本 | 可选，默认 1 |
+| `version` | Metadata 版本 | 默认 1；标准 DocType JSON 省略 |
 | `module` | 所属业务模块 | 从 apps/{module}/... 路径推断；标准路径下不写入 JSON |
 | `table` | 物理数据库表映射 | 必填；使用 schema.table |
 | `label` | 用户界面显示名称 | 可选；用于本地化显示 |
 | `fields` | 字段定义 | 普通字段和 Table 字段 |
-| `rules` | 通用声明式规则 | 可选 |
+| `rules` | 通用声明式规则 | 当前不配置；复杂业务由 Kotlin 业务方法承接 |
 | `views` | 列表和表单布局 | 可选 |
 | `displayField` | Link 展示字段 | 可选 |
 | `referenceTargets` | 外部 Link 目标声明 | 仅在确实需要声明外部引用目标时使用 |
@@ -126,7 +126,7 @@ apps/purchase/purchase_order/
 └── PurchaseOrderBusinessLogicTest.kt  # DocType 专属测试与业务文件同目录
 ```
 
-文件放在同一目录是组织约定，不作为父子关系的判断依据。Metadata 发现仍以 apps 下 JSON 文件为准。
+文件放在同一目录是组织约定，不作为父子关系的判断依据。Metadata 发现仍以 apps 下 JSON 文件为准；module 通过 apps/{module}/ 路径段推断。
 
 ## 6. Table 与 Link 的区别
 
@@ -144,7 +144,7 @@ MetadataRegistry 加载全部 JSON 后：
 1. 检查 doctype 全局唯一，并检查推导后的技术标识不冲突。
 2. 建立推导技术标识到 DocType 的内部索引。
 3. 检查所有 Table.target 是否指向已声明的子 DocType。
-4. 检查子 DocType 是否恰好被一个父 Table 字段引用。
+4. 对每个被 Table.target 指向的 DocType 统计父级引用数，必须恰好为一个；多个父级引用时拒绝注册。未被任何 Table.target 指向的 DocType 按普通根 DocType 处理。
 5. 检查子 DocType 不包含 Table 字段。
 6. 从父 Table 字段名推导父单据 JSON 集合字段名。
 7. 将子 DocType 的字段和 table 映射组装成父 DocType 的运行时子表定义。
@@ -167,7 +167,7 @@ MetadataRegistry 加载全部 JSON 后：
 - 删除子 Metadata 中 parent、parentField 配置。
 - 所有 Table.target 统一使用子 DocType 的推导技术标识；Metadata JSON 不声明根级 name。
 - Registry 由父 Table.target 反向解析子表，不依赖目录结构。
-- 更新测试，覆盖成功解析、目标不存在、非子 DocType 被引用、子 DocType 无父引用、重复父引用和嵌套子表拒绝。
+- 更新测试，覆盖成功解析、目标不存在、Table.target 引用和重复父引用、嵌套子表拒绝；未被 Table.target 引用的 DocType 按普通根 DocType 处理。
 - 保持父单据统一保存子表的 Runtime / Store 行为。
 
 

@@ -119,7 +119,7 @@ export function numberInputStep(field?: Pick<RuntimeField, 'type' | 'precision' 
 }
 
 function fieldNames(values: unknown, fallback: string[] = []): string[] {
-  if (!Array.isArray(values)) return fallback
+  if (!Array.isArray(values) || values.length === 0) return fallback
   return values.filter((value): value is string => typeof value === 'string')
 }
 

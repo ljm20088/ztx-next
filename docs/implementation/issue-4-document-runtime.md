@@ -131,7 +131,7 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 
 ### 11.1 主业务类自动发现
 
-- DocType 主业务类由 `module`、`name` 和 DocType 名称推导。
+- DocType 主业务类由 `module`、`name` 和 DocType 名称推导；`module` 默认从 `apps/{module}/...` Metadata 路径推断。
 - 约定包名：`com.ztx.erp.{module}.{name去掉下划线}.{PascalCase DocType}`。
 - 采购订单对应 `com.ztx.erp.purchase.purchaseorder.PurchaseOrder`。
 - 主业务类是无参构造的 Kotlin class，实现 `DocumentBehavior`；普通 DocType 没有 Kotlin 类时正常运行。

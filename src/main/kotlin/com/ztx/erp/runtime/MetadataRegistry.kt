@@ -96,7 +96,7 @@ class MetadataRegistry private constructor(
         private const val MODULE_RESOURCE_ROOT = "apps"
 
         private fun moduleFromResourcePath(path: String): String? =
-            Regex("(?:^|[/!])apps/([^/]+)/").find(path)?.groupValues?.get(1)
+            Regex("(?:^|[/!])apps!?/([^/]+)/").find(path)?.groupValues?.get(1)
 
         private fun technicalName(doctype: String): String {
             val normalized = doctype.trim()
