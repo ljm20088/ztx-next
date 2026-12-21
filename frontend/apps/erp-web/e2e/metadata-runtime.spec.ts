@@ -367,6 +367,11 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.setViewportSize({ width: 768, height: 1024 })
   const gridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(gridRegion).toBeVisible()
+  // 将测试容器限制到小于表格内容宽度，验证真实溢出场景下仍可横向滚动；正常自适应布局不强制制造滚动条。
+  await gridRegion.evaluate(element => {
+    element.style.flex = 'none'
+    element.style.width = '620px'
+  })
   const gridDimensions = await gridRegion.evaluate(element => ({
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth,
