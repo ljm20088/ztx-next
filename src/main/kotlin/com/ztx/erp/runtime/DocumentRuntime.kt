@@ -246,31 +246,36 @@ class DocumentRuntime(
                         }
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
                         validateReferences(definition, data, context).compose {
-                            val numberChanged = numberField != null &&
-                                data.getValue(numberField) != current.getValue(numberField)
-                            val availability = if (numberChanged && rule != null) {
-                                store.isNumberAvailable(rule, data.getValue(numberField).toString(), documentId, context)
-                            } else {
-                                Future.succeededFuture(true)
+                            val persist = {
+                                store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
+                                    if (updated == null) {
+                                        Future.failedFuture(
+                                            DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
+                                        )
+                                    } else {
+                                        Future.succeededFuture(updated)
+                                    }
+                                }
                             }
-                            availability.compose { available ->
-                                if (!available) {
-                                    Future.failedFuture(
-                                        DocumentValidationException(
-                                            "编号已存在，请输入其他编号",
-                                            numberField ?: "number",
-                                            "DUPLICATE_NUMBER",
-                                        ),
-                                    )
-                                } else {
-                                    store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
-                                        if (updated == null) {
-                                            Future.failedFuture(
-                                                DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
-                                            )
-                                        } else {
-                                            Future.succeededFuture(updated)
-                                        }
+                            if (numberField == null || rule == null) {
+                                persist()
+                            } else {
+                                store.isNumberAvailable(
+                                    rule,
+                                    data.getValue(numberField)?.toString().orEmpty(),
+                                    documentId,
+                                    context,
+                                ).compose { available ->
+                                    if (!available) {
+                                        Future.failedFuture(
+                                            DocumentValidationException(
+                                                "编号已存在，请输入其他编号",
+                                                numberField,
+                                                "DUPLICATE_NUMBER",
+                                            ),
+                                        )
+                                    } else {
+                                        persist()
                                     }
                                 }
                             }
