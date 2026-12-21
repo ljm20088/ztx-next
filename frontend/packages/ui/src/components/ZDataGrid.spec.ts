@@ -452,7 +452,7 @@ describe('ZDataGrid', () => {
 
     // Then 表头恢复未排序提示，ARIA 状态也恢复为 none。
     expect(wrapper.get('th[data-column-id="name"]').attributes('aria-sort')).toBe('none')
-    expect(sortButton.text()).toContain('↕')
+    expect(sortButton.find('span[aria-hidden="true"]').exists()).toBe(false)
   })
 
 
@@ -496,19 +496,19 @@ describe('ZDataGrid', () => {
     expect(firstRow.findAll('td')[1]?.find('input[type="checkbox"]').exists()).toBe(true)
     expect(firstRow.findAll('td')[0]?.classes()).toContain('sticky')
     expect(firstRow.findAll('td')[0]?.classes()).toContain('left-0')
-    expect(firstRow.findAll('td')[0]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
-    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: var(--ztx-grid-utility-width)')
+    expect(firstRow.findAll('td')[0]?.attributes('style')).toContain('width: var(--ztx-grid-row-number-width)')
+    expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('left: var(--ztx-grid-row-number-width)')
     expect(firstRow.findAll('td')[1]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
-    expect(headerCells[0]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(headerCells[0]?.attributes('style')).toContain('width: var(--ztx-grid-row-number-width)')
     expect(headerCells[1]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
     expect(firstRow.findAll('td')[0]?.classes()).toContain('ztx-grid-utility-cell')
-    expect(firstRow.findAll('td')[0]?.classes()).toContain('bg-inherit')
+    expect(firstRow.findAll('td')[0]?.classes()).toContain('bg-ztx-surface-soft')
     expect(firstRow.findAll('td')[1]?.classes()).toContain('ztx-grid-utility-cell')
     expect(headerCells[0]?.classes()).toContain('top-0')
     expect(headerCells[1]?.classes()).toContain('top-0')
     expect(wrapper.findAll('colgroup col')).toHaveLength(4)
     expect(wrapper.findAll('colgroup col.ztx-grid-fill-column')).toHaveLength(1)
-    expect(wrapper.findAll('colgroup col')[0]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(wrapper.findAll('colgroup col')[0]?.attributes('style')).toContain('width: var(--ztx-grid-row-number-width)')
     expect(wrapper.findAll('colgroup col')[1]?.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
   })
 
@@ -544,9 +544,9 @@ describe('ZDataGrid', () => {
       expect(utilityColumns.length).toBeGreaterThanOrEqual(6)
       expect(utilityColumns.every(column => {
         const style = column.attributes('style') ?? ''
-        return style.includes('width: var(--ztx-grid-utility-width)') &&
-          style.includes('min-width: var(--ztx-grid-utility-width)') &&
-          style.includes('max-width: var(--ztx-grid-utility-width)')
+        return style.includes('width: var(--ztx-grid-') &&
+          style.includes('min-width: var(--ztx-grid-') &&
+          style.includes('max-width: var(--ztx-grid-')
       })).toBe(true)
       expect(wrapper.findAll('colgroup col.ztx-grid-utility-column')).toHaveLength(2)
       expect(wrapper.findAll('colgroup col.ztx-grid-fill-column')).toHaveLength(1)
@@ -555,6 +555,40 @@ describe('ZDataGrid', () => {
   })
 
 
+
+  // 场景：行号位数增加时只扩展行号列，选择列保持固定宽度。
+  it('根据最大行号位数弹性调整行号列宽度', () => {
+    // Given 当前列表行号从 98 开始并显示多行数据。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
+        columns: [{ accessorKey: 'name', header: '名称' }],
+        showRowNumber: true,
+        showPagination: false,
+        rowNumberOffset: 98,
+      },
+    })
+    const rowNumber = wrapper.get('thead th[aria-label="行号"]')
+    const selection = wrapper.get('thead th:not([aria-label="行号"])')
+    // Then 行号列宽度由三位数决定，选择列仍使用固定结构列宽度。
+    expect(rowNumber.attributes('style')).toContain('width: var(--ztx-grid-row-number-width)')
+    expect(selection.attributes('style')).toContain('width: var(--ztx-grid-utility-width)')
+    expect(wrapper.get('[data-testid="data-grid-scroll-region"]').attributes('style')).toContain('--ztx-grid-row-number-width: 48px')
+  })
+
+  // 场景：未排序表头不显示箭头，只有实际排序时才显示轻量方向标记。
+  it('未排序时隐藏排序箭头，排序后才显示方向', async () => {
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'PO-1' }],
+        columns: [{ accessorKey: 'name', header: '订单号', enableSorting: true }],
+      },
+    })
+    const button = wrapper.get('thead button')
+    expect(button.find('span[aria-hidden="true"]').exists()).toBe(false)
+    await button.trigger('click')
+    expect(button.find('span[aria-hidden="true"]').text()).toBe('↑')
+  })
 
   // 场景：没有行号列时，选择列仍贴住最左侧，业务冻结列从选择列之后开始。
   it('未启用行号时选择列保持左侧起点且冻结业务列不重叠', () => {
