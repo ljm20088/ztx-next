@@ -67,7 +67,8 @@ class MetadataSchemaEvolutionValidator {
             }
         }
         oldFields.forEach { (name, oldField) ->
-            val newField = newFields[name] ?: if (name == "code") legacyNumberReplacement else null
+            val newField = newFields[name]
+                ?: (if (name == "code") legacyNumberReplacement else null)
                 ?: throw SchemaMigrationRequiredException(
                     "$doctype 删除字段 $location.$name 需要显式迁移",
                 )
