@@ -70,6 +70,6 @@ PostgreSQL 集成验证应覆盖：
 - 子表的 line_no 由 Runtime 在保存父文档时按输入数组顺序重新分配为 1、2、3……；查询按 line_no ASC。重新排序只更新 line_no，不改变子表 id 或 parent id。
 - 所有业务关联仍使用 UUIDv4 id；业务编号和 line_no 均不是关联键。
 
-- Supplier 与 Item 的初始主编号模式均为 MANUAL：分别写入 supplier_code 和 item_code，由用户录入；保存后的修改仍需同时通过编号规则和字段权限。
+- Supplier 与 Item 的初始主编号模式均为 MANUAL：分别写入 supplier_code 和 item_code，由用户录入；当前默认 allow_edit_after_create = TRUE，以保持既有可编辑行为。未来接入认证授权后，修改仍需同时通过编号规则和字段权限。
 - Item 的 supplier_item_no、manufacturer_part_no、customer_item_no、barcode 是有来源上下文的外部识别信息，不是 Item 主编号规则。它们应分别关联 Supplier、Manufacturer、Customer / Customer Group 或条码单位信息；同一 Item 可拥有多条对应关系。不要用通用 alternate_code 混存，也不要由编号流水引擎生成。
 - 只在相应采购、制造、销售或扫码流程真实需要时再实现对应映射子表；当前阶段不提前创建不存在的业务目标或无消费者数据。
