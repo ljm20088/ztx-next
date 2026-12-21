@@ -256,7 +256,7 @@ jobs:
           cp "$metadata_file" /tmp/maintenance_request.original.json
           python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
           touch "$metadata_file"
-          cp "$metadata_file" /tmp/maintenance_request.with_probe.json
+          python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 第二次 apply 不应重复创建列或改变结构。
@@ -265,15 +265,17 @@ jobs:
           # 移除已部署字段必须在 plan 中明确提示，并被 apply 阻断。
           cp /tmp/maintenance_request.original.json "$metadata_file"
           touch "$metadata_file"
+          python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert not any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
           grep -Fq '需要显式迁移：Maintenance Request' /tmp/ztx-delete-field-plan.log
-          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'; then
             echo "删除已部署字段未被阻断"
             exit 1
           fi
           # 恢复 Metadata 后重新 apply，应可恢复一致状态。
-          cp /tmp/maintenance_request.with_probe.json "$metadata_file"
+          python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
           touch "$metadata_file"
+          python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
           # 数据库 VARCHAR 容量低于 Metadata 时，受控 apply 可无损扩容；反向缩小由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
