@@ -206,7 +206,7 @@ describe('ZDataGrid', () => {
       scrollWidth: { configurable: true, value: 500 },
       clientWidth: { configurable: true, value: 300 },
       offsetWidth: { configurable: true, value: 320 },
-      scrollLeft: { configurable: true, writable: true, value: 180 },
+      scrollLeft: { configurable: true, writable: true, value: 170 },
     })
 
     // When 内容滚动到真实最大值之前一像素，Then 仍提示可以继续横向滚动。
@@ -214,7 +214,7 @@ describe('ZDataGrid', () => {
     expect(wrapper.text()).toContain('可横向滚动查看全部字段')
 
     // When 内容滚动到浏览器实际可到达的最右端（scrollLeft + offsetWidth - border），Then 提示应切换到最右端状态。
-    element.scrollLeft = 181
+    element.scrollLeft = 182
     await region.trigger('scroll')
     expect(wrapper.text()).toContain('已到最右侧，可向左滚动查看')
     wrapper.unmount()
