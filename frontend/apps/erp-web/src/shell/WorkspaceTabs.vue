@@ -34,7 +34,7 @@ function updateOverflow() {
   if (viewport) hasOverflow.value = viewport.scrollWidth > viewport.clientWidth + 1
 }
 
-function scrollActiveTab(behavior: ScrollBehavior = 'auto') {
+function scrollActiveTab(behavior: 'auto' | 'smooth' = 'auto') {
   void nextTick(() => {
     tabsViewport.value
       ?.querySelector<HTMLElement>('.workspace-tab[aria-current="page"]')
