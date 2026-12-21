@@ -246,7 +246,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
           <col v-for="column in table.getVisibleLeafColumns()" :key="column.id" :style="{ width: column.getSize() + 'px' }">
         </colgroup>
         <thead class="bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
-          <tr v-for="(headerGroup, headerGroupIndex) in table.getHeaderGroups()" :key="headerGroup.id" class="ztx-grid-header-row border-b border-ztx-border">
+          <tr v-for="(headerGroup, headerGroupIndex) in table.getHeaderGroups()" :key="headerGroup.id" class="ztx-grid-header-row h-ztx-table-header border-b border-ztx-border">
             <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column sticky top-0 left-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ top: headerTop(headerGroupIndex), width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">#</th>
             <th class="ztx-grid-utility-column sticky top-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ top: headerTop(headerGroupIndex), left: showRowNumber ? 'var(--ztx-grid-utility-width)' : '0px', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
               <div class="ztx-grid-checkbox-hit-area flex items-center justify-center">
