@@ -6,12 +6,12 @@
   "label": "供应商",
   "displayField": "supplier_name",
   "fields": [
-    { "name": "code", "label": "供应商编码", "type": "Text", "required": true },
+    { "name": "supplier_code", "label": "供应商编码", "type": "Text", "required": true, "unique": true },
     { "name": "supplier_name", "label": "供应商名称", "type": "Text", "required": true },
     { "name": "status", "label": "状态", "type": "Select", "options": ["Active", "Disabled"] }
   ],
   "views": {
-    "list": { "fields": ["code", "supplier_name", "status"] },
-    "form": { "sections": [{ "label": "基本信息", "fields": ["code", "supplier_name", "status"] }] }
+    "list": { "fields": ["supplier_code", "supplier_name", "status"] },
+    "form": { "sections": [{ "label": "基本信息", "fields": ["supplier_code", "supplier_name", "status"] }] }
   }
 }
