@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findFeature, menuModules } from './menu'
+import { findFeature, findNavigationTarget, menuModules } from './menu'
 describe('三级导航菜单元数据',()=>{
  it('每个一级模块都包含二级分类和三级功能入口',()=>{
   // Given 平台工作区的菜单配置
@@ -18,4 +18,51 @@ describe('三级导航菜单元数据',()=>{
   expect(findFeature('/developer/forms')?.label).toBe('表单设计器')
   expect(findFeature('/missing/path')).toBeUndefined()
  })
+})
+
+describe('当前路由对应的导航位置', () => {
+  it('静态功能路由定位到所属一级模块和二级分类', () => {
+    expect(findNavigationTarget('/developer/doctypes')).toEqual({
+      moduleId: 'management',
+      categoryId: 'low-code',
+    })
+    expect(findNavigationTarget('/platform/tenants')).toEqual({
+      moduleId: 'platform',
+      categoryId: 'platform-operations',
+    })
+  })
+
+  it('采购单据列表与表单按 DocType 定位到对应菜单', () => {
+    const expected = { moduleId: 'purchase', categoryId: 'purchase-work' }
+    expect(findNavigationTarget('/developer/lists/purchase_order', 'purchase_order')).toEqual(expected)
+    expect(findNavigationTarget('/developer/documents/PurchaseOrder/order-1', 'PurchaseOrder')).toEqual(expected)
+  })
+
+  it('供应商和物料档案定位到采购基础档案', () => {
+    const expected = { moduleId: 'purchase', categoryId: 'purchase-files' }
+    expect(findNavigationTarget('/developer/lists/supplier', 'supplier')).toEqual(expected)
+    expect(findNavigationTarget('/developer/documents/Item/item-1', 'Item')).toEqual(expected)
+  })
+
+  it('生产工单定位到生产业务', () => {
+    expect(findNavigationTarget('/developer/lists/work_order', 'work_order')).toEqual({
+      moduleId: 'production',
+      categoryId: 'production-work',
+    })
+  })
+
+  it('报表详情与账户页面定位到相应分类', () => {
+    expect(findNavigationTarget('/reports/inventory-summary')).toEqual({
+      moduleId: 'reports',
+      categoryId: 'business-analysis',
+    })
+    expect(findNavigationTarget('/tenant/account')).toEqual({
+      moduleId: 'workspace',
+      categoryId: 'preferences',
+    })
+  })
+
+  it('未配置导航入口的 DocType 不伪造业务归属', () => {
+    expect(findNavigationTarget('/developer/lists/unknown', 'unknown')).toBeUndefined()
+  })
 })
