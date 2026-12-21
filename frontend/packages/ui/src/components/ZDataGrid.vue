@@ -191,6 +191,12 @@ function toggleRow(rowId: string, checked: boolean) {
 function togglePage(checked: boolean) {
   table.toggleAllPageRowsSelected(checked)
 }
+function headerTop(index: number): string {
+  return index === 0
+    ? '0px'
+    : 'calc(' + Array.from({ length: index }, () => 'var(--ztx-grid-header-height)').join(' + ') + ')'
+}
+
 function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefined {
   const index = props.pinnedColumns.indexOf(columnId)
   if (index < 0) return undefined
@@ -241,8 +247,8 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
         </colgroup>
         <thead class="bg-ztx-surface-soft text-ztx-caption font-semibold text-ztx-muted">
           <tr v-for="(headerGroup, headerGroupIndex) in table.getHeaderGroups()" :key="headerGroup.id" class="ztx-grid-header-row border-b border-ztx-border">
-            <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column sticky top-0 left-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ top: 'calc(var(--ztx-grid-header-height) * ' + headerGroupIndex + ')', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">#</th>
-            <th class="ztx-grid-utility-column sticky top-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ top: 'calc(var(--ztx-grid-header-height) * ' + headerGroupIndex + ')', left: 'var(--ztx-grid-utility-width)', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
+            <th v-if="showRowNumber" scope="col" aria-label="行号" class="ztx-grid-utility-column sticky top-0 left-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0 text-center" :style="{ top: headerTop(headerGroupIndex), width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">#</th>
+            <th class="ztx-grid-utility-column sticky top-0 z-40 border-r border-ztx-border bg-ztx-surface-soft px-0" :style="{ top: headerTop(headerGroupIndex), left: 'var(--ztx-grid-utility-width)', width: 'var(--ztx-grid-utility-width)', minWidth: 'var(--ztx-grid-utility-width)', maxWidth: 'var(--ztx-grid-utility-width)' }">
               <div class="ztx-grid-checkbox-hit-area flex items-center justify-center">
                 <ZCheckbox
                   compact
@@ -257,9 +263,9 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
               v-for="header in headerGroup.headers"
               :key="header.id"
               :data-column-id="header.column.id"
-              :class="['sticky top-0 z-30 relative whitespace-nowrap px-ztx-grid-cell-x py-ztx-grid-cell-y', columnAlignmentClass(header.column.columnDef.meta)]"
+              :class="['sticky top-0 z-30 relative whitespace-nowrap bg-ztx-surface-soft px-ztx-grid-cell-x py-ztx-grid-cell-y', columnAlignmentClass(header.column.columnDef.meta)]"
               :aria-sort="header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : 'none'"
-              :style="{ top: 'calc(var(--ztx-grid-header-height) * ' + headerGroupIndex + ')', width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
+              :style="{ top: headerTop(headerGroupIndex), width: header.getSize() + 'px', ...pinnedStyle(header.column.id, true) }"
             >
               <div class="relative flex min-w-0 items-center pr-2" :class="{ 'justify-end': columnMeta(header.column.columnDef.meta).align === 'right', 'justify-center': columnMeta(header.column.columnDef.meta).align === 'center' }">
                 <button
