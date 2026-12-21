@@ -267,14 +267,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const visibleOrderNumber = (await identifierLink.innerText()).trim()
   await expect(page.locator('td[data-column-id="order_date"] button')).toHaveCount(0)
   await identifierLink.click()
-  await expect(page).toHaveURL(/\\/developer\\/documents\\/purchase_order\\//)
+  await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/purchase_order/')
   await expect(page.getByLabel('采购订单编号', { exact: true })).toHaveValue(visibleOrderNumber)
 
   // Given 当前单据表单已打开，When 点击工作区中原列表标签返回，Then 仍可通过供应商 Link 打开关联档案。
   await page.goto('/developer/lists/purchase_order')
   await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
   await page.locator('td[data-column-id="supplier"] button').first().click()
-  await expect(page).toHaveURL(/\\/developer\\/documents\\/Supplier\\//)
+  await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/Supplier/')
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
 
   const liveGridRegion = page.getByTestId('data-grid-scroll-region')
