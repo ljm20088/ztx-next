@@ -409,6 +409,18 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
   height: var(--ztx-grid-row-height) !important;
 }
 
+.ztx-grid-header-row > th {
+  border-bottom: 1px solid var(--ztx-border);
+}
+
+.ztx-grid-row > td {
+  border-bottom: 1px solid var(--ztx-border);
+}
+
+.ztx-grid-row:last-child > td {
+  border-bottom: 0;
+}
+
 .ztx-grid-utility-cell,
 .ztx-grid-index-content,
 .ztx-grid-checkbox-hit-area {
