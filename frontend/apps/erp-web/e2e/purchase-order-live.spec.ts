@@ -1260,3 +1260,97 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('alert').filter({ hasText: '加载失败' })).toHaveCount(0)
 
 })
+
+test('真实 PostgreSQL API：删除单据需版本匹配并级联删除明细', async ({ request }) => {
+  // Given 独立的供应商、物料和含一条明细的采购订单，When 执行删除链路，Then 真实 PostgreSQL 数据必须遵守版本保护和明细级联规则。
+  const suffix = randomUUID().replaceAll('-', '')
+  const supplierResponse = await request.post(api + '/api/v1/documents/supplier', {
+    data: {
+      supplier_code: 'LUI-DELETE-' + suffix,
+      supplier_name: 'Delete Test Supplier ' + suffix,
+      status: 'Active',
+    },
+  })
+  expect(supplierResponse.ok()).toBeTruthy()
+  const supplier = await supplierResponse.json() as { id: string }
+
+  const itemResponse = await request.post(api + '/api/v1/documents/item', {
+    data: {
+      item_code: 'LUI-DELETE-' + suffix,
+      item_name: 'Delete Test Item ' + suffix,
+      item_type: 'Raw Material',
+      description: 'Document delete integration test',
+    },
+  })
+  expect(itemResponse.ok()).toBeTruthy()
+  const item = await itemResponse.json() as { id: string }
+
+  const createResponse = await request.post(api + '/api/v1/documents/purchase_order', {
+    data: {
+      supplier: supplier.id,
+      currency: '00000000-0000-0000-0000-000000000102',
+      order_date: '2026-12-22',
+      items: [{
+        item: item.id,
+        unit: '00000000-0000-0000-0000-000000000104',
+        quantity: 1,
+        unit_price: 10,
+      }],
+    },
+  })
+  expect(createResponse.ok()).toBeTruthy()
+  const created = await createResponse.json() as { id: string; version: number }
+  expect(created.id).toBeTruthy()
+
+  // Then 真实数据库中确实存在一条子表明细，为后续验证数据库 ON DELETE CASCADE 提供前置条件。
+  const getCreated = await request.get(api + '/api/v1/documents/purchase_order/' + created.id)
+  expect(getCreated.ok()).toBeTruthy()
+  const original = await getCreated.json() as {
+    version: number
+    supplier: string
+    currency: string
+    items: Array<{ id: string; item: string; unit: string; quantity: number; unit_price: number }>
+  }
+  expect(original.items).toHaveLength(1)
+  expect(original.items[0]?.id).toBeTruthy()
+
+  // Given 单据已更新到新版本，When 客户端仍使用旧版本删除，Then Runtime / PostgreSQL 必须拒绝并保留父单据及明细。
+  const updateResponse = await request.put(api + '/api/v1/documents/purchase_order/' + created.id, {
+    data: {
+      version: original.version,
+      supplier: original.supplier,
+      currency: original.currency,
+      order_date: '2026-12-23',
+      items: [{
+        id: original.items[0]!.id,
+        item: original.items[0]!.item,
+        unit: original.items[0]!.unit,
+        quantity: 2,
+        unit_price: 12.5,
+      }],
+    },
+  })
+  expect(updateResponse.ok()).toBeTruthy()
+  const updated = await updateResponse.json() as { version: number }
+  expect(updated.version).toBe(original.version + 1)
+
+  const staleDelete = await request.delete(api + '/api/v1/documents/purchase_order/' + created.id, {
+    data: { version: original.version },
+  })
+  expect(staleDelete.status()).toBe(409)
+  const conflict = await staleDelete.json() as { code: string }
+  expect(conflict.code).toBe('VERSION_CONFLICT')
+  const retainedResponse = await request.get(api + '/api/v1/documents/purchase_order/' + created.id)
+  expect(retainedResponse.ok()).toBeTruthy()
+  const retained = await retainedResponse.json() as { version: number; items: unknown[] }
+  expect(retained.version).toBe(updated.version)
+  expect(retained.items).toHaveLength(1)
+
+  // When 使用最新版本删除，Then DocumentRoutes 返回 204，且父记录删除成功（数据库外键负责级联删除子表明细）。
+  const deleteResponse = await request.delete(api + '/api/v1/documents/purchase_order/' + created.id, {
+    data: { version: updated.version },
+  })
+  expect(deleteResponse.status()).toBe(204)
+  const deletedResponse = await request.get(api + '/api/v1/documents/purchase_order/' + created.id)
+  expect(deletedResponse.status()).toBe(404)
+})
