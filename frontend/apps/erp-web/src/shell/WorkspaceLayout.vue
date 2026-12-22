@@ -5,7 +5,7 @@ import { ZBell, ZChevronRight, ZBrandMark, ZMaximize2, ZUserRound, ZIconButton, 
 import WorkspaceTabs from './WorkspaceTabs.vue'
 import { menuModules, platformMenuModules, findFeature, findNavigationTarget } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
-import { confirmAction } from '../shared/overlays'
+import { confirmAction, notify } from '../shared/overlays'
 const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore()
 const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&route.path!='/platform/login')
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
@@ -18,15 +18,7 @@ const navCollapsed=ref(navPreference===null?navViewportQuery.matches:navPreferen
 const collapsedMenuOpen=ref(false)
 const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
-function readAppModePreference(){
- try {
-  const current=localStorage.getItem('ztx-app-mode')
-  if(current!==null)return current==='true'
-  // 兼容上一版“全宽布局”偏好，升级后转换为真正的应用模式。
-  return localStorage.getItem('ztx-workspace-wide-layout')==='true'
- } catch { return false }
-}
-const appMode = ref(readAppModePreference())
+const isFullscreen = ref(false)
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
 let openedByHover=false
@@ -273,12 +265,25 @@ function closeOtherTabs(path:string){
 function closeAllTabs(){
  void closeTabGroup(workspace.tabs.filter(tab=>tab.closable).map(tab=>tab.path))
 }
-function toggleAppMode(){
- appMode.value=!appMode.value
+function syncFullscreenState(){
+ isFullscreen.value = document.fullscreenElement === document.documentElement
+}
+async function toggleFullscreen(){
  try {
-  localStorage.setItem('ztx-app-mode', String(appMode.value))
-  localStorage.removeItem('ztx-workspace-wide-layout')
- } catch { /* 浏览器存储不可用时仅保持本次会话设置 */ }
+  if(document.fullscreenElement){
+   await document.exitFullscreen()
+   return
+  }
+  if(!document.fullscreenEnabled || !document.documentElement.requestFullscreen){
+   notify({title:'当前浏览器不支持全屏模式',tone:'warning'})
+   return
+  }
+  // 使用浏览器标准 Fullscreen API，要求浏览器尽可能隐藏导航 UI（地址栏、工具栏和标签栏）。
+  await document.documentElement.requestFullscreen({navigationUI:'hide'})
+ }catch(cause){
+  const description = cause instanceof Error ? cause.message : '浏览器未允许进入全屏模式'
+  notify({title:'无法切换全屏',description,tone:'warning'})
+ }
 }
 function onGlobalKeydown(event:KeyboardEvent){
  if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}
@@ -297,7 +302,7 @@ onBeforeUnmount(()=>{
 })
 </script>
 <template>
-  <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text"  :class="{ 'is-app-mode': appMode }">
+  <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text">
     <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <ZBrandMark />
@@ -323,7 +328,7 @@ onBeforeUnmount(()=>{
         @close-all="closeAllTabs"
       />
       <div class="header-actions flex shrink-0 items-center gap-1">
-        <ZIconButton :label="appMode ? '退出应用模式' : '应用模式'" @click="toggleAppMode">
+        <ZIconButton :label="isFullscreen ? '退出全屏' : '全屏'" @click="toggleFullscreen">
           <ZMaximize2 />
         </ZIconButton>
         <ZIconButton label="通知">
@@ -476,30 +481,6 @@ onBeforeUnmount(()=>{
     </div>
   </div>
 </template>
-
-<style>
-/*
- * 应用模式让 ZTX 工作区真正占满浏览器内容区域：
- * - 缩小内容区外边距，让列表与表单获得更多工作空间；
- * - 解除工作台、报表、设计器的文章式最大宽度；
- * - 隐藏网页式页脚，保留 ZTX 顶栏、导航和工作区标签；
- * - 不调用 Fullscreen API，不隐藏浏览器工具栏，也不改变系统窗口。
- */
-.ztx-shell.is-app-mode .workspace-main {
-  padding: 8px 12px 0 !important;
-}
-.ztx-shell.is-app-mode .workspace-main .max-w-ztx-content,
-.ztx-shell.is-app-mode .workspace-main .max-w-ztx-content-wide {
-  width: 100% !important;
-  max-width: none !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
-}
-.ztx-shell.is-app-mode .workspace-footer {
-  display: none !important;
-}
-</style>
-
 
 <style>
 /* Pad 触控菜单项不依赖 Hover，二级与三级入口统一提供至少 40px 命中高度。 */
