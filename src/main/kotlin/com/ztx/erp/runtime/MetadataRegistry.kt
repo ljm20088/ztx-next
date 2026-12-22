@@ -9,6 +9,7 @@ data class FieldDefinition(
     val type: String,
     val required: Boolean = false,
     val target: String? = null,
+    val dictionary: String? = null,
     val options: List<String> = emptyList(),
     val readOnly: Boolean = false,
     val unique: Boolean = false,
@@ -291,6 +292,7 @@ class MetadataRegistry private constructor(
                     type = field.getString("type") ?: throw MetadataException("缺少字段类型", "$location[$index].type"),
                     required = field.getBoolean("required") ?: false,
                     target = field.getString("target"),
+                    dictionary = field.getString("dictionary"),
                     options = field.getJsonArray("options")?.map { it.toString() } ?: emptyList(),
                     readOnly = field.getBoolean("readOnly") ?: false,
                     unique = field.getBoolean("unique") ?: false,
@@ -444,6 +446,14 @@ class MetadataRegistry private constructor(
             }
             if (field.type == "Select" && field.options.isEmpty()) {
                 throw MetadataException("Select 字段必须提供 options", "$location.${field.name}.options")
+            }
+            field.dictionary?.let { dictionary ->
+                if (field.type != "Select") {
+                    throw MetadataException("dictionary 只能用于 Select 字段", "$location.${field.name}.dictionary")
+                }
+                if (!dictionary.matches(Regex("[a-z][a-z0-9_]*"))) {
+                    throw MetadataException("字典标识不合法：$dictionary", "$location.${field.name}.dictionary")
+                }
             }
         }
     }
