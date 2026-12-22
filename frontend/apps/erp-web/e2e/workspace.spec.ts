@@ -1148,7 +1148,14 @@ test('浏览器真实刷新后恢复已打开的标签和当前页面', async ({
 
   // When 用户直接刷新当前浏览器页面，Then 原标签列表与当前激活页面都必须恢复。
   await page.reload()
-  await expect(page).toHaveURL(/\\/developer\\/lists\\/supplier$/)
+  await expect(page).toHaveURL(new RegExp('/developer/lists/supplier
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(3)
+  await expect(tabs.locator('.workspace-tab').filter({ hasText: '采购订单' })).toBeVisible()
+  await expect(tabs.locator('.workspace-tab').filter({ hasText: '供应商档案' })).toBeVisible()
+  await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('供应商档案')
+})
+
+))
   await expect(tabs.locator('.workspace-tab-item')).toHaveCount(3)
   await expect(tabs.locator('.workspace-tab').filter({ hasText: '采购订单' })).toBeVisible()
   await expect(tabs.locator('.workspace-tab').filter({ hasText: '供应商档案' })).toBeVisible()
