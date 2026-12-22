@@ -9,6 +9,8 @@ defineOptions({ name: 'FilterBuilder' })
 const props = withDefaults(defineProps<{
   modelValue: FilterGroup
   fields: RuntimeField[]
+  statusField?: string
+  statusLabels?: Record<string, string>
   depth?: number
 }>(), { depth: 0 })
 const emit = defineEmits<{ 'update:modelValue': [value: FilterGroup] }>()
@@ -50,6 +52,13 @@ function patchCondition(index: number, patch: Partial<FilterCondition>) {
 }
 function fieldFor(node: FilterCondition) {
   return props.fields.find(field => field.name === node.field)
+}
+function selectOptions(field?: RuntimeField) {
+  const labels = field?.name === props.statusField ? (props.statusLabels ?? {}) : {}
+  return (field?.options ?? []).map(option => ({
+    value: option,
+    label: labels[option] ?? option,
+  }))
 }
 function operators(field?: RuntimeField) {
   switch (field?.type) {
@@ -202,7 +211,7 @@ watch(
           </template>
           <template v-else>
             <template v-if="!['is_set', 'is_not_set'].includes(node.operator)">
-              <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')" :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-0 w-full" @update:modelValue="updateValue(index, $event)" />
+              <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')" :options="selectOptions(fieldFor(node))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-0 w-full" @update:modelValue="updateValue(index, $event)" />
               <ZLinkSelect
                 v-else-if="fieldFor(node)?.type === 'link'"
                 :model-value="String(node.value ?? '')"
