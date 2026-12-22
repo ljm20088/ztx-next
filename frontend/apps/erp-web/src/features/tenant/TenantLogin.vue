@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ZAlert, ZBrandMark, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
 import { requestJson, formatApiError } from '../../shared/api'
+import { invalidateOptionDictionaries } from '../../runtime/document/option-dictionaries'
 
 const route=useRoute(),router=useRouter()
 const mode=ref<'login'|'setup'>('login')
@@ -23,6 +24,8 @@ async function submit(){
    ?{tenantCode:tenantCode.value.trim(),token:setupToken.value.trim(),username:username.value.trim(),password:password.value}
    :{tenantCode:tenantCode.value.trim(),username:username.value.trim(),password:password.value}
   await requestJson(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)})
+  // 登录可能切换到另一个租户；不能复用上一个租户的字典标签缓存。
+  invalidateOptionDictionaries()
   const target=typeof route.query.redirect==='string'&&route.query.redirect.startsWith('/')&&!route.query.redirect.startsWith('//')&&!route.query.redirect.startsWith('/platform')?route.query.redirect:'/workspace'
   await router.replace(target)
  }catch(cause){error.value=formatApiError(cause)}
