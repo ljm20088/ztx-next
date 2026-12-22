@@ -56,6 +56,7 @@
 
 - `required`：是否必填。
 - `readOnly`：是否只读。
+- `defaultValue`：可选；新建时字段未提交该值，Document Runtime 与通用表单使用此默认值；Table 子表字段同样适用。显式提交的值不被默认值覆盖。
 - `target`：Link 或 Table 字段的目标。
 - `options`：不需要用户维护的固定 Select 字段可在 Metadata 中声明稳定选项值。
 - `dictionary`：可选；填写租户级“字典档案”的 `dictionary_code`，仅用于 Select 字段。配置字典后，不再在 Metadata 中重复维护 options；列表、表单、快速筛选与高级筛选从字典档案读取值和显示名称。
