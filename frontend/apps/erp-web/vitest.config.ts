@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    include: ['src/**/*.spec.ts', '../../packages/ui/src/**/*.spec.ts'],
+    include: ['src/**/*.{spec,test}.ts', '../../packages/ui/src/**/*.spec.ts'],
     restoreMocks: true,
   },
 })
