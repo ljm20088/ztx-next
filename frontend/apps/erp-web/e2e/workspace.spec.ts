@@ -1162,3 +1162,27 @@ test('浏览器真实刷新后恢复已打开的标签和当前页面', async ({
   await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('供应商档案')
 })
 
+test('导航菜单浮层始终高于 DataGrid 冻结表头', async ({ page }) => {
+  // Given 用户在采购订单列表，页面已有可见的冻结行号表头。
+  await page.goto('/developer/lists/purchase_order')
+  const grid = page.getByTestId('data-grid-scroll-region')
+  await expect(grid).toBeVisible()
+  const numberHeader = grid.locator('thead th[aria-label="行号"]')
+  await expect(numberHeader).toBeVisible()
+
+  // When 用户展开采购管理的三级菜单，Then 菜单应进入全局浮层层级，高于所有冻结表头。
+  await page.getByRole('button', { name: '采购管理', exact: true }).click()
+  const category = page.getByRole('button', { name: '日常业务', exact: true })
+  if (await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)) await category.click()
+  else await category.hover()
+  const flyout = page.locator('.feature-flyout')
+  await expect(flyout).toBeVisible()
+  const layers = await page.evaluate(() => ({
+    flyout: Number(getComputedStyle(document.querySelector('.feature-flyout')!).zIndex),
+    rowNumberHeader: Number(getComputedStyle(document.querySelector('thead th[aria-label="行号"]')!).zIndex),
+    selectionHeader: Number(getComputedStyle(document.querySelector('thead th:nth-child(2)')!).zIndex),
+  }))
+  expect(layers.flyout).toBeGreaterThan(layers.rowNumberHeader)
+  expect(layers.flyout).toBeGreaterThan(layers.selectionHeader)
+})
+
