@@ -173,7 +173,7 @@ function quickFilterClass(fieldName: string): string {
 function selectFilterOptions(field?: RuntimeField) {
   return [
     { value: '', label: field?.label ?? field?.name ?? '请选择' },
-    ...getFieldOptionOptions(field?.dictionary, field?.options ?? []),
+    ...getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true }),
   ]
 }
 
