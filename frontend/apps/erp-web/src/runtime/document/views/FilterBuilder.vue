@@ -3,14 +3,13 @@ import { computed, ref, watch } from 'vue'
 import { ZButton, ZDatePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
 import { numberInputStep, type RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
+import { getFieldOptionOptions } from '../option-dictionaries'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
 
 defineOptions({ name: 'FilterBuilder' })
 const props = withDefaults(defineProps<{
   modelValue: FilterGroup
   fields: RuntimeField[]
-  statusField?: string
-  statusLabels?: Record<string, string>
   depth?: number
 }>(), { depth: 0 })
 const emit = defineEmits<{ 'update:modelValue': [value: FilterGroup] }>()
@@ -54,12 +53,9 @@ function fieldFor(node: FilterCondition) {
   return props.fields.find(field => field.name === node.field)
 }
 function selectOptions(field?: RuntimeField) {
-  const labels = field?.name === props.statusField ? (props.statusLabels ?? {}) : {}
-  return (field?.options ?? []).map(option => ({
-    value: option,
-    label: labels[option] ?? option,
-  }))
+  return getFieldOptionOptions(field?.dictionary, field?.options ?? [])
 }
+
 function operators(field?: RuntimeField) {
   switch (field?.type) {
     case 'link': return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
@@ -246,8 +242,6 @@ watch(
         <FilterBuilder
           :model-value="node"
           :fields="fields"
-          :status-field="statusField"
-          :status-labels="statusLabels"
           :depth="depth + 1"
           class="w-full min-w-0"
           @update:modelValue="updateNode(index, $event)"
