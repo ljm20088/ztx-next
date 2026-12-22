@@ -392,6 +392,46 @@ class DocumentRuntimeBddTest {
         assertEquals(3L, updated?.getLong("version"))
     }
 
+    // 场景：业务字段正在使用的字典仍可修正显示名称并停用过期选项
+    @Test
+    fun `被引用字典允许修改标签和停用选项但保留稳定编码`() {
+        // Given：采购订单状态字典已被业务字段引用，且包含四条已有选项。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+        fun option(index: Int, value: String, label: String, status: String = "Active") =
+            JsonObject()
+                .put("id", UUID.nameUUIDFromBytes("purchase_order_status-$index".toByteArray()).toString())
+                .put("value", value)
+                .put("label", label)
+                .put("status", status)
+
+        // When：只修改 Draft 显示标签并将该选项停用，其他稳定编码保持不变。
+        val updated = runtime.update(
+            "option_dictionary",
+            dictionaryId.toString(),
+            JsonObject()
+                .put("version", 1L)
+                .put("dictionary_code", "purchase_order_status")
+                .put("dictionary_name", "采购订单状态")
+                .put("items", JsonArray()
+                    .add(option(0, "Draft", "草稿（已调整）", "Disabled"))
+                    .add(option(1, "Submitted", "已提交"))
+                    .add(option(2, "Closed", "已关闭"))
+                    .add(option(3, "Cancelled", "已取消")),
+                ),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：允许标签与使用状态维护，不允许修改字典编码或选项稳定值。
+        assertEquals("purchase_order_status", updated?.getString("dictionary_code"))
+        assertEquals("草稿（已调整）", updated?.getJsonArray("items")?.getJsonObject(0)?.getString("label"))
+        assertEquals("Disabled", updated?.getJsonArray("items")?.getJsonObject(0)?.getString("status"))
+    }
+
     // 场景：被业务 Metadata 引用的字典不允许物理删除
     @Test
     fun `已被业务字段引用的字典档案不能删除`() {
@@ -775,6 +815,16 @@ class DocumentRuntimeBddTest {
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> {
+            if (doctype == "Option Dictionary") {
+                val dictionaryCode = testDictionaries.keys.firstOrNull { dictionaryId(it) == id }
+                    ?: return Future.succeededFuture(null)
+                return Future.succeededFuture(
+                    data.copy()
+                        .put("id", id.toString())
+                        .put("dictionary_code", dictionaryCode)
+                        .put("version", version + 1),
+                )
+            }
             val current = currentDocument
             if (current == null || current.getString("id") != id.toString() || current.getLong("version") != version) {
                 return Future.succeededFuture(null)
