@@ -44,7 +44,8 @@
       "label": "状态",
       "type": "Select",
       "dictionary": "purchase_order_status",
-      "readOnly": true
+      "readOnly": true,
+      "defaultValue": "Draft"
     },
     {
       "name": "total_amount",
