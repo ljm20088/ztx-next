@@ -151,12 +151,31 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
   ])
   await expect(page.getByText('字典档案已保存')).toBeVisible()
 
+  // When 用户继续在同一通用 FormView 修改字典项名称并停用一个选项。
+  await page.locator('[data-grid-cell="items-0-1"]').fill('草稿（已调整）')
+  await page.getByRole('combobox', { name: '使用状态', exact: true }).first().click()
+  await page.getByRole('option', { name: 'Disabled', exact: true }).click()
+  const updateRequest = page.waitForRequest(request =>
+    request.url().endsWith('/api/v1/documents/option_dictionary/' + dictionaryId) &&
+    request.method() === 'PUT',
+  )
+  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  const update = await updateRequest
+  const updatePayload = update.postDataJSON() as { version: number; items: Array<{ id: string; label: string; status: string }> }
+  expect(updatePayload.version).toBe(1)
+  expect(updatePayload.items[0]).toEqual(expect.objectContaining({
+    id: '00000000-0000-0000-0000-000000000080',
+    label: '草稿（已调整）',
+    status: 'Disabled',
+  }))
+  await expect(page.getByText('字典档案已保存')).toBeVisible()
+
   // When 用户使用通用 FormView 删除不再使用的字典。
   await page.getByRole('button', { name: '删除', exact: true }).click()
   const confirmation = page.getByRole('dialog')
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button', { name: '删除', exact: true }).click()
-  await expect.poll(() => deleteVersion).toBe(1)
+  await expect.poll(() => deleteVersion).toBe(2)
 
   // Then 通用表单回到通用字典列表，列表刷新后记录消失。
   await expect(page).toHaveURL(/\/developer\/lists\/option_dictionary$/)
