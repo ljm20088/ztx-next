@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 
-export type ErrorNotice = {
+type ErrorNotice = {
   id: number
   title: string
   message: string
