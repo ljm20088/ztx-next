@@ -29,10 +29,10 @@ export function loadOptionDictionary(dictionary: string): Promise<DictionaryOpti
     const detail = await documentClient.get('Option Dictionary', String(record.id))
     const rows = Array.isArray(detail.items) ? detail.items as DocumentRecord[] : []
     const options = rows
-      .filter(item => String(item.status ?? 'Active') !== 'Disabled')
       .map(item => ({
         value: String(item.value ?? ''),
         label: String(item.label ?? item.value ?? ''),
+        disabled: String(item.status ?? 'Active') === 'Disabled',
       }))
       .filter(item => item.value.length > 0)
     resolvedOptions.set(code, options)
