@@ -2,6 +2,17 @@ import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   // 工作区用例预置租户会话；未登录与会话过期由 tenant-auth.spec.ts 单独验证。
+  await page.route('**/api/v1/documents/Option%20Dictionary*', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ items: [{ id: 'dictionary-1', dictionary_code: 'purchase_order_status' }], total: 1, page: 1, pageSize: 100 }),
+  }))
+  await page.route('**/api/v1/documents/Option%20Dictionary/dictionary-1', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ id: 'dictionary-1', items: [
+      { value: 'Draft', label: '草稿', status: 'Active' },
+      { value: 'Submitted', label: '已提交', status: 'Active' },
+    ] }),
+  }))
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ id: 'tenant-user-1', username: 'tenant.admin', tenantId: 'tenant-1', tenantCode: 'demo', role: 'TENANT_ADMIN' }),
@@ -795,7 +806,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
-      { name: 'status', label: '状态', type: 'Select', dictionary: 'workflow_status', readOnly: true, options: ['Draft', 'Submitted'] },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status', readOnly: true },
     ],
     views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }], statusField: 'status', editableValues: ['Draft'] } },
   }
