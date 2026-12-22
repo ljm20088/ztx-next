@@ -1224,7 +1224,8 @@ test('导航菜单浮层始终高于 DataGrid 冻结表头', async ({ page }) =>
   expect(layers.flyout).toBeGreaterThan(layers.selectionHeader)
 })
 
-test('全屏通过浏览器 Fullscreen API 隐藏浏览器界面，并可从页面或 Escape 退出', async ({ page }) => {
+test('全屏通过浏览器 Fullscreen API 隐藏浏览器界面，并可从页面或 Escape 退出', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', '浏览器全屏 API 的真实状态仅在桌面 Chromium 项目验收')
   // Given 用户处于正常浏览器窗口，Then 全屏入口应可用且尚未进入 Fullscreen API 状态。
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('/workspace')
