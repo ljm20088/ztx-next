@@ -8,14 +8,14 @@ export type ConfirmationOptions = {
   tone?: 'primary' | 'danger'
 }
 
-export type OverlayConfirmation = Required<ConfirmationOptions> & { id: number }
+type OverlayConfirmation = Required<ConfirmationOptions> & { id: number }
 export type NotificationOptions = {
   title: string
   description?: string
   tone?: 'info' | 'success' | 'warning' | 'danger'
   duration?: number
 }
-export type OverlayNotification = Required<Pick<NotificationOptions, 'title' | 'tone' | 'duration'>> &
+type OverlayNotification = Required<Pick<NotificationOptions, 'title' | 'tone' | 'duration'>> &
   Pick<NotificationOptions, 'description'> & { id: number }
 
 const state = reactive({
