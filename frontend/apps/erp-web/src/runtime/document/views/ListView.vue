@@ -421,7 +421,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
+  <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-2 text-ztx-text">
     <header class="flex min-w-0 items-start gap-2">
       <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <div
