@@ -660,10 +660,10 @@ class DocumentRuntime(
         current: JsonObject,
         submitted: JsonObject,
     ) {
-        if (definition.doctype != "Option Dictionary" || !submitted.containsKey("items")) return
+        if (definition.doctype != "Option Dictionary") return
         val code = current.getString("dictionary_code") ?: return
         if (!isDictionaryReferenced(code)) return
-        if (submitted.getString("dictionary_code") != code) {
+        if (submitted.containsKey("dictionary_code") && submitted.getString("dictionary_code") != code) {
             throw DocumentValidationException(
                 "该字典已被业务字段引用，不能修改字典编码。",
                 "dictionary_code",
@@ -671,6 +671,7 @@ class DocumentRuntime(
             )
         }
 
+        if (!submitted.containsKey("items")) return
         val oldRows = current.getJsonArray("items") ?: JsonArray()
         val newRows = submitted.getJsonArray("items") ?: JsonArray()
         val newById = newRows.mapNotNull { it as? JsonObject }
