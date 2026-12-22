@@ -95,20 +95,21 @@ class DocumentRuntimeBddTest {
 
     // 场景：应用启动时自动发现所有模块的 DocType 元数据
     @Test
-    fun `加载全部模块元数据时应自动发现五个 DocType`() {
+    fun `加载全部模块元数据时应自动发现六个 DocType`() {
         // Given：各业务模块的 DocType 元数据均已随应用打包。
         // When：创建完整 MetadataRegistry。
         val registry = MetadataRegistry.loadAll()
 
-        // Then：四个定义均可按 DocType 取得，且数据库映射互不相同。
+        // Then：六个根 DocType 均被发现，且数据库映射互不相同。
         assertEquals(
-            setOf("Purchase Order", "Supplier", "Item", "Work Order", "Maintenance Request"),
+            setOf("Purchase Order", "Supplier", "Item", "Work Order", "Maintenance Request", "Option Dictionary"),
             registry.all().map { it.doctype }.toSet(),
         )
         assertEquals("md.supplier", registry.get("Supplier").table)
         assertEquals("md.item", registry.get("Item").table)
         assertEquals("pur.purchase_order", registry.get("Purchase Order").table)
         assertEquals("mfg.work_order", registry.get("Work Order").table)
+        assertEquals("md.option_dictionary", registry.get("Option Dictionary").table)
         assertEquals("Work Order", registry.raw("work_order").getString("doctype"))
     }
 
@@ -557,7 +558,7 @@ class DocumentRuntimeBddTest {
             assertThrows(CompletionException::class.java) {
                 runtime.create(
                     "supplier",
-                    JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商"),
+                    JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商").put("status", "Active"),
                 ).toCompletionStage().toCompletableFuture().join()
             }
 
