@@ -152,7 +152,7 @@ describe('ZSelect', () => {
     expect(document.querySelector('[role="listbox"]')).not.toBeNull()
     const listOptions = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
     expect(listOptions).toHaveLength(4)
-    expect(listOptions.every(option => option.classList.contains('ztx-focus-ring'))).toBe(true)
+    expect(listOptions.every(option => !option.classList.contains('ztx-focus-ring') && option.classList.contains('outline-none'))).toBe(true)
     ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
     await flushPromises()
     expect((document.activeElement as HTMLElement).textContent).toContain('状态')
