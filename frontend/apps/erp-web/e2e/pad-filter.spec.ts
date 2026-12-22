@@ -6,12 +6,12 @@ test.beforeEach(async ({ page }) => {
     contentType: 'application/json',
     body: JSON.stringify({ id: 'pad-user-1', username: 'pad.admin', tenantId: 'tenant-1', tenantCode: 'demo', role: 'TENANT_ADMIN' }),
   }))
-  await page.route('**/api/v1/documents/Option%20Dictionary*', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ items: [{ id: 'dictionary-1', dictionary_code: 'purchase_order_status' }], total: 1, page: 1, pageSize: 100 }),
   }))
-  await page.route('**/api/v1/documents/Option%20Dictionary/dictionary-1', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary/dictionary-1', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
