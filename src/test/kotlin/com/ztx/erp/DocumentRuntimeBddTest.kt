@@ -577,7 +577,24 @@ class DocumentRuntimeBddTest {
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject?> = Future.succeededFuture(null)
+        ): Future<JsonObject?> {
+            if (doctype != "Option Dictionary") return Future.succeededFuture(null)
+            val dictionaryCode = testDictionaries.entries.firstOrNull { dictionaryId(it.key) == id }?.key
+                ?: return Future.succeededFuture(null)
+            val items = JsonArray()
+            testDictionaries.getValue(dictionaryCode).forEachIndexed { index, option ->
+                items.add(
+                    JsonObject()
+                        .put("id", UUID.nameUUIDFromBytes("$dictionaryCode-$index".toByteArray()).toString())
+                        .put("value", option.first)
+                        .put("label", option.second)
+                        .put("status", "Active"),
+                )
+            }
+            return Future.succeededFuture(
+                JsonObject().put("id", id.toString()).put("dictionary_code", dictionaryCode).put("items", items),
+            )
+        }
 
         override fun update(
             doctype: String,
@@ -598,6 +615,54 @@ class DocumentRuntimeBddTest {
             Future.succeededFuture(
                 JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
             )
+
+        override fun list(
+            doctype: String,
+            definition: com.ztx.erp.runtime.DocumentDefinition,
+            page: Int,
+            pageSize: Int,
+            query: com.ztx.erp.runtime.DocumentListQuery,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<JsonObject> {
+            if (doctype != "Option Dictionary") return list(doctype, definition, page, pageSize, context)
+            val code = query.filters?.getJsonArray("children")?.getJsonObject(0)?.getString("value")
+            val selected = testDictionaries.keys.filter { code == null || it == code }
+            val items = JsonArray()
+            selected.forEach { dictionaryCode ->
+                items.add(
+                    JsonObject()
+                        .put("id", dictionaryId(dictionaryCode).toString())
+                        .put("dictionary_code", dictionaryCode),
+                )
+            }
+            return Future.succeededFuture(
+                JsonObject().put("items", items).put("total", items.size()).put("page", page).put("pageSize", pageSize),
+            )
+        }
+
+        private fun dictionaryId(code: String): UUID = UUID.nameUUIDFromBytes(code.toByteArray())
+
+        private val testDictionaries = mapOf(
+            "purchase_order_status" to listOf(
+                "Draft" to "草稿",
+                "Submitted" to "已提交",
+                "Closed" to "已关闭",
+                "Cancelled" to "已取消",
+            ),
+            "work_order_status" to listOf(
+                "Planned" to "计划中",
+                "Released" to "已下达",
+                "In Progress" to "进行中",
+                "Completed" to "已完成",
+                "Cancelled" to "已取消",
+            ),
+            "maintenance_request_status" to listOf(
+                "Open" to "待处理",
+                "Completed" to "已完成",
+                "Cancelled" to "已取消",
+            ),
+            "record_status" to listOf("Active" to "启用", "Disabled" to "停用"),
+        )
     }
     // 场景：结构化快速搜索元数据应提取字段白名单，并兼容旧版数组配置
     @Test
