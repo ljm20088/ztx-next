@@ -159,7 +159,7 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
   await expect.poll(() => deleteVersion).toBe(1)
 
   // Then 通用表单回到通用字典列表，列表刷新后记录消失。
-  await expect(page).toHaveURL(/\\/developer\\/lists\\/option_dictionary$/)
+  await expect(page).toHaveURL(/\/developer\/lists\/option_dictionary$/)
   await expect(page.getByText('共 0 条')).toBeVisible()
   await page.screenshot({ path: `artifacts/frontend-visual-captures/dictionary-generic-${testInfo.project.name}.png`, fullPage: true })
 })
