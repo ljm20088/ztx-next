@@ -28,7 +28,7 @@ describe('normalizeMetadata', () => {
           pinnedColumns: ['supplier'],
           quickFilters: ['supplier', 'order_date'],
         },
-        form: { statusField: 'document_state', editableValues: ['Open'], statusLabels: { Open: '进行中' }, sections: [
+        form: { statusField: 'document_state', editableValues: ['Open'], sections: [
           { label: '基本信息', fields: ['supplier', 'order_date'] },
           { label: '采购明细', fields: ['items'] },
         ] },
@@ -45,7 +45,6 @@ describe('normalizeMetadata', () => {
     expect(result.form.sections[1]?.fields).toEqual(['items'])
     expect(result.form.statusField).toBe('document_state')
     expect(result.form.editableValues).toEqual(['Open'])
-    expect(result.form.statusLabels.Open).toBe('进行中')
     expect(result.fields[1]?.target).toBe('Supplier')
     expect(result.fields.map(field => field.type)).toEqual(['input', 'link', 'date', 'table', 'money'])
     expect(result.fields[1]?.required).toBe(true)
@@ -61,7 +60,7 @@ describe('normalizeMetadata', () => {
       fields: [
         { name: 'title', label: '标题', type: 'Text' },
         { name: 'supplier', label: '供应商', type: 'Link', target: 'Supplier' },
-        { name: 'status', label: '状态', type: 'Select', options: ['Active', 'Disabled'] },
+        { name: 'status', label: '状态', type: 'Select', dictionary: 'record_status', options: ['Active', 'Disabled'] },
         { name: 'due_date', label: '到期日期', type: 'Date' },
         { name: 'unit_price', label: '单价', type: 'Money' },
         { name: 'quantity', label: '数量', type: 'Quantity' },
