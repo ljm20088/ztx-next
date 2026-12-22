@@ -1,21 +1,90 @@
-import optionLabels from './dictionaries/option-labels.zh-CN.json'
+import { documentClient, type DocumentRecord } from './document-client'
 
-type DictionaryName = keyof typeof optionLabels
+export type DictionaryOption = { value: string; label: string; disabled?: boolean }
+
+const optionRequests = new Map<string, Promise<DictionaryOption[]>>()
+const resolvedOptions = new Map<string, DictionaryOption[]>()
+const resolvedLabels = new Map<string, Map<string, string>>()
 
 /**
- * Translate a stable option code through the shared application dictionary.
- * Unknown dictionaries / values intentionally fall back to the stored code.
+ * Read tenant-maintained dictionaries through the same Document Runtime used by
+ * ordinary DocTypes. The dictionary record and its option child table are edited
+ * with the generic ListView / FormView; this module only caches display options.
  */
+export function loadOptionDictionary(dictionary: string): Promise<DictionaryOption[]> {
+  const code = dictionary.trim()
+  if (!code) return Promise.resolve([])
+  const cached = optionRequests.get(code)
+  if (cached) return cached
+
+  const request = (async () => {
+    const result = await documentClient.list('Option Dictionary', {
+      page: 1,
+      pageSize: 100,
+      search: code,
+      searchFields: ['dictionary_code'],
+    })
+    const record = result.items.find(item => String(item.dictionary_code ?? '') === code)
+    if (!record?.id) return []
+    const detail = await documentClient.get('Option Dictionary', String(record.id))
+    const rows = Array.isArray(detail.items) ? detail.items as DocumentRecord[] : []
+    const options = rows
+      .filter(item => String(item.status ?? 'Active') !== 'Disabled')
+      .map(item => ({
+        value: String(item.value ?? ''),
+        label: String(item.label ?? item.value ?? ''),
+      }))
+      .filter(item => item.value.length > 0)
+    resolvedOptions.set(code, options)
+    resolvedLabels.set(code, new Map(options.map(item => [item.value, item.label])))
+    return options
+  })()
+  optionRequests.set(code, request)
+  void request.catch(() => {
+    if (optionRequests.get(code) === request) optionRequests.delete(code)
+  })
+  return request
+}
+
+export async function loadFieldOptionDictionaries(fields: Array<{
+  dictionary?: string
+  childFields?: Array<{ dictionary?: string }>
+}>): Promise<void> {
+  const dictionaries = new Set<string>()
+  for (const field of fields) {
+    if (field.dictionary) dictionaries.add(field.dictionary)
+    for (const child of field.childFields ?? []) {
+      if (child.dictionary) dictionaries.add(child.dictionary)
+    }
+  }
+  await Promise.all([...dictionaries].map(loadOptionDictionary))
+}
+
+/** Return a localized label when the corresponding tenant dictionary is loaded. */
 export function getOptionLabel(dictionary: string | undefined, value: unknown): string {
   const code = String(value ?? '')
   if (!dictionary || !code) return code
-  const entries = optionLabels[dictionary as DictionaryName] as Record<string, string> | undefined
-  return entries?.[code] ?? code
+  return resolvedLabels.get(dictionary)?.get(code) ?? code
 }
 
+/** Preserve stored business codes; only the user-facing option label is localized. */
 export function getFieldOptionOptions(
   dictionary: string | undefined,
   values: string[] = [],
-): Array<{ value: string; label: string }> {
-  return values.map(value => ({ value, label: getOptionLabel(dictionary, value) }))
+): DictionaryOption[] {
+  if (dictionary) return resolvedOptions.get(dictionary) ?? []
+  return values.map(value => ({ value, label: value }))
+}
+
+/** A dictionary was edited; force the next form/list activation to read the latest items. */
+export function invalidateOptionDictionaries(dictionary?: string): void {
+  if (dictionary) {
+    optionRequests.delete(dictionary)
+    resolvedOptions.delete(dictionary)
+    resolvedLabels.delete(dictionary)
+    return
+  }
+  optionRequests.clear()
+  resolvedOptions.clear()
+  resolvedLabels.clear()
 }
