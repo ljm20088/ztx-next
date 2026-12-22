@@ -1,10 +1,11 @@
+import { reactive } from 'vue'
 import { documentClient, type DocumentRecord } from './document-client'
 
 export type DictionaryOption = { value: string; label: string; disabled?: boolean }
 
 const optionRequests = new Map<string, Promise<DictionaryOption[]>>()
-const resolvedOptions = new Map<string, DictionaryOption[]>()
-const resolvedLabels = new Map<string, Map<string, string>>()
+const resolvedOptions = reactive(new Map<string, DictionaryOption[]>())
+const resolvedLabels = reactive(new Map<string, Map<string, string>>())
 
 /**
  * Read tenant-maintained dictionaries through the same Document Runtime used by
