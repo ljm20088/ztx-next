@@ -9,6 +9,7 @@ import { documentClient, type DocumentRecord, type LinkOption } from '../documen
 import { inferListColumnWidth, listColumnWidthLimits, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
+import { getOptionLabel, getFieldOptionOptions } from '../option-dictionaries'
 import { createXlsxWorkbook } from './xlsx-export'
 
 const route = useRoute()
@@ -170,12 +171,9 @@ function quickFilterClass(fieldName: string): string {
 }
 
 function selectFilterOptions(field?: RuntimeField) {
-  const labels = field && definition.value?.form.statusField === field.name
-    ? definition.value.form.statusLabels
-    : {}
   return [
     { value: '', label: field?.label ?? field?.name ?? '请选择' },
-    ...(field?.options ?? []).map(option => ({ value: option, label: labels[option] ?? option })),
+    ...getFieldOptionOptions(field?.dictionary, field?.options ?? []),
   ]
 }
 
@@ -190,7 +188,7 @@ function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown
 const columns = computed(() => visibleFields.value.map(field => {
   const isIdentifier = definition.value?.identifierField === field.name
   const canNavigate = isIdentifier || (field.type === 'link' && !!field.target)
-  const isStatusField = definition.value?.form.statusField === field.name
+  const hasDictionary = !!field.dictionary
   const numeric = ['money', 'quantity', 'decimal'].includes(field.type)
   const widthLimits = listColumnWidthLimits(field.type)
   return {
@@ -204,11 +202,13 @@ const columns = computed(() => visibleFields.value.map(field => {
     enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
     cell: field.type === 'date'
       ? ({ row }: { row: { original: DocumentRecord } }) => displayFieldValue(row.original, field)
-      : isStatusField
+      : hasDictionary
       ? ({ row }: { row: { original: DocumentRecord } }) => {
-          const status = String(row.original[field.name] ?? '')
-          const label = definition.value?.form.statusLabels[status] ?? String(row.original[field.name + '_display'] ?? status)
-          return status ? h('div', { class: 'flex h-5 items-center' }, [h(ZStatusTag, { status, label, class: '!min-h-5 !py-0' })]) : ''
+          const record = row.original
+          const value = String(record[field.name] ?? '')
+          const translated = getOptionLabel(field.dictionary, value)
+          const label = translated !== value ? translated : String(record[field.name + '_display'] ?? value)
+          return value ? h('div', { class: 'flex h-5 items-center' }, [h(ZStatusTag, { status: value, label, class: '!min-h-5 !py-0' })]) : ''
         }
       : canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
           const record = row.original
@@ -486,12 +486,7 @@ onUnmounted(() => {
             </span>
           </template>
           <template v-if="definition">
-            <FilterBuilder
-              v-model="filters"
-              :fields="filterableFields"
-              :status-field="definition.form.statusField"
-              :status-labels="definition.form.statusLabels"
-            />
+            <FilterBuilder v-model="filters" :fields="filterableFields" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
               <div class="ml-auto flex justify-end gap-2">
