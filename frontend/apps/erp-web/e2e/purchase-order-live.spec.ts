@@ -531,6 +531,41 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('21')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
 
+  // Given 用户位于筛选结果第 2 页，When 导出全部查询结果，Then 使用 pageSize=0 请求完整结果且不改变当前分页。
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  const allQueryExportMenu = page.getByRole('menuitem', { name: `导出全部查询结果（${dateFilterResult.total}）` })
+  await expect(allQueryExportMenu).toBeVisible()
+  const allQueryExportResponsePromise = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('pageSize') === '0' &&
+      (url.searchParams.get('filters') ?? '').includes('"field":"order_date"') &&
+      (url.searchParams.get('filters') ?? '').includes('"value":"2026-12-01"')
+  })
+  const allQueryExportDownloadPromise = page.waitForEvent('download')
+  await allQueryExportMenu.click()
+  const allQueryExportResponse = await allQueryExportResponsePromise
+  expect(allQueryExportResponse.ok()).toBeTruthy()
+  const allQueryExportData = await allQueryExportResponse.json() as {
+    items: unknown[]
+    total: number
+    pageSize: number
+  }
+  expect(allQueryExportData.pageSize).toBe(0)
+  expect(allQueryExportData.total).toBe(dateFilterResult.total)
+  expect(allQueryExportData.items).toHaveLength(dateFilterResult.total)
+  const allQueryExportDownload = await allQueryExportDownloadPromise
+  expect(allQueryExportDownload.suggestedFilename()).toBe('purchase_order-all.xlsx')
+  const allQueryExportXlsx = await readFile((await allQueryExportDownload.path())!)
+  const allQueryExportWorkbook = allQueryExportXlsx.toString('utf8')
+  expect(allQueryExportXlsx.toString('hex', 0, 4)).toBe('504b0304')
+  expect(allQueryExportWorkbook.match(/<row r=/g)).toHaveLength(dateFilterResult.total + 1)
+  await expect(pagination).toContainText(`第 2 / ${Math.ceil(dateFilterResult.total / 20)} 页`)
+  await expect(page.locator('tbody tr')).toHaveCount(Math.min(20, dateFilterResult.total - 20))
+  await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('21')
+
   // Given 日期筛选结果进入第 2 页，When 从每页条数下拉框选择“全部”，Then PostgreSQL API 返回全部匹配记录。
   const pageSizeSelect = pagination.getByRole('combobox', { name: '每页条数' })
   await expect(pageSizeSelect).toHaveText('20/页')
@@ -556,6 +591,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(pagination).toContainText('第 1 / 1 页')
   // Then 无本地分页的 DataGrid 必须把服务端返回的所有匹配记录全部渲染出来。
   await expect(page.locator('tbody tr')).toHaveCount(dateFilterResult.total)
+
+  // Then 分页本身已切换为“全部”时，不重复展示“导出当前页”，但保留全部查询结果入口。
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '导出当前页' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: `导出全部查询结果（${dateFilterResult.total}）` })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   // Given 全部记录已验证，When 恢复每页 20 条并回到第 2 页，Then 后续刷新测试仍保持原有场景。
   const restorePageSizeResponse = page.waitForResponse(response => {
