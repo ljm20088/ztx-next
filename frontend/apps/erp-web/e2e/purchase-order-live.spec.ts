@@ -280,6 +280,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.goBack()
   await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
 
+  // Given 采购订单列表有真实数据，When 用户勾选第一条订单，Then 已选数量与当前行复选框同步。
+  const listPaginationBeforeSwitch = page.getByTestId('list-pagination')
+  const selectedBeforeTabSwitch = page.getByRole('checkbox', { name: '选择第 1 行' })
+  await selectedBeforeTabSwitch.check()
+  await expect(listPaginationBeforeSwitch).toContainText('已选 1 条')
+
   // Given 采购订单列表有真实数据，When 点击采购订单业务编号，Then 打开当前采购订单；日期等普通字段不导航。
   const identifierLink = page.locator('td[data-column-id="purchase_order_no"] button').first()
   await expect(identifierLink).toBeVisible()
@@ -292,9 +298,23 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     .locator('.workspace-tab-item').filter({ hasText: visibleOrderNumber }).locator('.workspace-tab')
   await expect(purchaseOrderTab).toHaveText(`${visibleOrderNumber}属性`)
 
-  // Given 当前采购订单已打开，When 浏览器返回，Then 列表可见，供后续滚动 / 列宽验收。
-  await page.goBack()
+  // Given 当前采购订单已打开且列表之前勾选了一条记录，When 用户在工作区标签栏切回采购订单列表。
+  const purchaseListTab = workspaceTabs.getByRole('button', { name: '采购订单', exact: true })
+  await expect(purchaseListTab).toBeVisible()
+  await purchaseListTab.click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/developer/lists/purchase_order')
   await expect(page.locator('td[data-column-id="purchase_order_no"] button').first()).toBeVisible()
+
+  // Then 相同业务记录仍保持勾选，分页摘要仍显示一条已选记录，而不是因重新请求同一页被清空。
+  await expect(page.getByRole('checkbox', { name: '选择第 1 行' })).toBeChecked()
+  await expect(page.getByTestId('list-pagination')).toContainText('已选 1 条')
+
+  // When 再次切到单据标签并切回列表，Then 选择状态仍然跟随记录 ID 稳定恢复。
+  await purchaseOrderTab.click()
+  await expect(page.getByTestId('document-form')).toBeVisible()
+  await purchaseListTab.click()
+  await expect(page.getByRole('checkbox', { name: '选择第 1 行' })).toBeChecked()
+  await expect(page.getByTestId('list-pagination')).toContainText('已选 1 条')
 
   const liveGridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(liveGridRegion).toBeVisible()
