@@ -110,6 +110,23 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
+    router.delete("/api/v1/documents/:doctype/:id").handler { context ->
+        withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
+            val body = context.body().asJsonObject()
+                ?: throw IllegalArgumentException("DELETE 请求体必须包含 version")
+            val version = body.getLong("version")
+                ?: throw DocumentValidationException("删除文档需要版本号", "version", "VERSION_REQUIRED")
+            documentRuntime.delete(
+                context.pathParam("doctype") ?: "",
+                context.pathParam("id") ?: "",
+                version,
+                requestContext,
+            ).onSuccess { deleted ->
+                if (deleted) context.response().setStatusCode(204).end()
+                else context.response().setStatusCode(404).end()
+            }.onFailure { writeFailure(context, it) }
+        }
+    }
     router.put("/api/v1/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
