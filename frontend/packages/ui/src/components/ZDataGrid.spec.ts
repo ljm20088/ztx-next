@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { ZDataGrid, ZPagination } from '@ztx/ui'
 
 describe('ZDataGrid', () => {
@@ -347,6 +347,7 @@ describe('ZDataGrid', () => {
         { id: 'order-1', name: 'PO-001（更新）' },
       ],
     })
+    await flushPromises()
 
     // Then 勾选跟随 order-1，而不是原来的第一行位置；父级收到新对象引用。
     const reorderedCheckboxes = wrapper.findAll('tbody input[type="checkbox"]')
@@ -359,6 +360,7 @@ describe('ZDataGrid', () => {
     await wrapper.setProps({
       data: [{ id: 'order-2', name: 'PO-002（更新）' }],
     })
+    await flushPromises()
 
     // Then 不存在的记录被自动移除勾选，不能残留在已选数量中。
     expect(wrapper.findAll('tbody input[type="checkbox"]')[0]!.element).toHaveProperty('checked', false)
@@ -379,6 +381,7 @@ describe('ZDataGrid', () => {
 
     // When 用户翻页、筛选或刷新后，列表收到新的数据集。
     await wrapper.setProps({ data: [{ id: 'order-1', name: 'PO-001（刷新）' }] })
+    await flushPromises()
 
     // Then 默认行为保持不变：旧勾选清空。
     expect(wrapper.find('tbody input[type="checkbox"]').element).toHaveProperty('checked', false)
