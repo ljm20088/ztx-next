@@ -127,7 +127,7 @@
 
 ### 8.2 自动扫描覆盖范围与人工审计边界
 
-前端已接入 Knip 6.0.0，检查未使用文件、导出和依赖，并在 CI 中作为**阻断步骤**执行（提交 `7ff8503` 起移除 `continue-on-error`）。修正后的扫描报告为 `{"issues":[]}`；`xlsx-export.test.ts` 已补入 Vitest 的 `.test.ts` 匹配范围，避免测试文件未执行。Knip 是前端静态扫描，不代表全仓清理完成，也不覆盖下列全部问题。
+前端已接入 Knip 6.0.0，检查未使用文件、导出和依赖，并在 CI 中作为**阻断步骤**执行（提交 `7ff8503` 起移除 `continue-on-error`）。提交 `47599e0` 对应的扫描报告为 `{"issues":[]}`；`xlsx-export.test.ts` 已补入 Vitest 的 `.test.ts` 匹配范围，43 个测试文件 / 203 项测试通过。随后移除仅供模块内部使用的类型导出并删除临时 Knip 忽略配置；最新提交会再次通过无忽略配置的 Knip 门禁验证。Knip 是前端静态扫描，不代表全仓清理完成，也不覆盖下列全部问题。
 
 仍需继续人工或专项审计：
 
@@ -147,10 +147,10 @@
 | `xlsx-export.test.ts` | 文件存在，但 Vitest 配置只匹配 `*.spec.ts`，该测试文件实际未被测试命令执行；Knip 因而也未将其识别为测试入口 | 修正 Vitest include，同时纳入 `*.test.ts`；让测试真正执行，而不是忽略该文件 |
 | `reportApiError` | 全仓搜索只有定义，无调用方；与当前统一异常提示入口无实际连接 | 删除未使用函数及其专属依赖导入 |
 | `ApiErrorDetail` | 全仓搜索只有导出定义，无引用 | 删除未使用类型别名；保留仍被多个页面使用的 `ApiRequestError` |
-| `ErrorNotice`、`OverlayConfirmation`、`OverlayNotification`、DocumentClient 的查询 / 结果类型、导航菜单类型 | 在定义文件内部仍被状态结构或方法签名使用；属于模块内部类型，不是死代码 | 配置 Knip 的 `ignoreExportsUsedInFile`，不再把仅供模块内部使用的导出类型误报为外部未使用导出 |
+| `ErrorNotice`、`OverlayConfirmation`、`OverlayNotification`、DocumentClient 的查询 / 结果类型、导航菜单内部类型 | 在定义文件内部仍被状态结构、方法签名或导出数据结构使用，不需要由其他模块显式导入 | 保留类型定义但移除多余的 `export`；随后删除 `ignoreExportsUsedInFile` 配置，让 Knip 直接检查未使用导出 |
 | 依赖项 | 首轮报告没有未使用依赖项 | 暂无依赖删除 |
 
-对应代码调整已提交：Vitest 测试匹配补齐、删除确认未使用的 API 错误报告函数和类型别名，并新增 `frontend/knip.json` 让扫描聚焦真正未被使用的导出。
+对应代码调整已提交：Vitest 测试匹配补齐、删除确认未使用的 API 错误报告函数和类型别名；首轮为避免误报临时加入的 `ignoreExportsUsedInFile` 已撤销，模块内部使用的类型改为非导出声明，避免以扫描忽略规则掩盖不必要的公共导出。
 
 **复核结果：** 修正后的扫描报告已返回 `{"issues":[]}`，确认首轮候选均已处理或解释；XLSX 测试已纳入 Vitest 测试匹配。随后在提交 `7ff8503` 将 Knip 改为阻断式 CI 检查；该提交对应的完整 CI 仍须全部通过，才能确认正式门禁稳定。
 
