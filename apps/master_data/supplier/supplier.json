@@ -21,11 +21,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "dictionary": "record_status",
-      "options": [
-        "Active",
-        "Disabled"
-      ]
+      "dictionary": "record_status"
     }
   ],
   "views": {
