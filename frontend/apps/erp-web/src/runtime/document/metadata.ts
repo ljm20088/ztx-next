@@ -37,10 +37,10 @@ export interface RuntimeSection {
 export function normalizeDoctypeKey(value: string): string {
   return value.trim()
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[\\s-]+/g, '_')
     .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+    .replace(/_+/g, '_')
 }
-
 export interface RuntimeDefinition {
   doctype: string
   label?: string
