@@ -51,6 +51,12 @@ describe('tenant-maintained option dictionaries', () => {
     expect(getOptionLabel('purchase_order_status', 'Draft')).toBe('草稿')
     expect(getOptionLabel('purchase_order_status', 'Unknown')).toBe('Unknown')
     expect(getFieldOptionOptions('purchase_order_status')).toEqual(options)
+    // Then 筛选允许查找历史单据上的停用值，但编辑表单仍保持停用不可选。
+    expect(getFieldOptionOptions('purchase_order_status', [], { includeDisabled: true })).toEqual([
+      { value: 'Draft', label: '草稿' },
+      { value: 'Submitted', label: '已提交' },
+      { value: 'Hidden', label: '已隐藏' },
+    ])
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/documents/Option%20Dictionary?')
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/api/v1/documents/Option%20Dictionary/dictionary-1')
