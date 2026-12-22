@@ -397,7 +397,6 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await restoredPageSizeSelect.click()
   await page.getByRole('option', { name: '10/页', exact: true }).click()
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
-  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
 
   // Then 保存标准列表与 DataGrid 截图，供桌面视觉回归审查。
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-desktop.png', fullPage: true })
