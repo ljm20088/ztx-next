@@ -128,7 +128,7 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
   await expect(page.getByRole('option', { name: '草稿', exact: true })).toBeVisible()
   await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
 
-  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
   await expect(filterDialog).toBeHidden()
   await page.screenshot({ path: `artifacts/frontend-visual-captures/quick-search-${testInfo.project.name}.png`, fullPage: true })
 })
