@@ -353,6 +353,43 @@ class DocumentRuntimeBddTest {
         assertEquals(0, store.createCalls)
     }
 
+    // 场景：历史单据已有状态被停用后仍能编辑其他字段
+    @Test
+    fun `历史单据保留已停用字典值时仍允许修改其他字段`() {
+        // Given：供应商已有 Disabled 状态，该选项后来被字典管理员停用。
+        val id = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            disabledDictionaryOptions += "record_status" to "Disabled"
+            currentDocument = JsonObject()
+                .put("id", id.toString())
+                .put("version", 2L)
+                .put("supplier_code", "SUP-OLD")
+                .put("supplier_name", "旧供应商名称")
+                .put("status", "Disabled")
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：用户只修改供应商名称，原有停用状态保持不变。
+        val updated = runtime.update(
+            "supplier",
+            id.toString(),
+            JsonObject()
+                .put("version", 2L)
+                .put("supplier_code", "SUP-OLD")
+                .put("supplier_name", "更新后的供应商名称")
+                .put("status", "Disabled"),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：原状态值不被强制清空，其他字段可正常保存。
+        assertEquals("Disabled", updated?.getString("status"))
+        assertEquals("更新后的供应商名称", updated?.getString("supplier_name"))
+        assertEquals(3L, updated?.getLong("version"))
+    }
+
     // 场景：被业务 Metadata 引用的字典不允许物理删除
     @Test
     fun `已被业务字段引用的字典档案不能删除`() {
@@ -735,7 +772,15 @@ class DocumentRuntimeBddTest {
             version: Long,
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject?> = Future.succeededFuture(null)
+        ): Future<JsonObject?> {
+            val current = currentDocument
+            if (current == null || current.getString("id") != id.toString() || current.getLong("version") != version) {
+                return Future.succeededFuture(null)
+            }
+            val updated = current.copy().mergeIn(data).put("version", version + 1)
+            currentDocument = updated
+            return Future.succeededFuture(updated.copy())
+        }
 
         override fun list(
             doctype: String,
