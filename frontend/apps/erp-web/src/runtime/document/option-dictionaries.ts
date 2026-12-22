@@ -4,6 +4,7 @@ import { documentClient, type DocumentRecord } from './document-client'
 export type DictionaryOption = { value: string; label: string; disabled?: boolean }
 
 const optionRequests = new Map<string, Promise<DictionaryOption[]>>()
+const optionGenerations = new Map<string, number>()
 const resolvedOptions = reactive(new Map<string, DictionaryOption[]>())
 const resolvedLabels = reactive(new Map<string, Map<string, string>>())
 
@@ -17,6 +18,7 @@ export function loadOptionDictionary(dictionary: string): Promise<DictionaryOpti
   if (!code) return Promise.resolve([])
   const cached = optionRequests.get(code)
   if (cached) return cached
+  const generation = optionGenerations.get(code) ?? 0
 
   const request = (async () => {
     const result = await documentClient.list('Option Dictionary', {
@@ -25,9 +27,11 @@ export function loadOptionDictionary(dictionary: string): Promise<DictionaryOpti
       search: code,
       searchFields: ['dictionary_code'],
     })
+    if ((optionGenerations.get(code) ?? 0) !== generation) return loadOptionDictionary(code)
     const record = result.items.find(item => String(item.dictionary_code ?? '') === code)
     if (!record?.id) return []
     const detail = await documentClient.get('Option Dictionary', String(record.id))
+    if ((optionGenerations.get(code) ?? 0) !== generation) return loadOptionDictionary(code)
     const rows = Array.isArray(detail.items) ? detail.items as DocumentRecord[] : []
     const options = rows
       .map(item => ({
@@ -88,11 +92,18 @@ export function getFieldOptionOptions(
 /** A dictionary was edited; force the next form/list activation to read the latest items. */
 export function invalidateOptionDictionaries(dictionary?: string): void {
   if (dictionary) {
+    optionGenerations.set(dictionary, (optionGenerations.get(dictionary) ?? 0) + 1)
     optionRequests.delete(dictionary)
     resolvedOptions.delete(dictionary)
     resolvedLabels.delete(dictionary)
     return
   }
+  const codes = new Set([
+    ...optionRequests.keys(),
+    ...resolvedOptions.keys(),
+    ...resolvedLabels.keys(),
+  ])
+  for (const code of codes) optionGenerations.set(code, (optionGenerations.get(code) ?? 0) + 1)
   optionRequests.clear()
   resolvedOptions.clear()
   resolvedLabels.clear()
