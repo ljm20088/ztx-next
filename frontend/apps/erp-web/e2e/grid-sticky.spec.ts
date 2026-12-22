@@ -187,6 +187,7 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
       orderCell: rect(orderCell),
       supplierHeader: rect(supplierHeader),
       supplierCell: rect(supplierCell),
+      headerZIndices: [numberHeader, selectionHeader, orderHeader, supplierHeader].map(header => getComputedStyle(header).zIndex),
       checkboxLabel: rect(checkboxLabel),
       checkboxHeaderLabel: rect(checkboxHeaderLabel),
       coarse: matchMedia('(pointer: coarse)').matches,
@@ -207,6 +208,8 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
   expect(geometry.supplierHeader.x).toBeCloseTo(geometry.orderHeader.x + geometry.orderHeader.width, 0)
   expect(geometry.numberHeader.width).toBeGreaterThanOrEqual(32)
   expect(geometry.numberCell.width).toBeCloseTo(geometry.numberHeader.width, 0)
+  // 行号 / 选择表头与普通业务表头处于同一层，避免冻结结构列压住导航浮层。
+  expect(new Set(geometry.headerZIndices)).toEqual(new Set(['30']))
   expect(geometry.selectionHeader.width).toBeCloseTo(expectedSelectionWidth, 0)
   expect(geometry.selectionCell.width).toBeCloseTo(expectedSelectionWidth, 0)
   expect(geometry.orderHeader.y).toBeCloseTo(geometry.numberHeader.y, 0)
@@ -229,7 +232,7 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
 })
 
 
-test('采购订单列表与供应商档案列表的行号列和复选框列使用相同固定宽度', async ({ page }, testInfo) => {
+test('采购订单列表与供应商档案列表的行号列弹性计算且复选框列固定宽度', async ({ page }, testInfo) => {
   // Given：同一租户内加载真实的两个 DocType Metadata，业务列数量分别不同。
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 200,
