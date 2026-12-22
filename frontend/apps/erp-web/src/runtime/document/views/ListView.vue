@@ -157,6 +157,28 @@ const filterableFields = computed(() => {
     : []
 })
 
+function quickFilterType(fieldName: string): string {
+  const field = definition.value?.fields.find(item => item.name === fieldName)
+  if (!field) return 'text'
+  if (field.type === 'link' || field.type === 'date' || field.type === 'select') return field.type
+  if (['money', 'quantity', 'decimal'].includes(field.type)) return 'number'
+  return 'text'
+}
+
+function quickFilterClass(fieldName: string): string {
+  return 'quick-filter-field quick-filter-field--' + quickFilterType(fieldName)
+}
+
+function selectFilterOptions(field?: RuntimeField) {
+  const labels = field && definition.value?.form.statusField === field.name
+    ? definition.value.form.statusLabels
+    : {}
+  return [
+    { value: '', label: field?.label ?? field?.name ?? '请选择' },
+    ...(field?.options ?? []).map(option => ({ value: option, label: labels[option] ?? option })),
+  ]
+}
+
 function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown {
   if (field.type === 'date') {
     const value = record[field.name]
@@ -403,7 +425,13 @@ onUnmounted(() => {
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
     <header class="flex min-w-0 flex-wrap items-center gap-2">
       <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1200px]:basis-full">
-        <div v-for="fieldName in definition.list.quickFilters" :key="fieldName" class="min-w-[160px] max-w-[240px] flex-1 basis-[180px]">
+        <div
+          v-for="fieldName in definition.list.quickFilters"
+          :key="fieldName"
+          :data-quick-filter-field="fieldName"
+          :data-quick-filter-type="quickFilterType(fieldName)"
+          :class="quickFilterClass(fieldName)"
+        >
           <ZLinkSelect
             v-if="definition.fields.find(field => field.name === fieldName)?.type === 'link'"
             :model-value="quickFilterValues[fieldName] ?? ''"
@@ -418,7 +446,7 @@ onUnmounted(() => {
           <ZSelect
             v-else-if="definition.fields.find(field => field.name === fieldName)?.type === 'select'"
             :model-value="quickFilterValues[fieldName] ?? ''"
-            :options="[{ value: '', label: definition.fields.find(field => field.name === fieldName)?.label ?? fieldName }, ...(definition.fields.find(field => field.name === fieldName)?.options ?? []).map(option => ({ value: option, label: option }))]"
+            :options="selectFilterOptions(definition.fields.find(field => field.name === fieldName))"
             :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
             trigger-class="w-full"
             @update:modelValue="setQuickFilter(fieldName, $event)"
@@ -458,7 +486,12 @@ onUnmounted(() => {
             </span>
           </template>
           <template v-if="definition">
-            <FilterBuilder v-model="filters" :fields="filterableFields" />
+            <FilterBuilder
+              v-model="filters"
+              :fields="filterableFields"
+              :status-field="definition.form.statusField"
+              :status-labels="definition.form.statusLabels"
+            />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
               <div class="ml-auto flex justify-end gap-2">
@@ -543,5 +576,35 @@ onUnmounted(() => {
   </section>
 </template>
 
-<style>
+<style scoped>
+/* 快速搜索按字段类型分配空间：关联选择与文本搜索优先获得宽度，日期居中，枚举状态保持紧凑。 */
+.quick-filter-field {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.quick-filter-field--link {
+  min-width: 200px;
+  max-width: 360px;
+  flex: 2 1 240px;
+}
+.quick-filter-field--text {
+  min-width: 180px;
+  max-width: 360px;
+  flex: 2 1 220px;
+}
+.quick-filter-field--date {
+  min-width: 150px;
+  max-width: 240px;
+  flex: 1 1 170px;
+}
+.quick-filter-field--select {
+  min-width: 128px;
+  max-width: 200px;
+  flex: 1 1 140px;
+}
+.quick-filter-field--number {
+  min-width: 140px;
+  max-width: 220px;
+  flex: 1 1 160px;
+}
 </style>
