@@ -301,8 +301,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 当前采购订单已打开且列表之前勾选了一条记录，When 用户在工作区标签栏切回采购订单列表。
   const purchaseListTab = workspaceTabs.getByRole('button', { name: '采购订单', exact: true })
   await expect(purchaseListTab).toBeVisible()
+  const firstListReloadAfterTabSwitch = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' && url.pathname.endsWith('/api/v1/documents/purchase_order')
+  })
   await purchaseListTab.click()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/developer/lists/purchase_order')
+  await firstListReloadAfterTabSwitch
   await expect(page.locator('td[data-column-id="purchase_order_no"] button').first()).toBeVisible()
 
   // Then 相同业务记录仍保持勾选，分页摘要仍显示一条已选记录，而不是因重新请求同一页被清空。
@@ -312,7 +317,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 再次切到单据标签并切回列表，Then 选择状态仍然跟随记录 ID 稳定恢复。
   await purchaseOrderTab.click()
   await expect(page.getByTestId('document-form')).toBeVisible()
+  const secondListReloadAfterTabSwitch = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' && url.pathname.endsWith('/api/v1/documents/purchase_order')
+  })
   await purchaseListTab.click()
+  await secondListReloadAfterTabSwitch
   await expect(page.getByRole('checkbox', { name: '选择第 1 行' })).toBeChecked()
   await expect(page.getByTestId('list-pagination')).toContainText('已选 1 条')
 
