@@ -553,7 +553,7 @@ onUnmounted(() => {
         @update:page-size="changePageSize"
       />
       <div data-testid="list-footer-actions" class="ml-auto flex shrink-0 items-center gap-1">
-        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end">
+        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end" side="top">
           <template #trigger><Download :size="16" /></template>
           <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
             导出已选记录（{{ selectedRows.length }}）
@@ -591,7 +591,7 @@ onUnmounted(() => {
 }
 .quick-filter-field--select {
   min-width: 128px;
-  max-width: 200px;
+  max-width: 180px;
   flex: 1 1 140px;
 }
 .quick-filter-field--number {

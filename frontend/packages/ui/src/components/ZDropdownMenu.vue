@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-withDefaults(defineProps<{ label: string; disabled?: boolean; align?: 'start' | 'center' | 'end'; sideOffset?: number }>(), {
+withDefaults(defineProps<{
+  label: string
+  disabled?: boolean
+  align?: 'start' | 'center' | 'end'
+  side?: 'top' | 'right' | 'bottom' | 'left'
+  sideOffset?: number
+}>(), {
   disabled: false,
   align: 'end',
+  side: 'bottom',
   sideOffset: 4,
 })
 const open = defineModel<boolean>('open', { default: false })
@@ -25,6 +32,7 @@ const open = defineModel<boolean>('open', { default: false })
     <DropdownMenuPortal>
       <DropdownMenuContent
         :align="align"
+        :side="side"
         :side-offset="sideOffset"
         data-ztx-overlay
         class="z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] max-w-[calc(100vw-1rem)] min-w-40 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"

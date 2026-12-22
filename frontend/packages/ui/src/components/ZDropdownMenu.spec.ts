@@ -19,6 +19,26 @@ describe('ZDropdownMenu', () => {
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
   })
 
+  // 场景：底栏操作可以把下拉菜单明确放到触发器上方。
+  it('支持将底栏下拉菜单放置在触发器上方', () => {
+    // Given 一个需要在触发器上方打开的底栏菜单。
+    const wrapper = mount(ZDropdownMenu, {
+      props: { label: '导出', side: 'top' },
+      slots: { trigger: '<span>⇩</span>', default: '<button>导出当前页</button>' },
+      global: {
+        stubs: {
+          DropdownMenuRoot: { template: '<div><slot /></div>' },
+          DropdownMenuTrigger: { template: '<div><slot /></div>' },
+          DropdownMenuPortal: { template: '<div><slot /></div>' },
+          DropdownMenuContent: { template: '<div role="menu" v-bind="$attrs"><slot /></div>' },
+        },
+      },
+    })
+
+    // Then 下拉内容向定位引擎声明 side=top。
+    expect(wrapper.get('[role="menu"]').attributes('side')).toBe('top')
+  })
+
   // 场景：长菜单必须在视口高度内滚动，并参与全局浮层边界判定。
   it('限制菜单最大高度并注册全局浮层边界', () => {
     // Given 一个包含多个操作的下拉菜单。
