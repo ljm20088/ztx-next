@@ -18,7 +18,15 @@ const navCollapsed=ref(navPreference===null?navViewportQuery.matches:navPreferen
 const collapsedMenuOpen=ref(false)
 const navRoot=ref<HTMLElement|null>(null),categoryButtons=new Map<string,HTMLButtonElement>(),moduleButtons=new Map<string,HTMLButtonElement>(),flyoutTop=ref(120),flyoutLeft=ref(270),flyoutWidth=ref(252),collapsedMenuLeft=ref(56)
 const collapsedMenuRef=ref<HTMLElement|null>(null),collapsedMenuTop=ref(10)
-const wideLayout = ref(localStorage.getItem('ztx-workspace-wide-layout') === 'true')
+function readAppModePreference(){
+ try {
+  const current=localStorage.getItem('ztx-app-mode')
+  if(current!==null)return current==='true'
+  // 兼容上一版“全宽布局”偏好，升级后转换为真正的应用模式。
+  return localStorage.getItem('ztx-workspace-wide-layout')==='true'
+ } catch { return false }
+}
+const appMode = ref(readAppModePreference())
 let closeTimer:ReturnType<typeof setTimeout>|undefined
 let accountCloseTimer:ReturnType<typeof setTimeout>|undefined
 let openedByHover=false
@@ -265,9 +273,12 @@ function closeOtherTabs(path:string){
 function closeAllTabs(){
  void closeTabGroup(workspace.tabs.filter(tab=>tab.closable).map(tab=>tab.path))
 }
-function toggleWideLayout(){
- wideLayout.value=!wideLayout.value
- try { localStorage.setItem('ztx-workspace-wide-layout', String(wideLayout.value)) } catch { /* 浏览器存储不可用时仅保持本次会话设置 */ }
+function toggleAppMode(){
+ appMode.value=!appMode.value
+ try {
+  localStorage.setItem('ztx-app-mode', String(appMode.value))
+  localStorage.removeItem('ztx-workspace-wide-layout')
+ } catch { /* 浏览器存储不可用时仅保持本次会话设置 */ }
 }
 function onGlobalKeydown(event:KeyboardEvent){
  if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus())}
@@ -286,7 +297,7 @@ onBeforeUnmount(()=>{
 })
 </script>
 <template>
-  <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text" :class="{ 'is-wide-layout': wideLayout }">
+  <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text"  :class="{ 'is-app-mode': appMode }">
     <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <ZBrandMark />
@@ -312,7 +323,7 @@ onBeforeUnmount(()=>{
         @close-all="closeAllTabs"
       />
       <div class="header-actions flex shrink-0 items-center gap-1">
-        <ZIconButton :label="wideLayout ? '退出全宽布局' : '全宽布局'" @click="toggleWideLayout">
+        <ZIconButton :label="appMode ? '退出应用模式' : '应用模式'" @click="toggleAppMode">
           <ZMaximize2 />
         </ZIconButton>
         <ZIconButton label="通知">
@@ -467,10 +478,25 @@ onBeforeUnmount(()=>{
 </template>
 
 <style>
-/* 全宽布局只解除内容页的最大宽度约束；工作区始终填满浏览器内容区，不调用浏览器 Fullscreen API。 */
-.ztx-shell.is-wide-layout {
-  --ztx-content-max-width: none;
-  --ztx-content-wide-max-width: none;
+/*
+ * 应用模式让 ZTX 工作区真正占满浏览器内容区域：
+ * - 缩小内容区外边距，让列表与表单获得更多工作空间；
+ * - 解除工作台、报表、设计器的文章式最大宽度；
+ * - 隐藏网页式页脚，保留 ZTX 顶栏、导航和工作区标签；
+ * - 不调用 Fullscreen API，不隐藏浏览器工具栏，也不改变系统窗口。
+ */
+.ztx-shell.is-app-mode .workspace-main {
+  padding: 8px 12px 0 !important;
+}
+.ztx-shell.is-app-mode .workspace-main .max-w-ztx-content,
+.ztx-shell.is-app-mode .workspace-main .max-w-ztx-content-wide {
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.ztx-shell.is-app-mode .workspace-footer {
+  display: none !important;
 }
 </style>
 
