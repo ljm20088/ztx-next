@@ -164,3 +164,22 @@
 6. 最终报告列出删除文件 / 导出 / 依赖、保留原因、迁移页面和扫描盲区。
 
 **当前结论：** 已确认清理旧的前端 JSON 状态标签映射；已核对的若干专用页面和组件仍有实际用途，不能误删。全仓自动死代码扫描与清理尚未完成，本节不将其标记为完成。
+
+
+### 8.4 第二轮旧配置与页面复用核对（2026-12-22）
+
+本轮按当前分支逐项检查工作区、Metadata Runtime、通用列表 / 表单、字典档案和两个专用配置页。结论如下：
+
+| 对象 | 当前证据 | 结论 / 处理 |
+|---|---|---|
+| 旧全宽布局偏好键 | 本轮检查的 `WorkspaceLayout.vue` 只读取当前导航折叠键 `ztx-nav-collapsed`；未发现旧全宽偏好键的读取或迁移逻辑 | 当前检查范围内没有可删除的旧全宽键；不为不存在的键增加清理代码 |
+| 导航折叠偏好 | `ztx-nav-collapsed` 同时用于读取和写入当前用户偏好 | 活跃配置，保留 |
+| 工作区会话 | `workspace.ts` 使用 `ztx:workspace-session:v1` 保存标签与列表查询状态；未保存表单值和 dirty 标记不会写入 sessionStorage | 活跃会话恢复机制，保留 |
+| 旧列表状态缺少 `pageSize` | `WorkspaceListState.pageSize` 为可选，`ListView` 读取时经 `normalizePageSize` 回退默认值 | 这是旧会话数据的安全兼容，不是失效布局偏好；保留，避免旧 session 导致列表状态恢复异常 |
+| 旧状态标签映射 | 当前 `metadata.ts` 的 Runtime 类型与归一化结果只保留 `statusField` / `editableValues`，不再有 `statusLabels` | 不存在旧映射消费路径；保持 Option Dictionary 作为可维护业务选项来源 |
+| 通用列表分页 | `ListView` 自己维护服务端分页状态并渲染 `ZPagination`，同时关闭 `ZDataGrid` 内置分页 | 分层职责明确，不是两套分页 UI；保留 |
+| 字典档案 | `option_dictionary` 与子表通过 Metadata 定义；`dictionary-generic.spec.ts` 验证通用列表、通用表单的创建、编辑、停用和删除流程 | 已走通用 CRUD，不新增专用字典页面；保留现有档案与字典运行时缓存 |
+| 企业组织与权限 | `TenantOrganization.vue` 当前使用 `/api/v1/tenant/organization/{resource}` 专用 API，页面还承载岗位角色组合、任职岗位组合、角色权限、有效权限检查、集团档案申请 / 审批等动作 | 不能只做路由替换或把页面整体改成通用 Document CRUD。未来可在后端模型与权限边界具备后，把普通基础档案逐项迁移；关联、权限和审批动作保留专用流程 |
+| 编号管理 | `NumberingSettings.vue` 通过 `/api/v1/number-rules` 按 DocType 读取并保存规则；编号分配、流水及校验由后端 Runtime 负责 | 当前是规则配置专页而非重复的普通档案 CRUD，不删除；若以后将规则配置建模为 DocType，只迁移配置 UI，编号生成逻辑仍保留在 Runtime |
+
+**本轮审查边界：** 上述结论来自当前分支所列文件与对应 E2E 用例的核对，不代表 CSS class / Tailwind utility、全部路由与 Metadata 文件或 Kotlin 后端已经完成全量扫描。后续仍需对这些范围单独审计，并将真正可迁移的普通档案按纵向切片迁移，不能为了减少页面文件而破坏现有 API、权限或领域动作。
