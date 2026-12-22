@@ -184,11 +184,13 @@ watch(() => props.data, async () => {
   if (props.preserveSelectionOnDataChange) {
     // 标签切回后列表会重新请求；只保留仍在当前结果中的稳定行 ID，避免旧数据引用变化清空勾选。
     await nextTick()
-    const availableRowIds = new Set(table.getCoreRowModel().rows.map(row => row.id))
+    const currentRows = table.getCoreRowModel().rows
+    const availableRowIds = new Set(currentRows.map(row => row.id))
     rowSelection.value = Object.fromEntries(
       Object.entries(rowSelection.value).filter(([rowId, selected]) => selected && availableRowIds.has(rowId)),
     )
-    const selectedRows = table.getSelectedRowModel().rows.map(row => row.original)
+    // 直接从新 core row model 取 original，避免 TanStack 已选行模型在数据引用更新时保留旧对象。
+    const selectedRows = currentRows.filter(row => rowSelection.value[row.id]).map(row => row.original)
     emit('selection-change', selectedRows.length)
     emit('selection-rows', selectedRows)
   } else {
