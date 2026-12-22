@@ -213,12 +213,12 @@ test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page 
 test('图标按钮 Tooltip 可通过键盘焦点触发并由 Escape 关闭', async ({ page }) => {
   // Given 用户使用键盘进入工作区。
   await page.goto('/workspace')
-  const trigger = page.getByRole('button', { name: '应用模式' })
+  const trigger = page.getByRole('button', { name: '全屏' })
 
   // When 键盘焦点移动到图标按钮并等待 Tooltip 延迟。
   await trigger.focus()
   const tooltip = page.getByRole('tooltip')
-  await expect(tooltip).toHaveText('应用模式')
+  await expect(tooltip).toHaveText('全屏')
   const tooltipBounds = await tooltip.boundingBox()
   const viewport = page.viewportSize()
   expect(tooltipBounds).not.toBeNull()
@@ -595,7 +595,7 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: '一级菜单' })).toBeVisible()
   await expect(page.getByRole('button', { name: '平台管理', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '应用模式' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '全屏' })).toBeVisible()
   await expect(page.getByRole('button', { name: '通知' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '平台概览' })).toBeVisible()
   await expect(page.locator('#password-settings')).toBeVisible()
@@ -1213,51 +1213,31 @@ test('导航菜单浮层始终高于 DataGrid 冻结表头', async ({ page }) =>
   expect(layers.flyout).toBeGreaterThan(layers.selectionHeader)
 })
 
-test('应用模式让 ZTX 工作区铺满浏览器内容区域而不进入浏览器全屏', async ({ page }) => {
-  // Given 用户使用普通浏览器窗口，工作台默认采用正常内容间距和内容最大宽度。
+test('全屏通过浏览器 Fullscreen API 隐藏浏览器界面，并可从页面或 Escape 退出', async ({ page }) => {
+  // Given 用户处于正常浏览器窗口，Then 全屏入口应可用且尚未进入 Fullscreen API 状态。
   await page.setViewportSize({ width: 1600, height: 900 })
-  await page.addInitScript(() => {
-    // Given 同一页面刷新时会重新执行 init script，When 应用模式偏好已由测试设置，Then 只在首次访问时清理旧状态。
-    if (window.sessionStorage.getItem('__ztx-app-mode-test-initialized') === 'true') return
-    window.localStorage.removeItem('ztx-app-mode')
-    window.localStorage.removeItem('ztx-workspace-wide-layout')
-    window.sessionStorage.setItem('__ztx-app-mode-test-initialized', 'true')
-  })
   await page.goto('/workspace')
-  const shell = page.locator('.ztx-shell')
-  const main = page.locator('.workspace-main')
-  const workspace = page.getByTestId('workspace-home')
-  const footer = page.locator('.workspace-footer')
-  await expect(workspace).toBeVisible()
-  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('1440px')
-  await expect.poll(() => main.evaluate(element => getComputedStyle(element).paddingLeft)).toBe('24px')
-  await expect(footer).toBeVisible()
-
-  // When 用户点击应用模式，Then ZTX 主工作区扩展到可用内容区，去掉网页式内容限宽与页脚。
-  await page.getByRole('button', { name: '应用模式' }).click()
-  const exitAppMode = page.getByRole('button', { name: '退出应用模式' })
-  await expect(exitAppMode).toBeVisible()
-  await expect(shell).toHaveClass(/is-app-mode/)
-  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('none')
-  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).marginLeft)).toBe('0px')
-  await expect.poll(() => main.evaluate(element => getComputedStyle(element).paddingLeft)).toBe('12px')
-  await expect.poll(() => main.evaluate(element => getComputedStyle(element).paddingTop)).toBe('8px')
-  await expect(footer).toBeHidden()
-  const bounds = await shell.boundingBox()
-  expect(bounds).not.toBeNull()
-  expect(bounds!.width).toBe(1600)
-  expect(bounds!.height).toBe(900)
+  const enterFullscreen = page.getByRole('button', { name: '全屏' })
+  await expect(enterFullscreen).toBeVisible()
+  expect(await page.evaluate(() => document.fullscreenEnabled)).toBe(true)
   expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true)
 
-  // When 用户刷新浏览器，Then 应用模式偏好仍保留；关闭后恢复默认网页内容间距与页脚。
-  await page.reload()
-  await expect(page.getByRole('button', { name: '退出应用模式' })).toBeVisible()
-  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('none')
-  await expect(footer).toBeHidden()
-  await page.getByRole('button', { name: '退出应用模式' }).click()
-  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('1440px')
-  await expect.poll(() => main.evaluate(element => getComputedStyle(element).paddingLeft)).toBe('24px')
-  await expect(footer).toBeVisible()
-  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  // When 用户点击全屏，Then 整个文档进入浏览器全屏，而不是只改变 ZTX 内容区布局。
+  await enterFullscreen.click()
+  const exitFullscreen = page.getByRole('button', { name: '退出全屏' })
+  await expect(exitFullscreen).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+
+  // When 用户按 Escape，Then 浏览器退出全屏，按钮状态同步恢复。
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  await expect(enterFullscreen).toBeVisible()
+
+  // When 用户再次点击并从 ZTX 按钮退出，Then 仍可正常进入和退出全屏。
+  await enterFullscreen.click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+  await page.getByRole('button', { name: '退出全屏' }).click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  await expect(enterFullscreen).toBeVisible()
 })
 
