@@ -349,31 +349,44 @@ async function exportAllRows() {
     : undefined
   const exportSortField = sortField.value || undefined
   const exportSortDirection = sortDirection.value
+  const allRowsAlreadyLoaded = pageSize.value === 0
+  const loadedRows = [...rows.value]
+  const loadedTotal = total.value
   exportOpen.value = false
   exportingAll.value = true
   try {
-    const result = await documentClient.list(exportDoctype, {
-      page: 1,
-      pageSize: 0,
-      filters: exportFilters,
-      sortField: exportSortField,
-      sortDirection: exportSortDirection,
-    })
-    if (result.items.length !== result.total) {
-      throw new Error(`导出结果数量不完整：应有 ${result.total} 条，实际收到 ${result.items.length} 条。请刷新后重试。`)
+    let exportItems: DocumentRecord[]
+    if (allRowsAlreadyLoaded) {
+      // 分页器已经显示全部数据时直接复用完整列表，避免为同一结果重复请求服务端。
+      exportItems = loadedRows
+      if (exportItems.length !== loadedTotal) {
+        throw new Error(`当前已加载数据不完整：应有 ${loadedTotal} 条，实际显示 ${exportItems.length} 条。请刷新后重试。`)
+      }
+    } else {
+      const result = await documentClient.list(exportDoctype, {
+        page: 1,
+        pageSize: 0,
+        filters: exportFilters,
+        sortField: exportSortField,
+        sortDirection: exportSortDirection,
+      })
+      exportItems = result.items
+      if (exportItems.length !== result.total) {
+        throw new Error(`导出结果数量不完整：应有 ${result.total} 条，实际收到 ${exportItems.length} 条。请刷新后重试。`)
+      }
     }
-    if (!result.items.length) {
+    if (!exportItems.length) {
       notify({ title: '没有可导出的查询结果', tone: 'info' })
       return
     }
-    exportRows(result.items, 'all', {
+    exportRows(exportItems, 'all', {
       doctype: exportDoctype,
       fields: exportFields,
       label: exportLabel,
     })
     notify({
       title: '导出完成',
-      description: `已导出全部查询结果，共 ${result.items.length} 条记录。`,
+      description: `已导出全部查询结果，共 ${exportItems.length} 条记录。`,
       tone: 'success',
     })
   } catch (cause) {
