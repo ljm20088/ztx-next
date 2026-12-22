@@ -292,6 +292,39 @@ class DocumentRuntimeBddTest {
         assertEquals(2, store.createCalls)
     }
 
+    // 场景：字典 Select 必须使用当前租户字典中仍启用的稳定编码
+    @Test
+    fun `字典 Select 应拒绝不存在或已停用的字典项`() {
+        // Given：供应商状态由租户维护的 record_status 字典提供，且 Disabled 选项已停用。
+        val store = FakeDocumentStore().apply {
+            disabledDictionaryOptions += "record_status" to "Disabled"
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：创建记录时提交一个不存在的值，再提交一个已停用的字典项。
+        val unknownFailure = assertThrows(CompletionException::class.java) {
+            runtime.create(
+                "supplier",
+                JsonObject().put("supplier_code", "SUP-UNKNOWN").put("supplier_name", "未知状态供应商").put("status", "Unknown"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+        val disabledFailure = assertThrows(CompletionException::class.java) {
+            runtime.create(
+                "supplier",
+                JsonObject().put("supplier_code", "SUP-DISABLED").put("supplier_name", "停用状态供应商").put("status", "Disabled"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：两种无效值均在写入 Store 前被拒绝。
+        assertEquals("INVALID_OPTION", (unknownFailure.cause as DocumentValidationException).code)
+        assertEquals("INVALID_OPTION", (disabledFailure.cause as DocumentValidationException).code)
+        assertEquals(0, store.createCalls)
+    }
+
     // 场景：普通 DocType 的 Table 字段由通用 Runtime 校验
     @Test
     fun `通用 Runtime 应按子表元数据校验明细字段`() {
@@ -537,6 +570,7 @@ class DocumentRuntimeBddTest {
         var numberRule: DocumentNumberRule? = null
         var numberAvailable = true
         var nextNumberValue = 0
+        val disabledDictionaryOptions = mutableSetOf<Pair<String, String>>()
 
         override fun isNumberAvailable(
             rule: DocumentNumberRule,
@@ -588,7 +622,7 @@ class DocumentRuntimeBddTest {
                         .put("id", UUID.nameUUIDFromBytes("$dictionaryCode-$index".toByteArray()).toString())
                         .put("value", option.first)
                         .put("label", option.second)
-                        .put("status", "Active"),
+                        .put("status", if (dictionaryCode to option.first in disabledDictionaryOptions) "Disabled" else "Active"),
                 )
             }
             return Future.succeededFuture(
