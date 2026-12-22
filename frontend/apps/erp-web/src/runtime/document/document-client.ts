@@ -65,6 +65,14 @@ export class DocumentClient {
     })
   }
 
+  delete(doctype: string, id: string, version: number): Promise<void> {
+    return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ version }),
+    })
+  }
+
   searchReferences(target: string, query: string, limit = 20): Promise<{ items: LinkOption[] }> {
     const params = queryString({ q: query, limit })
     return requestJson('/api/v1/references/' + encodeURIComponent(target) + '?' + params)
