@@ -43,6 +43,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
+      "dictionary": "workflow_status",
       "readOnly": true,
       "options": [
         "Draft",
@@ -111,12 +112,6 @@
       "editableValues": [
         "Draft"
       ],
-      "statusLabels": {
-        "Draft": "草稿",
-        "Submitted": "已提交",
-        "Closed": "已关闭",
-        "Cancelled": "已取消"
-      },
       "sections": [
         {
           "label": "基本信息",
