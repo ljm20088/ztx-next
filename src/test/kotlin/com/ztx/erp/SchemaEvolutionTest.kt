@@ -42,6 +42,31 @@ class SchemaEvolutionTest {
     }
 
     @Test
+    fun `仅修改 Select 的显示字典不需要数据库迁移`() {
+        val previous = metadata().put(
+            "fields",
+            JsonArray().add(
+                JsonObject()
+                    .put("name", "priority")
+                    .put("type", "Select")
+                    .put("options", JsonArray().add("Low").add("High")),
+            ),
+        )
+        val current = metadata().put(
+            "fields",
+            JsonArray().add(
+                JsonObject()
+                    .put("name", "priority")
+                    .put("type", "Select")
+                    .put("dictionary", "priority_level")
+                    .put("options", JsonArray().add("Low").add("High")),
+            ),
+        )
+
+        assertDoesNotThrow { validator.validate(previous, current) }
+    }
+
+    @Test
     fun `修改字段类型必须要求显式迁移`() {
         val previous = metadata()
         val current =
