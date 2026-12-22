@@ -567,8 +567,8 @@ class DocumentRuntime(
                 if (field.type == "Table") {
                     val child = children.firstOrNull { it.targetName == field.target } ?: return@forEach
                     val rows = target.getJsonArray(field.name) ?: return@forEach
-                    rows.forEach { rowValue ->
-                        val row = rowValue as? JsonObject ?: return@forEach
+                    rows.forEach rowLoop@{ rowValue ->
+                        val row = rowValue as? JsonObject ?: return@rowLoop
                         applyFields(child.fields, row, emptyList())
                     }
                 }
