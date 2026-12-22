@@ -156,6 +156,20 @@ class PgDocumentStore(
         }
     }
 
+    override fun delete(
+        doctype: String,
+        definition: DocumentDefinition,
+        id: UUID,
+        version: Long,
+        context: RequestContext,
+    ): Future<Boolean> {
+        val sql =
+            "DELETE FROM ${tableName(definition.table)} " +
+                "WHERE id = $1 AND tenant_id = $2 AND version = $3"
+        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId, version))
+            .map { it.rowCount() > 0 }
+    }
+
     override fun list(
         doctype: String,
         definition: DocumentDefinition,
