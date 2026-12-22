@@ -18,6 +18,7 @@ describe('ZPagination', () => {
     // Given 页码按钮采用响应式控件尺寸 Token，When 检查组件契约，Then 桌面为 32px、Pad 触屏为 40px。
     expect(wrapper.find('[aria-current="page"]').classes()).toContain('h-ztx-control')
     expect(wrapper.find('[aria-current="page"]').classes()).toContain('w-ztx-control')
+    expect(wrapper.find('[aria-current="page"]').classes()).toContain('text-ztx-caption')
     expect(wrapper.findAll('button[aria-label^="第 "]').map(button => button.text())).toEqual(['1', '2', '3', '4', '5'])
     expect(wrapper.get('button[aria-label="上一页"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeUndefined()
@@ -58,26 +59,32 @@ describe('ZPagination', () => {
     expect(wrapper.emitted('update:page')).toBeUndefined()
   })
 
-  // 场景：列表紧凑分页允许手工输入 0，表示查询全部数据。
-  it('紧凑分页支持输入 0 表示全部数据', async () => {
+  // 场景：列表紧凑分页通过下拉选择“全部”，内部以 pageSize=0 请求全部匹配数据。
+  it('紧凑分页通过“全部”选项切换为不分页模式', async () => {
     // Given 当前共 21 条记录，每页显示 20 条。
     const wrapper = mount(ZPagination, {
       props: { page: 1, pageSize: 20, total: 21, compact: true, allowAll: true },
     })
+    const select = wrapper.findComponent(ZSelect)
+    const options = select.props('options') as Array<{ value: string; label: string }>
 
-    // Then 页码摘要和紧凑页码导航按列表底栏顺序显示。
-    expect(wrapper.text()).toContain('第 1 / 2 页（21 条记录）')
-    expect(wrapper.get('button[aria-label="第 1 页"]').text()).toBe('1')
-    expect(wrapper.findComponent(ZInput).exists()).toBe(true)
+    // Then 页大小选择器按 10/20/50/100/全部 排列。
+    expect(options.map(option => [option.value, option.label])).toEqual([
+      ['10', '10/页'],
+      ['20', '20/页'],
+      ['50', '50/页'],
+      ['100', '100/页'],
+      ['0', '全部'],
+    ])
+    expect(wrapper.get('button[aria-label="第 1 页"]').classes()).toContain('text-ztx-caption')
 
-    // When 用户手工输入 0 并提交。
-    const pageSizeInput = wrapper.findComponent(ZInput)
-    await pageSizeInput.vm.$emit('update:modelValue', '0')
-    await pageSizeInput.vm.$emit('enter')
+    // When 用户选择“全部”。
+    select.vm.$emit('update:modelValue', '0')
 
-    // Then 向列表请求层发送 pageSize=0，由后端解释为全部数据。
+    // Then 向列表请求层发送 pageSize=0，分页器收敛为一页。
     expect(wrapper.emitted('update:pageSize')).toEqual([[0]])
     await wrapper.setProps({ pageSize: 0 })
+    expect(select.props('modelValue')).toBe('0')
     expect(wrapper.text()).toContain('第 1 / 1 页（21 条记录）')
   })
 

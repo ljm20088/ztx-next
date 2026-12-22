@@ -538,7 +538,7 @@ onUnmounted(() => {
       </template>
     </ZDataGrid>
 
-    <footer data-testid="list-footer" class="flex min-w-0 items-center gap-3 overflow-x-auto text-ztx-caption text-ztx-muted">
+    <footer data-testid="list-footer" class="flex min-w-0 items-end gap-2 overflow-x-auto text-ztx-caption text-ztx-muted">
       <ZPagination
         data-testid="list-pagination"
         class="shrink-0"
@@ -552,7 +552,7 @@ onUnmounted(() => {
         @update:page="changePage"
         @update:page-size="changePageSize"
       />
-      <div data-testid="list-footer-actions" class="ml-auto flex shrink-0 items-center gap-1">
+      <div data-testid="list-footer-actions" class="flex shrink-0 items-end gap-1">
         <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end" side="top">
           <template #trigger><Download :size="16" /></template>
           <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">

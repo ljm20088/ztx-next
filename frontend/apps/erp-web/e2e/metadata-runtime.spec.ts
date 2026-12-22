@@ -369,10 +369,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await listPagination.getByRole('button', { name: '第 2 页' }).click()
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 20 })
 
-  // When 用户手工将每页条数改为 10，Then 远程分页回到第一页并按新页大小请求。
-  const pageSizeInput = listPagination.getByLabel('每页条数')
-  await pageSizeInput.fill('10')
-  await pageSizeInput.press('Enter')
+  // When 用户从每页条数下拉框选择 10/页，Then 远程分页回到第一页并按新页大小请求。
+  const pageSizeSelect = listPagination.getByRole('button', { name: '每页条数' })
+  await pageSizeSelect.click()
+  await page.getByRole('option', { name: '10/页', exact: true }).click()
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
   await expect(listPagination).toContainText('第 1 / 5 页')
 
@@ -383,19 +383,20 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
 
   // Then 每页条数和当前页从会话状态恢复，并继续使用远程分页请求。
   const restoredPagination = page.getByTestId('list-pagination')
-  await expect(restoredPagination.getByLabel('每页条数')).toHaveValue('10')
+  await expect(restoredPagination.getByRole('button', { name: '每页条数' })).toHaveText('10/页')
   await expect(restoredPagination).toContainText('第 2 / 5 页')
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 10 })
 
-  // Given 当前分页为每页 10 条，When 输入 0 并提交，Then 后端收到 pageSize=0 且分页器收敛为单页。
-  const restoredPageSizeInput = restoredPagination.getByLabel('每页条数')
-  await restoredPageSizeInput.fill('0')
-  await restoredPageSizeInput.press('Enter')
+  // Given 当前分页为每页 10 条，When 选择“全部”，Then 后端收到 pageSize=0 且分页器收敛为单页。
+  const restoredPageSizeSelect = restoredPagination.getByRole('button', { name: '每页条数' })
+  await restoredPageSizeSelect.click()
+  await page.getByRole('option', { name: '全部', exact: true }).click()
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 0 })
   await expect(restoredPagination).toContainText('第 1 / 1 页')
-  await expect(restoredPageSizeInput).toHaveValue('0')
-  await restoredPageSizeInput.fill('10')
-  await restoredPageSizeInput.press('Enter')
+  await expect(restoredPageSizeSelect).toHaveText('全部')
+  await restoredPageSizeSelect.click()
+  await page.getByRole('option', { name: '10/页', exact: true }).click()
+  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
 
   // Then 保存标准列表与 DataGrid 截图，供桌面视觉回归审查。
@@ -434,11 +435,18 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(footerActionBounds).not.toBeNull()
   expect(footerBounds).not.toBeNull()
   expect(Math.abs(
-    (paginationBounds!.y + paginationBounds!.height / 2) -
-      (footerActionBounds!.y + footerActionBounds!.height / 2),
+    (paginationBounds!.y + paginationBounds!.height) -
+      (footerActionBounds!.y + footerActionBounds!.height),
   )).toBeLessThan(2)
-  expect(paginationBounds!.x + paginationBounds!.width).toBeLessThanOrEqual(footerActionBounds!.x + 1)
-  expect(footerActionBounds!.x + footerActionBounds!.width).toBeLessThanOrEqual(footerBounds!.x + footerBounds!.width + 1)
+  expect(footerActionBounds!.x - (paginationBounds!.x + paginationBounds!.width)).toBeGreaterThanOrEqual(0)
+  expect(footerActionBounds!.x - (paginationBounds!.x + paginationBounds!.width)).toBeLessThanOrEqual(12)
+  expect(footerActionBounds!.x + footerActionBounds!.width).toBeLessThan(footerBounds!.x + footerBounds!.width - 24)
+  const pageSizeBounds = await page.getByTestId('list-pagination').getByRole('button', { name: '每页条数' }).boundingBox()
+  expect(pageSizeBounds).not.toBeNull()
+  expect(Math.abs(
+    (pageSizeBounds!.y + pageSizeBounds!.height) -
+      (footerActionBounds!.y + footerActionBounds!.height),
+  )).toBeLessThan(2)
 
   const gridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(gridRegion).toBeVisible()

@@ -529,8 +529,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('21')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
 
-  // Given 日期筛选结果进入第 2 页，When 每页数量手工改为 0，Then PostgreSQL API 返回全部匹配记录。
-  const pageSizeInput = pagination.getByLabel('每页条数')
+  // Given 日期筛选结果进入第 2 页，When 从每页条数下拉框选择“全部”，Then PostgreSQL API 返回全部匹配记录。
+  const pageSizeSelect = pagination.getByRole('button', { name: '每页条数' })
+  await expect(pageSizeSelect).toHaveText('20/页')
   const allRowsResponsePromise = page.waitForResponse(response => {
     const url = new URL(response.url())
     return response.request().method() === 'GET' &&
@@ -539,8 +540,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       url.searchParams.get('pageSize') === '0' &&
       (url.searchParams.get('filters') ?? '').includes('"field":"order_date"')
   })
-  await pageSizeInput.fill('0')
-  await pageSizeInput.press('Enter')
+  await pageSizeSelect.click()
+  await page.getByRole('option', { name: '全部', exact: true }).click()
   const allRowsResponse = await allRowsResponsePromise
   const allRowsResult = await allRowsResponse.json() as {
     items: unknown[]
@@ -560,8 +561,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       url.searchParams.get('page') === '1' &&
       url.searchParams.get('pageSize') === '20'
   })
-  await pageSizeInput.fill('20')
-  await pageSizeInput.press('Enter')
+  await pageSizeSelect.click()
+  await page.getByRole('option', { name: '20/页', exact: true }).click()
   await restorePageSizeResponse
   const restoredPageTwoResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -629,11 +630,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(footerActionBounds.every(Boolean)).toBe(true)
   for (let index = 1; index < footerActionBounds.length; index++) {
     expect(Math.abs(
-      (footerActionBounds[index]!.y + footerActionBounds[index]!.height / 2) -
-        (footerActionBounds[0]!.y + footerActionBounds[0]!.height / 2),
-    )).toBeLessThan(3)
+      (footerActionBounds[index]!.y + footerActionBounds[index]!.height) -
+        (footerActionBounds[0]!.y + footerActionBounds[0]!.height),
+    )).toBeLessThan(2)
     expect(footerActionBounds[index]!.x).toBeGreaterThan(footerActionBounds[index - 1]!.x)
   }
+  const pagerBounds = await pagination.boundingBox()
+  expect(pagerBounds).not.toBeNull()
+  expect(footerActionBounds[0]!.x - (pagerBounds!.x + pagerBounds!.width)).toBeGreaterThanOrEqual(0)
+  expect(footerActionBounds[0]!.x - (pagerBounds!.x + pagerBounds!.width)).toBeLessThanOrEqual(12)
   await expect(footerActionGroup.getByRole('button', { name: '更多' })).toHaveCount(0)
   await expect(footerActionGroup.getByRole('button', { name: '新建' })).toHaveCount(0)
   // Given 导出入口可用，When 打开导出菜单，Then 只有统一入口并显示当前页导出动作。

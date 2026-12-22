@@ -42,19 +42,26 @@ const pageNumbers = computed(() => {
   return Array.from({ length: count }, (_, index) => start + index)
 })
 const pageSizeOptions = computed<ZSelectOption[]>(() => {
-  const values = [...new Set([...props.pageSizeOptions, props.pageSize])]
-    .filter(value => Number.isInteger(value) && value > 0)
-    .sort((a, b) => a - b)
-  return values.map(value => ({ value: String(value), label: value + ' 条/页' }))
+  const values = [...new Set([
+    ...props.pageSizeOptions,
+    props.pageSize,
+    ...(props.allowAll ? [0] : []),
+  ])]
+    .filter(value => Number.isInteger(value) && (value > 0 || (value === 0 && props.allowAll)))
+    .sort((a, b) => {
+      if (a === 0) return 1
+      if (b === 0) return -1
+      return a - b
+    })
+  return values.map(value => ({
+    value: String(value),
+    label: value === 0 ? '全部' : value + (props.compact ? '' : ' 条') + '/页',
+  }))
 })
 const jumpValue = ref(String(currentPage.value))
-const pageSizeDraft = ref(String(props.pageSize))
 
 watch(currentPage, value => {
   jumpValue.value = String(value)
-})
-watch(() => props.pageSize, value => {
-  pageSizeDraft.value = String(value)
 })
 
 function goToPage(nextPage: number) {
@@ -65,23 +72,14 @@ function goToPage(nextPage: number) {
 
 function changePageSize(value: string) {
   const nextSize = Number(value)
-  if (props.disabled || !Number.isInteger(nextSize) || nextSize <= 0 || nextSize === props.pageSize) return
+  if (
+    props.disabled ||
+    !Number.isInteger(nextSize) ||
+    nextSize < 0 ||
+    (nextSize === 0 && !props.allowAll) ||
+    nextSize === props.pageSize
+  ) return
   emit('update:pageSize', nextSize)
-}
-
-function commitPageSize() {
-  if (props.disabled || !props.allowAll) return
-  const value = pageSizeDraft.value.trim()
-  if (!/^(0|[1-9]\d*)$/.test(value)) {
-    pageSizeDraft.value = String(props.pageSize)
-    return
-  }
-  const nextSize = Number(value)
-  if (!Number.isSafeInteger(nextSize) || nextSize > 100) {
-    pageSizeDraft.value = String(props.pageSize)
-    return
-  }
-  if (nextSize !== props.pageSize) emit('update:pageSize', nextSize)
 }
 
 function jumpToPage() {
@@ -96,8 +94,10 @@ function jumpToPage() {
 
 <template>
   <nav
-    class="ztx-pagination flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 text-ztx-caption text-ztx-muted"
-    :class="compact ? 'justify-start gap-x-3 gap-y-1' : 'justify-end'"
+    class="ztx-pagination flex min-w-0 gap-x-2 gap-y-2 text-ztx-caption text-ztx-muted"
+    :class="compact
+      ? 'flex-nowrap items-end justify-start gap-x-2 gap-y-0'
+      : 'flex-wrap items-center justify-end'"
     :aria-label="ariaLabel"
     data-testid="ztx-pagination"
   >
@@ -106,7 +106,7 @@ function jumpToPage() {
       <div class="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-text-secondary transition-colors hover:bg-ztx-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-caption text-ztx-text-secondary transition-colors hover:bg-ztx-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="disabled || currentPage <= 1"
           aria-label="上一页"
           @click="goToPage(currentPage - 1)"
@@ -115,7 +115,7 @@ function jumpToPage() {
           v-for="number in pageNumbers"
           :key="number"
           type="button"
-          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm px-2 tabular-nums transition-colors disabled:cursor-not-allowed"
+          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm px-2 text-ztx-caption tabular-nums transition-colors disabled:cursor-not-allowed"
           :class="number === currentPage ? 'bg-ztx-primary text-ztx-on-primary font-semibold' : 'text-ztx-text-secondary hover:bg-ztx-surface-raised'"
           :disabled="disabled"
           :aria-label="'第 ' + number + ' 页'"
@@ -124,26 +124,21 @@ function jumpToPage() {
         >{{ number }}</button>
         <button
           type="button"
-          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-text-secondary transition-colors hover:bg-ztx-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-caption text-ztx-text-secondary transition-colors hover:bg-ztx-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="disabled || currentPage >= pageCount"
           aria-label="下一页"
           @click="goToPage(currentPage + 1)"
         ><span aria-hidden="true">›</span></button>
       </div>
-      <label v-if="showPageSize && allowAll" class="inline-flex items-center gap-1 whitespace-nowrap">
-        <ZInput
-          v-model="pageSizeDraft"
-          class="w-14 text-center tabular-nums"
-          type="number"
-          min="0"
-          max="100"
-          step="1"
-          aria-label="每页条数"
+      <label v-if="showPageSize" class="inline-flex items-end whitespace-nowrap">
+        <ZSelect
+          :model-value="String(pageSize)"
+          :options="pageSizeOptions"
           :disabled="disabled"
-          @enter="commitPageSize"
-          @blur="commitPageSize"
+          aria-label="每页条数"
+          trigger-class="min-w-20 !h-ztx-control-sm !px-2 !text-ztx-caption"
+          @update:model-value="changePageSize"
         />
-        <span>/页</span>
       </label>
     </template>
     <template v-else>
