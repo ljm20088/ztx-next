@@ -585,7 +585,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     expect(pageNumberBounds!.height).toBeGreaterThanOrEqual(32)
   }
 
-  // Given 快速搜索与筛选入口同时呈现，When 检查顶部工具栏，Then 只有筛选固定在右侧，快速筛选区可独立换行。
+  // Given 快速搜索与原有顶部操作同时呈现，When 检查顶部工具栏，Then 筛选、更多、新建仍在右侧，快速筛选区可独立换行。
   const searchBounds = await page.locator('input[aria-label="采购日期"]').boundingBox()
   const quickSearchBounds = await page.getByTestId('list-quick-search').boundingBox()
   const toolbarBounds = await page.getByTestId('list-toolbar-actions').boundingBox()
@@ -608,9 +608,22 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
   }
 
-  // Given 列表底栏操作已呈现，When 检查按钮位置，Then 导出、刷新、更多、新建保持同一行并按顺序排列。
+  // Given 顶部原有操作与列表底栏操作均已呈现，When 检查按钮位置，Then 筛选、更多、新建留在顶部，只有导出、刷新位于底栏。
+  const topActionGroup = page.getByTestId('list-toolbar-actions')
+  const topActionBounds = await Promise.all(['筛选', '更多', '新建'].map(async label =>
+    topActionGroup.getByRole('button', { name: label, exact: true }).boundingBox(),
+  ))
+  expect(topActionBounds.every(Boolean)).toBe(true)
+  for (let index = 1; index < topActionBounds.length; index++) {
+    expect(Math.abs(
+      (topActionBounds[index]!.y + topActionBounds[index]!.height / 2) -
+        (topActionBounds[0]!.y + topActionBounds[0]!.height / 2),
+    )).toBeLessThan(3)
+    expect(topActionBounds[index]!.x).toBeGreaterThan(topActionBounds[index - 1]!.x)
+  }
+
   const footerActionGroup = page.getByTestId('list-footer-actions')
-  const footerActionBounds = await Promise.all(['导出', '刷新', '更多', '新建'].map(async label =>
+  const footerActionBounds = await Promise.all(['导出', '刷新'].map(async label =>
     footerActionGroup.getByRole('button', { name: label, exact: true }).boundingBox(),
   ))
   expect(footerActionBounds.every(Boolean)).toBe(true)
@@ -621,6 +634,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     )).toBeLessThan(3)
     expect(footerActionBounds[index]!.x).toBeGreaterThan(footerActionBounds[index - 1]!.x)
   }
+  await expect(footerActionGroup.getByRole('button', { name: '更多' })).toHaveCount(0)
+  await expect(footerActionGroup.getByRole('button', { name: '新建' })).toHaveCount(0)
   // Given 导出入口可用，When 打开导出菜单，Then 只有统一入口并显示当前页导出动作。
   await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: '导出当前页' })).toBeVisible()
@@ -1033,7 +1048,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   page.off('response', captureClearQueryResponse)
   expect(clearQueryResponses).toHaveLength(1)
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue('')
-  await expect(page.getByText('排序：最后更新时间 ↓')).toBeVisible()
+  await expect(page.getByTestId('list-toolbar-actions').getByRole('button', { name: '更多' })).toBeVisible()
+  await expect(page.getByTestId('list-toolbar-actions').getByRole('button', { name: '新建' })).toBeVisible()
 
   // Given 当前采购订单列表有数据，When 将日期筛选为不存在的日期，Then 显示区别于真正空列表的无搜索结果状态。
   const noSearchResults = page.waitForResponse(response => {
@@ -1061,7 +1077,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(supplierToolbar.locator('input, [role="combobox"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeVisible()
 
-  // Given 列表切换到 Pad 竖屏，When 检查顶部和底部工具栏，Then 筛选固定在快速筛选区右侧，底栏四个操作保持单行。
+  // Given 列表切换到 Pad 竖屏，When 检查顶部和底部工具栏，Then 筛选、更多、新建仍在顶部，底栏只有导出、刷新并保持单行。
   await page.setViewportSize({ width: 768, height: 900 })
   const narrowQuickSearch = page.getByTestId('list-quick-search')
   const narrowToolbar = page.getByTestId('list-toolbar-actions')
@@ -1075,8 +1091,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(narrowQuickBounds!.x + narrowQuickBounds!.width).toBeLessThanOrEqual(narrowToolbarBounds!.x + 1)
   expect(narrowToolbarBounds!.x + narrowToolbarBounds!.width).toBeLessThanOrEqual(narrowWorkspaceBounds!.x + narrowWorkspaceBounds!.width)
 
+  const narrowTopActions = page.getByTestId('list-toolbar-actions')
+  await expect(narrowTopActions.getByRole('button', { name: '筛选' })).toBeVisible()
+  await expect(narrowTopActions.getByRole('button', { name: '更多' })).toBeVisible()
+  await expect(narrowTopActions.getByRole('button', { name: '新建' })).toBeVisible()
   const narrowFooterActions = page.getByTestId('list-footer-actions')
-  const narrowButtonBounds = await Promise.all(['导出', '刷新', '更多', '新建'].map(async label =>
+  const narrowButtonBounds = await Promise.all(['导出', '刷新'].map(async label =>
     narrowFooterActions.getByRole('button', { name: label, exact: true }).boundingBox(),
   ))
   expect(narrowButtonBounds.every(Boolean)).toBe(true)
@@ -1086,7 +1106,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     expect(Math.abs(currentCenter - firstCenter)).toBeLessThan(3)
     expect(narrowButtonBounds[index]!.x).toBeGreaterThan(narrowButtonBounds[index - 1]!.x)
   }
-  expect(narrowButtonBounds[3]!.x + narrowButtonBounds[3]!.width).toBeLessThanOrEqual(narrowWorkspaceBounds!.x + narrowWorkspaceBounds!.width + 1)
+  expect(narrowButtonBounds[1]!.x + narrowButtonBounds[1]!.width).toBeLessThanOrEqual(narrowWorkspaceBounds!.x + narrowWorkspaceBounds!.width + 1)
 
 
   // Given 供应商列表正常加载，When 服务端返回空集合，Then 显示真正的无数据状态而非无搜索结果。

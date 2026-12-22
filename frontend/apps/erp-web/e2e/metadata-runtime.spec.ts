@@ -417,11 +417,16 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(toolbarActionBounds!.height).toBeLessThanOrEqual(40)
   expect(Math.abs(toolbarActionBounds!.y - Math.min(...quickFilterRowTops))).toBeLessThanOrEqual(1)
 
+  const topActions = page.getByTestId('list-toolbar-actions')
+  await expect(topActions.getByRole('button', { name: '筛选' })).toBeVisible()
+  await expect(topActions.getByRole('button', { name: '更多' })).toBeVisible()
+  await expect(topActions.getByRole('button', { name: '新建' })).toBeVisible()
+
   const footerActions = page.getByTestId('list-footer-actions')
   await expect(footerActions.getByRole('button', { name: '导出' })).toBeVisible()
   await expect(footerActions.getByRole('button', { name: '刷新' })).toBeVisible()
-  await expect(footerActions.getByRole('button', { name: '更多' })).toBeVisible()
-  await expect(footerActions.getByRole('button', { name: '新建' })).toBeVisible()
+  await expect(footerActions.getByRole('button', { name: '更多' })).toHaveCount(0)
+  await expect(footerActions.getByRole('button', { name: '新建' })).toHaveCount(0)
   const paginationBounds = await page.getByTestId('list-pagination').boundingBox()
   const footerActionBounds = await footerActions.boundingBox()
   const footerBounds = await page.getByTestId('list-footer').boundingBox()

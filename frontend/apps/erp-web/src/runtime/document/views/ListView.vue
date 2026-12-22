@@ -499,6 +499,13 @@ onUnmounted(() => {
             <X :size="14" />
           </button>
         </div>
+        <ZDropdownMenu v-model:open="moreOpen" label="更多" :disabled="busy" align="end">
+          <template #trigger><MoreHorizontal :size="17" /></template>
+          <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
+        </ZDropdownMenu>
+        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
+          <Plus :size="16" /> 新建
+        </ZButton>
       </div>
     </header>
 
@@ -556,13 +563,6 @@ onUnmounted(() => {
         <ZIconButton label="刷新" :disabled="busy" @click="load">
           <RefreshCw :size="16" />
         </ZIconButton>
-        <ZDropdownMenu v-model:open="moreOpen" label="更多" :disabled="busy" align="end">
-          <template #trigger><MoreHorizontal :size="17" /></template>
-          <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
-        </ZDropdownMenu>
-        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
-          <Plus :size="16" /> 新建
-        </ZButton>
       </div>
     </footer>
   </section>
