@@ -275,7 +275,11 @@ async function load() {
   } catch (cause) {
     if (isCurrentRequest()) error.value = formatApiError(cause)
   } finally {
-    if (isCurrentRequest()) busy.value = false
+    if (isCurrentRequest()) {
+      busy.value = false
+      // 请求失败时也要结束本次激活标记，避免后续用户刷新误保留旧勾选。
+      preserveSelectionOnActivation.value = false
+    }
   }
 }
 
