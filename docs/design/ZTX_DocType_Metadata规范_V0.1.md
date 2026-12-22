@@ -57,10 +57,10 @@
 - `required`：是否必填。
 - `readOnly`：是否只读。
 - `target`：Link 或 Table 字段的目标。
-- `options`：Select 字段允许保存 / 查询的稳定选项值。
-- `dictionary`：可选；引用共享 UI 选项字典，只负责把稳定值转换为当前语言的显示标签，不改变 options、数据库值或 API 查询值。仅用于 Select 字段。
+- `options`：不需要用户维护的固定 Select 字段可在 Metadata 中声明稳定选项值。
+- `dictionary`：可选；填写租户级“字典档案”的 `dictionary_code`，仅用于 Select 字段。配置字典后，不再在 Metadata 中重复维护 options；列表、表单、快速筛选与高级筛选从字典档案读取值和显示名称。
 
-共享字典集中维护在 `frontend/apps/erp-web/src/runtime/document/dictionaries/option-labels.zh-CN.json`。同一状态字典可由多个 DocType 引用；DocType 仍只声明自己允许的 options，不重复维护每个状态值的中文标签。未配置字典或字典中没有对应值时，界面回退显示原始值。
+字典档案本身是普通 DocType（`Option Dictionary`），通过现有通用列表 / 通用表单维护；字典项为主档案中的 Table 明细（编码、显示名称、使用状态）。数据存储在租户数据库中，不放在前端 JSON 文件。业务单据保存稳定编码，API / 数据库 / 筛选条件均继续使用该编码。字典项停用后会显示原标签但不可新选；已有单据不因选项停用而无法读取或保存其他字段。未配置字典或未命中标签时，界面回退显示原始值。
 
 Link 示例：
 
@@ -301,8 +301,8 @@ id 是唯一的内部记录身份。所有 Link、父子关系和 Document 查�
 
 - fields[].name 与 fields[].type 必填；面向用户的中文标签应明确填写 label，未填写时 Runtime 使用字段名兜底。
 - required、readOnly、unique 默认均为 false；只在为 true 时写入 JSON。
-- Link / Table 字段保留 target；Select 字段保留业务允许的 options，重复使用的选项标签通过 dictionary 引用共享字典；计算字段保留实际需要的 calculation。
-- 不在每个 DocType 的 views.form 中重复维护状态标签映射。状态字段只需引用共享 dictionary；form.statusField 与 editableValues 继续表达表单状态行为和可编辑值。
+- Link / Table 字段保留 target；固定 Select 使用 options；需要租户维护的 Select 引用 Option Dictionary 的 dictionary_code；计算字段保留实际需要的 calculation。
+- 不在每个 DocType 的 views.form 中维护状态标签映射，也不在前端 JSON 中集中维护业务字典。状态字段通过 dictionary 引用档案；form.statusField 与 editableValues 继续表达表单状态行为和可编辑值。
 - 不声明没有业务需求的默认值、边界、精度等属性；只有业务规则确实依赖这些值时才配置。
 - 不设通用业务 code 或通用数据库 name；业务编号使用明确字段名，例如 purchase_order_no、supplier_code、item_code。数据库记录关系始终使用 UUID id。
 
