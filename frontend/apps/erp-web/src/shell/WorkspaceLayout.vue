@@ -290,12 +290,15 @@ function onGlobalKeydown(event:KeyboardEvent){
 }
 onMounted(()=>{
  isTouch.value=window.matchMedia('(pointer: coarse)').matches
+ document.addEventListener('fullscreenchange',syncFullscreenState)
+ syncFullscreenState()
  window.addEventListener('keydown',onGlobalKeydown)
  window.addEventListener('resize',onWindowResize)
  window.addEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
 onBeforeUnmount(()=>{
  clearCloseTimer();clearAccountCloseTimer()
+ document.removeEventListener('fullscreenchange',syncFullscreenState)
  window.removeEventListener('keydown',onGlobalKeydown)
  window.removeEventListener('resize',onWindowResize)
  window.removeEventListener('scroll',refreshOpenFlyoutPosition,true)
