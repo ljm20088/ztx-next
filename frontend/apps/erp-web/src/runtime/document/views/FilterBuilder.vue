@@ -243,7 +243,15 @@ watch(
         </div>
       </template>
       <div v-else class="grid min-w-0 grid-cols-[minmax(0,1fr)_28px] items-start gap-1.5">
-        <FilterBuilder :model-value="node" :fields="fields" :depth="depth + 1" class="w-full min-w-0" @update:modelValue="updateNode(index, $event)" />
+        <FilterBuilder
+          :model-value="node"
+          :fields="fields"
+          :status-field="statusField"
+          :status-labels="statusLabels"
+          :depth="depth + 1"
+          class="w-full min-w-0"
+          @update:modelValue="updateNode(index, $event)"
+        />
         <button type="button" class="mt-1 grid size-7 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" @click="removeNode(index)"><X :size="14" /></button>
       </div>
     </div>
