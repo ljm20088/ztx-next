@@ -16,6 +16,12 @@ const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
 const doctype = computed(() => String(route.params.doctype ?? ''))
+function normalizeDoctypeKey(value: string): string {
+  return value.trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\\s-]+/g, '_')
+    .toLowerCase()
+}
 function readSavedListState(key: string): WorkspaceListState | undefined {
   const inMemory = workspace.getListState(key)
   if (inMemory) return inMemory
@@ -236,11 +242,11 @@ async function load() {
   busy.value = true
   error.value = ''
   try {
-    if (!definition.value || definition.value.doctype !== requestedDoctype) {
+    if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
       const meta = await documentClient.getMetadata(requestedDoctype)
       if (!isCurrentRequest()) return
       // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
-      if (!definition.value || definition.value.doctype !== requestedDoctype) {
+      if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
         definition.value = normalizeMetadata(meta.metadata)
         quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(fieldName => [fieldName, quickFilterValues.value[fieldName] ?? '']))
         quickLinkOptions.value = {}
@@ -249,7 +255,7 @@ async function load() {
         if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
       }
     }
-    if (definition.value?.doctype === requestedDoctype) {
+    if (definition.value && normalizeDoctypeKey(definition.value.doctype) === normalizeDoctypeKey(requestedDoctype)) {
       await loadFieldOptionDictionaries(definition.value.fields)
       if (!isCurrentRequest()) return
     }
