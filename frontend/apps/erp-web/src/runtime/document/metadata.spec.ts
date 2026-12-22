@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { inferListColumnWidth, normalizeMetadata, numberInputStep } from './metadata'
+import { inferListColumnWidth, normalizeDoctypeKey, normalizeMetadata, numberInputStep } from './metadata'
+
+describe('normalizeDoctypeKey', () => {
+  it('matches route slugs with Metadata DocType display names', () => {
+    expect(normalizeDoctypeKey('Purchase Order')).toBe('purchase_order')
+    expect(normalizeDoctypeKey('purchase_order')).toBe('purchase_order')
+    expect(normalizeDoctypeKey('Work-Order')).toBe('work_order')
+    expect(normalizeDoctypeKey('Option Dictionary')).toBe('option_dictionary')
+  })
+})
 
 describe('normalizeMetadata', () => {
   it('maps canonical DocType fields, views and child DocType fields to the ERP view model', () => {
