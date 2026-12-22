@@ -6,6 +6,19 @@ test.beforeEach(async ({ page }) => {
     contentType: 'application/json',
     body: JSON.stringify({ id: 'pad-user-1', username: 'pad.admin', tenantId: 'tenant-1', tenantCode: 'demo', role: 'TENANT_ADMIN' }),
   }))
+  await page.route('**/api/v1/documents/Option%20Dictionary*', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ items: [{ id: 'dictionary-1', dictionary_code: 'purchase_order_status' }], total: 1, page: 1, pageSize: 100 }),
+  }))
+  await page.route('**/api/v1/documents/Option%20Dictionary/dictionary-1', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'dictionary-1', items: [
+      { value: 'Draft', label: '草稿', status: 'Active' },
+      { value: 'Submitted', label: '已提交', status: 'Active' },
+    ] }),
+  }))
   const metadata = {
     doctype: 'Purchase Order',
     name: 'purchase_order',
@@ -14,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link', target: 'Supplier' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
-      { name: 'status', label: '状态', type: 'Select', dictionary: 'workflow_status', options: ['Draft', 'Submitted'] },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status' },
     ],
     views: {
       list: {
