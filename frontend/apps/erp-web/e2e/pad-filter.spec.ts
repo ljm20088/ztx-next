@@ -138,7 +138,10 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
   await expect(page.getByRole('option', { name: '草稿', exact: true })).toBeVisible()
   await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
 
-  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  // Given 高级筛选中的状态下拉仍展开，When 连续按 Escape，Then 先关闭选项列表，再关闭模态筛选面板。
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('option', { name: '草稿', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(filterDialog).toBeHidden()
   await page.screenshot({ path: `artifacts/frontend-visual-captures/quick-search-${testInfo.project.name}.png`, fullPage: true })
 })
