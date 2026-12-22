@@ -13,6 +13,7 @@ data class FieldDefinition(
     val options: List<String> = emptyList(),
     val readOnly: Boolean = false,
     val unique: Boolean = false,
+    val defaultValue: Any? = null,
 )
 
 data class ChildDefinition(
@@ -296,6 +297,7 @@ class MetadataRegistry private constructor(
                     options = field.getJsonArray("options")?.map { it.toString() } ?: emptyList(),
                     readOnly = field.getBoolean("readOnly") ?: false,
                     unique = field.getBoolean("unique") ?: false,
+                    defaultValue = field.getValue("defaultValue"),
                 )
             } ?: emptyList()
     }
