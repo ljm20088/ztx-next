@@ -64,6 +64,14 @@ interface DocumentStore {
         context: RequestContext,
     ): Future<JsonObject?>
 
+    fun delete(
+        doctype: String,
+        definition: DocumentDefinition,
+        id: UUID,
+        version: Long,
+        context: RequestContext,
+    ): Future<Boolean> = Future.failedFuture("删除操作未实现")
+
     fun list(
         doctype: String,
         definition: DocumentDefinition,
@@ -186,6 +194,34 @@ class DocumentRuntime(
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
         return store.get(definition.doctype, definition, parseId(id), context)
+    }
+
+    fun delete(
+        doctype: String,
+        id: String,
+        version: Long,
+        context: RequestContext = RequestContext.prototype(),
+    ): Future<Boolean> {
+        require(version > 0) {
+            throw DocumentValidationException("删除文档需要有效版本号", "version", "VERSION_REQUIRED")
+        }
+        val definition = metadata.get(doctype)
+        val documentId = parseId(id)
+        return store.get(definition.doctype, definition, documentId, context).compose { current ->
+            when {
+                current == null -> Future.succeededFuture(false)
+                current.getLong("version") != version ->
+                    Future.failedFuture(
+                        DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
+                    )
+                else -> store.delete(definition.doctype, definition, documentId, version, context).compose { deleted ->
+                    if (deleted) Future.succeededFuture(true)
+                    else Future.failedFuture(
+                        DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
+                    )
+                }
+            }
+        }
     }
 
     fun getValue(
