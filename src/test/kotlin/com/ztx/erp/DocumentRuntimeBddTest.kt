@@ -392,6 +392,33 @@ class DocumentRuntimeBddTest {
         assertEquals(3L, updated?.getLong("version"))
     }
 
+    // 场景：即使只提交部分字段，也不能修改正在被 Metadata 引用的字典编码
+    @Test
+    fun `已被业务字段引用的字典编码不能通过部分更新修改`() {
+        // Given：采购订单状态字段引用 purchase_order_status 字典。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+
+        // When：调用方只提交 dictionary_code 而不提交 items。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "option_dictionary",
+                dictionaryId.toString(),
+                JsonObject()
+                    .put("version", 1L)
+                    .put("dictionary_code", "archived_purchase_order_status"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：Runtime 在 Store 更新前拒绝，避免 Metadata 引用失效。
+        assertEquals("DICTIONARY_CODE_IN_USE", (failure.cause as DocumentValidationException).code)
+    }
+
     // 场景：业务字段正在使用的字典仍可修正显示名称并停用过期选项
     @Test
     fun `被引用字典允许修改标签和停用选项但保留稳定编码`() {
