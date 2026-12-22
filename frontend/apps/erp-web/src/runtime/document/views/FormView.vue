@@ -7,7 +7,7 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
-import { getOptionLabel, getFieldOptionOptions, invalidateOptionDictionaries } from '../option-dictionaries'
+import { getOptionLabel, getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
@@ -256,6 +256,8 @@ async function load() {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
+    await loadFieldOptionDictionaries(definition.value.fields)
+    if (!isCurrent(identity)) return
     // 编号规则是独立系统配置；离线 Metadata / UI 测试及规则 API 暂不可用时，不阻断普通文档打开。
     numberRule.value = null
     try {
@@ -454,6 +456,7 @@ async function save() {
       : await documentClient.create(identity.doctype, payload)
     if (!isCurrent(identity)) return
     Object.assign(document, saved)
+    if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries()
     await hydrateLinkLabels(identity)
     if (!isCurrent(identity)) return
     savedSnapshot.value = snapshot()
@@ -498,9 +501,7 @@ async function deleteDocument() {
   error.value = ''
   try {
     await documentClient.delete(doctype.value, documentId.value, Number(document.version))
-    if (doctype.value === 'option_dictionary' || definition.value?.doctype === 'Option Dictionary') {
-      invalidateOptionDictionaries()
-    }
+    if (definition.value?.doctype === 'Option Dictionary') invalidateOptionDictionaries()
     notify({ title: label + '已删除', tone: 'success' })
     workspace.closeTab(tabPath)
     await router.replace('/developer/lists/' + encodeURIComponent(doctype.value))
@@ -681,7 +682,7 @@ onActivated(() => {
                         :required="child.required"
                         :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
                         :model-value="String(row[child.name] ?? '')"
-                        :options="[{ value: '', label: '请选择' }, ...(child.options ?? []).map(option => ({ value: option, label: option }))]"
+                        :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(child.dictionary, child.options ?? [])]"
                         :disabled="busy || child.readOnly || field.readOnly || !editable"
                         :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-label="child.label || child.name"
