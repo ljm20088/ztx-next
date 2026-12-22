@@ -1133,6 +1133,29 @@ test('标签页右键菜单可按当前标签位置批量管理', async ({ page 
 
 test('浏览器真实刷新后恢复已打开的标签和当前页面', async ({ page }) => {
   // Given 用户在工作区依次打开采购订单和供应商档案两个页面。
+  // Given 本用例不依赖真实后端；Metadata 与列表 API 必须返回成功，才能验证标签显示名称与刷新恢复。
+  await page.route('**/api/v1/metadata/*', route => {
+    const doctype = new URL(route.request().url()).pathname.split('/').at(-1) ?? ''
+    const metadata = {
+      doctype,
+      label: doctype === 'supplier' ? '供应商档案' : '采购订单',
+      fields: [],
+      views: {
+        list: { fields: [], filters: [], sort: [], quickFilters: [] },
+        form: { sections: [] },
+      },
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ valid: true, metadata, version: 1 }),
+    })
+  })
+  await page.route('**/api/v1/documents/*', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ items: [], total: 0, page: 1, pageSize: 20 }),
+  }))
   await page.goto('/workspace')
   const openFeature = async (module: string, category: string, feature: RegExp) => {
     await page.getByRole('button', { name: module, exact: true }).click()
@@ -1193,7 +1216,12 @@ test('导航菜单浮层始终高于 DataGrid 冻结表头', async ({ page }) =>
 test('全宽布局只扩展浏览器内的 ZTX 内容，不进入浏览器全屏', async ({ page }) => {
   // Given 用户使用普通浏览器窗口，工作台内容按默认 1440px 上限居中。
   await page.setViewportSize({ width: 1600, height: 900 })
-  await page.addInitScript(() => window.localStorage.removeItem('ztx-workspace-wide-layout'))
+  await page.addInitScript(() => {
+    // Given 同一页面刷新时会重新执行 init script，When 全宽偏好已由测试设置，Then 只在首次访问时清理旧状态。
+    if (window.sessionStorage.getItem('__ztx-wide-layout-test-initialized') === 'true') return
+    window.localStorage.removeItem('ztx-workspace-wide-layout')
+    window.sessionStorage.setItem('__ztx-wide-layout-test-initialized', 'true')
+  })
   await page.goto('/workspace')
   const shell = page.locator('.ztx-shell')
   const workspace = page.getByTestId('workspace-home')
