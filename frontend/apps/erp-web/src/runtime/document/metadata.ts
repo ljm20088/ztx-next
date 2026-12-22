@@ -30,6 +30,17 @@ export interface RuntimeSection {
   fields: string[]
 }
 
+/**
+ * Route parameters are normally snake_case while Metadata carries display DocType
+ * names (for example, "Purchase Order"). Normalize both forms before comparing.
+ */
+export function normalizeDoctypeKey(value: string): string {
+  return value.trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\\s-]+/g, '_')
+    .toLowerCase()
+}
+
 export interface RuntimeDefinition {
   doctype: string
   label?: string
