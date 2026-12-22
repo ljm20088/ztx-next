@@ -140,7 +140,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   if (typeof window !== 'undefined') {
     // 只保存工作区导航与列表查询状态；dirty / 未保存表单内容绝不写入 sessionStorage。
-    watch([tenantTabs, platformTabs, tenantActivePath, platformActivePath, listStates], () => {
+    const persistSession = () => {
       try {
         window.sessionStorage.setItem(storageKey, JSON.stringify({
           tenantTabs: tenantTabs.value.map(({ path, title, closable }) => ({ path, title, closable })),
@@ -150,7 +150,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           listStates: listStates.value,
         }))
       } catch { /* 存储不可用或空间不足时不影响工作区使用 */ }
-    }, { deep: true })
+    }
+    // 标签和当前页变化时同步写入，避免用户紧接着刷新时丢失尚未执行的异步 watcher。
+    watch([tenantTabs, platformTabs, tenantActivePath, platformActivePath, listStates], persistSession, {
+      deep: true,
+      flush: 'sync',
+    })
+    // 页面刷新 / 关闭前再保存一次最后状态；未保存表单值与 dirty 标记仍不进入存储。
+    window.addEventListener('pagehide', persistSession)
   }
 
   return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, replaceTabPath, closeTab, getListState, setListState }
