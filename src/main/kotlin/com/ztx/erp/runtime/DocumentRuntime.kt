@@ -226,11 +226,11 @@ class DocumentRuntime(
                     )
                 else -> {
                     if (definition.doctype == "Option Dictionary") validateDictionaryCanBeDeleted(current)
-                    store.delete(definition.doctype, definition, documentId, version, context).compose { deleted ->
-                        if (deleted) Future.succeededFuture(true)
-                        else Future.failedFuture(
-                            DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
-                        )
+                    store.delete(definition.doctype, definition, documentId, version, context).map { deleted ->
+                        if (!deleted) {
+                            throw DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT")
+                        }
+                        deleted
                     }
                 }
             }
