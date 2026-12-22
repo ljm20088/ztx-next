@@ -153,6 +153,8 @@ class DocumentRuntime(
             }
             validateDocument(definition, data, creating = true, submittedData = submittedData)
             validateReferences(definition, data, context).compose {
+                validateDictionaryValues(definition, data, context)
+            }.compose {
                 val generated: Future<Void> = if (rule != null && rule.mode == "AUTO") {
                     store.nextNumber(rule, context).map { number ->
                         data.put(rule.numberField, number)
@@ -282,6 +284,8 @@ class DocumentRuntime(
                         }
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
                         validateReferences(definition, data, context).compose {
+                            validateDictionaryValues(definition, data, context)
+                        }.compose {
                             val persist = {
                                 store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
                                     if (updated == null) {
@@ -581,7 +585,7 @@ class DocumentRuntime(
                         throw DocumentValidationException("必须是文本", fieldPath, "INVALID_TYPE")
                     }
                 "Select" ->
-                    if (value.toString() !in field.options) {
+                    if (field.dictionary.isNullOrBlank() && value.toString() !in field.options) {
                         throw DocumentValidationException("字段值不在允许选项内", fieldPath, "INVALID_OPTION")
                     }
                 "Link" -> parseId(value.toString(), fieldPath)
@@ -626,6 +630,111 @@ class DocumentRuntime(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Dictionary-backed Select values are validated against the tenant's editable
+     * Option Dictionary records. Static options remain supported for small, fixed
+     * technical enums that are not intended to be maintained as business data.
+     */
+    private fun validateDictionaryValues(
+        definition: DocumentDefinition,
+        data: JsonObject,
+        context: RequestContext,
+    ): Future<Void> {
+        val usages = mutableListOf<Triple<FieldDefinition, String, String>>()
+
+        fun collect(fields: List<FieldDefinition>, source: JsonObject, prefix: String = "") {
+            fields.filter { it.type == "Select" && !it.dictionary.isNullOrBlank() }.forEach { field ->
+                val value = source.getValue(field.name)
+                if (value != null && value.toString().isNotBlank()) {
+                    val path = if (prefix.isBlank()) field.name else "$prefix.${field.name}"
+                    usages += Triple(field, value.toString(), path)
+                }
+            }
+        }
+
+        collect(definition.fields, data)
+        definition.fields.filter { it.type == "Table" }.forEach { tableField ->
+            val child = definition.children.firstOrNull { it.name == tableField.name } ?: return@forEach
+            val rows = data.getJsonArray(tableField.name) ?: return@forEach
+            rows.forEachIndexed { index, value ->
+                val row = value as? JsonObject ?: return@forEachIndexed
+                collect(child.fields, row, "${tableField.name}[$index]")
+            }
+        }
+        if (usages.isEmpty()) return Future.succeededFuture()
+
+        val dictionaryDefinition = runCatching { metadata.get("Option Dictionary") }.getOrNull()
+            ?: return Future.failedFuture("字典档案 DocType 尚未注册")
+
+        val allowedValues = linkedMapOf<String, Set<String>>()
+        var loading: Future<Void> = Future.succeededFuture()
+        usages.mapNotNull { it.first.dictionary }.distinct().forEach { code ->
+            loading = loading.compose {
+                val condition = JsonObject()
+                    .put("type", "condition")
+                    .put("field", "dictionary_code")
+                    .put("operator", "eq")
+                    .put("value", code)
+                val filters = JsonObject()
+                    .put("type", "group")
+                    .put("logic", "and")
+                    .put("children", JsonArray().add(condition))
+                store.list(
+                    dictionaryDefinition.doctype,
+                    dictionaryDefinition,
+                    1,
+                    2,
+                    DocumentListQuery(filters = filters),
+                    context,
+                ).compose { result ->
+                    val records = result.getJsonArray("items") ?: JsonArray()
+                    val match = records.mapNotNull { it as? JsonObject }
+                        .singleOrNull { it.getString("dictionary_code") == code }
+                        ?: return@compose Future.failedFuture<Void>("字典不存在或编码重复：$code")
+                    val dictionaryId = match.getString("id")
+                        ?: return@compose Future.failedFuture<Void>("字典记录缺少 ID：$code")
+                    store.get(
+                        dictionaryDefinition.doctype,
+                        dictionaryDefinition,
+                        parseId(dictionaryId, "dictionary_code"),
+                        context,
+                    ).compose { dictionary ->
+                        if (dictionary == null) {
+                            Future.failedFuture<Void>("字典不存在：$code")
+                        } else {
+                            val options = dictionary.getJsonArray("items") ?: JsonArray()
+                            val activeValues = options.mapNotNull { item ->
+                                val option = item as? JsonObject ?: return@mapNotNull null
+                                if (option.getString("status", "Active") == "Disabled") null
+                                else option.getString("value")
+                            }.toSet()
+                            allowedValues[code] = activeValues
+                            Future.succeededFuture<Void>()
+                        }
+                    }
+                }
+            }
+        }
+
+        return loading.compose {
+            val invalid = usages.firstOrNull { (field, value, _) ->
+                value !in allowedValues[field.dictionary]
+            }
+            if (invalid == null) {
+                Future.succeededFuture<Void>()
+            } else {
+                val (field, value, path) = invalid
+                Future.failedFuture(
+                    DocumentValidationException(
+                        "${field.label} 的值不在字典 ${field.dictionary} 的启用选项中：$value",
+                        path,
+                        "INVALID_OPTION",
+                    ),
+                )
             }
         }
     }
