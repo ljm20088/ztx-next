@@ -5,6 +5,7 @@ import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/works
 import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
+import { notify } from '../../../shared/overlays'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
 import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
@@ -71,6 +72,7 @@ const selectedRows = ref<DocumentRecord[]>([])
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
 const exportOpen = ref(false)
+const exportingAll = ref(false)
 watch(filtersOpen, open => {
   // Given 用户打开筛选面板，When 开始编辑，Then 从已应用条件复制草稿，取消关闭不会污染当前查询。
   if (!open) return
@@ -310,13 +312,18 @@ function openDocument(targetDoctype: string, id: string) {
   void router.push('/developer/documents/' + encodeURIComponent(targetDoctype) + '/' + encodeURIComponent(id))
 }
 
-function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
+function exportRows(
+  source: DocumentRecord[],
+  scope: 'selected' | 'page' | 'all',
+  context: { doctype?: string; fields?: RuntimeField[]; label?: string } = {},
+) {
   if (!source.length) return
-  const fields = visibleFields.value
+  const fields = context.fields ?? visibleFields.value
+  const exportDoctype = context.doctype ?? doctype.value
   const workbook = createXlsxWorkbook(
     fields.map(field => field.label || field.name),
     source.map(row => fields.map(field => displayFieldValue(row, field))),
-    definition.value?.label || doctype.value,
+    context.label ?? definition.value?.label ?? exportDoctype,
   )
   const blob = new Blob([workbook.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -324,11 +331,59 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = doctype.value + '-' + scope + '.xlsx'
+  anchor.download = exportDoctype + '-' + scope + '.xlsx'
   document.body.append(anchor)
   anchor.click()
   anchor.remove()
   URL.revokeObjectURL(url)
+}
+
+async function exportAllRows() {
+  if (busy.value || exportingAll.value || total.value <= 0) return
+  // 导出时固定本次查询条件与列定义；即使用户切换标签或修改筛选，也不改变正在生成的文件内容。
+  const exportDoctype = doctype.value
+  const exportFields = [...visibleFields.value]
+  const exportLabel = definition.value?.label || exportDoctype
+  const exportFilters = combinedFilters.value.children.length
+    ? JSON.parse(JSON.stringify(combinedFilters.value)) as FilterGroup
+    : undefined
+  const exportSortField = sortField.value || undefined
+  const exportSortDirection = sortDirection.value
+  exportOpen.value = false
+  exportingAll.value = true
+  try {
+    const result = await documentClient.list(exportDoctype, {
+      page: 1,
+      pageSize: 0,
+      filters: exportFilters,
+      sortField: exportSortField,
+      sortDirection: exportSortDirection,
+    })
+    if (result.items.length !== result.total) {
+      throw new Error(`导出结果数量不完整：应有 ${result.total} 条，实际收到 ${result.items.length} 条。请刷新后重试。`)
+    }
+    if (!result.items.length) {
+      notify({ title: '没有可导出的查询结果', tone: 'info' })
+      return
+    }
+    exportRows(result.items, 'all', {
+      doctype: exportDoctype,
+      fields: exportFields,
+      label: exportLabel,
+    })
+    notify({
+      title: '导出完成',
+      description: `已导出全部查询结果，共 ${result.items.length} 条记录。`,
+      tone: 'success',
+    })
+  } catch (cause) {
+    const description = cause instanceof Error && cause.name === 'Error'
+      ? cause.message
+      : formatApiError(cause)
+    notify({ title: '导出失败', description, tone: 'danger' })
+  } finally {
+    exportingAll.value = false
+  }
 }
 function clearFilters() {
   filters.value = { type: 'group', logic: 'and', children: [] }
@@ -554,12 +609,25 @@ onUnmounted(() => {
         @update:page-size="changePageSize"
       />
       <div data-testid="list-footer-actions" class="flex shrink-0 items-center gap-1">
-        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end" side="top" trigger-class="!h-ztx-control !w-ztx-control">
-          <template #trigger><Download :size="16" /></template>
+        <ZDropdownMenu
+          v-model:open="exportOpen"
+          :label="exportingAll ? '正在导出全部查询结果' : '导出'"
+          :disabled="busy || exportingAll || !rows.length"
+          align="end"
+          side="top"
+          trigger-class="!h-ztx-control !w-ztx-control"
+        >
+          <template #trigger>
+            <RefreshCw v-if="exportingAll" :size="16" class="animate-spin" />
+            <Download v-else :size="16" />
+          </template>
+          <ZDropdownMenuItem v-if="pageSize !== 0" @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
           <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
             导出已选记录（{{ selectedRows.length }}）
           </ZDropdownMenuItem>
-          <ZDropdownMenuItem @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
+          <ZDropdownMenuItem @select="exportAllRows">
+            导出全部查询结果（{{ total }}）
+          </ZDropdownMenuItem>
         </ZDropdownMenu>
         <ZIconButton label="刷新" button-class="!h-ztx-control !w-ztx-control" :disabled="busy" @click="load">
           <RefreshCw :size="16" />
