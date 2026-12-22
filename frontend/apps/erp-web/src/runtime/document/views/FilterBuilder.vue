@@ -53,7 +53,7 @@ function fieldFor(node: FilterCondition) {
   return props.fields.find(field => field.name === node.field)
 }
 function selectOptions(field?: RuntimeField) {
-  return getFieldOptionOptions(field?.dictionary, field?.options ?? [])
+  return getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true })
 }
 
 function operators(field?: RuntimeField) {
