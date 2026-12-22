@@ -25,12 +25,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "dictionary": "workflow_status",
-      "options": [
-        "Open",
-        "Completed",
-        "Cancelled"
-      ]
+      "dictionary": "maintenance_request_status"
     },
     {
       "name": "tasks",
