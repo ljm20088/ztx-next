@@ -42,10 +42,11 @@ describe('tenant-maintained option dictionaries', () => {
     // When 通用列表和通用表单运行时读取这个字典。
     const options = await loadOptionDictionary('purchase_order_status')
 
-    // Then 显示名称来自字典档案，停用项不进入可选项，保存值仍为原始编码。
+    // Then 显示名称来自字典档案，停用项仍显示历史标签但不能重新选择。
     expect(options).toEqual([
-      { value: 'Draft', label: '草稿' },
-      { value: 'Submitted', label: '已提交' },
+      { value: 'Draft', label: '草稿', disabled: false },
+      { value: 'Submitted', label: '已提交', disabled: false },
+      { value: 'Hidden', label: '已隐藏', disabled: true },
     ])
     expect(getOptionLabel('purchase_order_status', 'Draft')).toBe('草稿')
     expect(getOptionLabel('purchase_order_status', 'Unknown')).toBe('Unknown')
