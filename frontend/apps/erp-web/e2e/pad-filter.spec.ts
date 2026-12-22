@@ -110,8 +110,8 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
 
   // When 用户打开状态快速筛选，Then 枚举选项使用 Metadata 中的中文状态标签。
   const statusControl = page.getByRole('combobox', { name: '状态', exact: true })
-  const statusRequest = page.waitForRequest(request => {
-    const url = new URL(request.url())
+  const statusResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
     const filters = url.searchParams.get('filters') ?? ''
     return url.pathname.endsWith('/api/v1/documents/purchase_order') && filters.includes('"value":"Draft"')
   })
@@ -120,9 +120,9 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
   await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
   await page.getByRole('option', { name: '草稿', exact: true }).click()
 
-  // Then UI 显示中文标签，但发送给服务端的稳定业务值仍为 Draft。
-  const request = await statusRequest
-  expect(new URL(request.url()).searchParams.get('filters')).toContain('"value":"Draft"')
+  // Then UI 显示中文标签，但发送给服务端的稳定业务值仍为 Draft；等待列表请求完成后再操作工具栏。
+  const response = await statusResponse
+  expect(new URL(response.url()).searchParams.get('filters')).toContain('"value":"Draft"')
   await expect(page.locator('td[data-column-id="status"]')).toContainText('草稿')
 
   // Given 高级筛选也使用同一状态 Metadata，When 用户为状态添加条件，Then 其枚举选项同样显示中文。
