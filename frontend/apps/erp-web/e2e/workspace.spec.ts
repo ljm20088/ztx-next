@@ -213,12 +213,12 @@ test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page 
 test('图标按钮 Tooltip 可通过键盘焦点触发并由 Escape 关闭', async ({ page }) => {
   // Given 用户使用键盘进入工作区。
   await page.goto('/workspace')
-  const trigger = page.getByRole('button', { name: '全屏' })
+  const trigger = page.getByRole('button', { name: '全宽布局' })
 
   // When 键盘焦点移动到图标按钮并等待 Tooltip 延迟。
   await trigger.focus()
   const tooltip = page.getByRole('tooltip')
-  await expect(tooltip).toHaveText('全屏')
+  await expect(tooltip).toHaveText('全宽布局')
   const tooltipBounds = await tooltip.boundingBox()
   const viewport = page.viewportSize()
   expect(tooltipBounds).not.toBeNull()
@@ -459,7 +459,7 @@ test('导航首次访问按视口自适应，用户手动偏好优先于响应�
       await expect(page.getByRole('button', { name: '折叠导航栏' })).toBeVisible()
       await expect(page.locator('.inline-category-list')).toBeVisible()
       await expect(page.locator('.ztx-sidebar')).not.toHaveClass(/is-collapsed/)
-      await expect.poll(() => page.locator('.ztx-sidebar').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBe(270)
+      await expect.poll(() => page.locator('.ztx-sidebar').evaluate(element => Math.round(element.getBoundingClientRect().width))).toBe(240)
     }
     await expect.poll(async () => page.evaluate(() => Math.abs(
       document.querySelector('.workspace-header .brand-lockup')!.getBoundingClientRect().width -
@@ -467,7 +467,7 @@ test('导航首次访问按视口自适应，用户手动偏好优先于响应�
     ))).toBeLessThan(1)
   }
 
-  // Then 无手动偏好时，1024px 及以下折叠，大于 1024px 展开；侧栏实际宽度分别为 64px / 270px。
+  // Then 无手动偏好时，1024px 及以下折叠，大于 1024px 展开；侧栏实际宽度分别为 64px / 240px。
   await expectNavigationState(initialCollapsed)
   expect(await page.evaluate(() => localStorage.getItem('ztx-nav-collapsed'))).toBeNull()
 
@@ -595,7 +595,7 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: '一级菜单' })).toBeVisible()
   await expect(page.getByRole('button', { name: '平台管理', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '全屏' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '全宽布局' })).toBeVisible()
   await expect(page.getByRole('button', { name: '通知' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '平台概览' })).toBeVisible()
   await expect(page.locator('#password-settings')).toBeVisible()
@@ -1188,5 +1188,36 @@ test('导航菜单浮层始终高于 DataGrid 冻结表头', async ({ page }) =>
   }))
   expect(layers.flyout).toBeGreaterThan(layers.rowNumberHeader)
   expect(layers.flyout).toBeGreaterThan(layers.selectionHeader)
+})
+
+test('全宽布局只扩展浏览器内的 ZTX 内容，不进入浏览器全屏', async ({ page }) => {
+  // Given 用户使用普通浏览器窗口，工作台内容按默认 1440px 上限居中。
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.addInitScript(() => window.localStorage.removeItem('ztx-workspace-wide-layout'))
+  await page.goto('/workspace')
+  const shell = page.locator('.ztx-shell')
+  const workspace = page.getByTestId('workspace-home')
+  await expect(workspace).toBeVisible()
+  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('1440px')
+
+  // When 用户点击全宽布局，Then 仅解除页面内容最大宽度，不调用浏览器 / 操作系统全屏能力。
+  await page.getByRole('button', { name: '全宽布局' }).click()
+  const exitWideLayout = page.getByRole('button', { name: '退出全宽布局' })
+  await expect(exitWideLayout).toBeVisible()
+  await expect(shell).toHaveClass(/is-wide-layout/)
+  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('none')
+  const bounds = await shell.boundingBox()
+  expect(bounds).not.toBeNull()
+  expect(bounds!.width).toBe(1600)
+  expect(bounds!.height).toBe(900)
+  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+
+  // When 用户刷新浏览器，Then 全宽布局偏好仍保留；关闭后回到默认内容宽度。
+  await page.reload()
+  await expect(page.getByRole('button', { name: '退出全宽布局' })).toBeVisible()
+  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('none')
+  await page.getByRole('button', { name: '退出全宽布局' }).click()
+  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).maxWidth)).toBe('1440px')
+  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true)
 })
 
