@@ -324,6 +324,68 @@ describe('ZDataGrid', () => {
     expect(wrapper.get('thead input[type="checkbox"]').classes()).toContain('ztx-checkbox-input')
   })
 
+  // 场景：工作区标签重新激活后重新加载同一页数据，勾选状态应按记录 ID 保留，而不是按行序号错配。
+  it('按稳定记录 ID 保留标签切回后的勾选，并移除已不存在的记录', async () => {
+    // Given 两条带稳定 UUID 的记录，用户勾选第一条采购订单。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [
+          { id: 'order-1', name: 'PO-001' },
+          { id: 'order-2', name: 'PO-002' },
+        ],
+        columns: [{ accessorKey: 'name', header: '订单号' }],
+      },
+    })
+    await wrapper.findAll('tbody input[type="checkbox"]')[0]!.setValue(true)
+    expect(wrapper.findAll('tbody input[type="checkbox"]')[0]!.element).toHaveProperty('checked', true)
+
+    // When 标签切回后，服务端重新返回同一页数据，但顺序变化且记录对象引用全部更新。
+    await wrapper.setProps({
+      preserveSelectionOnDataChange: true,
+      data: [
+        { id: 'order-2', name: 'PO-002（更新）' },
+        { id: 'order-1', name: 'PO-001（更新）' },
+      ],
+    })
+
+    // Then 勾选跟随 order-1，而不是原来的第一行位置；父级收到新对象引用。
+    const reorderedCheckboxes = wrapper.findAll('tbody input[type="checkbox"]')
+    expect(reorderedCheckboxes[0]!.element).toHaveProperty('checked', false)
+    expect(reorderedCheckboxes[1]!.element).toHaveProperty('checked', true)
+    expect(wrapper.findAll('tbody tr')[1]!.attributes('data-selected')).toBe('true')
+    expect(wrapper.emitted('selection-rows')?.at(-1)).toEqual([[{ id: 'order-1', name: 'PO-001（更新）' }]])
+
+    // When 当前查询结果变化后，被选记录已不再属于结果集。
+    await wrapper.setProps({
+      data: [{ id: 'order-2', name: 'PO-002（更新）' }],
+    })
+
+    // Then 不存在的记录被自动移除勾选，不能残留在已选数量中。
+    expect(wrapper.findAll('tbody input[type="checkbox"]')[0]!.element).toHaveProperty('checked', false)
+    expect(wrapper.emitted('selection-rows')?.at(-1)).toEqual([[]])
+    wrapper.unmount()
+  })
+
+  // 场景：一般分页 / 筛选 / 刷新导致数据集变化时，未开启标签恢复标记必须清空勾选。
+  it('普通数据集变化仍清空行选择', async () => {
+    // Given 用户勾选一条记录，且未启用标签切回的选择保留标记。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ id: 'order-1', name: 'PO-001' }],
+        columns: [{ accessorKey: 'name', header: '订单号' }],
+      },
+    })
+    await wrapper.find('tbody input[type="checkbox"]').setValue(true)
+
+    // When 用户翻页、筛选或刷新后，列表收到新的数据集。
+    await wrapper.setProps({ data: [{ id: 'order-1', name: 'PO-001（刷新）' }] })
+
+    // Then 默认行为保持不变：旧勾选清空。
+    expect(wrapper.find('tbody input[type="checkbox"]').element).toHaveProperty('checked', false)
+    expect(wrapper.emitted('selection-rows')?.at(-1)).toEqual([[]])
+    wrapper.unmount()
+  })
+
   // 场景：表格表头复选框复用 ZCheckbox，部分选中时呈现 indeterminate。
   it('通过共享复选框呈现表格部分选中状态', async () => {
     // Given 一个包含两行的表格，初始均未选中。
