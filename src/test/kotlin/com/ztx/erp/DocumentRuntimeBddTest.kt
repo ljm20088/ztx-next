@@ -292,6 +292,34 @@ class DocumentRuntimeBddTest {
         assertEquals(2, store.createCalls)
     }
 
+    // 场景：通用 Runtime 删除必须使用当前版本号，版本冲突时不得调用 Store
+    @Test
+    fun `通用 Runtime 删除应校验版本并执行租户范围删除`() {
+        // Given：供应商记录当前版本为 3，Store 具备删除能力。
+        val id = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject().put("id", id.toString()).put("version", 3L)
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：先用当前版本删除，再用旧版本尝试删除。
+        val deleted = runtime.delete("supplier", id.toString(), 3L)
+            .toCompletionStage().toCompletableFuture().join()
+        val conflict = assertThrows(CompletionException::class.java) {
+            runtime.delete("supplier", id.toString(), 2L)
+                .toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：当前版本删除成功；旧版本触发冲突，Store 只收到一次删除请求。
+        assertTrue(deleted)
+        assertEquals(1, store.deleteCalls)
+        assertEquals("VERSION_CONFLICT", (conflict.cause as DocumentValidationException).code)
+    }
+
     // 场景：字典 Select 必须使用当前租户字典中仍启用的稳定编码
     @Test
     fun `字典 Select 应拒绝不存在或已停用的字典项`() {
@@ -621,6 +649,9 @@ class DocumentRuntimeBddTest {
         var numberRule: DocumentNumberRule? = null
         var numberAvailable = true
         var nextNumberValue = 0
+        var currentDocument: JsonObject? = null
+        var deleteCalls = 0
+        var deleteResult = true
         val disabledDictionaryOptions = mutableSetOf<Pair<String, String>>()
 
         override fun isNumberAvailable(
@@ -663,7 +694,12 @@ class DocumentRuntimeBddTest {
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> {
-            if (doctype != "Option Dictionary") return Future.succeededFuture(null)
+            if (doctype != "Option Dictionary") {
+                val current = currentDocument
+                return Future.succeededFuture(
+                    current?.takeIf { it.getString("id") == id.toString() }?.copy(),
+                )
+            }
             val dictionaryCode = testDictionaries.entries.firstOrNull { dictionaryId(it.key) == id }?.key
                 ?: return Future.succeededFuture(null)
             val items = JsonArray()
@@ -679,6 +715,17 @@ class DocumentRuntimeBddTest {
             return Future.succeededFuture(
                 JsonObject().put("id", id.toString()).put("version", 1L).put("dictionary_code", dictionaryCode).put("items", items),
             )
+        }
+
+        override fun delete(
+            doctype: String,
+            definition: com.ztx.erp.runtime.DocumentDefinition,
+            id: UUID,
+            version: Long,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<Boolean> {
+            deleteCalls++
+            return Future.succeededFuture(deleteResult)
         }
 
         override fun update(
