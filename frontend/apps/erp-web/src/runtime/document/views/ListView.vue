@@ -9,7 +9,7 @@ import { documentClient, type DocumentRecord, type LinkOption } from '../documen
 import { inferListColumnWidth, listColumnWidthLimits, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
-import { getOptionLabel, getFieldOptionOptions } from '../option-dictionaries'
+import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { createXlsxWorkbook } from './xlsx-export'
 
 const route = useRoute()
@@ -248,6 +248,10 @@ async function load() {
         workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
         if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
       }
+    }
+    if (definition.value?.doctype === requestedDoctype) {
+      await loadFieldOptionDictionaries(definition.value.fields)
+      if (!isCurrentRequest()) return
     }
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
