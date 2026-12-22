@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
+import { getOptionLabel, getFieldOptionOptions } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
@@ -42,7 +43,10 @@ const status = computed(() => {
   const field = definition.value?.form.statusField
   return field ? String(document[field] ?? '') : ''
 })
-const statusLabel = computed(() => definition.value?.form.statusLabels[status.value] ?? status.value)
+const statusFieldDefinition = computed(() =>
+  definition.value?.fields.find(field => field.name === definition.value?.form.statusField),
+)
+const statusLabel = computed(() => getOptionLabel(statusFieldDefinition.value?.dictionary, status.value))
 const numberField = computed(() => definition.value?.fields.find(field => field.name === numberRule.value?.numberField) ?? definition.value?.fields.find(field => field.unique))
 const displayNumber = computed(() => {
   const field = numberField.value
@@ -549,7 +553,7 @@ onActivated(() => {
               :name="field.name"
               :required="field.required"
               :model-value="String(document[field.name] ?? '')"
-              :options="[{ value: '', label: '请选择' }, ...(field.options ?? []).map(option => ({ value: option, label: field.name === definition?.form.statusField ? (definition?.form.statusLabels[option] ?? option) : option }))]"
+              :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(field.dictionary, field.options ?? [])]"
               :disabled="busy || field.readOnly || !editable"
               :invalid="!!fieldError(field.name)"
               :aria-label="field.label || field.name"
