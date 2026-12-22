@@ -20,14 +20,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "dictionary": "workflow_status",
-      "options": [
-        "Planned",
-        "Released",
-        "In Progress",
-        "Completed",
-        "Cancelled"
-      ]
+      "dictionary": "work_order_status"
     },
     {
       "name": "planned_start_date",
