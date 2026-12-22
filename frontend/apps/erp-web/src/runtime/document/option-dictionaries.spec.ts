@@ -1,24 +1,95 @@
-import { describe, expect, it } from 'vitest'
-import { getFieldOptionOptions, getOptionLabel } from './option-dictionaries'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  getFieldOptionOptions,
+  getOptionLabel,
+  invalidateOptionDictionaries,
+  loadFieldOptionDictionaries,
+  loadOptionDictionary,
+} from './option-dictionaries'
 
-describe('shared option dictionaries', () => {
-  it('translates stable workflow status codes through one shared dictionary', () => {
-    expect(getOptionLabel('workflow_status', 'Draft')).toBe('草稿')
-    expect(getOptionLabel('workflow_status', 'In Progress')).toBe('进行中')
-    expect(getOptionLabel('workflow_status', 'Completed')).toBe('已完成')
+afterEach(() => {
+  vi.unstubAllGlobals()
+  invalidateOptionDictionaries()
+})
+
+function jsonResponse(value: unknown) {
+  return new Response(JSON.stringify(value), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
   })
+}
 
-  it('translates record status and keeps unknown dictionary values unchanged', () => {
-    expect(getOptionLabel('record_status', 'Active')).toBe('启用')
-    expect(getOptionLabel('record_status', 'Disabled')).toBe('停用')
-    expect(getOptionLabel('workflow_status', 'Custom State')).toBe('Custom State')
-    expect(getOptionLabel('missing_dictionary', 'Custom State')).toBe('Custom State')
-  })
+describe('tenant-maintained option dictionaries', () => {
+  it('loads dictionary items through generic document APIs and keeps stable values', async () => {
+    // Given 一个租户维护的采购订单状态字典，包含启用和停用选项。
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        items: [{ id: 'dictionary-1', dictionary_code: 'purchase_order_status' }],
+        total: 1,
+        page: 1,
+        pageSize: 100,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'dictionary-1',
+        items: [
+          { value: 'Draft', label: '草稿', status: 'Active' },
+          { value: 'Submitted', label: '已提交', status: 'Active' },
+          { value: 'Hidden', label: '已隐藏', status: 'Disabled' },
+        ],
+      }))
+    vi.stubGlobal('fetch', fetchMock)
 
-  it('builds select options with localized labels while preserving their original values', () => {
-    expect(getFieldOptionOptions('workflow_status', ['Draft', 'Submitted'])).toEqual([
+    // When 通用列表和通用表单运行时读取这个字典。
+    const options = await loadOptionDictionary('purchase_order_status')
+
+    // Then 显示名称来自字典档案，停用项不进入可选项，保存值仍为原始编码。
+    expect(options).toEqual([
       { value: 'Draft', label: '草稿' },
       { value: 'Submitted', label: '已提交' },
     ])
+    expect(getOptionLabel('purchase_order_status', 'Draft')).toBe('草稿')
+    expect(getOptionLabel('purchase_order_status', 'Unknown')).toBe('Unknown')
+    expect(getFieldOptionOptions('purchase_order_status')).toEqual(options)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/documents/Option%20Dictionary?')
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/api/v1/documents/Option%20Dictionary/dictionary-1')
+  })
+
+  it('preloads root and child-field dictionaries once and refreshes after invalidation', async () => {
+    // Given 主表字段与子表字段引用同一个租户字典。
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        items: [{ id: 'dictionary-1', dictionary_code: 'record_status' }],
+        total: 1,
+        page: 1,
+        pageSize: 100,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'dictionary-1',
+        items: [{ value: 'Active', label: '启用', status: 'Active' }],
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        items: [{ id: 'dictionary-1', dictionary_code: 'record_status' }],
+        total: 1,
+        page: 1,
+        pageSize: 100,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'dictionary-1',
+        items: [{ value: 'Active', label: '在用', status: 'Active' }],
+      }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    // When 通用表单预加载字段字典，然后用户保存了字典档案并触发缓存失效。
+    await loadFieldOptionDictionaries([
+      { dictionary: 'record_status', childFields: [{ dictionary: 'record_status' }] },
+    ])
+    expect(getOptionLabel('record_status', 'Active')).toBe('启用')
+    invalidateOptionDictionaries('record_status')
+    await loadOptionDictionary('record_status')
+
+    // Then 相同字典仅加载一次，失效后重新获取最新标签。
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(getOptionLabel('record_status', 'Active')).toBe('在用')
   })
 })
