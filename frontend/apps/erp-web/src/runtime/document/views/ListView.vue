@@ -6,7 +6,7 @@ import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, 
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
-import { inferListColumnWidth, listColumnWidthLimits, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
@@ -16,12 +16,6 @@ const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
 const doctype = computed(() => String(route.params.doctype ?? ''))
-function normalizeDoctypeKey(value: string): string {
-  return value.trim()
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[\s-]+/g, '_')
-    .toLowerCase()
-}
 function readSavedListState(key: string): WorkspaceListState | undefined {
   const inMemory = workspace.getListState(key)
   if (inMemory) return inMemory
