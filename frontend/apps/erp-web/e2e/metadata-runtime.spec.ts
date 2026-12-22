@@ -370,7 +370,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 20 })
 
   // When 用户从每页条数下拉框选择 10/页，Then 远程分页回到第一页并按新页大小请求。
-  const pageSizeSelect = listPagination.getByRole('button', { name: '每页条数' })
+  const pageSizeSelect = listPagination.getByRole('combobox', { name: '每页条数' })
   await pageSizeSelect.click()
   await page.getByRole('option', { name: '10/页', exact: true }).click()
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
@@ -383,12 +383,12 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
 
   // Then 每页条数和当前页从会话状态恢复，并继续使用远程分页请求。
   const restoredPagination = page.getByTestId('list-pagination')
-  await expect(restoredPagination.getByRole('button', { name: '每页条数' })).toHaveText('10/页')
+  await expect(restoredPagination.getByRole('combobox', { name: '每页条数' })).toHaveText('10/页')
   await expect(restoredPagination).toContainText('第 2 / 5 页')
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 10 })
 
   // Given 当前分页为每页 10 条，When 选择“全部”，Then 后端收到 pageSize=0 且分页器收敛为单页。
-  const restoredPageSizeSelect = restoredPagination.getByRole('button', { name: '每页条数' })
+  const restoredPageSizeSelect = restoredPagination.getByRole('combobox', { name: '每页条数' })
   await restoredPageSizeSelect.click()
   await page.getByRole('option', { name: '全部', exact: true }).click()
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 0 })
@@ -443,7 +443,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   const footerControlBounds = await Promise.all([
     page.getByRole('button', { name: '上一页' }).boundingBox(),
     page.getByRole('button', { name: '第 1 页' }).boundingBox(),
-    page.getByRole('button', { name: '每页条数' }).boundingBox(),
+    page.getByRole('combobox', { name: '每页条数' }).boundingBox(),
     footerActions.getByRole('button', { name: '导出' }).boundingBox(),
     footerActions.getByRole('button', { name: '刷新' }).boundingBox(),
   ])

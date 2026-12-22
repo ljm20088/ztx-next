@@ -62,7 +62,7 @@ describe('ZPagination', () => {
   it('紧凑分页通过“全部”选项切换为不分页模式', async () => {
     // Given 当前共 21 条记录，每页显示 20 条。
     const wrapper = mount(ZPagination, {
-      props: { page: 1, pageSize: 20, total: 21, compact: true, allowAll: true },
+      props: { page: 1, pageSize: 20, total: 21, selectedCount: 2, compact: true, allowAll: true },
     })
     const select = wrapper.findComponent(ZSelect)
     const options = select.props('options') as Array<{ value: string; label: string }>
@@ -76,6 +76,11 @@ describe('ZPagination', () => {
       ['0', '全部'],
     ])
     expect(wrapper.get('button[aria-label="第 1 页"]').classes()).toContain('text-ztx-caption')
+    expect(wrapper.get('button[aria-label="第 1 页"]').classes()).toContain('bg-ztx-accent-soft')
+    expect(wrapper.get('button[aria-label="第 1 页"]').classes()).toContain('font-medium')
+    expect(wrapper.get('button[aria-label="第 1 页"]').classes()).not.toContain('bg-ztx-primary')
+    expect(wrapper.get('button[aria-label="第 2 页"]').classes()).toContain('text-ztx-muted')
+    expect(wrapper.text()).toContain('已选 2 条')
     expect(wrapper.find('nav').classes()).toContain('items-center')
     expect(select.props('triggerClass')).toContain('!h-ztx-control')
     expect(select.props('triggerClass')).not.toContain('!h-ztx-control-sm')
@@ -88,6 +93,7 @@ describe('ZPagination', () => {
     await wrapper.setProps({ pageSize: 0 })
     expect(select.props('modelValue')).toBe('0')
     expect(wrapper.text()).toContain('第 1 / 1 页（21 条记录）')
+    expect(wrapper.text()).toContain('已选 2 条')
   })
 
   // 场景：快速跳页只接受有效整数，不允许越界或小数页码。

@@ -547,6 +547,7 @@ onUnmounted(() => {
         :page="page"
         :page-size="pageSize"
         :total="total"
+        :selected-count="selectedRows.length"
         :disabled="busy"
         aria-label="列表分页"
         @update:page="changePage"

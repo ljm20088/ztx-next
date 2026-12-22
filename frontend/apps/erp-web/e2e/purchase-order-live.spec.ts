@@ -445,7 +445,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     input: '32px',
     smallButton: '28px',
     filterButton: '30px',
-    refreshButton: '30px',
+    refreshButton: '32px',
   })
   // DataGrid 在 coarse-pointer 下使用 40px 表头 / 行高；桌面保持 36px / 32px，边框与设备像素比允许 1px 误差。
   const expectedGridHeader = isCoarsePointer ? 40 : 36
@@ -515,8 +515,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const pagination = page.getByRole('navigation', { name: '列表分页' })
   await expect(pagination).toBeVisible()
   await expect(pagination).toContainText(dateFilterResult.total + ' 条记录')
-  // Given 当前页有可选记录，When 勾选一行，Then 导出菜单显示已选数量。
+  // Given 当前页有可选记录，When 勾选一行，Then 分页摘要和导出菜单显示相同的已选数量。
   await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
+  await expect(pagination).toContainText('已选 1 条')
   await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: /导出已选记录（1）/ })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -525,12 +526,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
   await page.getByRole('button', { name: '第 2 页' }).click()
   await pageTwoResponse
+  await expect(pagination).toContainText('已选 0 条')
   await expect(page.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('21')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
 
   // Given 日期筛选结果进入第 2 页，When 从每页条数下拉框选择“全部”，Then PostgreSQL API 返回全部匹配记录。
-  const pageSizeSelect = pagination.getByRole('button', { name: '每页条数' })
+  const pageSizeSelect = pagination.getByRole('combobox', { name: '每页条数' })
   await expect(pageSizeSelect).toHaveText('20/页')
   const allRowsResponsePromise = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -552,6 +554,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(allRowsResult.total).toBe(dateFilterResult.total)
   expect(allRowsResult.items).toHaveLength(dateFilterResult.total)
   await expect(pagination).toContainText('第 1 / 1 页')
+  // Then 无本地分页的 DataGrid 必须把服务端返回的所有匹配记录全部渲染出来。
+  await expect(page.locator('tbody tr')).toHaveCount(dateFilterResult.total)
 
   // Given 全部记录已验证，When 恢复每页 20 条并回到第 2 页，Then 后续刷新测试仍保持原有场景。
   const restorePageSizeResponse = page.waitForResponse(response => {
@@ -642,7 +646,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(footerActionBounds[0]!.x - (pagerBounds!.x + pagerBounds!.width)).toBeLessThanOrEqual(12)
   const sharedBounds = await Promise.all([
     page.getByRole('button', { name: '上一页' }).boundingBox(),
-    page.getByRole('button', { name: '每页条数' }).boundingBox(),
+    page.getByRole('combobox', { name: '每页条数' }).boundingBox(),
     footerActionGroup.getByRole('button', { name: '导出' }).boundingBox(),
     footerActionGroup.getByRole('button', { name: '刷新' }).boundingBox(),
   ])

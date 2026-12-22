@@ -616,4 +616,25 @@ describe('ZDataGrid', () => {
     wrapper.unmount()
   })
 
+
+  // 场景：服务端列表关闭本地分页时，不能被 DataGrid 默认的 100 行页大小截断。
+  it('在无本地分页模式下渲染全部传入记录', () => {
+    // Given 服务端已返回 125 条记录，表格原本配置的页大小仍为 100。
+    const rows = Array.from({ length: 125 }, (_, index) => ({ name: 'ROW-' + (index + 1) }))
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: rows,
+        columns: [{ accessorKey: 'name', header: '名称' }],
+        pageSize: 100,
+        showPagination: false,
+        showSummary: false,
+      },
+    })
+
+    // When DataGrid 以无本地分页模式渲染服务端结果。
+    // Then 第 101 至第 125 条仍全部显示，不受内部页大小影响。
+    expect(wrapper.findAll('tbody tr')).toHaveLength(125)
+    expect(wrapper.find('tbody').text()).toContain('ROW-125')
+    wrapper.unmount()
+  })
 })

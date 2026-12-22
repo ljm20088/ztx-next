@@ -8,6 +8,7 @@ const props = withDefaults(defineProps<{
   page: number
   pageSize: number
   total: number
+  selectedCount?: number
   disabled?: boolean
   pageSizeOptions?: number[]
   showTotal?: boolean
@@ -18,6 +19,7 @@ const props = withDefaults(defineProps<{
   allowAll?: boolean
 }>(), {
   disabled: false,
+  selectedCount: 0,
   pageSizeOptions: () => [10, 20, 50, 100],
   showTotal: true,
   showPageSize: true,
@@ -102,11 +104,11 @@ function jumpToPage() {
     data-testid="ztx-pagination"
   >
     <template v-if="compact">
-      <span class="whitespace-nowrap tabular-nums" aria-live="polite">第 {{ currentPage }} / {{ pageCount }} 页（{{ total }} 条记录）</span>
+      <span class="whitespace-nowrap tabular-nums" aria-live="polite">第 {{ currentPage }} / {{ pageCount }} 页（{{ total }} 条记录）<span class="ml-1 text-ztx-text-secondary">已选 {{ selectedCount }} 条</span></span>
       <div class="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-caption text-ztx-text-secondary transition-colors hover:bg-ztx-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-caption text-ztx-muted transition-colors hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="disabled || currentPage <= 1"
           aria-label="上一页"
           @click="goToPage(currentPage - 1)"
@@ -116,7 +118,7 @@ function jumpToPage() {
           :key="number"
           type="button"
           class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm px-2 text-ztx-caption tabular-nums transition-colors disabled:cursor-not-allowed"
-          :class="number === currentPage ? 'bg-ztx-primary text-ztx-on-primary font-semibold' : 'text-ztx-text-secondary hover:bg-ztx-surface-raised'"
+          :class="number === currentPage ? 'bg-ztx-accent-soft text-ztx-primary-strong font-medium' : 'text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text-secondary'"
           :disabled="disabled"
           :aria-label="'第 ' + number + ' 页'"
           :aria-current="number === currentPage ? 'page' : undefined"
@@ -124,7 +126,7 @@ function jumpToPage() {
         >{{ number }}</button>
         <button
           type="button"
-          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-caption text-ztx-text-secondary transition-colors hover:bg-ztx-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+          class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm text-ztx-caption text-ztx-muted transition-colors hover:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="disabled || currentPage >= pageCount"
           aria-label="下一页"
           @click="goToPage(currentPage + 1)"
@@ -165,7 +167,7 @@ function jumpToPage() {
           :key="number"
           type="button"
           class="ztx-focus-ring inline-flex h-ztx-control w-ztx-control items-center justify-center rounded-ztx-sm px-2 tabular-nums transition-colors disabled:cursor-not-allowed"
-          :class="number === currentPage ? 'bg-ztx-primary text-ztx-on-primary font-semibold' : 'text-ztx-text-secondary hover:bg-ztx-surface-raised'"
+          :class="number === currentPage ? 'bg-ztx-accent-soft text-ztx-primary-strong font-medium' : 'text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-text-secondary'"
           :disabled="disabled"
           :aria-label="'第 ' + number + ' 页'"
           :aria-current="number === currentPage ? 'page' : undefined"

@@ -102,6 +102,8 @@ const table = useVueTable({
   enableRowSelection: true,
   sortDescFirst: false,
   manualSorting: props.manualSorting,
+  // Server-paginated consumers pass one complete page (or all rows); do not truncate it locally.
+  manualPagination: !props.showPagination,
   getCoreRowModel: getCoreRowModel(),
   getFilteredRowModel: getFilteredRowModel(),
   getSortedRowModel: getSortedRowModel(),
