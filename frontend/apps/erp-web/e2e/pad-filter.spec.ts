@@ -106,7 +106,25 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
   expect(statusBounds).not.toBeNull()
   expect(supplierBounds!.width).toBeGreaterThan(dateBounds!.width)
   expect(dateBounds!.width).toBeGreaterThan(statusBounds!.width)
-  expect(statusBounds!.x + statusBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+  // Then 三个快速筛选控件均完整落在快速筛选容器内，容器本身不出现横向溢出。
+  const quickSearchBounds = await quickSearch.boundingBox()
+  const quickSearchDimensions = await quickSearch.evaluate(element => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }))
+  expect(quickSearchBounds).not.toBeNull()
+  expect(quickSearchDimensions.scrollWidth).toBeLessThanOrEqual(quickSearchDimensions.clientWidth + 1)
+  for (const [name, bounds] of [
+    ['供应商 Link', supplierBounds],
+    ['采购日期 Date', dateBounds],
+    ['状态 Select', statusBounds],
+  ] as const) {
+    expect(bounds, name + ' 应有可见边界').not.toBeNull()
+    expect(bounds!.x, name + ' 左侧不超出快速筛选容器').toBeGreaterThanOrEqual(quickSearchBounds!.x - 1)
+    expect(bounds!.x + bounds!.width, name + ' 右侧不超出快速筛选容器').toBeLessThanOrEqual(quickSearchBounds!.x + quickSearchBounds!.width + 1)
+    expect(bounds!.x + bounds!.width, name + ' 右侧不超出 Pad 视口').toBeLessThanOrEqual(page.viewportSize()!.width)
+  }
 
   // When 用户打开状态快速筛选，Then 枚举选项使用 Metadata 中的中文状态标签。
   const statusControl = page.getByRole('combobox', { name: '状态', exact: true })

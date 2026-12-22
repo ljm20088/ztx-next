@@ -1273,3 +1273,58 @@ test('全屏通过浏览器 Fullscreen API 隐藏浏览器界面，并可从页�
   await expect(enterFullscreen).toBeVisible()
 })
 
+test('Pad 全屏入口通过 Fullscreen API 工作且退出后工作区仍可用', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'chromium', '该用例只验证 Pad 横屏和竖屏项目')
+  // Given 用户在 Pad 横屏或竖屏打开工作区，全屏状态尚未开启。
+  await page.goto('/workspace')
+  const viewport = page.viewportSize()
+  expect(viewport).not.toBeNull()
+  expect([768, 1180]).toContain(viewport!.width)
+
+  const enterFullscreen = page.getByRole('button', { name: '全屏' })
+  await expect(enterFullscreen).toBeVisible()
+  expect(await page.evaluate(() => document.fullscreenEnabled)).toBe(true)
+  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+
+  // When 用户进入全屏，Then 必须是真实 Fullscreen API 状态，不能只改变页面容器高度。
+  await enterFullscreen.click()
+  const exitFullscreen = page.getByRole('button', { name: '退出全屏' })
+  await expect(exitFullscreen).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+
+  // Then Pad 工作区标签和内容仍然显示且处于可交互视口内。
+  const workspaceTabs = page.getByRole('navigation', { name: '工作区标签' })
+  const workspaceMain = page.locator('.workspace-main')
+  await expect(workspaceTabs).toBeVisible()
+  await expect(workspaceMain).toBeVisible()
+  const layout = await page.evaluate(() => {
+    const tabs = document.querySelector('[aria-label="工作区标签"]')!.getBoundingClientRect()
+    const main = document.querySelector('.workspace-main')!.getBoundingClientRect()
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      tabs: { left: tabs.left, right: tabs.right, top: tabs.top, bottom: tabs.bottom },
+      main: { left: main.left, right: main.right, top: main.top, bottom: main.bottom },
+    }
+  })
+  expect(layout.tabs.left).toBeGreaterThanOrEqual(-1)
+  expect(layout.tabs.right).toBeLessThanOrEqual(layout.width + 1)
+  expect(layout.tabs.top).toBeGreaterThanOrEqual(-1)
+  expect(layout.main.left).toBeGreaterThanOrEqual(-1)
+  expect(layout.main.right).toBeLessThanOrEqual(layout.width + 1)
+  expect(layout.main.top).toBeLessThan(layout.height)
+
+  // When 用户通过 ZTX 全屏按钮退出，Then Fullscreen API 关闭并恢复入口。
+  await exitFullscreen.click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  await expect(enterFullscreen).toBeVisible()
+
+  // When 用户再次进入全屏并按 Escape，Then Pad 也能从浏览器级快捷方式退出。
+  await enterFullscreen.click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  await expect(enterFullscreen).toBeVisible()
+  await expect(workspaceTabs).toBeVisible()
+  await expect(workspaceMain).toBeVisible()
+})
