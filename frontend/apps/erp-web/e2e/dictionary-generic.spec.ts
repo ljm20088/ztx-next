@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('字典档案通过通用列表和通用表单完成查询、新建、维护字典项与删除', async ({ page }, testInfo) => {
+test('字典档案通过通用列表和通用表单新建、维护字典项与删除', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', '字典管理纵向 CRUD 仅在桌面 Chromium 做首轮端到端验收')
 
   // Given 字典档案和字典项均注册为标准 DocType，表单明细由 Table 元数据驱动。
@@ -109,7 +109,7 @@ test('字典档案通过通用列表和通用表单完成查询、新建、维�
       const payload = route.request().postDataJSON() as { version: number }
       deleteVersion = payload.version
       saved = null
-      return route.fulfill({ status: 204, body: '' })
+      return route.fulfill({ status: 204 })
     }
     const payload = route.request().postDataJSON() as Record<string, unknown>
     saved = { ...saved, ...payload, version: 2 }
