@@ -21,8 +21,8 @@
       "label": "使用状态",
       "type": "Select",
       "required": true,
-      "defaultValue": "启用",
-      "options": ["启用", "停用"]
+      "defaultValue": "Active",
+      "options": ["Active", "Disabled"]
     }
   ]
 }
