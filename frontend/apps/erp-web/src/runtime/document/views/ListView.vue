@@ -30,7 +30,7 @@ const initialListState = readSavedListState(doctype.value)
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
 function normalizePageSize(value: number | undefined) {
-  return Number.isInteger(value) && (value ?? 0) > 0 ? value! : 20
+  return Number.isInteger(value) && (value ?? -1) >= 0 && (value ?? 101) <= 100 ? value! : 20
 }
 const page = ref(initialListState?.page ?? 1)
 const pageSize = ref(normalizePageSize(initialListState?.pageSize))
@@ -65,14 +65,8 @@ const quickFilterConditions = computed(() => (definition.value?.list.quickFilter
 const combinedFilters = computed<FilterGroup>(() =>
   combineFilters(quickFilterConditions.value, appliedFilters.value),
 )
-const sortDescription = computed(() => {
-  if (!sortField.value) return '最后更新时间 ↓'
-  const label = visibleFields.value.find(field => field.name === sortField.value)?.label ?? sortField.value
-  return label + (sortDirection.value === 'asc' ? ' ↑' : ' ↓')
-})
 const busy = ref(false)
 const error = ref('')
-const selectedCount = ref(0)
 const selectedRows = ref<DocumentRecord[]>([])
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
@@ -229,7 +223,8 @@ const columns = computed(() => visibleFields.value.map(field => {
 async function load() {
   const generation = ++loadGeneration
   const requestedDoctype = doctype.value
-  const requestedPage = page.value
+  const requestedPage = pageSize.value === 0 ? 1 : page.value
+  if (page.value !== requestedPage) page.value = requestedPage
   const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
   const isCurrentRequest = () => generation === loadGeneration && doctype.value === requestedDoctype
@@ -261,7 +256,7 @@ async function load() {
       sortDirection: sortDirection.value,
     })
     if (!isCurrentRequest()) return
-    const lastPage = Math.max(1, Math.ceil(result.total / requestedPageSize))
+    const lastPage = requestedPageSize === 0 ? 1 : Math.max(1, Math.ceil(result.total / requestedPageSize))
     if (requestedPage > lastPage) {
       page.value = lastPage
       await load()
@@ -382,13 +377,13 @@ function changePage(target: number) {
   }
 }
 function changePageSize(target: number) {
-  if (Number.isInteger(target) && target > 0 && target !== pageSize.value) {
+  if (Number.isInteger(target) && target >= 0 && target <= 100 && target !== pageSize.value) {
     pageSize.value = target
     page.value = 1
     void load()
   }
 }
-const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
+const pageCount = computed(() => pageSize.value === 0 ? 1 : Math.max(1, Math.ceil(total.value / pageSize.value)))
 const activeListDoctype = ref(route.name === 'metadata-list' ? doctype.value : '')
 watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
@@ -427,8 +422,8 @@ onUnmounted(() => {
 
 <template>
   <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
-    <header class="flex min-w-0 flex-wrap items-center gap-2">
-      <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[1200px]:basis-full">
+    <header class="flex min-w-0 items-start gap-2">
+      <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <div
           v-for="fieldName in definition.list.quickFilters"
           :key="fieldName"
@@ -479,7 +474,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-else data-testid="list-quick-search" class="min-w-0 flex-1" />
-      <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1 max-[1200px]:ml-0 max-[1200px]:w-full">
+      <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1">
         <div class="inline-flex h-ztx-icon-button items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
           <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[500px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
           <template #trigger>
@@ -504,23 +499,6 @@ onUnmounted(() => {
             <X :size="14" />
           </button>
         </div>
-        <ZIconButton label="刷新" :disabled="busy" @click="load">
-          <RefreshCw :size="16" />
-        </ZIconButton>
-        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end">
-          <template #trigger><Download :size="16" /></template>
-          <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
-            导出已选记录（{{ selectedRows.length }}）
-          </ZDropdownMenuItem>
-          <ZDropdownMenuItem @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
-        </ZDropdownMenu>
-        <ZDropdownMenu v-model:open="moreOpen" label="更多" :disabled="busy" align="end">
-          <template #trigger><MoreHorizontal :size="17" /></template>
-          <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
-        </ZDropdownMenu>
-        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
-          <Plus :size="16" /> 新建
-        </ZButton>
       </div>
     </header>
 
@@ -528,7 +506,7 @@ onUnmounted(() => {
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
       :show-row-number="true" :row-number-offset="(page - 1) * pageSize" :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
-      @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event">
+      @sort-change="changeSort" @selection-rows="selectedRows = $event">
       <template #empty-state>
         <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
           <span class="text-ztx-caption text-ztx-muted">正在加载列表</span>
@@ -553,24 +531,39 @@ onUnmounted(() => {
       </template>
     </ZDataGrid>
 
-    <footer data-testid="list-footer" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ztx-caption text-ztx-muted">
-      <div data-testid="list-footer-summary" class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-[1200px]:w-full" aria-live="polite">
-        <span>共 {{ total }} 条</span>
-        <span>已选 {{ selectedCount }} 条</span>
-        <span>排序：{{ sortDescription }}</span>
-      </div>
+    <footer data-testid="list-footer" class="flex min-w-0 items-center gap-3 overflow-x-auto text-ztx-caption text-ztx-muted">
       <ZPagination
         data-testid="list-pagination"
-        class="ml-auto max-[1200px]:ml-0"
+        class="shrink-0"
+        compact
+        allow-all
         :page="page"
         :page-size="pageSize"
         :total="total"
-        :show-total="false"
         :disabled="busy"
         aria-label="列表分页"
         @update:page="changePage"
         @update:page-size="changePageSize"
       />
+      <div data-testid="list-footer-actions" class="ml-auto flex shrink-0 items-center gap-1">
+        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end">
+          <template #trigger><Download :size="16" /></template>
+          <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
+            导出已选记录（{{ selectedRows.length }}）
+          </ZDropdownMenuItem>
+          <ZDropdownMenuItem @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
+        </ZDropdownMenu>
+        <ZIconButton label="刷新" :disabled="busy" @click="load">
+          <RefreshCw :size="16" />
+        </ZIconButton>
+        <ZDropdownMenu v-model:open="moreOpen" label="更多" :disabled="busy" align="end">
+          <template #trigger><MoreHorizontal :size="17" /></template>
+          <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
+        </ZDropdownMenu>
+        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
+          <Plus :size="16" /> 新建
+        </ZButton>
+      </div>
     </footer>
   </section>
 </template>

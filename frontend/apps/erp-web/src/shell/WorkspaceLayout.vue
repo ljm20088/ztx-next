@@ -478,10 +478,6 @@ onBeforeUnmount(()=>{
       </aside>
       <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pt-4 max-[1050px]:px-4">
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
-        <footer class="workspace-footer mt-auto flex justify-between gap-3 py-3 text-ztx-caption text-ztx-muted">
-          <span>© 2026 ZTX · 制造业低代码 ERP 平台</span>
-          <span>{{ isPlatformWorkspace ? '平台工作区' : '企业工作区' }}</span>
-        </footer>
       </main>
     </div>
   </div>

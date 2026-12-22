@@ -31,6 +31,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       list: {
         fields: ['supplier', 'order_date', 'delivery_date', 'status', 'total_amount'],
         filters: ['supplier', 'status', 'order_date'],
+        quickFilters: ['supplier', 'order_date', 'status', 'delivery_date', 'total_amount'],
       },
       form: { sections: [
         { label: '基本信息', fields: ['supplier', 'order_date', 'delivery_date', 'currency'] },
@@ -138,6 +139,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
 
   await page.goto('/developer/lists/purchase_order')
   await expect(page.getByText('共 0 条')).toBeVisible()
+  await expect(page.getByText('© 2026 ZTX · 制造业低代码 ERP 平台')).toHaveCount(0)
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
   // Given 新建表单的必填字段尚未填写。
@@ -367,10 +369,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await listPagination.getByRole('button', { name: '第 2 页' }).click()
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 20 })
 
-  // When 用户将每页条数改为 10，Then 远程分页回到第一页并按新页大小请求。
-  const pageSizeSelect = listPagination.getByRole('combobox', { name: '每页条数' })
-  await pageSizeSelect.click()
-  await page.getByRole('option', { name: '10 条/页' }).click()
+  // When 用户手工将每页条数改为 10，Then 远程分页回到第一页并按新页大小请求。
+  const pageSizeInput = listPagination.getByLabel('每页条数')
+  await pageSizeInput.fill('10')
+  await pageSizeInput.press('Enter')
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
   await expect(listPagination).toContainText('第 1 / 5 页')
 
@@ -381,9 +383,20 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
 
   // Then 每页条数和当前页从会话状态恢复，并继续使用远程分页请求。
   const restoredPagination = page.getByTestId('list-pagination')
-  await expect(restoredPagination).toContainText('10 条/页')
+  await expect(restoredPagination.getByLabel('每页条数')).toHaveValue('10')
   await expect(restoredPagination).toContainText('第 2 / 5 页')
   await expect.poll(() => listRequests.at(-1)).toEqual({ page: 2, pageSize: 10 })
+
+  // Given 当前分页为每页 10 条，When 输入 0 并提交，Then 后端收到 pageSize=0 且分页器收敛为单页。
+  const restoredPageSizeInput = restoredPagination.getByLabel('每页条数')
+  await restoredPageSizeInput.fill('0')
+  await restoredPageSizeInput.press('Enter')
+  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 0 })
+  await expect(restoredPagination).toContainText('第 1 / 1 页')
+  await expect(restoredPageSizeInput).toHaveValue('0')
+  await restoredPageSizeInput.fill('10')
+  await restoredPageSizeInput.press('Enter')
+  await expect.poll(() => listRequests.at(-1)).toEqual({ page: 1, pageSize: 10 })
 
   // Then 保存标准列表与 DataGrid 截图，供桌面视觉回归审查。
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-list-desktop.png', fullPage: true })
@@ -391,6 +404,25 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Given 用户在 Pad 竖屏查看采购订单列表。
   // When 在 768px 可用宽度下滚动表格区域查看全部业务字段。
   await page.setViewportSize({ width: 768, height: 1024 })
+
+  // Given Pad 竖屏下存在多个不同类型的快速筛选字段。
+  // When 视口宽度不足以容纳全部筛选框，Then 只允许筛选框在左侧区域内部换行，右侧筛选操作区保持单行并留在首行。
+  const quickFilterFields = page.locator('[data-testid="list-quick-search"] [data-quick-filter-field]')
+  const quickFilterRowTops = await quickFilterFields.evaluateAll(elements =>
+    [...new Set(elements.map(element => Math.round(element.getBoundingClientRect().top)))],
+  )
+  expect(quickFilterRowTops.length).toBeGreaterThan(1)
+  const toolbarActionBounds = await page.getByTestId('list-toolbar-actions').boundingBox()
+  expect(toolbarActionBounds).not.toBeNull()
+  expect(toolbarActionBounds!.height).toBeLessThanOrEqual(40)
+  expect(Math.abs(toolbarActionBounds!.y - Math.min(...quickFilterRowTops))).toBeLessThanOrEqual(1)
+
+  const footerActions = page.getByTestId('list-footer-actions')
+  await expect(footerActions.getByRole('button', { name: '导出' })).toBeVisible()
+  await expect(footerActions.getByRole('button', { name: '刷新' })).toBeVisible()
+  await expect(footerActions.getByRole('button', { name: '更多' })).toBeVisible()
+  await expect(footerActions.getByRole('button', { name: '新建' })).toBeVisible()
+
   const gridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(gridRegion).toBeVisible()
   // 将测试容器限制到小于表格内容宽度，验证真实溢出场景下仍可横向滚动；正常自适应布局不强制制造滚动条。

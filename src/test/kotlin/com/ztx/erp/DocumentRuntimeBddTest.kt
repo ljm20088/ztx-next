@@ -975,6 +975,28 @@ class DocumentRuntimeBddTest {
         assertTrue(failure.message!!.contains("views.list.search.defaultField"))
     }
 
+    // 场景：每页条数为 0 时返回全部数据，同时保留普通分页的数量上限
+    @Test
+    fun `零页大小表示全部数据并保留分页上限`() {
+        // Given：Document Runtime 使用普通采购订单元数据和测试存储。
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：以 pageSize=0 请求列表，且再尝试超出普通分页上限的页大小。
+        val allRows = runtime.list("purchase_order", 1, 0, RequestContext.prototype())
+            .toCompletionStage().toCompletableFuture().join()
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 101, RequestContext.prototype())
+        }
+
+        // Then：0 被保留为全部数据语义，普通页大小仍不能超过 100。
+        assertEquals(0, allRows.getInteger("pageSize"))
+        assertTrue(failure.message!!.contains("pageSize"))
+    }
+
     // 场景：快速搜索字段由各 DocType Metadata 独立声明，并进入服务端筛选白名单
     @Test
     fun `快速搜索元数据应解析字段并允许对应结构化查询`() {

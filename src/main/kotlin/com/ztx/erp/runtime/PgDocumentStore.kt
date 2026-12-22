@@ -284,11 +284,14 @@ class PgDocumentStore(
         val direction = if (query.sortField == null) {
             if (definition.defaultSortDirection == "asc") "ASC" else "DESC"
         } else if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
-        val limit = bind(pageSize)
-        val offset = bind((page - 1) * pageSize)
+        val pagination = if (pageSize == 0) {
+            ""
+        } else {
+            " LIMIT ${bind(pageSize)} OFFSET ${bind((page - 1) * pageSize)}"
+        }
         val recordsSql =
             "SELECT t.* FROM ${tableName(definition.table)} t WHERE $where " +
-                "ORDER BY $sort $direction, t.created_at DESC, t.id DESC LIMIT $limit OFFSET $offset"
+                "ORDER BY $sort $direction, t.created_at DESC, t.id DESC$pagination"
         val countValues = Tuple.tuple()
         val recordsValues = Tuple.tuple()
         countParameters.forEach(countValues::addValue)

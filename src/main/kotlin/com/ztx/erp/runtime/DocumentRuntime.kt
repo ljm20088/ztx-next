@@ -341,7 +341,7 @@ class DocumentRuntime(
         query: DocumentListQuery = DocumentListQuery(),
     ): Future<JsonObject> {
         require(page >= 1) { "page 必须大于或等于 1" }
-        require(pageSize in 1..100) { "pageSize 必须在 1 到 100 之间" }
+        require(pageSize in 0..100) { "pageSize 必须为 0（全部数据）或 1 到 100 之间" }
         require(query.search == null || query.search.length <= 100) { "search 最多允许 100 个字符" }
         require(query.filterValue == null || query.filterValue.length <= 100) { "filterValue 最多允许 100 个字符" }
         require(query.sortDirection.equals("asc", ignoreCase = true) || query.sortDirection.equals("desc", ignoreCase = true)) {

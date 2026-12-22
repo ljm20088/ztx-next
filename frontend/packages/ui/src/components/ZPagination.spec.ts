@@ -58,6 +58,29 @@ describe('ZPagination', () => {
     expect(wrapper.emitted('update:page')).toBeUndefined()
   })
 
+  // 场景：列表紧凑分页允许手工输入 0，表示查询全部数据。
+  it('紧凑分页支持输入 0 表示全部数据', async () => {
+    // Given 当前共 21 条记录，每页显示 20 条。
+    const wrapper = mount(ZPagination, {
+      props: { page: 1, pageSize: 20, total: 21, compact: true, allowAll: true },
+    })
+
+    // Then 页码摘要和紧凑页码导航按列表底栏顺序显示。
+    expect(wrapper.text()).toContain('第 1 / 2 页（21 条记录）')
+    expect(wrapper.get('button[aria-label="第 1 页"]').text()).toBe('1')
+    expect(wrapper.findComponent(ZInput).exists()).toBe(true)
+
+    // When 用户手工输入 0 并提交。
+    const pageSizeInput = wrapper.findComponent(ZInput)
+    await pageSizeInput.vm.$emit('update:modelValue', '0')
+    await pageSizeInput.vm.$emit('enter')
+
+    // Then 向列表请求层发送 pageSize=0，由后端解释为全部数据。
+    expect(wrapper.emitted('update:pageSize')).toEqual([[0]])
+    await wrapper.setProps({ pageSize: 0 })
+    expect(wrapper.text()).toContain('第 1 / 1 页（21 条记录）')
+  })
+
   // 场景：快速跳页只接受有效整数，不允许越界或小数页码。
   it('提交有效跳页并拒绝无效跳页', () => {
     // Given 总共 9 页的分页器。
