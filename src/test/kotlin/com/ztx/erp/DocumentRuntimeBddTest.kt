@@ -994,7 +994,8 @@ class DocumentRuntimeBddTest {
 
         // Then：0 被保留为全部数据语义，普通页大小仍不能超过 100。
         assertEquals(0, allRows.getInteger("pageSize"))
-        assertTrue(failure.message!!.contains("pageSize"))
+        assertTrue(allRows.containsKey("items"))
+        assertEquals("pageSize 必须为 0（全部数据）或 1 到 100 之间", failure.message)
     }
 
     // 场景：快速搜索字段由各 DocType Metadata 独立声明，并进入服务端筛选白名单

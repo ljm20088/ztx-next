@@ -134,23 +134,43 @@ test('Pad 触屏双击工作区标签可切换导航状态', async ({ page }, te
   expect(await page.evaluate(() => window.innerWidth)).toBe(viewportWidth)
 })
 
-test('工作区外壳高度与内容间距适配桌面和 Pad 视口', async ({ page }) => {
-  // Given 用户进入工作区，桌面主内容区使用 24px 水平留白。
+test('工作区内容区扩大左右可用宽度并延伸到视口底部', async ({ page }) => {
+  // Given 桌面工作区，主内容区采用 16px 左右留白、12px 顶部留白且不额外占用底部空间。
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/workspace')
   const shell = page.locator('.ztx-shell')
   const main = page.locator('.workspace-main')
   await expect(shell).toBeVisible()
   await expect.poll(() => shell.evaluate(element => element.getBoundingClientRect().height)).toBe(800)
-  await expect.poll(() => main.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBe(24)
+  const desktopSpacing = await main.evaluate(element => {
+    const style = getComputedStyle(element)
+    const bounds = element.getBoundingClientRect()
+    return {
+      left: Number.parseFloat(style.paddingLeft),
+      right: Number.parseFloat(style.paddingRight),
+      top: Number.parseFloat(style.paddingTop),
+      bottom: Number.parseFloat(style.paddingBottom),
+      bottomEdge: bounds.bottom,
+    }
+  })
+  expect(desktopSpacing).toEqual({ left: 16, right: 16, top: 12, bottom: 0, bottomEdge: 800 })
 
-  // When 切换到 Pad 横屏宽度，Then 主内容区按紧凑间距档位调整为 16px。
-  await page.setViewportSize({ width: 1024, height: 768 })
-  await expect.poll(() => main.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBe(16)
+  // When 切换到 Pad 横屏和竖屏，Then 左右留白收紧为 12px，内容仍延伸到屏幕底部。
+  for (const viewport of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
+    await page.setViewportSize(viewport)
+    await expect.poll(() => main.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBe(12)
+    const spacing = await main.evaluate(element => {
+      const style = getComputedStyle(element)
+      const bounds = element.getBoundingClientRect()
+      return {
+        right: Number.parseFloat(style.paddingRight),
+        bottom: Number.parseFloat(style.paddingBottom),
+        bottomEdge: bounds.bottom,
+      }
+    })
+    expect(spacing).toEqual({ right: 12, bottom: 0, bottomEdge: viewport.height })
+  }
 
-  // When 切换到 Pad 竖屏宽度，Then 主内容区仍保持 16px，不挤压工作区导航与内容。
-  await page.setViewportSize({ width: 768, height: 1024 })
-  await expect.poll(() => main.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBe(16)
   const viewportHeights = await page.evaluate(() => ({
     shell: document.querySelector('.ztx-shell')!.getBoundingClientRect().height,
     body: document.querySelector('.workspace-body')!.getBoundingClientRect().height,

@@ -476,7 +476,7 @@ onBeforeUnmount(()=>{
         </Transition>
         </Teleport>
       </aside>
-      <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pt-4 max-[1050px]:px-4">
+      <main class="workspace-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-3 pb-0 max-[1050px]:px-3">
         <RouterView v-slot="{ Component, route: viewRoute }"><KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive></RouterView>
       </main>
     </div>
