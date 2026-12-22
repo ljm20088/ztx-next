@@ -728,7 +728,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 0, '状态')
   await chooseZSelect(page, '筛选操作符', 0, '等于')
-  await chooseZSelect(page, '筛选值', 0, 'Closed')
+  await chooseZSelect(page, '筛选值', 0, '已关闭')
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 1, '供应商')
   await chooseZSelect(page, '筛选操作符', 1, '等于')
@@ -788,7 +788,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedStatusValue.click()
   const nestedStatusOptions = page.getByRole('listbox')
   await expect(nestedStatusOptions).toBeVisible()
-  await nestedStatusOptions.getByRole('option', { name: 'Draft', exact: true }).click()
+  await nestedStatusOptions.getByRole('option', { name: '草稿', exact: true }).click()
   // Given 两个嵌套 AND 条件组已填写，When 保存视觉证据，Then 可检查完整高级筛选布局。
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
   await page.getByRole('button', { name: '应用筛选' }).click()
@@ -892,7 +892,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 0, '状态')
   await chooseZSelect(page, '筛选操作符', 0, '等于')
-  await chooseZSelect(page, '筛选值', 0, 'Draft')
+  await chooseZSelect(page, '筛选值', 0, '草稿')
   await page.getByRole('button', { name: '应用筛选' }).click()
   await expect(page.getByText('共 2 条')).toBeVisible()
   const refreshWithQuery = page.waitForResponse(response => {
