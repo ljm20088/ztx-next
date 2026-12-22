@@ -325,6 +325,57 @@ class DocumentRuntimeBddTest {
         assertEquals(0, store.createCalls)
     }
 
+    // 场景：被业务 Metadata 引用的字典不允许物理删除
+    @Test
+    fun `已被业务字段引用的字典档案不能删除`() {
+        // Given：采购订单状态字段引用采购订单状态字典。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+
+        // When：请求删除仍被采购订单使用的字典档案。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.delete("option_dictionary", dictionaryId.toString(), 1L)
+                .toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：服务端要求停用而不是删除，避免历史单据失去显示名称。
+        assertEquals("DICTIONARY_IN_USE", (failure.cause as DocumentValidationException).code)
+    }
+
+    // 场景：业务字段引用字典时，不允许删除字典项或修改其稳定编码
+    @Test
+    fun `被业务字段引用的字典项只能修改标签或停用`() {
+        // Given：采购订单状态字典已被业务字段引用，字典项包含稳定编码。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+
+        // When：提交移除原有字典项的更新。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "option_dictionary",
+                dictionaryId.toString(),
+                JsonObject()
+                    .put("version", 1L)
+                    .put("dictionary_code", "purchase_order_status")
+                    .put("dictionary_name", "采购订单状态")
+                    .put("items", JsonArray()),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：拒绝物理删除，必须保留编码并通过 status 停用。
+        assertEquals("DICTIONARY_OPTION_IN_USE", (failure.cause as DocumentValidationException).code)
+    }
+
     // 场景：普通 DocType 的 Table 字段由通用 Runtime 校验
     @Test
     fun `通用 Runtime 应按子表元数据校验明细字段`() {
@@ -622,11 +673,11 @@ class DocumentRuntimeBddTest {
                         .put("id", UUID.nameUUIDFromBytes("$dictionaryCode-$index".toByteArray()).toString())
                         .put("value", option.first)
                         .put("label", option.second)
-                        .put("status", if (dictionaryCode to option.first in disabledDictionaryOptions) "Disabled" else "Active"),
+                        .put("status", if ((dictionaryCode to option.first) in disabledDictionaryOptions) "Disabled" else "Active"),
                 )
             }
             return Future.succeededFuture(
-                JsonObject().put("id", id.toString()).put("dictionary_code", dictionaryCode).put("items", items),
+                JsonObject().put("id", id.toString()).put("version", 1L).put("dictionary_code", dictionaryCode).put("items", items),
             )
         }
 
