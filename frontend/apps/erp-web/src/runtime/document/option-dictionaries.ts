@@ -72,8 +72,16 @@ export function getOptionLabel(dictionary: string | undefined, value: unknown): 
 export function getFieldOptionOptions(
   dictionary: string | undefined,
   values: string[] = [],
+  settings: { includeDisabled?: boolean } = {},
 ): DictionaryOption[] {
-  if (dictionary) return resolvedOptions.get(dictionary) ?? []
+  if (dictionary) {
+    const options = resolvedOptions.get(dictionary) ?? []
+    // Disabled values cannot be assigned to new / edited records, but remain
+    // selectable in filters so users can find historical documents carrying them.
+    return settings.includeDisabled
+      ? options.map(option => ({ value: option.value, label: option.label }))
+      : options
+  }
   return values.map(value => ({ value, label: value }))
 }
 
