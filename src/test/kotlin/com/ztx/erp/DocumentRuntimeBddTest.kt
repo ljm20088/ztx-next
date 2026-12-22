@@ -274,7 +274,7 @@ class DocumentRuntimeBddTest {
             runtime
                 .create(
                     "supplier",
-                    JsonObject().put("supplier_code", "SUP-001").put("supplier_name", "测试供应商").put("status", "Active"),
+                    JsonObject().put("supplier_code", "SUP-001").put("supplier_name", "测试供应商"),
                 ).toCompletionStage()
                 .toCompletableFuture()
                 .join()
@@ -289,6 +289,7 @@ class DocumentRuntimeBddTest {
 
         // Then：两个 DocType 均由相同的 Store 接口处理。
         assertEquals("SUP-001", supplier.getString("supplier_code"))
+        assertEquals("Active", supplier.getString("status"))
         assertEquals("ITEM-001", item.getString("item_code"))
         assertEquals(2, store.createCalls)
     }
@@ -558,7 +559,7 @@ class DocumentRuntimeBddTest {
             assertThrows(CompletionException::class.java) {
                 runtime.create(
                     "supplier",
-                    JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商").put("status", "Active"),
+                    JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商"),
                 ).toCompletionStage().toCompletableFuture().join()
             }
 
