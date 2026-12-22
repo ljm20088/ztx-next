@@ -524,6 +524,19 @@ jobs:
       - name: 安装前端依赖
         working-directory: frontend
         run: pnpm install --frozen-lockfile
+      - name: 死代码扫描基线（Knip，暂不阻断 CI）
+        working-directory: frontend
+        continue-on-error: true
+        run: |
+          mkdir -p artifacts
+          pnpm dlx knip@6.0.0 --reporter json > artifacts/knip-baseline.json
+      - name: 上传死代码扫描基线
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-knip-baseline
+          path: frontend/artifacts/knip-baseline.json
+          if-no-files-found: ignore
       - name: ESLint、单元测试和生产构建（构建包含 TypeScript 检查）
         working-directory: frontend
         run: |
