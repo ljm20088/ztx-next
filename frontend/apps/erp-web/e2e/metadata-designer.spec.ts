@@ -62,7 +62,7 @@ test('DocType 设计器只展示 API 可读取的定义并保持只读', async (
 
   // Then 进入由 JSON Metadata 驱动的动态列表，而不是伪造一个可保存的设计器。
   await expect(page).toHaveURL('/developer/lists/purchase_order')
-  await expect(page.getByText('共 0 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('0 条记录')
 })
 
 test('DocType 设计器忽略不可读取的定义并明确提示部分结果', async ({ page }) => {

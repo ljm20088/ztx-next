@@ -17,8 +17,8 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
   const initialResult = await initialResponse.json() as { total: number }
   expect(initialResult.total).toBe(25)
 
-  const footerSummary = page.getByTestId('list-footer-summary')
-  await expect(footerSummary).toContainText('共 25 条')
+  const pagination = page.getByTestId('list-pagination')
+  await expect(pagination).toContainText('25 条记录')
   const grid = page.getByTestId('data-grid-scroll-region')
   await expect(grid).toBeVisible()
   await expect(grid.locator('tbody tr')).toHaveCount(20)
@@ -58,7 +58,7 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
   expect(filteredResponse.ok()).toBeTruthy()
   const filteredResult = await filteredResponse.json() as { total: number }
   expect(filteredResult.total).toBe(3)
-  await expect(footerSummary).toContainText('共 3 条')
+  await expect(pagination).toContainText('3 条记录')
   await expect(grid.locator('tbody tr')).toHaveCount(3)
   await expect(page.locator('td[data-column-id="supplier"] button')).toHaveText([
     longSupplierName,
@@ -103,5 +103,5 @@ test('演示数据集：采购订单列表、供应商筛选与 Pad 布局', asy
   expect(clearedResponse.ok()).toBeTruthy()
   const clearedResult = await clearedResponse.json() as { total: number }
   expect(clearedResult.total).toBe(25)
-  await expect(footerSummary).toContainText('共 25 条')
+  await expect(pagination).toContainText('25 条记录')
 })

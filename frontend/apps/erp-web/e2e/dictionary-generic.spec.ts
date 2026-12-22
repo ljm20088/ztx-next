@@ -118,7 +118,7 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
 
   // When 管理员从通用列表打开字典新建表单。
   await page.goto('/developer/lists/option_dictionary')
-  await expect(page.getByText('共 0 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('0 条记录')
   await page.getByRole('button', { name: '新建', exact: true }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
   await page.locator('#doc-dictionary_code').fill('purchase_order_status')
@@ -179,6 +179,6 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
 
   // Then 通用表单回到通用字典列表，列表刷新后记录消失。
   await expect(page).toHaveURL(/\/developer\/lists\/option_dictionary$/)
-  await expect(page.getByText('共 0 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('0 条记录')
   await page.screenshot({ path: `artifacts/frontend-visual-captures/dictionary-generic-${testInfo.project.name}.png`, fullPage: true })
 })

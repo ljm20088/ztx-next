@@ -315,7 +315,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.keyboard.press('ArrowLeft')
   await expect(liveResizeHandle).toHaveAttribute('aria-valuenow', String(originalColumnWidth))
 
-  // Given 桌面列表有三项 Metadata 快速搜索，When 切换到 Pad 竖屏宽度，Then 搜索控件换行而不被压缩，工具栏独占下一行。
+  // Given 桌面列表有三项 Metadata 快速搜索，When 切换到 Pad 竖屏宽度，Then 仅快速筛选区换行，右侧筛选入口固定在顶端。
   const desktopViewport = page.viewportSize()
   if (!desktopViewport) throw new Error('浏览器视口尺寸不可用')
   await page.setViewportSize({ width: 768, height: 1024 })
@@ -346,7 +346,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   console.log('[Pad quick-search field bounds]', JSON.stringify(padQuickFields))
   expect(padSearchBounds).not.toBeNull()
   expect(padToolbarBounds).not.toBeNull()
-  expect(padToolbarBounds!.y).toBeGreaterThanOrEqual(padSearchBounds!.y + padSearchBounds!.height - 1)
+  expect(Math.abs(padToolbarBounds!.y - padSearchBounds!.y)).toBeLessThan(2)
+  expect(padSearchBounds!.x + padSearchBounds!.width).toBeLessThanOrEqual(padToolbarBounds!.x + 1)
   expect(padToolbarBounds!.x + padToolbarBounds!.width).toBeLessThanOrEqual(768)
   for (const field of padQuickFields) {
     expect(field.bounds, field.label + ' 快速搜索控件').not.toBeNull()
@@ -486,7 +487,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const dateFilterResult = await dateFilterResponse.json() as { total: number }
   // Given Playwright 失败重试可能保留上一次已提交的数据，When 按本测试日期查询，Then 至少应命中本轮创建的 21 张订单，并以 API 总数核对界面分页信息。
   expect(dateFilterResult.total, '日期筛选至少应命中本轮创建的 21 张订单').toBeGreaterThanOrEqual(21)
-  await expect(page.locator('footer').getByText(new RegExp('共 ' + dateFilterResult.total + ' 条'))).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText(dateFilterResult.total + ' 条记录')
 
   // Given 日期快速搜索已应用，When 清空单个字段，Then 应立即发送不含该字段的查询并回到第一页。
   const clearedDateResponse = page.waitForResponse(response => {
@@ -512,13 +513,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await debouncedDateResponse
   console.log('Observed purchase-order list requests:', observedListRequests)
   const pagination = page.getByRole('navigation', { name: '列表分页' })
-  const footerSummary = page.getByTestId('list-footer-summary')
   await expect(pagination).toBeVisible()
-  await expect(footerSummary).toContainText('共 ' + dateFilterResult.total + ' 条')
-  await expect(footerSummary).toContainText('已选 0 条')
-  // Given 当前页有可选记录，When 勾选一行，Then 底部已选数量应即时更新。
+  await expect(pagination).toContainText(dateFilterResult.total + ' 条记录')
+  // Given 当前页有可选记录，When 勾选一行，Then 导出菜单显示已选数量。
   await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
-  await expect(footerSummary).toContainText('已选 1 条')
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: /导出已选记录（1）/ })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: '第 2 页' })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
@@ -526,57 +527,99 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await pageTwoResponse
   await expect(page.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('21')
-  await expect(footerSummary).toContainText('已选 0 条')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
 
-  // Given 分页区已显示，When 检查桌面与 Pad 实际布局，Then 信息分组清楚且页码按钮符合设备触控尺寸。
-  const summaryBounds = await footerSummary.boundingBox()
+  // Given 日期筛选结果进入第 2 页，When 每页数量手工改为 0，Then PostgreSQL API 返回全部匹配记录。
+  const pageSizeInput = pagination.getByLabel('每页条数')
+  const allRowsResponsePromise = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('pageSize') === '0' &&
+      (url.searchParams.get('filters') ?? '').includes('"field":"order_date"')
+  })
+  await pageSizeInput.fill('0')
+  await pageSizeInput.press('Enter')
+  const allRowsResponse = await allRowsResponsePromise
+  const allRowsResult = await allRowsResponse.json() as {
+    items: unknown[]
+    total: number
+    pageSize: number
+  }
+  expect(allRowsResult.pageSize).toBe(0)
+  expect(allRowsResult.total).toBe(dateFilterResult.total)
+  expect(allRowsResult.items).toHaveLength(dateFilterResult.total)
+  await expect(pagination).toContainText('第 1 / 1 页')
+
+  // Given 全部记录已验证，When 恢复每页 20 条并回到第 2 页，Then 后续刷新测试仍保持原有场景。
+  const restorePageSizeResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('pageSize') === '20'
+  })
+  await pageSizeInput.fill('20')
+  await pageSizeInput.press('Enter')
+  await restorePageSizeResponse
+  const restoredPageTwoResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' &&
+      url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      url.searchParams.get('page') === '2'
+  })
+  await page.getByRole('button', { name: '第 2 页' }).click()
+  await restoredPageTwoResponse
+
+  // Given 分页区已显示，When 检查桌面与 Pad 实际布局，Then 页码按钮符合设备触控尺寸。
   const paginationBounds = await pagination.boundingBox()
   const pageNumberBounds = await page.getByRole('button', { name: '第 2 页' }).boundingBox()
-  expect(summaryBounds).not.toBeNull()
   expect(paginationBounds).not.toBeNull()
   expect(pageNumberBounds).not.toBeNull()
   if (isCoarsePointer) {
-    // Given Pad 触屏视口，When 查看列表底部，Then 摘要与分页分行，页码目标至少 40×40px。
-    expect(paginationBounds!.y).toBeGreaterThanOrEqual(summaryBounds!.y + summaryBounds!.height - 1)
     expect(pageNumberBounds!.width).toBeGreaterThanOrEqual(40)
     expect(pageNumberBounds!.height).toBeGreaterThanOrEqual(40)
   } else {
-    // Given 桌面宽度充足，When 查看列表底部，Then 摘要与分页保持同一行，页码维持紧凑尺寸。
-    expect(Math.abs(
-      (summaryBounds!.y + summaryBounds!.height / 2) - (paginationBounds!.y + paginationBounds!.height / 2),
-    )).toBeLessThan(3)
     expect(pageNumberBounds!.width).toBeGreaterThanOrEqual(32)
     expect(pageNumberBounds!.height).toBeGreaterThanOrEqual(32)
   }
 
-  // Given 快速搜索字段与右侧操作组已呈现，When 查看工具栏，Then 顺序严格为筛选、刷新、导出、更多、新建。
+  // Given 快速搜索与筛选入口同时呈现，When 检查顶部工具栏，Then 只有筛选固定在右侧，快速筛选区可独立换行。
   const searchBounds = await page.locator('input[aria-label="采购日期"]').boundingBox()
+  const quickSearchBounds = await page.getByTestId('list-quick-search').boundingBox()
+  const toolbarBounds = await page.getByTestId('list-toolbar-actions').boundingBox()
   const filterBounds = await page.getByRole('button', { name: '筛选', exact: true }).boundingBox()
   expect(searchBounds).not.toBeNull()
+  expect(quickSearchBounds).not.toBeNull()
+  expect(toolbarBounds).not.toBeNull()
   expect(filterBounds).not.toBeNull()
   const isPadViewport = await page.evaluate(() => window.innerWidth <= 1200)
   if (isPadViewport) {
-    // Given Pad 宽度下快速搜索与操作工具栏按设计分行，When 检查布局，Then 工具栏位于搜索区下方且保持右对齐。
-    expect(filterBounds!.y).toBeGreaterThan(searchBounds!.y)
-    const toolbarBounds = await page.getByTestId('list-toolbar-actions').boundingBox()
+    expect(Math.abs(toolbarBounds!.y - quickSearchBounds!.y)).toBeLessThan(2)
+    expect(quickSearchBounds!.x + quickSearchBounds!.width).toBeLessThanOrEqual(toolbarBounds!.x + 1)
     const workspaceBounds = await page.locator('.workspace-main').boundingBox()
-    expect(toolbarBounds).not.toBeNull()
     expect(workspaceBounds).not.toBeNull()
     expect(toolbarBounds!.x + toolbarBounds!.width).toBeLessThanOrEqual(workspaceBounds!.x + workspaceBounds!.width)
   } else {
-    // Given 桌面宽度足够，When 检查列表工具栏，Then 搜索字段与操作按钮保持同一行。
     expect(Math.abs(
       (searchBounds!.y + searchBounds!.height / 2) - (filterBounds!.y + filterBounds!.height / 2),
     )).toBeLessThan(3)
     expect(filterBounds!.x).toBeGreaterThan(searchBounds!.x)
   }
-  const actionBounds = await Promise.all(['筛选', '刷新', '导出', '更多', '新建'].map(async label =>
-    page.getByRole('button', { name: label, exact: true }).boundingBox(),
+
+  // Given 列表底栏操作已呈现，When 检查按钮位置，Then 导出、刷新、更多、新建保持同一行并按顺序排列。
+  const footerActionGroup = page.getByTestId('list-footer-actions')
+  const footerActionBounds = await Promise.all(['导出', '刷新', '更多', '新建'].map(async label =>
+    footerActionGroup.getByRole('button', { name: label, exact: true }).boundingBox(),
   ))
-  expect(actionBounds.every(Boolean)).toBe(true)
-  for (let index = 1; index < actionBounds.length; index++) {
-    expect(actionBounds[index]!.x).toBeGreaterThan(actionBounds[index - 1]!.x)
+  expect(footerActionBounds.every(Boolean)).toBe(true)
+  for (let index = 1; index < footerActionBounds.length; index++) {
+    expect(Math.abs(
+      (footerActionBounds[index]!.y + footerActionBounds[index]!.height / 2) -
+        (footerActionBounds[0]!.y + footerActionBounds[0]!.height / 2),
+    )).toBeLessThan(3)
+    expect(footerActionBounds[index]!.x).toBeGreaterThan(footerActionBounds[index - 1]!.x)
   }
   // Given 导出入口可用，When 打开导出菜单，Then 只有统一入口并显示当前页导出动作。
   await page.getByRole('button', { name: '导出', exact: true }).click()
@@ -644,7 +687,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   })
   await page.getByRole('combobox', { name: '供应商' }).press('Enter')
   await supplierFilterResponse
-  await expect(page.getByText('共 1 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('1 条记录')
 
   // Given 供应商 Link 快速搜索已生效，When 同时输入采购日期，Then 两个 Metadata 快速搜索条件以 AND 组合发送给服务端。
   const multiFieldResponse = page.waitForResponse(response => {
@@ -658,7 +701,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.locator('input[aria-label="采购日期"]').fill('2026-12-02')
   const multiFieldResult = await (await multiFieldResponse).json() as { total: number }
   expect(multiFieldResult.total).toBe(1)
-  await expect(page.getByText('共 1 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('1 条记录')
   // Given 两字段 AND 查询已验证，When 清空日期字段，Then 后续高级筛选仅保留供应商快速搜索条件。
   const dateClearedResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -805,7 +848,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const localizedStatusFilters = new URL(localizedStatusRequest.url()).searchParams.get('filters') ?? ''
   expect(localizedStatusFilters).toContain('"value":"Closed"')
   expect(localizedStatusFilters).toContain('"value":"Draft"')
-  await expect(page.getByText('共 1 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('1 条记录')
   await expect(page.getByText('状态：草稿')).toHaveCount(0)
   // Given 快速搜索和高级筛选共生效五条条件，When 查看筛选按钮，Then 显示统一条件数量并提供一键清除。
   const filterButton = page.getByRole('button', { name: '筛选', exact: true })
@@ -905,7 +948,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(page.getByRole('combobox', { name: '供应商' })).toHaveValue(supplierName)
-  await expect(page.getByText('共 2 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('2 条记录')
 
   // Given 当前供应商快速搜索与表头排序已生效，When 再应用状态筛选，Then 刷新必须完整保留搜索、筛选、排序和页码。
   await page.getByRole('button', { name: '筛选', exact: true }).click()
@@ -913,7 +956,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选操作符', 0, '等于')
   await chooseZSelect(page, '筛选值', 0, '草稿')
   await page.getByRole('button', { name: '应用筛选' }).click()
-  await expect(page.getByText('共 2 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('2 条记录')
   const refreshWithQuery = page.waitForResponse(response => {
     const url = new URL(response.url())
     const filters = url.searchParams.get('filters') ?? ''
@@ -1018,18 +1061,23 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(supplierToolbar.locator('input, [role="combobox"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeVisible()
 
-  // Given 列表操作栏处于桌面宽度，When 切换到 Pad 竖屏最小目标宽度，Then 操作按钮保持单行和固定顺序，快速搜索区域优先收缩且不与操作组重叠。
+  // Given 列表切换到 Pad 竖屏，When 检查顶部和底部工具栏，Then 筛选固定在快速筛选区右侧，底栏四个操作保持单行。
   await page.setViewportSize({ width: 768, height: 900 })
-  const narrowHeader = page.locator('header').first()
-  const narrowSearch = narrowHeader.locator('> div').first()
-  const narrowActions = narrowHeader.locator('> div').last()
-  const narrowSearchBounds = await narrowSearch.boundingBox()
-  const narrowActionBounds = await narrowActions.boundingBox()
-  expect(narrowSearchBounds).not.toBeNull()
-  expect(narrowActionBounds).not.toBeNull()
-  expect(narrowSearchBounds!.x + narrowSearchBounds!.width).toBeLessThanOrEqual(narrowActionBounds!.x + 1)
-  const narrowButtonBounds = await Promise.all(['筛选', '刷新', '导出', '更多', '新建'].map(async label =>
-    page.getByRole('button', { name: label, exact: true }).boundingBox(),
+  const narrowQuickSearch = page.getByTestId('list-quick-search')
+  const narrowToolbar = page.getByTestId('list-toolbar-actions')
+  const narrowQuickBounds = await narrowQuickSearch.boundingBox()
+  const narrowToolbarBounds = await narrowToolbar.boundingBox()
+  const narrowWorkspaceBounds = await page.locator('.workspace-main').boundingBox()
+  expect(narrowQuickBounds).not.toBeNull()
+  expect(narrowToolbarBounds).not.toBeNull()
+  expect(narrowWorkspaceBounds).not.toBeNull()
+  expect(Math.abs(narrowQuickBounds!.y - narrowToolbarBounds!.y)).toBeLessThan(2)
+  expect(narrowQuickBounds!.x + narrowQuickBounds!.width).toBeLessThanOrEqual(narrowToolbarBounds!.x + 1)
+  expect(narrowToolbarBounds!.x + narrowToolbarBounds!.width).toBeLessThanOrEqual(narrowWorkspaceBounds!.x + narrowWorkspaceBounds!.width)
+
+  const narrowFooterActions = page.getByTestId('list-footer-actions')
+  const narrowButtonBounds = await Promise.all(['导出', '刷新', '更多', '新建'].map(async label =>
+    narrowFooterActions.getByRole('button', { name: label, exact: true }).boundingBox(),
   ))
   expect(narrowButtonBounds.every(Boolean)).toBe(true)
   for (let index = 1; index < narrowButtonBounds.length; index++) {
@@ -1038,7 +1086,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     expect(Math.abs(currentCenter - firstCenter)).toBeLessThan(3)
     expect(narrowButtonBounds[index]!.x).toBeGreaterThan(narrowButtonBounds[index - 1]!.x)
   }
-  expect(narrowButtonBounds[4]!.x + narrowButtonBounds[4]!.width).toBeLessThanOrEqual(768)
+  expect(narrowButtonBounds[3]!.x + narrowButtonBounds[3]!.width).toBeLessThanOrEqual(narrowWorkspaceBounds!.x + narrowWorkspaceBounds!.width + 1)
 
 
   // Given 供应商列表正常加载，When 服务端返回空集合，Then 显示真正的无数据状态而非无搜索结果。

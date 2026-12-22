@@ -37,7 +37,7 @@ const pageCount = computed(() => props.pageSize === 0
   : Math.max(1, Math.ceil(Math.max(0, props.total) / Math.max(1, props.pageSize))))
 const currentPage = computed(() => Math.min(pageCount.value, Math.max(1, Math.trunc(props.page) || 1)))
 const pageNumbers = computed(() => {
-  const count = Math.min(5, pageCount.value)
+  const count = Math.min(props.compact ? 3 : 5, pageCount.value)
   const start = Math.max(1, Math.min(currentPage.value - 2, pageCount.value - count + 1))
   return Array.from({ length: count }, (_, index) => start + index)
 })

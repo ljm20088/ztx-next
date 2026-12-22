@@ -138,7 +138,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   })
 
   await page.goto('/developer/lists/purchase_order')
-  await expect(page.getByText('共 0 条')).toBeVisible()
+  await expect(page.getByTestId('list-pagination')).toContainText('0 条记录')
   await expect(page.getByText('© 2026 ZTX · 制造业低代码 ERP 平台')).toHaveCount(0)
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
@@ -422,6 +422,18 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(footerActions.getByRole('button', { name: '刷新' })).toBeVisible()
   await expect(footerActions.getByRole('button', { name: '更多' })).toBeVisible()
   await expect(footerActions.getByRole('button', { name: '新建' })).toBeVisible()
+  const paginationBounds = await page.getByTestId('list-pagination').boundingBox()
+  const footerActionBounds = await footerActions.boundingBox()
+  const footerBounds = await page.getByTestId('list-footer').boundingBox()
+  expect(paginationBounds).not.toBeNull()
+  expect(footerActionBounds).not.toBeNull()
+  expect(footerBounds).not.toBeNull()
+  expect(Math.abs(
+    (paginationBounds!.y + paginationBounds!.height / 2) -
+      (footerActionBounds!.y + footerActionBounds!.height / 2),
+  )).toBeLessThan(2)
+  expect(paginationBounds!.x + paginationBounds!.width).toBeLessThanOrEqual(footerActionBounds!.x + 1)
+  expect(footerActionBounds!.x + footerActionBounds!.width).toBeLessThanOrEqual(footerBounds!.x + footerBounds!.width + 1)
 
   const gridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(gridRegion).toBeVisible()
