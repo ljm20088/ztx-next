@@ -2,11 +2,11 @@ import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   // 工作区用例预置租户会话；未登录与会话过期由 tenant-auth.spec.ts 单独验证。
-  await page.route('**/api/v1/documents/Option%20Dictionary*', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary', route => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ items: [{ id: 'dictionary-1', dictionary_code: 'purchase_order_status' }], total: 1, page: 1, pageSize: 100 }),
   }))
-  await page.route('**/api/v1/documents/Option%20Dictionary/dictionary-1', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary/dictionary-1', route => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
       { value: 'Draft', label: '草稿', status: 'Active' },
