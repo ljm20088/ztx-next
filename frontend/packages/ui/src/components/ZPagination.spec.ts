@@ -76,6 +76,9 @@ describe('ZPagination', () => {
       ['0', '全部'],
     ])
     expect(wrapper.get('button[aria-label="第 1 页"]').classes()).toContain('text-ztx-caption')
+    expect(wrapper.find('nav').classes()).toContain('items-center')
+    expect(select.props('triggerClass')).toContain('!h-ztx-control')
+    expect(select.props('triggerClass')).not.toContain('!h-ztx-control-sm')
 
     // When 用户选择“全部”。
     select.vm.$emit('update:modelValue', '0')

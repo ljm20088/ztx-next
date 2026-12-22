@@ -630,15 +630,34 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(footerActionBounds.every(Boolean)).toBe(true)
   for (let index = 1; index < footerActionBounds.length; index++) {
     expect(Math.abs(
-      (footerActionBounds[index]!.y + footerActionBounds[index]!.height) -
-        (footerActionBounds[0]!.y + footerActionBounds[0]!.height),
+      (footerActionBounds[index]!.y + footerActionBounds[index]!.height / 2) -
+        (footerActionBounds[0]!.y + footerActionBounds[0]!.height / 2),
     )).toBeLessThan(2)
+    expect(footerActionBounds[index]!.height).toBe(footerActionBounds[0]!.height)
     expect(footerActionBounds[index]!.x).toBeGreaterThan(footerActionBounds[index - 1]!.x)
   }
   const pagerBounds = await pagination.boundingBox()
   expect(pagerBounds).not.toBeNull()
   expect(footerActionBounds[0]!.x - (pagerBounds!.x + pagerBounds!.width)).toBeGreaterThanOrEqual(0)
   expect(footerActionBounds[0]!.x - (pagerBounds!.x + pagerBounds!.width)).toBeLessThanOrEqual(12)
+  const sharedBounds = await Promise.all([
+    page.getByRole('button', { name: '上一页' }).boundingBox(),
+    page.getByRole('button', { name: '每页条数' }).boundingBox(),
+    footerActionGroup.getByRole('button', { name: '导出' }).boundingBox(),
+    footerActionGroup.getByRole('button', { name: '刷新' }).boundingBox(),
+  ])
+  expect(sharedBounds.every(Boolean)).toBe(true)
+  const heights = sharedBounds.map(bounds => bounds!.height)
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1)
+  const centers = sharedBounds.map(bounds => bounds!.y + bounds!.height / 2)
+  expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(2)
+  const icons = await Promise.all([
+    footerActionGroup.getByRole('button', { name: '导出' }).locator('svg').boundingBox(),
+    footerActionGroup.getByRole('button', { name: '刷新' }).locator('svg').boundingBox(),
+  ])
+  expect(icons.every(Boolean)).toBe(true)
+  expect(Math.abs(icons[0]!.width - icons[1]!.width)).toBeLessThan(1)
+  expect(Math.abs(icons[0]!.height - icons[1]!.height)).toBeLessThan(1)
   await expect(footerActionGroup.getByRole('button', { name: '更多' })).toHaveCount(0)
   await expect(footerActionGroup.getByRole('button', { name: '新建' })).toHaveCount(0)
   // Given 导出入口可用，When 打开导出菜单，Then 只有统一入口并显示当前页导出动作。

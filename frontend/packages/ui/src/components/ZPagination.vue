@@ -96,7 +96,7 @@ function jumpToPage() {
   <nav
     class="ztx-pagination flex min-w-0 gap-x-2 gap-y-2 text-ztx-caption text-ztx-muted"
     :class="compact
-      ? 'flex-nowrap items-end justify-start gap-x-2 gap-y-0'
+      ? 'flex-nowrap items-center justify-start gap-x-2 gap-y-0'
       : 'flex-wrap items-center justify-end'"
     :aria-label="ariaLabel"
     data-testid="ztx-pagination"
@@ -130,13 +130,13 @@ function jumpToPage() {
           @click="goToPage(currentPage + 1)"
         ><span aria-hidden="true">›</span></button>
       </div>
-      <label v-if="showPageSize" class="inline-flex items-end whitespace-nowrap">
+      <label v-if="showPageSize" class="inline-flex items-center whitespace-nowrap">
         <ZSelect
           :model-value="String(pageSize)"
           :options="pageSizeOptions"
           :disabled="disabled"
           aria-label="每页条数"
-          trigger-class="min-w-20 !h-ztx-control-sm !px-2 !text-ztx-caption"
+          trigger-class="min-w-20 !h-ztx-control !px-2 !text-ztx-caption"
           @update:model-value="changePageSize"
         />
       </label>

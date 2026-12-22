@@ -19,6 +19,22 @@ describe('ZDropdownMenu', () => {
     expect(trigger.classes()).toContain('active:bg-ztx-surface-soft')
   })
 
+  // 场景：底栏图标按钮可显式统一为与分页一致的控件尺寸。
+  it('支持覆盖触发器尺寸以统一底栏图标按钮', () => {
+    // Given 底栏导出按钮要与分页按钮保持相同的触控尺寸。
+    const wrapper = mount(ZDropdownMenu, {
+      props: {
+        label: '导出',
+        triggerClass: '!h-ztx-control !w-ztx-control',
+      },
+      slots: { trigger: '<span>↓</span>' },
+    })
+
+    // Then 统一尺寸类作用于实际触发按钮。
+    expect(wrapper.get('button').classes()).toContain('!h-ztx-control')
+    expect(wrapper.get('button').classes()).toContain('!w-ztx-control')
+  })
+
   // 场景：底栏操作可以把下拉菜单明确放到触发器上方。
   it('支持将底栏下拉菜单放置在触发器上方', () => {
     // Given 一个需要在触发器上方打开的底栏菜单。

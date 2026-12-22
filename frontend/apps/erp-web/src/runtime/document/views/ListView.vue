@@ -538,7 +538,7 @@ onUnmounted(() => {
       </template>
     </ZDataGrid>
 
-    <footer data-testid="list-footer" class="flex min-w-0 items-end gap-2 overflow-x-auto text-ztx-caption text-ztx-muted">
+    <footer data-testid="list-footer" class="flex min-w-0 min-h-12 items-center gap-2 overflow-x-auto px-1 py-2 text-ztx-caption text-ztx-muted">
       <ZPagination
         data-testid="list-pagination"
         class="shrink-0"
@@ -552,15 +552,15 @@ onUnmounted(() => {
         @update:page="changePage"
         @update:page-size="changePageSize"
       />
-      <div data-testid="list-footer-actions" class="flex shrink-0 items-end gap-1">
-        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end" side="top">
+      <div data-testid="list-footer-actions" class="flex shrink-0 items-center gap-1">
+        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end" side="top" trigger-class="!h-ztx-control !w-ztx-control">
           <template #trigger><Download :size="16" /></template>
           <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
             导出已选记录（{{ selectedRows.length }}）
           </ZDropdownMenuItem>
           <ZDropdownMenuItem @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
         </ZDropdownMenu>
-        <ZIconButton label="刷新" :disabled="busy" @click="load">
+        <ZIconButton label="刷新" button-class="!h-ztx-control !w-ztx-control" :disabled="busy" @click="load">
           <RefreshCw :size="16" />
         </ZIconButton>
       </div>

@@ -434,18 +434,32 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(footerActionBounds).not.toBeNull()
   expect(footerBounds).not.toBeNull()
   expect(Math.abs(
-    (paginationBounds!.y + paginationBounds!.height) -
-      (footerActionBounds!.y + footerActionBounds!.height),
+    (paginationBounds!.y + paginationBounds!.height / 2) -
+      (footerActionBounds!.y + footerActionBounds!.height / 2),
   )).toBeLessThan(2)
   expect(footerActionBounds!.x - (paginationBounds!.x + paginationBounds!.width)).toBeGreaterThanOrEqual(0)
   expect(footerActionBounds!.x - (paginationBounds!.x + paginationBounds!.width)).toBeLessThanOrEqual(12)
   expect(footerActionBounds!.x + footerActionBounds!.width).toBeLessThan(footerBounds!.x + footerBounds!.width - 24)
-  const pageSizeBounds = await page.getByTestId('list-pagination').getByRole('button', { name: '每页条数' }).boundingBox()
-  expect(pageSizeBounds).not.toBeNull()
-  expect(Math.abs(
-    (pageSizeBounds!.y + pageSizeBounds!.height) -
-      (footerActionBounds!.y + footerActionBounds!.height),
-  )).toBeLessThan(2)
+  const footerControlBounds = await Promise.all([
+    page.getByRole('button', { name: '上一页' }).boundingBox(),
+    page.getByRole('button', { name: '第 1 页' }).boundingBox(),
+    page.getByRole('button', { name: '每页条数' }).boundingBox(),
+    footerActions.getByRole('button', { name: '导出' }).boundingBox(),
+    footerActions.getByRole('button', { name: '刷新' }).boundingBox(),
+  ])
+  expect(footerControlBounds.every(Boolean)).toBe(true)
+  const heights = footerControlBounds.map(bounds => bounds!.height)
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1)
+  const centers = footerControlBounds.map(bounds => bounds!.y + bounds!.height / 2)
+  expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(2)
+  const iconBounds = await Promise.all([
+    footerActions.getByRole('button', { name: '导出' }).locator('svg').boundingBox(),
+    footerActions.getByRole('button', { name: '刷新' }).locator('svg').boundingBox(),
+  ])
+  expect(iconBounds.every(Boolean)).toBe(true)
+  expect(Math.abs(iconBounds[0]!.width - iconBounds[1]!.width)).toBeLessThan(1)
+  expect(Math.abs(iconBounds[0]!.height - iconBounds[1]!.height)).toBeLessThan(1)
+  expect(footerBounds!.height - Math.max(...heights)).toBeGreaterThanOrEqual(12)
 
   const gridRegion = page.getByTestId('data-grid-scroll-region')
   await expect(gridRegion).toBeVisible()
