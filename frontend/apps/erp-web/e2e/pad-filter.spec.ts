@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link', target: 'Supplier' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
-      { name: 'status', label: '状态', type: 'Select', options: ['Draft', 'Submitted'] },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'workflow_status', options: ['Draft', 'Submitted'] },
     ],
     views: {
       list: {
@@ -22,10 +22,7 @@ test.beforeEach(async ({ page }) => {
         filters: ['supplier', 'order_date', 'status'],
         quickFilters: ['supplier', 'order_date', 'status'],
       },
-      form: {
-        statusField: 'status',
-        statusLabels: { Draft: '草稿', Submitted: '已提交' },
-      },
+      form: { statusField: 'status' },
     },
   }
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
@@ -116,7 +113,7 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
   await expect(page.locator('td[data-column-id="status"]')).toContainText('草稿')
 
   // Given 高级筛选也使用同一状态 Metadata，When 用户为状态添加条件，Then 其枚举选项同样显示中文。
-  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  await page.getByRole('button', { name: /筛选/ }).click()
   const filterDialog = page.locator('[role="dialog"]').filter({ has: page.getByTestId('filter-group-actions') })
   await expect(filterDialog).toBeVisible()
   await filterDialog.getByRole('button', { name: '+ 添加条件', exact: true }).click()
@@ -128,7 +125,7 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
   await expect(page.getByRole('option', { name: '草稿', exact: true })).toBeVisible()
   await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
 
-  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  await page.getByRole('button', { name: /筛选/ }).click()
   await expect(filterDialog).toBeHidden()
   await page.screenshot({ path: `artifacts/frontend-visual-captures/quick-search-${testInfo.project.name}.png`, fullPage: true })
 })
