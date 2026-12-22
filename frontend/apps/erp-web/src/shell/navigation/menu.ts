@@ -13,8 +13,8 @@ import {
 } from '@ztx/ui'
 
 export interface MenuFeature { id:string; label:string; path:string; description:string }
-export interface MenuCategory { id:string; label:string; features:MenuFeature[] }
-export interface MenuModule { id:string; label:string; icon:Component; categories:MenuCategory[] }
+interface MenuCategory { id:string; label:string; features:MenuFeature[] }
+interface MenuModule { id:string; label:string; icon:Component; categories:MenuCategory[] }
 
 const feature = (id:string, label:string, path:string, description:string):MenuFeature =>
   ({ id, label, path, description })
