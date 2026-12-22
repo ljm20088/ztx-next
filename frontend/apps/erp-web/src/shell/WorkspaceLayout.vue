@@ -395,7 +395,7 @@ onBeforeUnmount(()=>{
           v-if="navCollapsed && collapsedMenuOpen"
           ref="collapsedMenuRef"
           data-ztx-overlay
-          class="collapsed-category-popover fixed z-[var(--ztx-layer-navigation)] flex w-ztx-collapsed-menu flex-col gap-0.5 rounded-r-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]"
+          class="collapsed-category-popover fixed z-[var(--ztx-layer-popover)] flex w-ztx-collapsed-menu flex-col gap-0.5 rounded-r-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]"
           :style="{ top: collapsedMenuTop + 'px', left: collapsedMenuLeft + 'px' }"
           :aria-label="activeModule.label + '二级菜单'"
           @pointerenter="clearCloseTimer"
@@ -427,7 +427,7 @@ onBeforeUnmount(()=>{
           <div
             v-if="flyoutOpen && activeCategory"
             data-ztx-overlay
-            class="feature-flyout fixed z-[var(--ztx-layer-navigation)] max-h-[calc(100vh-24px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
+            class="feature-flyout fixed z-[var(--ztx-layer-popover)] max-h-[calc(100vh-24px)] w-[252px] overflow-auto rounded-ztx-md border border-ztx-border-strong bg-ztx-surface p-2.5 shadow-[var(--ztx-shadow-popover)] transition-[opacity,transform] duration-150"
             :style="{ top: flyoutTop + 'px', left: flyoutLeft + 'px', width: flyoutWidth + 'px' }"
             role="menu"
             :aria-label="activeCategory.label + '功能菜单'"
