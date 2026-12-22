@@ -163,6 +163,7 @@ export const menuModules:MenuModule[] = [
         feature('notifications','通知设置','/system/notifications','设置站内通知偏好'),
         feature('global-settings','企业参数','/system/settings','维护企业级系统参数'),
         feature('numbering','编号管理','/system/numbering','配置各业务单据编号生成与编辑规则'),
+        feature('dictionaries','字典管理','/developer/lists/option_dictionary','维护业务字段使用的下拉选项字典'),
       ]},
       {id:'low-code',label:'低代码开发',features:[
         feature('doctypes','DocType 管理','/developer/doctypes','定义低代码业务对象'),
@@ -204,6 +205,7 @@ const metadataNavigationPaths: Record<string, string> = {
   supplier: '/purchase/suppliers',
   item: '/purchase/items',
   work_order: '/production/orders',
+  option_dictionary: '/developer/lists/option_dictionary',
 }
 
 function normalizeDocType(value: string): string {
