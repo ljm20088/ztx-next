@@ -173,9 +173,11 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     scrollWidth: element.scrollWidth,
   }))
   const hasDetailOverflow = detailDimensions.scrollWidth > detailDimensions.clientWidth + 1
-  const detailOverflowHint = page.getByTestId('detail-table-overflow-hint')
-  const detailRightCue = page.getByTestId('detail-table-right-overflow-cue')
-  const detailLeftCue = page.getByTestId('detail-table-left-overflow-cue')
+  // 将状态断言限定在当前明细字段区，避免其他 KeepAlive 页面中的同类提示互相干扰。
+  const detailSection = detailScroll.locator('xpath=../..')
+  const detailOverflowHint = detailSection.getByTestId('detail-table-overflow-hint')
+  const detailRightCue = detailSection.getByTestId('detail-table-right-overflow-cue')
+  const detailLeftCue = detailSection.getByTestId('detail-table-left-overflow-cue')
   expect(await detailOverflowHint.count()).toBe(hasDetailOverflow ? 1 : 0)
   if (testInfo.project.name === 'pad-portrait') expect(hasDetailOverflow).toBe(true)
 
@@ -200,13 +202,24 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     await expect(detailOverflowHint).toHaveText('可横向滚动查看全部字段')
 
     // When 用户横向滚动到最右侧，Then 右侧渐变消失并提示可向左返回。
-    await detailScroll.evaluate(element => { element.scrollLeft = element.scrollWidth })
+    await detailScroll.evaluate(element => {
+      element.scrollTo({ left: element.scrollWidth, behavior: 'instant' })
+      element.dispatchEvent(new Event('scroll'))
+    })
+    await expect.poll(() => detailScroll.evaluate(element =>
+      Math.max(0, element.scrollWidth - element.clientWidth - element.scrollLeft),
+    )).toBeLessThanOrEqual(1)
     await expect(detailRightCue).toHaveCount(0)
     await expect(detailLeftCue).toBeVisible()
     await expect(detailOverflowHint).toHaveText('可向左滚动查看其他字段')
 
     // When 用户滚回最左侧，Then 左侧渐变消失，右侧查看更多提示重新出现。
-    await detailScroll.evaluate(element => { element.scrollLeft = 0 })
+    await detailScroll.evaluate(element => {
+      element.scrollTo({ left: 0, behavior: 'instant' })
+      element.dispatchEvent(new Event('scroll'))
+    })
+    await expect.poll(() => detailScroll.evaluate(element => Math.abs(element.scrollLeft)))
+      .toBeLessThanOrEqual(1)
     await expect(detailLeftCue).toHaveCount(0)
     await expect(detailRightCue).toBeVisible()
     await expect(detailOverflowHint).toHaveText('可横向滚动查看全部字段')
