@@ -43,14 +43,8 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "dictionary": "workflow_status",
-      "readOnly": true,
-      "options": [
-        "Draft",
-        "Submitted",
-        "Closed",
-        "Cancelled"
-      ]
+      "dictionary": "purchase_order_status",
+      "readOnly": true
     },
     {
       "name": "total_amount",
