@@ -11,7 +11,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       { name: 'order_date', label: '采购日期', type: 'Date', required: true },
       { name: 'delivery_date', label: '要求交货日期', type: 'Date' },
       { name: 'currency', label: '币种', type: 'Link', required: true, target: 'Currency' },
-      { name: 'status', label: '状态', type: 'Select', readOnly: true, options: ['Draft', 'Submitted'] },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'workflow_status', readOnly: true, options: ['Draft', 'Submitted'] },
       { name: 'total_amount', label: '订单总金额', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'amount', precision: 2 } },
       { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
     ],
@@ -327,7 +327,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then：采购日期、交货日期、状态和订单总金额均在普通单元格中可见。
   await expect(page.locator('td[data-column-id="order_date"]')).toContainText('2026-12-02')
   await expect(page.locator('td[data-column-id="delivery_date"]')).toContainText('2026-12-03')
-  await expect(page.locator('td[data-column-id="status"]')).toContainText('Draft')
+  await expect(page.locator('td[data-column-id="status"]')).toContainText('草稿')
   await expect(page.locator('td[data-column-id="total_amount"]')).toContainText('25')
   // Then 关联字段继续使用可导航的自定义 renderer，金额字段按数值语义右对齐。
   await expect(page.locator('td[data-column-id="supplier"] button')).toContainText('供应商甲')
