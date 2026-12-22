@@ -858,10 +858,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('row').filter({ hasText: supplierName }).first().locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   const saveButton = page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })
-  // Pad 触屏项目中表单加载可能晚于首个字段值出现；先等待加载结束，确保并发更新发生在表单快照之后。
+  // 先编辑字段使表单进入 dirty 状态；干净表单禁用保存按钮是正常的防误操作行为。
+  await page.getByLabel('采购日期', { exact: true }).fill('2026-12-03')
   await expect(saveButton).toBeEnabled()
 
-  // Given 已完成加载的草稿单据，When 另一个请求先更新版本，Then 当前表单保存必须提示乐观锁冲突。
+  // Given 已加载且有未保存修改的草稿单据，When 另一个请求先更新版本，Then 当前表单提交旧版本必须提示乐观锁冲突。
   const beforeConflict = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
   const originalLine = (beforeConflict.items as Record<string, unknown>[])[0]!
   const originalVersion = Number(beforeConflict.version)
@@ -883,7 +884,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   })
   expect(concurrent.ok()).toBeTruthy()
   expect(Number((await concurrent.json()).version)).toBe(originalVersion + 1)
-  await page.getByLabel('采购日期', { exact: true }).fill('2026-12-03')
   await saveButton.click()
   await expect(page.getByText('这张采购订单已被其他用户修改。请重新加载最新版本后再继续。')).toBeVisible()
   await page.getByRole('button', { name: '重新加载最新版本' }).click()
