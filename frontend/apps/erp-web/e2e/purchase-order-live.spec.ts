@@ -791,9 +791,20 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedStatusOptions.getByRole('option', { name: '草稿', exact: true }).click()
   // Given 两个嵌套 AND 条件组已填写，When 保存视觉证据，Then 可检查完整高级筛选布局。
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
+  // Then 用户看到“已关闭 / 草稿”，但查询树中的状态仍使用稳定值 Closed / Draft。
+  const localizedStatusFilterRequest = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    const filters = url.searchParams.get('filters') ?? ''
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') &&
+      filters.includes('"value":"Closed"') && filters.includes('"value":"Draft"')
+  })
   await page.getByRole('button', { name: '应用筛选' }).click()
+  const localizedStatusRequest = await localizedStatusFilterRequest
+  const localizedStatusFilters = new URL(localizedStatusRequest.url()).searchParams.get('filters') ?? ''
+  expect(localizedStatusFilters).toContain('"value":"Closed"')
+  expect(localizedStatusFilters).toContain('"value":"Draft"')
   await expect(page.getByText('共 1 条')).toBeVisible()
-  await expect(page.getByText('状态：Draft')).toHaveCount(0)
+  await expect(page.getByText('状态：草稿')).toHaveCount(0)
   // Given 快速搜索和高级筛选共生效五条条件，When 查看筛选按钮，Then 显示统一条件数量并提供一键清除。
   const filterButton = page.getByRole('button', { name: '筛选', exact: true })
   await expect(filterButton).toContainText('5')
