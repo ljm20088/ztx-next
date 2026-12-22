@@ -1,5 +1,4 @@
 import { reactive } from 'vue'
-import { ApiClientError, formatApiError } from '@ztx/api-client'
 
 export type ErrorNotice = {
   id: number
@@ -33,20 +32,6 @@ export function reportUnexpectedError(cause: unknown, title = '系统发生异�
   console.error('[ZTX unexpected error]', state.notice.traceId, error)
 }
 
-export function reportApiError(cause: unknown, title = '请求未成功') {
-  const id = state.nextId++
-  const apiError = cause instanceof ApiClientError ? cause : undefined
-  state.notice = {
-    id,
-    title,
-    message: formatApiError(cause, false),
-    code: apiError?.detail.code ?? 'API_ERROR',
-    traceId: apiError?.detail.traceId,
-    status: apiError?.status,
-    retryable: apiError?.detail.retryable,
-  }
-  console.error('[ZTX API error]', apiError?.detail.traceId ?? id, cause)
-}
 
 export function dismissErrorNotice() {
   state.notice = null
