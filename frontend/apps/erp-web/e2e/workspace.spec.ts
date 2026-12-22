@@ -1145,6 +1145,17 @@ test('浏览器真实刷新后恢复已打开的标签和当前页面', async ({
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
   await expect(tabs.locator('.workspace-tab-item')).toHaveCount(3)
   await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('供应商档案')
+  const persisted = await page.evaluate(() => {
+    const raw = window.sessionStorage.getItem('ztx:workspace-session:v1')
+    return raw ? JSON.parse(raw) as {
+      tenantTabs: Array<{ path: string }>
+      tenantActivePath: string
+    } : null
+  })
+  // Then 刷新之前先确认标签及当前路由已经写入同一个会话存储，避免刷新后丢失时无法定位写入阶段。
+  expect(persisted?.tenantTabs.map(tab => tab.path)).toContain('/developer/lists/purchase_order')
+  expect(persisted?.tenantTabs.map(tab => tab.path)).toContain('/developer/lists/supplier')
+  expect(persisted?.tenantActivePath).toBe('/developer/lists/supplier')
 
   // When 用户直接刷新当前浏览器页面，Then 原标签列表与当前激活页面都必须恢复。
   await page.reload()
