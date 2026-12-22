@@ -1130,3 +1130,28 @@ test('标签页右键菜单可按当前标签位置批量管理', async ({ page 
   await expect(tabs.locator('.workspace-tab-item')).toHaveCount(1)
   await expect(tabs.locator('.workspace-tab').filter({ hasText: '工作台' })).toBeVisible()
 })
+
+test('浏览器真实刷新后恢复已打开的标签和当前页面', async ({ page }) => {
+  // Given 用户在工作区依次打开采购订单和供应商档案两个页面。
+  await page.goto('/workspace')
+  const openFeature = async (module: string, category: string, feature: RegExp) => {
+    await page.getByRole('button', { name: module, exact: true }).click()
+    await page.getByRole('button', { name: category, exact: true }).click()
+    await page.getByRole('menuitem', { name: feature }).click()
+  }
+  await openFeature('采购管理', '日常业务', /采购订单/)
+  await openFeature('采购管理', '基础档案', /供应商档案/)
+
+  const tabs = page.getByRole('navigation', { name: '工作区标签' })
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(3)
+  await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('供应商档案')
+
+  // When 用户直接刷新当前浏览器页面，Then 原标签列表与当前激活页面都必须恢复。
+  await page.reload()
+  await expect(page).toHaveURL(/\\/developer\\/lists\\/supplier$/)
+  await expect(tabs.locator('.workspace-tab-item')).toHaveCount(3)
+  await expect(tabs.locator('.workspace-tab').filter({ hasText: '采购订单' })).toBeVisible()
+  await expect(tabs.locator('.workspace-tab').filter({ hasText: '供应商档案' })).toBeVisible()
+  await expect(tabs.locator('.workspace-tab[aria-current="page"]')).toContainText('供应商档案')
+})
+
