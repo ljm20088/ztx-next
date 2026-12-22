@@ -53,6 +53,8 @@
 
 不要继续让 `TenantOrganization.vue` 同时承担所有资源。后续按资源拆分为独立 DocType JSON，避免一个文件里的 `fieldSets`、`preferred` 列配置和条件表单无限增长。
 
+**当前后端完整性说明：** 当前 `TenantOrganization.vue` 通过 `/api/v1/tenant/organization/:resource` 等路径加载与保存资源；检查当前服务端 `Main.createRouter` 的路由注册后，只看到 Metadata、Document Runtime 和已注册的 Kotlin `@ZRoute` 业务路由，没有发现这组 organization API 的服务端路由实现。因此这组页面不能被视为已经有正式的后端档案 CRUD；迁移应先建立真实的租户级数据模型、Schema、服务端路由 / 校验与测试，再接入通用列表 / 表单，而不是把现有 UI 路由简单替换。
+
 推荐顺序：
 
 1. 企业、账套、部门 / 组织、员工：普通主数据优先迁移。
