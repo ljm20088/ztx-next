@@ -213,12 +213,12 @@ test('触屏设备的常用交互控件提供至少 40px 热区', async ({ page 
 test('图标按钮 Tooltip 可通过键盘焦点触发并由 Escape 关闭', async ({ page }) => {
   // Given 用户使用键盘进入工作区。
   await page.goto('/workspace')
-  const trigger = page.getByRole('button', { name: '全宽布局' })
+  const trigger = page.getByRole('button', { name: '应用模式' })
 
   // When 键盘焦点移动到图标按钮并等待 Tooltip 延迟。
   await trigger.focus()
   const tooltip = page.getByRole('tooltip')
-  await expect(tooltip).toHaveText('全宽布局')
+  await expect(tooltip).toHaveText('应用模式')
   const tooltipBounds = await tooltip.boundingBox()
   const viewport = page.viewportSize()
   expect(tooltipBounds).not.toBeNull()
@@ -595,7 +595,7 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: '一级菜单' })).toBeVisible()
   await expect(page.getByRole('button', { name: '平台管理', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '全宽布局' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '应用模式' })).toBeVisible()
   await expect(page.getByRole('button', { name: '通知' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '平台概览' })).toBeVisible()
   await expect(page.locator('#password-settings')).toBeVisible()
@@ -795,9 +795,9 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
-      { name: 'status', label: '状态', type: 'Select', readOnly: true, options: ['Draft', 'Submitted'] },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'workflow_status', readOnly: true, options: ['Draft', 'Submitted'] },
     ],
-    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }], statusField: 'status', editableValues: ['Draft'], statusLabels: { Draft: '草稿', Submitted: '已提交' } } },
+    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }], statusField: 'status', editableValues: ['Draft'] } },
   }
   const original = {
     id: documentId,
