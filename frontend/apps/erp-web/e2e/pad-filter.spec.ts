@@ -13,9 +13,20 @@ test.beforeEach(async ({ page }) => {
     version: 1,
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link', target: 'Supplier' },
+      { name: 'order_date', label: '采购日期', type: 'Date' },
       { name: 'status', label: '状态', type: 'Select', options: ['Draft', 'Submitted'] },
     ],
-    views: { list: { fields: ['supplier', 'status'], filters: ['supplier', 'status'] } },
+    views: {
+      list: {
+        fields: ['supplier', 'order_date', 'status'],
+        filters: ['supplier', 'order_date', 'status'],
+        quickFilters: ['supplier', 'order_date', 'status'],
+      },
+      form: {
+        statusField: 'status',
+        statusLabels: { Draft: '草稿', Submitted: '已提交' },
+      },
+    },
   }
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
     status: 200,
@@ -65,3 +76,60 @@ test('Pad 筛选 Popover 在当前方向完整显示、可触控并可通过 Esc
   await expect(panel).toBeHidden()
   await expect(trigger).toBeFocused()
 })
+
+test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但保留原始查询值', async ({ page }, testInfo) => {
+  // Given 采购订单列表配置了供应商、日期和状态三个快速筛选字段。
+  await page.goto('/developer/lists/purchase_order')
+  const quickSearch = page.getByTestId('list-quick-search')
+  await expect(quickSearch.locator('[data-quick-filter-field="supplier"]')).toBeVisible()
+  await expect(quickSearch.locator('[data-quick-filter-field="order_date"]')).toBeVisible()
+  await expect(quickSearch.locator('[data-quick-filter-field="status"]')).toBeVisible()
+
+  // Then 关联选择字段优先获得最大空间，日期次之，状态枚举保持紧凑。
+  const [supplierBounds, dateBounds, statusBounds] = await Promise.all([
+    quickSearch.locator('[data-quick-filter-field="supplier"]').boundingBox(),
+    quickSearch.locator('[data-quick-filter-field="order_date"]').boundingBox(),
+    quickSearch.locator('[data-quick-filter-field="status"]').boundingBox(),
+  ])
+  expect(supplierBounds).not.toBeNull()
+  expect(dateBounds).not.toBeNull()
+  expect(statusBounds).not.toBeNull()
+  expect(supplierBounds!.width).toBeGreaterThan(dateBounds!.width)
+  expect(dateBounds!.width).toBeGreaterThan(statusBounds!.width)
+  expect(statusBounds!.x + statusBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+  // When 用户打开状态快速筛选，Then 枚举选项使用 Metadata 中的中文状态标签。
+  const statusControl = page.getByRole('combobox', { name: '状态', exact: true })
+  const statusRequest = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    const filters = url.searchParams.get('filters') ?? ''
+    return url.pathname.endsWith('/api/v1/documents/purchase_order') && filters.includes('"value":"Draft"')
+  })
+  await statusControl.click()
+  await expect(page.getByRole('option', { name: '草稿', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
+  await page.getByRole('option', { name: '草稿', exact: true }).click()
+
+  // Then UI 显示中文标签，但发送给服务端的稳定业务值仍为 Draft。
+  const request = await statusRequest
+  expect(new URL(request.url()).searchParams.get('filters')).toContain('"value":"Draft"')
+  await expect(page.locator('td[data-column-id="status"]')).toContainText('草稿')
+
+  // Given 高级筛选也使用同一状态 Metadata，When 用户为状态添加条件，Then 其枚举选项同样显示中文。
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  const filterDialog = page.locator('[role="dialog"]').filter({ has: page.getByTestId('filter-group-actions') })
+  await expect(filterDialog).toBeVisible()
+  await filterDialog.getByRole('button', { name: '+ 添加条件', exact: true }).click()
+  const fieldSelector = filterDialog.getByRole('combobox', { name: '筛选字段', exact: true })
+  await fieldSelector.click()
+  await page.getByRole('option', { name: '状态', exact: true }).click()
+  const valueSelector = filterDialog.getByRole('combobox', { name: '筛选值', exact: true })
+  await valueSelector.click()
+  await expect(page.getByRole('option', { name: '草稿', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
+
+  await page.keyboard.press('Escape')
+  await expect(filterDialog).toBeHidden()
+  await page.screenshot({ path: `artifacts/frontend-visual-captures/quick-search-${testInfo.project.name}.png`, fullPage: true })
+})
+
