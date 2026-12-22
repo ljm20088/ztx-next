@@ -25,7 +25,8 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "dictionary": "maintenance_request_status"
+      "dictionary": "maintenance_request_status",
+      "defaultValue": "Open"
     },
     {
       "name": "tasks",
