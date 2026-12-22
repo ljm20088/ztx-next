@@ -288,7 +288,7 @@ async function toggleFullscreen(){
 function onGlobalKeydown(event:KeyboardEvent){
  if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus());return}
  // 浏览器通常会在 Escape 时自行退出全屏；这里显式兜底，保证不同浏览器与嵌入式 WebView 的行为一致。
- if(event.key==='Escape'&&document.fullscreenElement){void document.exitFullscreen().catch(()=>undefined)}
+ if(event.key==='Escape'&&!event.defaultPrevented&&document.fullscreenElement){void document.exitFullscreen().catch(()=>undefined)}
 }
 onMounted(()=>{
  isTouch.value=window.matchMedia('(pointer: coarse)').matches
