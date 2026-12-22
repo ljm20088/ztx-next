@@ -223,11 +223,14 @@ class DocumentRuntime(
                     Future.failedFuture(
                         DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
                     )
-                else -> store.delete(definition.doctype, definition, documentId, version, context).compose { deleted ->
-                    if (deleted) Future.succeededFuture(true)
-                    else Future.failedFuture(
-                        DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
-                    )
+                else -> {
+                    if (definition.doctype == "Option Dictionary") validateDictionaryCanBeDeleted(current)
+                    store.delete(definition.doctype, definition, documentId, version, context).compose { deleted ->
+                        if (deleted) Future.succeededFuture(true)
+                        else Future.failedFuture(
+                            DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
+                        )
+                    }
                 }
             }
         }
@@ -282,6 +285,7 @@ class DocumentRuntime(
                                 data.put(numberField, currentNumber)
                             }
                         }
+                        validateDictionaryOptionChanges(definition, current, data)
                         val behaviorContext = DocumentContext(context)
                         behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
                         behaviors.validate(definition.doctype, data, behaviorContext)
@@ -646,6 +650,56 @@ class DocumentRuntime(
      * Option Dictionary records. Static options remain supported for small, fixed
      * technical enums that are not intended to be maintained as business data.
      */
+    /**
+     * Once a DocType uses a dictionary code, physical option removal or code mutation
+     * is blocked. Users should disable obsolete options so historical labels remain
+     * available; labels may still be corrected without changing stored values.
+     */
+    private fun validateDictionaryOptionChanges(
+        definition: DocumentDefinition,
+        current: JsonObject,
+        submitted: JsonObject,
+    ) {
+        if (definition.doctype != "Option Dictionary" || !submitted.containsKey("items")) return
+        val code = current.getString("dictionary_code") ?: return
+        if (!isDictionaryReferenced(code)) return
+
+        val oldRows = current.getJsonArray("items") ?: JsonArray()
+        val newRows = submitted.getJsonArray("items") ?: JsonArray()
+        val newById = newRows.mapNotNull { it as? JsonObject }
+            .mapNotNull { row -> row.getString("id")?.let { it to row } }
+            .toMap()
+        val unsafeChange = oldRows.mapNotNull { it as? JsonObject }.any { oldRow ->
+            val oldId = oldRow.getString("id") ?: return@any false
+            val newRow = newById[oldId] ?: return@any true
+            newRow.getString("value") != oldRow.getString("value")
+        }
+        if (unsafeChange) {
+            throw DocumentValidationException(
+                "该字典已被业务字段引用，不能删除字典项或修改选项编码；请将不再使用的选项停用。",
+                "items",
+                "DICTIONARY_OPTION_IN_USE",
+            )
+        }
+    }
+
+    private fun validateDictionaryCanBeDeleted(dictionary: JsonObject) {
+        val code = dictionary.getString("dictionary_code") ?: return
+        if (isDictionaryReferenced(code)) {
+            throw DocumentValidationException(
+                "该字典已被业务字段引用，不能删除；请先移除 Metadata 引用，或停用不再使用的字典项。",
+                "dictionary_code",
+                "DICTIONARY_IN_USE",
+            )
+        }
+    }
+
+    private fun isDictionaryReferenced(code: String): Boolean =
+        metadata.all().any { definition ->
+            definition.fields.any { it.dictionary == code } ||
+                definition.children.any { child -> child.fields.any { it.dictionary == code } }
+        }
+
     /**
      * Dictionary-backed Select values are checked against tenant-maintained options.
      * Existing values remain valid when an option is disabled or removed so that
