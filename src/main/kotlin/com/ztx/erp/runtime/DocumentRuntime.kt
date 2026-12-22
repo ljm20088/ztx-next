@@ -211,7 +211,7 @@ class DocumentRuntime(
         version: Long,
         context: RequestContext = RequestContext.prototype(),
     ): Future<Boolean> {
-        require(version > 0) {
+        if (version <= 0) {
             throw DocumentValidationException("删除文档需要有效版本号", "version", "VERSION_REQUIRED")
         }
         val definition = metadata.get(doctype)
