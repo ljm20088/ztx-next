@@ -80,6 +80,7 @@ describe('normalizeMetadata', () => {
     expect(result.fields.map(field => field.type)).toEqual([
       'input', 'link', 'select', 'date', 'money', 'quantity', 'decimal',
     ])
+    expect(result.fields[2]?.dictionary).toBe('record_status')
   })
   // 场景：数字字段的最小值和最大值应以十进制字符串保留，避免元数据解析丢失精度。
   it('保留数字字段边界的小数精度', () => {
