@@ -129,6 +129,7 @@ class DocumentRuntime(
         val definition = metadata.get(doctype)
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
+        applyFieldDefaults(definition, data)
         val behaviorContext = DocumentContext(context)
         behaviors.beforeCreate(definition.doctype, data, behaviorContext)
         behaviors.validate(definition.doctype, data, behaviorContext)
@@ -547,6 +548,33 @@ class DocumentRuntime(
             allowEditAfterCreate = input.getBoolean("allowEditAfterCreate") ?: false,
         )
         return store.saveNumberRule(rule, context).map { it.toJson() }
+    }
+
+    /**
+     * Apply Metadata defaults on the server as well as in FormView so API-created
+     * documents receive the same initial values as user-created documents.
+     * Explicitly supplied values (including null) are never overwritten.
+     */
+    private fun applyFieldDefaults(
+        definition: DocumentDefinition,
+        data: JsonObject,
+    ) {
+        fun applyFields(fields: List<FieldDefinition>, target: JsonObject, children: List<ChildDefinition>) {
+            fields.forEach { field ->
+                if (!target.containsKey(field.name) && field.defaultValue != null) {
+                    target.put(field.name, field.defaultValue)
+                }
+                if (field.type == "Table") {
+                    val child = children.firstOrNull { it.targetName == field.target } ?: return@forEach
+                    val rows = target.getJsonArray(field.name) ?: return@forEach
+                    rows.forEach { rowValue ->
+                        val row = rowValue as? JsonObject ?: return@forEach
+                        applyFields(child.fields, row, emptyList())
+                    }
+                }
+            }
+        }
+        applyFields(definition.fields, data, definition.children)
     }
 
     private fun validateDocument(
