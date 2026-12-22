@@ -524,9 +524,8 @@ jobs:
       - name: 安装前端依赖
         working-directory: frontend
         run: pnpm install --frozen-lockfile
-      - name: 死代码扫描基线（Knip，暂不阻断 CI）
+      - name: 前端未使用代码扫描（Knip）
         working-directory: frontend
-        continue-on-error: true
         run: |
           mkdir -p artifacts
           pnpm dlx knip@6.0.0 --reporter json > artifacts/knip-baseline.json
