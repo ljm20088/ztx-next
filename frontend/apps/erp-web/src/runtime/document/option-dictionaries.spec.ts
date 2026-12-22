@@ -62,6 +62,43 @@ describe('tenant-maintained option dictionaries', () => {
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/api/v1/documents/Option%20Dictionary/dictionary-1')
   })
 
+  it('does not let an in-flight request restore stale labels after a tenant cache reset', async () => {
+    // Given 旧租户字典请求仍在途，用户随后登录到另一个租户并清空缓存。
+    let resolveOldList!: (response: Response) => void
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { resolveOldList = resolve }))
+      .mockResolvedValueOnce(jsonResponse({
+        items: [{ id: 'new-dictionary', dictionary_code: 'record_status' }],
+        total: 1,
+        page: 1,
+        pageSize: 100,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'new-dictionary',
+        items: [{ value: 'Active', label: '在用', status: 'Active' }],
+      }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    // When 新租户字典先加载完成，旧租户的列表响应随后才返回。
+    const oldLoad = loadOptionDictionary('record_status')
+    invalidateOptionDictionaries()
+    const newLoad = loadOptionDictionary('record_status')
+    const newOptions = await newLoad
+    resolveOldList(jsonResponse({
+      items: [{ id: 'old-dictionary', dictionary_code: 'record_status' }],
+      total: 1,
+      page: 1,
+      pageSize: 100,
+    }))
+    const oldResult = await oldLoad
+
+    // Then 迟到的旧请求复用最新租户结果，不能覆盖新租户标签。
+    expect(newOptions).toEqual([{ value: 'Active', label: '在用', disabled: false }])
+    expect(oldResult).toEqual(newOptions)
+    expect(getOptionLabel('record_status', 'Active')).toBe('在用')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
   it('preloads root and child-field dictionaries once and refreshes after invalidation', async () => {
     // Given 主表字段与子表字段引用同一个租户字典。
     const fetchMock = vi.fn()
