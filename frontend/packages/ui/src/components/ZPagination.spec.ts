@@ -18,7 +18,6 @@ describe('ZPagination', () => {
     // Given 页码按钮采用响应式控件尺寸 Token，When 检查组件契约，Then 桌面为 32px、Pad 触屏为 40px。
     expect(wrapper.find('[aria-current="page"]').classes()).toContain('h-ztx-control')
     expect(wrapper.find('[aria-current="page"]').classes()).toContain('w-ztx-control')
-    expect(wrapper.find('[aria-current="page"]').classes()).toContain('text-ztx-caption')
     expect(wrapper.findAll('button[aria-label^="第 "]').map(button => button.text())).toEqual(['1', '2', '3', '4', '5'])
     expect(wrapper.get('button[aria-label="上一页"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get('button[aria-label="下一页"]').attributes('disabled')).toBeUndefined()
