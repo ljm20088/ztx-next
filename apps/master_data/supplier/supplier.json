@@ -21,7 +21,6 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "required": true,
       "dictionary": "record_status",
       "defaultValue": "Active"
     }
