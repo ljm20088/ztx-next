@@ -20,6 +20,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
+      "dictionary": "workflow_status",
       "options": [
         "Planned",
         "Released",
