@@ -11,7 +11,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       { name: 'order_date', label: '采购日期', type: 'Date', required: true },
       { name: 'delivery_date', label: '要求交货日期', type: 'Date' },
       { name: 'currency', label: '币种', type: 'Link', required: true, target: 'Currency' },
-      { name: 'status', label: '状态', type: 'Select', dictionary: 'workflow_status', readOnly: true, options: ['Draft', 'Submitted'] },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status', readOnly: true },
       { name: 'total_amount', label: '订单总金额', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'amount', precision: 2 } },
       { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
     ],
@@ -43,6 +43,19 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   let version = 1
   const listRequests: Array<{ page: number; pageSize: number }> = []
 
+  await page.route('**/api/v1/documents/Option%20Dictionary*', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ items: [{ id: 'dictionary-1', dictionary_code: 'purchase_order_status' }], total: 1, page: 1, pageSize: 100 }),
+  }))
+  await page.route('**/api/v1/documents/Option%20Dictionary/dictionary-1', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'dictionary-1', items: [
+      { value: 'Draft', label: '草稿', status: 'Active' },
+      { value: 'Submitted', label: '已提交', status: 'Active' },
+    ] }),
+  }))
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
