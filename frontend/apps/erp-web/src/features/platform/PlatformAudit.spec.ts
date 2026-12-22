@@ -24,6 +24,7 @@ describe('PlatformAudit', () => {
     vi.mocked(requestJson).mockImplementation(() => pending as never)
 
     const wrapper = mount(PlatformAudit)
+    await flushPromises()
     expect(wrapper.get('[data-empty-state]').text()).toContain('正在加载审计记录')
     expect(wrapper.get('button').attributes('disabled')).toBeDefined()
 

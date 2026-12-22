@@ -63,8 +63,9 @@ function outcomeTone(value: AuditEvent['outcome']) {
       <ZButton variant="secondary" :disabled="loading" @click="refresh">{{ loading ? '正在刷新…' : '刷新记录' }}</ZButton>
     </header>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
-    <ZTable>
-      <thead class="bg-ztx-surface-soft">
+    <div class="rounded-ztx-md border border-ztx-border bg-ztx-surface">
+      <ZTable>
+        <thead class="bg-ztx-surface-soft">
         <tr>
           <th>时间</th><th>操作</th><th>结果</th><th>管理员</th><th>管理对象</th><th>来源 IP</th>
         </tr>
@@ -76,15 +77,18 @@ function outcomeTone(value: AuditEvent['outcome']) {
         <tr v-else-if="events.length === 0">
           <td colspan="6"><ZEmptyState kind="empty" title="暂无审计记录" description="平台管理员登录和管理操作记录将在这里显示。" /></td>
         </tr>
-        <tr v-for="event in events" v-else :key="event.id">
+        <template v-else>
+          <tr v-for="event in events" :key="event.id">
           <td class="whitespace-nowrap">{{ new Date(event.occurredAt).toLocaleString() }}</td>
           <td>{{ eventTypeLabel(event.eventType) }}</td>
           <td><ZStatusTag :status="event.outcome" :label="outcomeLabel(event.outcome)" :tone="outcomeTone(event.outcome)" /></td>
           <td>{{ event.adminUsername || '—' }}</td>
           <td>{{ event.tenantName ? `${event.tenantName}（${event.tenantCode}）` : '—' }}</td>
           <td>{{ event.sourceIp || '—' }}</td>
-        </tr>
+          </tr>
+        </template>
       </tbody>
-    </ZTable>
+      </ZTable>
+    </div>
   </section>
 </template>
