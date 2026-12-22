@@ -32,6 +32,8 @@ const props = withDefaults(defineProps<{
   manualSorting?: boolean
   showRowNumber?: boolean
   rowNumberOffset?: number
+  /** 工作区标签重新激活时保留仍存在于新数据集中的行选择。 */
+  preserveSelectionOnDataChange?: boolean
 }>(), {
   pageSize: 20,
   searchable: true,
@@ -43,6 +45,7 @@ const props = withDefaults(defineProps<{
   manualSorting: false,
   showRowNumber: false,
   rowNumberOffset: 0,
+  preserveSelectionOnDataChange: false,
 })
 
 type ZtxColumnMeta = { align?: 'left' | 'center' | 'right'; tabularNums?: boolean }
@@ -77,6 +80,11 @@ const columnSizing = ref<ColumnSizingState>(readColumnSizing())
 const table = useVueTable({
   get data() { return props.data },
   get columns() { return props.columns },
+  // Document rows use UUID ids so selection remains attached to the same record when a reactivated list is reloaded.
+  getRowId: (row, index) => {
+    const id = row.id
+    return typeof id === 'string' || typeof id === 'number' ? String(id) : String(index)
+  },
   state: {
     get sorting() { return props.sorting ?? localSorting.value },
     get globalFilter() { return globalFilter.value },
@@ -172,10 +180,22 @@ watch(columnSizing, value => {
   if (!props.storageKey) return
   try { localStorage.setItem(props.storageKey, JSON.stringify(value)) } catch { /* 浏览器存储不可用时不影响表格操作 */ }
 }, { deep: true })
-watch(() => props.data, () => {
-  rowSelection.value = {}
-  emit('selection-change', 0)
-  emit('selection-rows', [])
+watch(() => props.data, async () => {
+  if (props.preserveSelectionOnDataChange) {
+    // 标签切回后列表会重新请求；只保留仍在当前结果中的稳定行 ID，避免旧数据引用变化清空勾选。
+    await nextTick()
+    const availableRowIds = new Set(table.getCoreRowModel().rows.map(row => row.id))
+    rowSelection.value = Object.fromEntries(
+      Object.entries(rowSelection.value).filter(([rowId, selected]) => selected && availableRowIds.has(rowId)),
+    )
+    const selectedRows = table.getSelectedRowModel().rows.map(row => row.original)
+    emit('selection-change', selectedRows.length)
+    emit('selection-rows', selectedRows)
+  } else {
+    rowSelection.value = {}
+    emit('selection-change', 0)
+    emit('selection-rows', [])
+  }
   void nextTick(updateScrollState)
 })
 
