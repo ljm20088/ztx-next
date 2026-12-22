@@ -7,7 +7,7 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
-import { getOptionLabel, getFieldOptionOptions } from '../option-dictionaries'
+import { getOptionLabel, getFieldOptionOptions, invalidateOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
@@ -484,6 +484,32 @@ async function save() {
     if (identity.generation === loadGeneration) busy.value = false
   }
 }
+async function deleteDocument() {
+  if (!documentId.value || !Number.isInteger(document.version) || busy.value || writePending.value || isDirty.value) return
+  const label = definition.value?.label || doctype.value
+  const confirmed = await confirmAction({
+    title: '删除' + label,
+    description: '删除后不能恢复。该记录的明细也会一并删除，是否继续？',
+    confirmLabel: '删除',
+    tone: 'danger',
+  })
+  if (!confirmed) return
+  busy.value = true
+  error.value = ''
+  try {
+    await documentClient.delete(doctype.value, documentId.value, Number(document.version))
+    if (doctype.value === 'option_dictionary' || definition.value?.doctype === 'Option Dictionary') {
+      invalidateOptionDictionaries()
+    }
+    notify({ title: label + '已删除', tone: 'success' })
+    workspace.closeTab(tabPath)
+    await router.replace('/developer/lists/' + encodeURIComponent(doctype.value))
+  } catch (cause) {
+    error.value = formatApiError(cause)
+  } finally {
+    busy.value = false
+  }
+}
 async function reloadLatest() {
   message.value = ''
   await load()
@@ -750,10 +776,13 @@ onActivated(() => {
     </div>
 
     <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
-      <span class="text-ztx-caption text-ztx-muted">
-        {{ documentId ? '单据 ' + (displayNumber || documentId) : '新建' + (definition?.label || doctype) }}
-        <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
-      </span>
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="text-ztx-caption text-ztx-muted">
+          {{ documentId ? '单据 ' + (displayNumber || documentId) : '新建' + (definition?.label || doctype) }}
+          <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
+        </span>
+        <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
+      </div>
       <div class="flex items-center gap-2">
         <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
