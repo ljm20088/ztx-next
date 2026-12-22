@@ -223,7 +223,7 @@ const columns = computed(() => visibleFields.value.map(field => {
   }
 }))
 
-async function load() {
+async function load(options: { preserveSelection?: boolean } = {}) {
   const generation = ++loadGeneration
   const requestedDoctype = doctype.value
   const requestedPage = pageSize.value === 0 ? 1 : page.value
@@ -262,12 +262,13 @@ async function load() {
     const lastPage = requestedPageSize === 0 ? 1 : Math.max(1, Math.ceil(result.total / requestedPageSize))
     if (requestedPage > lastPage) {
       page.value = lastPage
-      await load()
+      await load(options)
       return
     }
+    if (options.preserveSelection) preserveSelectionOnActivation.value = true
     rows.value = result.items
     total.value = result.total
-    if (preserveSelectionOnActivation.value) {
+    if (options.preserveSelection) {
       // 等 DataGrid 按稳定记录 ID 恢复仍存在的勾选项后，再关闭本次保留标记。
       await nextTick()
       if (isCurrentRequest()) preserveSelectionOnActivation.value = false
@@ -277,8 +278,7 @@ async function load() {
   } finally {
     if (isCurrentRequest()) {
       busy.value = false
-      // 请求失败时也要结束本次激活标记，避免后续用户刷新误保留旧勾选。
-      preserveSelectionOnActivation.value = false
+      if (options.preserveSelection) preserveSelectionOnActivation.value = false
     }
   }
 }
@@ -489,9 +489,8 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
 onActivated(() => {
   restoreListState()
-  // 仅标签重新激活这次重新请求保留当前页勾选；用户主动查询 / 翻页仍按数据集变化清空。
-  preserveSelectionOnActivation.value = true
-  void load()
+  // 仅标签重新激活所触发的这次请求保留当前页勾选；其他查询请求一律清空。
+  void load({ preserveSelection: true })
 })
 onDeactivated(persistListState)
 onUnmounted(() => {
@@ -607,7 +606,7 @@ onUnmounted(() => {
         </div>
         <ZEmptyState v-else-if="error" kind="error" :description="error">
           <template #action>
-            <ZButton variant="secondary" size="sm" @click="load">重试</ZButton>
+            <ZButton variant="secondary" size="sm" @click="load()">重试</ZButton>
           </template>
         </ZEmptyState>
         <ZEmptyState v-else-if="activeFilterCount" kind="search">
@@ -655,7 +654,7 @@ onUnmounted(() => {
             导出全部查询结果（{{ total }}）
           </ZDropdownMenuItem>
         </ZDropdownMenu>
-        <ZIconButton label="刷新" button-class="!h-ztx-control !w-ztx-control" :disabled="busy" @click="load">
+        <ZIconButton label="刷新" button-class="!h-ztx-control !w-ztx-control" :disabled="busy" @click="load()">
           <RefreshCw :size="16" />
         </ZIconButton>
       </div>
