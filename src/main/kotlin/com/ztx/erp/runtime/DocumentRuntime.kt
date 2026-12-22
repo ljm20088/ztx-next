@@ -802,7 +802,8 @@ class DocumentRuntime(
 
         return loading.compose {
             val invalid = usages.firstOrNull { use ->
-                use.value !in activeValues[use.field.dictionary] && use.existingValue != use.value
+                val enabled = use.field.dictionary?.let { activeValues[it] }.orEmpty()
+                use.value !in enabled && use.existingValue != use.value
             }
             if (invalid == null) {
                 Future.succeededFuture<Void>()
