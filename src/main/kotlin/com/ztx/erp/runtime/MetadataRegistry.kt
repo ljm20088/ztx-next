@@ -444,7 +444,7 @@ class MetadataRegistry private constructor(
             if (field.type == "Link" && field.target.isNullOrBlank()) {
                 throw MetadataException("Link 字段必须指定 target", "$location.${field.name}.target")
             }
-            if (field.type == "Select" && field.options.isEmpty()) {
+            if (field.type == "Select" && field.options.isEmpty() && field.dictionary.isNullOrBlank()) {
                 throw MetadataException("Select 字段必须提供 options", "$location.${field.name}.options")
             }
             field.dictionary?.let { dictionary ->
