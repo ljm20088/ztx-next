@@ -43,12 +43,12 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   let version = 1
   const listRequests: Array<{ page: number; pageSize: number }> = []
 
-  await page.route('**/api/v1/documents/Option%20Dictionary*', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ items: [{ id: 'dictionary-1', dictionary_code: 'purchase_order_status' }], total: 1, page: 1, pageSize: 100 }),
   }))
-  await page.route('**/api/v1/documents/Option%20Dictionary/dictionary-1', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary/dictionary-1', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
