@@ -14,6 +14,7 @@ export interface RuntimeField {
   readOnly?: boolean
   unique?: boolean
   target?: string
+  dictionary?: string
   defaultValue?: unknown
   options?: string[]
   childFields?: RuntimeField[]
@@ -43,7 +44,7 @@ export interface RuntimeDefinition {
     defaultSearchField?: string
     quickFilters: string[]
   }
-  form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[]; statusLabels: Record<string, string> }
+  form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[] }
 }
 
 function runtimeFieldType(value: unknown): string {
@@ -91,6 +92,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     readOnly: value.readOnly === true,
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
+    dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
     childFields: childFields?.map(child => normalizeField(child as Record<string, unknown>)),
@@ -211,7 +213,6 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
       sections,
       statusField: typeof form.statusField === 'string' ? form.statusField : undefined,
       editableValues: fieldNames(form.editableValues),
-      statusLabels: form.statusLabels && typeof form.statusLabels === 'object' ? form.statusLabels as Record<string, string> : {},
     },
   }
 }
