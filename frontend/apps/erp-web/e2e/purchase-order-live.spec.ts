@@ -89,7 +89,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
   const documentForm = page.getByTestId('document-form')
   const formFooter = page.getByTestId('form-footer')
-  // Given 表单刚打开且内容较短，When 检查字段分组与底部操作区，Then 桌面双列、Pad 竖屏单列，操作区贴合内容视口底部。
+  // Given 新建采购订单已应用 Metadata 默认值，Then 状态标签立即显示中文“草稿”。
+  await expect(page.getByText('草稿', { exact: true })).toBeVisible()
+  // Given 表单刚打开且内容较短，When 检查字段分组与底部操作区，Then 桌面双列、Pad 竖屏单列，操作区贴合内容视口底部.
   const formViewportWidth = await page.evaluate(() => window.innerWidth)
   const formGridColumns = await page.getByTestId('form-field-grid').first().evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(formGridColumns).toBe(formViewportWidth <= 900 ? 1 : 2)
