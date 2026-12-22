@@ -7,6 +7,13 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
+private data class DictionaryValueUse(
+    val field: FieldDefinition,
+    val value: String,
+    val path: String,
+    val existingValue: String?,
+)
+
 data class DocumentListQuery(
     val search: String? = null,
     val filterField: String? = null,
@@ -284,7 +291,7 @@ class DocumentRuntime(
                         }
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
                         validateReferences(definition, data, context).compose {
-                            validateDictionaryValues(definition, data, context)
+                            validateDictionaryValues(definition, data, context, current)
                         }.compose {
                             val persist = {
                                 store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
@@ -639,30 +646,49 @@ class DocumentRuntime(
      * Option Dictionary records. Static options remain supported for small, fixed
      * technical enums that are not intended to be maintained as business data.
      */
+    /**
+     * Dictionary-backed Select values are checked against tenant-maintained options.
+     * Existing values remain valid when an option is disabled or removed so that
+     * editing an unrelated field never breaks historical documents.
+     */
     private fun validateDictionaryValues(
         definition: DocumentDefinition,
         data: JsonObject,
         context: RequestContext,
+        current: JsonObject? = null,
     ): Future<Void> {
-        val usages = mutableListOf<Triple<FieldDefinition, String, String>>()
+        val usages = mutableListOf<DictionaryValueUse>()
 
-        fun collect(fields: List<FieldDefinition>, source: JsonObject, prefix: String = "") {
+        fun collect(
+            fields: List<FieldDefinition>,
+            source: JsonObject,
+            currentSource: JsonObject?,
+            prefix: String = "",
+        ) {
             fields.filter { it.type == "Select" && !it.dictionary.isNullOrBlank() }.forEach { field ->
                 val value = source.getValue(field.name)
                 if (value != null && value.toString().isNotBlank()) {
                     val path = if (prefix.isBlank()) field.name else "$prefix.${field.name}"
-                    usages += Triple(field, value.toString(), path)
+                    usages += DictionaryValueUse(
+                        field = field,
+                        value = value.toString(),
+                        path = path,
+                        existingValue = currentSource?.getValue(field.name)?.toString(),
+                    )
                 }
             }
         }
 
-        collect(definition.fields, data)
+        collect(definition.fields, data, current)
         definition.fields.filter { it.type == "Table" }.forEach { tableField ->
             val child = definition.children.firstOrNull { it.name == tableField.name } ?: return@forEach
             val rows = data.getJsonArray(tableField.name) ?: return@forEach
+            val currentRows = current?.getJsonArray(tableField.name)?.mapNotNull { it as? JsonObject }.orEmpty()
             rows.forEachIndexed { index, value ->
                 val row = value as? JsonObject ?: return@forEachIndexed
-                collect(child.fields, row, "${tableField.name}[$index]")
+                val rowId = row.getString("id")
+                val currentRow = currentRows.firstOrNull { it.getString("id") == rowId }
+                collect(child.fields, row, currentRow, "${tableField.name}[$index]")
             }
         }
         if (usages.isEmpty()) return Future.succeededFuture()
@@ -670,9 +696,9 @@ class DocumentRuntime(
         val dictionaryDefinition = runCatching { metadata.get("Option Dictionary") }.getOrNull()
             ?: return Future.failedFuture("字典档案 DocType 尚未注册")
 
-        val allowedValues = linkedMapOf<String, Set<String>>()
+        val activeValues = linkedMapOf<String, Set<String>>()
         var loading: Future<Void> = Future.succeededFuture()
-        usages.mapNotNull { it.first.dictionary }.distinct().forEach { code ->
+        usages.mapNotNull { it.field.dictionary }.distinct().forEach { code ->
             loading = loading.compose {
                 val condition = JsonObject()
                     .put("type", "condition")
@@ -707,12 +733,12 @@ class DocumentRuntime(
                             Future.failedFuture<Void>("字典不存在：$code")
                         } else {
                             val options = dictionary.getJsonArray("items") ?: JsonArray()
-                            val activeValues = options.mapNotNull { item ->
+                            val enabled = options.mapNotNull { item ->
                                 val option = item as? JsonObject ?: return@mapNotNull null
                                 if (option.getString("status", "Active") == "Disabled") null
                                 else option.getString("value")
                             }.toSet()
-                            allowedValues[code] = activeValues
+                            activeValues[code] = enabled
                             Future.succeededFuture<Void>()
                         }
                     }
@@ -721,17 +747,16 @@ class DocumentRuntime(
         }
 
         return loading.compose {
-            val invalid = usages.firstOrNull { (field, value, _) ->
-                value !in allowedValues[field.dictionary]
+            val invalid = usages.firstOrNull { use ->
+                use.value !in activeValues[use.field.dictionary] && use.existingValue != use.value
             }
             if (invalid == null) {
                 Future.succeededFuture<Void>()
             } else {
-                val (field, value, path) = invalid
                 Future.failedFuture(
                     DocumentValidationException(
-                        "${field.label} 的值不在字典 ${field.dictionary} 的启用选项中：$value",
-                        path,
+                        "${invalid.field.label} 的值不在字典 ${invalid.field.dictionary} 的启用选项中：${invalid.value}",
+                        invalid.path,
                         "INVALID_OPTION",
                     ),
                 )
