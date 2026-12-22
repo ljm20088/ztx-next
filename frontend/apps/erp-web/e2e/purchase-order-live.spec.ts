@@ -595,8 +595,25 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Then 分页本身已切换为“全部”时，不重复展示“导出当前页”，但保留全部查询结果入口。
   await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: '导出当前页' })).toHaveCount(0)
-  await expect(page.getByRole('menuitem', { name: `导出全部查询结果（${dateFilterResult.total}）` })).toBeVisible()
-  await page.keyboard.press('Escape')
+  const allLoadedRowsMenu = page.getByRole('menuitem', { name: `导出全部查询结果（${dateFilterResult.total}）` })
+  await expect(allLoadedRowsMenu).toBeVisible()
+  // Given 分页器已加载全部结果，When 导出全部查询结果，Then 直接复用页面数据，不重复请求 pageSize=0。
+  const redundantAllExportRequests: string[] = []
+  const captureRedundantAllExportRequest = (request: import('@playwright/test').Request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith('/api/v1/documents/purchase_order') && url.searchParams.get('pageSize') === '0') {
+      redundantAllExportRequests.push(request.url())
+    }
+  }
+  page.on('request', captureRedundantAllExportRequest)
+  const loadedRowsDownloadPromise = page.waitForEvent('download')
+  await allLoadedRowsMenu.click()
+  const loadedRowsDownload = await loadedRowsDownloadPromise
+  page.off('request', captureRedundantAllExportRequest)
+  expect(redundantAllExportRequests).toHaveLength(0)
+  expect(loadedRowsDownload.suggestedFilename()).toBe('purchase_order-all.xlsx')
+  const loadedRowsXlsx = await readFile((await loadedRowsDownload.path())!)
+  expect(loadedRowsXlsx.toString('utf8').match(/<row r=/g)).toHaveLength(dateFilterResult.total + 1)
 
   // Given 全部记录已验证，When 恢复每页 20 条并回到第 2 页，Then 后续刷新测试仍保持原有场景。
   const restorePageSizeResponse = page.waitForResponse(response => {
