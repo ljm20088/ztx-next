@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput, ZDataGrid, type ColumnDef } from '@ztx/ui'
+import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput, ZDataGrid, type ColumnDef } from '@ztx/ui'
 import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
 
 type Field = { key:string; label:string; hint?:string }
@@ -212,7 +212,14 @@ onMounted(()=>{resetForm();void load()})
 
     <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <div class="mb-2 flex items-center justify-between"><h2 class="m-0 text-ztx-section-title font-semibold">{{pageTitle}}</h2><span class="text-ztx-caption text-ztx-muted">共 {{rows.length}} 条</span></div>
-      <ZDataGrid :data="rows" :columns="gridColumns" :searchable="true" />
+      <ZDataGrid :data="rows" :columns="gridColumns" :searchable="true">
+        <template #empty-state="{ search }">
+          <ZEmptyState v-if="loading" kind="loading" :title="'正在加载'+pageTitle" description="正在读取当前资源的数据。" />
+          <ZEmptyState v-else-if="error" kind="error" :title="pageTitle+'暂不可用'" description="请检查上方错误提示，并点击刷新重试。" />
+          <ZEmptyState v-else-if="search" kind="search" />
+          <ZEmptyState v-else kind="empty" :title="'暂无'+pageTitle" :description="'当前没有'+pageTitle+'记录。'" />
+        </template>
+      </ZDataGrid>
     </section>
   </section>
 </template>

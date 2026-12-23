@@ -4,6 +4,29 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { ZDataGrid, ZPagination } from '@ztx/ui'
 
 describe('ZDataGrid', () => {
+
+  // 场景：空状态插槽应收到当前搜索词，以区分无记录与搜索无匹配。
+  it('向空状态插槽提供当前搜索词', async () => {
+    // Given 一个有记录且使用自定义空状态的表格。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ name: 'Alpha' }],
+        columns: [{ accessorKey: 'name', header: '名称' }],
+      },
+      slots: {
+        'empty-state': (slotProps: { search: string }) =>
+          h('span', { 'data-testid': 'grid-empty-search' }, slotProps.search || '暂无数据'),
+      },
+    })
+
+    // When 输入一个无匹配记录的搜索词。
+    await wrapper.find('input[placeholder="搜索当前列表"]').setValue('不存在的企业')
+
+    // Then 调用方能够显示正确的搜索无结果状态。
+    expect(wrapper.get('[data-testid="grid-empty-search"]').text()).toBe('不存在的企业')
+    wrapper.unmount()
+  })
+
   // 场景：列表页面可按查询结果提供不同的空状态，而不是固定显示暂无数据。
   it('在无数据时渲染调用方提供的空状态', () => {
     // Given 一个没有记录的数据表格，并提供查询无结果状态。

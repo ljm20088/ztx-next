@@ -394,7 +394,7 @@ function pinnedStyle(columnId: string, header: boolean): CSSProperties | undefin
           </tr>
           <tr v-if="table.getRowModel().rows.length === 0">
             <td :colspan="table.getVisibleLeafColumns().length + 2 + (showRowNumber ? 1 : 0)" class="px-ztx-grid-cell-x">
-              <slot name="empty-state">暂无数据</slot>
+              <slot name="empty-state" :search="globalFilter">暂无数据</slot>
             </td>
           </tr>
         </tbody>

@@ -273,3 +273,11 @@
 - 删除孤立的 `testcontainers` 版本号、未使用的 `slf4j` / `logback` 版本号及两个未使用 library alias。此举只清理版本目录元数据，不改变当前实际依赖图；Vert.x、Flyway、PostgreSQL JDBC、SnakeYAML、JUnit 和 Vert.x Web Client 依赖均保留。
 - 未来确实需要容器测试或独立日志后端时，再按实际使用场景加入依赖与版本，不预留无人引用的版本别名。
 - 清理后必须由当前 HEAD 的 Gradle 配置 / 后端测试 CI 验证；K 工作包整体未完成，不提前勾选依赖清理验收项。
+
+### 8.12 租户组织列表加载 / 空状态复用补齐（2026-12-23）
+
+- 复核发现 TenantOrganization.vue 已有 loading 状态和统一 ZDataGrid，但未向 DataGrid 的空状态插槽提供加载 / 错误 / 空数据反馈；首次加载与空结果可能表现为没有记录行的空白表格。
+- 为 ZDataGrid 的 empty-state 插槽增加只读 search 参数，值来自当前全局搜索框；不改变现有筛选、排序、选择、列宽和分页行为。调用方可以根据当前搜索词区分“暂无记录”和“没有匹配结果”。
+- TenantOrganization.vue 复用现有 ZEmptyState，分别显示加载中、接口错误、搜索无匹配和真实空列表；已有顶部错误信息、刷新入口和领域操作保持不变。
+- 新增 TenantOrganization 页面测试覆盖加载完成、空数据、搜索无结果和加载失败；新增 ZDataGrid 测试覆盖空状态插槽能收到当前搜索词。
+- 本次不改变组织管理后端 API，不代表普通档案已迁移成 DocType CRUD；迁移仍需真实数据模型、Schema、租户隔离与授权边界齐备后纵向实施。
