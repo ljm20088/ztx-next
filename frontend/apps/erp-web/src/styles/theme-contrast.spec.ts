@@ -199,6 +199,7 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-line-height-section-title']).toBe('1.35')
     expect(tokens['ztx-line-height-body']).toBe('1.5')
     expect(tokens['ztx-line-height-caption']).toBe('1.4')
+    expect(tokens['ztx-font-weight-semibold']).toBe('600')
     expect(tokens['ztx-letter-spacing-brand']).toBe('0.1em')
     expect(tokens['ztx-font-family-sans']).toContain('PingFang SC')
     expect(tokens['ztx-font-family-sans']).toContain('Segoe UI')

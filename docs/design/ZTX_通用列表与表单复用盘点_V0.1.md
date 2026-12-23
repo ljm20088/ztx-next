@@ -209,7 +209,7 @@
 
 - 删除无运行时引用的 `disabled-opacity`、`border-width`、`popover-overlap`。
 - 删除未被源码使用的显式 `space-1..8` 与 `space-section` 别名及对应 Tailwind 映射；保留 `--ztx-space-unit: 4px`，由 Tailwind 默认 spacing utility 派生常用间距。
-- 删除未使用的 `font-weight-ztx-*`、`tracking-ztx-normal/wide` 与 `text-ztx-brand` 映射及对应变量；保留实际使用的 `tracking-ztx-brand`。
+- 删除未使用的 `font-weight-ztx-regular/medium/bold/extrabold`、`tracking-ztx-normal/wide` 与 `text-ztx-brand` 映射及对应变量；保留页面 / 区块标题全局样式直接使用的 `--ztx-font-weight-semibold`，以及实际使用的 `tracking-ztx-brand`。
 - 删除未找到消费者的 rail、on-primary-soft、welcome-start/end、success-indicator、icon-muted、number-accent 颜色变量及映射。
 - 更新主题测试：去掉对废弃 Token 的值断言，改为验证 4px 基础单位通过 Tailwind 全局 spacing 映射；禁用控件仍断言使用语义色并保持 opacity=1，不再保留无人消费的 opacity Token。
 
