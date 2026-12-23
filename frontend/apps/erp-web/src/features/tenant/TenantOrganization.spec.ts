@@ -8,10 +8,24 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }))
 
-vi.mock('../../shared/api', () => ({
-  formatApiError: (cause: unknown) => cause instanceof Error ? cause.message : '请求失败',
-  requestJsonWithAuthRedirect: vi.fn(),
-}))
+vi.mock('../../shared/api', () => {
+  const requestJsonWithAuthRedirect = vi.fn()
+  return {
+    formatApiError: (cause: unknown) => cause instanceof Error ? cause.message : '请求失败',
+    requestJsonWithAuthRedirect,
+    createJsonRequesterWithAuthRedirect: (
+      onUnauthorized: () => Promise<unknown> | void,
+    ) => (
+      path: string,
+      method: string = 'GET',
+      payload?: unknown,
+    ) => requestJsonWithAuthRedirect(path, {
+      method,
+      headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    }, onUnauthorized),
+  }
+})
 
 afterEach(() => vi.clearAllMocks())
 
