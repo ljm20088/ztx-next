@@ -218,11 +218,12 @@
 
 ### 8.7 孤立组件与 Kotlin 生产代码首轮审查（2026-12-23）
 
-**已清理的孤立 UI 组件：**
+**保留的通用日期范围组件：**
 
-- `ZDateRangePicker.vue` 此前存在组件实现、独立组件测试和 `@ztx/ui` 导出，但在当前应用 21 个 Vue 页面（包括通用 ListView、FormView、FilterBuilder）中没有消费者，也没有其他组件引用。
-- 当前日期筛选遵循已确认的交互：开始日期与结束日期分别作为两个普通条件；快捷预设仍由 `getDateRangeForPreset` 转换为起止日期条件，不需要单独的组合式双日期输入组件。
-- 因此删除 `ZDateRangePicker.vue`、只覆盖该孤立组件行为的 `ZDateRangePicker.spec.ts` 和公开导出。保留 `DateRange` 类型、`DateRangePreset` 与 `getDateRangeForPreset`，它们仍服务于 FilterBuilder 的预设条件生成。
+- `ZDateRangePicker.vue` 在当前应用 21 个 Vue 页面（包括通用 ListView、FormView、FilterBuilder）中暂无直接消费者；这只说明当前页面尚未接入，不代表组件本身没有长期价值。
+- 该组件提供成对日期输入、区间先后校验、端点独立错误状态和可选清除能力，适用于报表、统计、库存 / 采购查询等未来需要“一个日期范围字段”的场景。
+- 保留 `ZDateRangePicker.vue`、独立组件测试与 `@ztx/ui` 公开导出，作为通用组件库能力；当前 ListView 筛选继续按已确认的交互使用两个独立日期条件，不强制切换为组合式范围控件。
+- `DateRange`、`DateRangePreset` 与 `getDateRangeForPreset` 继续保留，供组件及 FilterBuilder 的快捷预设分别使用。后续出现真实消费者时直接复用，不必重复实现日期范围校验。
 
 **Kotlin 生产代码首轮审查：**
 
@@ -231,4 +232,4 @@
 - 已核实 `MetadataDirectoryLoader` 被开发模式 Metadata 加载与文件监听测试使用；`MetadataResourceLoader` 由 `MetadataRegistry` 负责 classpath / JAR 资源发现；`MetadataFileWatcher`、`MetadataRuntimeSnapshots`、`MetadataSnapshotCompatibility` 有真实运行时和专项测试；`DocumentNumberRule` 参与编号读写和校验；`DocumentBehaviorRegistry` 通过类路径扫描发现扩展和注解路由，不能仅凭普通静态引用次数判断是否使用。
 - 这轮未发现有充分证据可安全删除的 Kotlin 生产文件。该结论仅为文件 / 启动链首轮审查；反射调用、扩展函数、私有方法与所有方法级死代码仍需继续人工核对，不将 Kotlin 编译 / 测试通过等同于死代码扫描完成。
 
-本轮组件删除及 Token 清理仍需以新 HEAD 的完整 CI 验证；K 工作包整体保持未完成，未勾选其余清理验收项。
+本轮 Token 清理仍需以新 HEAD 的完整 CI 验证；日期范围组件保留，不计作死代码。K 工作包整体保持未完成，未勾选其余清理验收项。

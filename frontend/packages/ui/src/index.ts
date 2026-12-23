@@ -8,6 +8,7 @@ export { default as ZContextMenuSeparator } from './components/ZContextMenuSepar
 export { default as ZSelect } from './components/ZSelect.vue'
 export type { ZSelectOption } from './components/ZSelect.vue'
 export { default as ZDatePicker } from './components/ZDatePicker.vue'
+export { default as ZDateRangePicker } from './components/ZDateRangePicker.vue'
 export {
   addIsoDateDays,
   addIsoDateMonths,
