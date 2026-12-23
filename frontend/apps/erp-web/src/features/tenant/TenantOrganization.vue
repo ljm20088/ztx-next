@@ -144,7 +144,7 @@ onMounted(()=>{resetForm();void load()})
     <ZAlert v-if="message" class="mb-3" tone="success">{{message}}</ZAlert>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{error}}</ZAlert>
 
-    <section v-if="fields.length && showCreateForm" class="mb-[14px rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="fields.length && showCreateForm" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">新增{{pageTitle}}</h2>
       <form class="grid grid-cols-3 items-end gap-3 max-[900px]:grid-cols-2" @submit.prevent="create">
         <ZFormField v-for="field in fields" :key="field.key" :label="field.label" :field-id="'org-'+field.key">

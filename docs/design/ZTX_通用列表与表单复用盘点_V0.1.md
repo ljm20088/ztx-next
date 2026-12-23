@@ -264,3 +264,4 @@
 | ReportView.vue | 当前未接入报表数据集 / 查询 API，使用明确的未配置空状态 | 不虚构通用筛选或结果表；待报表运行时具备真实查询定义后再复用 FilterBuilder / ZDataGrid 等能力 |
 
 **结论：** 本轮不强行迁移 TenantOrganization 或 NumberingSettings，也不创建第二套 CRUD 引擎。K 工作包先完成已有页面横切重复逻辑的安全收敛；跨页面的普通档案迁移仍须按真实后端支持情况切成独立纵向工作包，不能把缺少 API 的 UI 当作已经具备可迁移的 CRUD。
+- 另对当前 20 个应用 Vue 页面检查未闭合的 Tailwind 任意值 class；只发现 `TenantOrganization.vue` 新增表单容器的 `mb-[14px` 缺少右方括号，已修正为 `mb-[14px]`。未发现其他同类问题，不扩大为无证据的 CSS class 清理。
