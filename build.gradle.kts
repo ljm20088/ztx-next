@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
+    alias(libs.plugins.kotlin.jvm)
     application
 }
 
@@ -19,8 +19,8 @@ dependencies {
     runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql.driver)
     testImplementation(libs.junit.jupiter)
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.1")
-    testImplementation("io.vertx:vertx-web-client:5.2.3")
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.vertx.web.client)
 }
 
 application {
