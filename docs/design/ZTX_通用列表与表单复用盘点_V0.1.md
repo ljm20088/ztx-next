@@ -244,3 +244,23 @@
 - 此次只清理一个职责重复的内部转发入口，不代表 Kotlin 全部方法已完成死代码审计；其他方法仍按“源码调用 + 测试 + 反射 / 约定入口”逐项判断。K 工作包不提前标记完成。
 
 - 同一轮方法级审计还删除了未被任何业务流程调用的 `PurchaseOrder.calculateTotal()`：其金额计算与 `beforeSave()` 保存时的行金额 / 总金额计算重复，唯一引用只是用于验证“普通 public 方法不会自动成为 HTTP 路由”的测试路径。该路由安全测试已改为检查实际由 Runtime 调用、但未标注 `@ZRoute` 的 `beforeSave`；保留测试目的与保存逻辑，不再保留无消费者的第二套计算实现。
+
+### 8.9 平台 / 租户 API 会话失效处理收敛（2026-12-23）
+
+- 复核 6 个平台 / 租户页面发现，它们重复判断 HTTP 401 并分别跳转登录页；平台页与租户页的目标路由不同，但识别会话失效的逻辑相同。
+- 在 shared/api.ts 增加轻量 requestJsonWithAuthRedirect 包装：底层仍使用统一 @ztx/api-client 的 requestJson 和 ApiClientError；仅当状态码为 401 时调用页面提供的跳转回调，其他错误原样抛出。API Client 本身不依赖 Vue Router，也不包含平台 / 租户路由知识。
+- TenantAccount、TenantOrganization、PlatformAudit、PlatformAdmin、PlatformOperations、TenantManagement 六个页面接入该入口，保留原有 /tenant/login 或 /platform/login 目标；不改变 API、表单数据、错误提示或业务动作。
+- 新增共享 API 单元测试，覆盖 401 执行一次回调，以及 403 不触发登录跳转。
+
+### 8.10 专用页面通用能力复用边界复核（2026-12-23）
+
+| 页面 | 当前复用与职责 | 本轮结论 |
+|---|---|---|
+| TenantManagement.vue | 已使用 ZTable、ZStatusTag、ZEmptyState；创建租户会触发独立数据库 Provisioning，列表还有启用 / 停用 / 重试操作 | 平台控制面资源，不迁入租户 Document Runtime；目前没有重复的通用 CRUD 可替换 |
+| TenantOrganization.vue | 已使用 ZDataGrid；页面包含企业、账套、组织、员工、用户、任职、岗位、角色等档案，同时承载岗位角色组合、任职岗位分配、权限维护 / 检查和集团档案审批 | 不能整体迁移；普通档案仍是 DocType 化候选，但当前专用 API 尚无对应服务端实现，必须先补齐真实数据模型、Schema、租户隔离、授权与纵向测试，再逐项迁移 |
+| NumberingSettings.vue | 使用 ZFormField、ZSelect、ZInput 与专用 /api/v1/number-rules API；界面围绕 DocType 与编号字段编辑规则 | 保留当前专用配置入口；后续可把规则配置建模为独立 DocType 后复用 ListView / FormView，但流水分配、并发安全、唯一性和规则校验继续归 Number Runtime |
+| PlatformOperations.vue | 聚合 /health/live、/health/ready 与 Worker 状态，提供刷新和服务状态摘要 | 运维仪表板，不是档案 CRUD；保留专用聚合查询，只在出现重复状态表格时复用 UI 组件 |
+| PlatformAudit.vue | 只读审计事件；已用 ZTable、ZStatusTag、ZEmptyState | 保留只读语义和专用 API，不增加 Document Runtime 编辑 / 删除 |
+| ReportView.vue | 当前未接入报表数据集 / 查询 API，使用明确的未配置空状态 | 不虚构通用筛选或结果表；待报表运行时具备真实查询定义后再复用 FilterBuilder / ZDataGrid 等能力 |
+
+**结论：** 本轮不强行迁移 TenantOrganization 或 NumberingSettings，也不创建第二套 CRUD 引擎。K 工作包先完成已有页面横切重复逻辑的安全收敛；跨页面的普通档案迁移仍须按真实后端支持情况切成独立纵向工作包，不能把缺少 API 的 UI 当作已经具备可迁移的 CRUD。
