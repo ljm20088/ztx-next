@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ZAlert, ZButton, ZFormField, ZInput, ZSelect } from '@ztx/ui'
-import { formatApiError, requestJson } from '../../shared/api'
+import { useRouter } from 'vue-router'
+import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput, ZSelect } from '@ztx/ui'
+import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
 
 type NumberRule = {
   doctype: string
@@ -19,6 +20,7 @@ type NumberRuleEntry = {
   rule: NumberRule | null
 }
 
+const router = useRouter()
 const entries = ref<NumberRuleEntry[]>([])
 const selectedDocType = ref('')
 const numberField = ref('')
@@ -27,6 +29,7 @@ const pattern = ref('')
 const resetPeriod = ref<'NEVER' | 'YEARLY'>('YEARLY')
 const allowEditAfterCreate = ref(false)
 const loading = ref(false)
+const loadFailed = ref(false)
 const saving = ref(false)
 const error = ref('')
 const success = ref('')
@@ -37,6 +40,10 @@ const fieldOptions = computed(() => (selectedEntry.value?.numberFields ?? []).ma
   value: field.name,
   label: field.label ? field.label + ' · ' + field.name : field.name,
 })))
+
+function request<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
+  return requestJsonWithAuthRedirect<T>(input, init, () => router.replace('/tenant/login'))
+}
 
 function loadRule(entry?: NumberRuleEntry) {
   if (!entry) return
@@ -52,14 +59,16 @@ async function refresh() {
   loading.value = true
   error.value = ''
   success.value = ''
+  loadFailed.value = false
   try {
-    const response = await requestJson<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' })
+    const response = await request<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' })
     entries.value = (response.items ?? []).filter(item => item.numberFields?.length > 0)
     if (!entries.value.some(item => item.doctype === selectedDocType.value)) {
       selectedDocType.value = entries.value[0]?.doctype ?? ''
     }
     loadRule(selectedEntry.value)
   } catch (cause) {
+    loadFailed.value = true
     error.value = formatApiError(cause)
   } finally {
     loading.value = false
@@ -73,7 +82,7 @@ async function save() {
   error.value = ''
   success.value = ''
   try {
-    const saved = await requestJson<NumberRule>('/api/v1/number-rules/' + encodeURIComponent(entry.doctype), {
+    const saved = await request<NumberRule>('/api/v1/number-rules/' + encodeURIComponent(entry.doctype), {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -120,9 +129,28 @@ onMounted(() => { void refresh() })
         <span class="text-ztx-caption text-ztx-muted">每个租户、每个 DocType 一条规则</span>
       </div>
 
-      <div v-if="!entries.length && !loading" class="py-8 text-center text-ztx-body text-ztx-muted">
-        当前没有声明唯一业务编号字段的 DocType。
-      </div>
+      <ZEmptyState
+        v-if="loading && !entries.length"
+        kind="loading"
+        title="正在加载编号规则"
+        description="正在读取当前租户可配置的 DocType 和编号字段。"
+      />
+      <ZEmptyState
+        v-else-if="loadFailed && !entries.length"
+        kind="error"
+        title="编号规则暂不可用"
+        description="请检查上方错误信息，然后重试读取编号配置。"
+      >
+        <template #action>
+          <ZButton size="sm" variant="secondary" :disabled="loading" @click="refresh">重试</ZButton>
+        </template>
+      </ZEmptyState>
+      <ZEmptyState
+        v-else-if="!entries.length"
+        kind="empty"
+        title="暂无可配置的编号字段"
+        description="当前没有声明唯一业务编号字段的 DocType。"
+      />
 
       <div v-else class="grid gap-3">
         <ZFormField label="单据类型" field-id="number-doctype">
