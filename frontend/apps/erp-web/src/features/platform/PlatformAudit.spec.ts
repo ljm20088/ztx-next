@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PlatformAudit from './PlatformAudit.vue'
-import { requestJson } from '../../shared/api'
+import { requestJsonWithAuthRedirect } from '../../shared/api'
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -12,7 +12,7 @@ vi.mock('../../shared/api', () => ({
     status = 401
   },
   formatApiError: (error: unknown) => String(error),
-  requestJson: vi.fn(),
+  requestJsonWithAuthRedirect: vi.fn(),
 }))
 
 afterEach(() => vi.clearAllMocks())
@@ -21,7 +21,7 @@ describe('PlatformAudit', () => {
   it('加载期间显示统一加载状态，完成后使用统一表格和结果标签', async () => {
     let resolveRequest!: (value: unknown) => void
     const pending = new Promise<unknown>(resolve => { resolveRequest = resolve })
-    vi.mocked(requestJson).mockImplementation(() => pending as never)
+    vi.mocked(requestJsonWithAuthRedirect).mockImplementation(() => pending as never)
 
     const wrapper = mount(PlatformAudit)
     await flushPromises()
@@ -49,7 +49,7 @@ describe('PlatformAudit', () => {
   })
 
   it('空结果使用统一空状态而不是显示空表格', async () => {
-    vi.mocked(requestJson).mockResolvedValue([] as never)
+    vi.mocked(requestJsonWithAuthRedirect).mockResolvedValue([] as never)
     const wrapper = mount(PlatformAudit)
     await flushPromises()
 
