@@ -130,16 +130,6 @@ class DocumentRuntimeBddTest {
     }
 
     @Test
-    fun `无效 JSON 元数据应报告资源路径`() {
-        val failure =
-            assertThrows(MetadataException::class.java) {
-                MetadataRegistry.parseMetadataResource("apps/broken/doctype.json", "{")
-            }
-
-        assertTrue(failure.message!!.contains("apps/broken/doctype.json"))
-    }
-
-    @Test
     fun `未注册外部 Link 提供者时 Runtime 应拒绝启动`() {
         assertThrows(IllegalArgumentException::class.java) {
             DocumentRuntime(MetadataRegistry.loadAll(), FakeDocumentStore())

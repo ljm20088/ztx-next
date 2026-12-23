@@ -120,11 +120,6 @@ class MetadataRegistry private constructor(
             return fromResources(resources)
         }
 
-        internal fun parseMetadataResource(
-            path: String,
-            content: String,
-        ): JsonObject = MetadataResourceLoader.parse(path, content)
-
         fun from(json: JsonObject): MetadataRegistry = fromAll(listOf(json))
 
         fun fromAll(jsonDocuments: List<JsonObject>): MetadataRegistry {

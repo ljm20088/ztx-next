@@ -233,3 +233,12 @@
 - 这轮未发现有充分证据可安全删除的 Kotlin 生产文件。该结论仅为文件 / 启动链首轮审查；反射调用、扩展函数、私有方法与所有方法级死代码仍需继续人工核对，不将 Kotlin 编译 / 测试通过等同于死代码扫描完成。
 
 本轮 Token 清理仍需以新 HEAD 的完整 CI 验证；日期范围组件保留，不计作死代码。K 工作包整体保持未完成，未勾选其余清理验收项。
+
+### 8.8 Kotlin 方法级调用审计与解析入口收敛（2026-12-23）
+
+本轮对当前 PR 分支的 38 个 Kotlin 生产 / 测试文件进行精确名称检索，并结合 Registry、Runtime、Loader 的实际调用链复核。
+
+- `MetadataRegistry.parseMetadataResource` 仅有一处测试调用，没有生产调用者；其实现只是转发到 `MetadataResourceLoader.parse`，没有增加 Registry 行为或校验。
+- 删除该内部转发方法，将“无效 JSON 元数据应报告资源路径”测试移动到 `MetadataResourceLoaderTest`，直接测试真正负责解析的 `MetadataResourceLoader.parse`；异常类型与资源路径断言保持不变。
+- 反向核对后确认 `MetadataRegistry.externalReferenceTargets` 由 `DocumentRuntime` 初始化时用于检查缺失 Provider；`MetadataFileWatcher.start` 由应用启动入口调用、`pollNow` 由热更新测试触发；快照发布 / 兼容检查、编号规则、字典校验和行为注册均有运行时链路或测试覆盖，保留。
+- 此次只清理一个职责重复的内部转发入口，不代表 Kotlin 全部方法已完成死代码审计；其他方法仍按“源码调用 + 测试 + 反射 / 约定入口”逐项判断。K 工作包不提前标记完成。
