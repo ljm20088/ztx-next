@@ -214,3 +214,21 @@
 - 更新主题测试：去掉对废弃 Token 的值断言，改为验证 4px 基础单位通过 Tailwind 全局 spacing 映射；禁用控件仍断言使用语义色并保持 opacity=1，不再保留无人消费的 opacity Token。
 
 **验证边界：** 首批删除以源码直接引用与 utility 名称扫描结果为依据；生产 CSS 构建和完整 CI 仍需验证此次变更。K 工作包整体仍未完成，Kotlin 后端死代码审查、其他专用页面重复能力的逐项审查，以及当前提交的 CI 验收仍未完成。未据此勾选 K 的整体验收项。
+
+
+### 8.7 孤立组件与 Kotlin 生产代码首轮审查（2026-12-23）
+
+**已清理的孤立 UI 组件：**
+
+- `ZDateRangePicker.vue` 此前存在组件实现、独立组件测试和 `@ztx/ui` 导出，但在当前应用 21 个 Vue 页面（包括通用 ListView、FormView、FilterBuilder）中没有消费者，也没有其他组件引用。
+- 当前日期筛选遵循已确认的交互：开始日期与结束日期分别作为两个普通条件；快捷预设仍由 `getDateRangeForPreset` 转换为起止日期条件，不需要单独的组合式双日期输入组件。
+- 因此删除 `ZDateRangePicker.vue`、只覆盖该孤立组件行为的 `ZDateRangePicker.spec.ts` 和公开导出。保留 `DateRange` 类型、`DateRangePreset` 与 `getDateRangeForPreset`，它们仍服务于 FilterBuilder 的预设条件生成。
+
+**Kotlin 生产代码首轮审查：**
+
+- 当前树包含 22 个 Kotlin 生产源码文件与 16 个 Kotlin 测试文件。
+- 已核对主启动入口 `Main.kt` 对 Schema 同步、Metadata 加载 / 热更新、行为注册、外部引用、PostgreSQL Document Store、Document Routes 与 Business Routes 的装配。
+- 已核实 `MetadataDirectoryLoader` 被开发模式 Metadata 加载与文件监听测试使用；`MetadataResourceLoader` 由 `MetadataRegistry` 负责 classpath / JAR 资源发现；`MetadataFileWatcher`、`MetadataRuntimeSnapshots`、`MetadataSnapshotCompatibility` 有真实运行时和专项测试；`DocumentNumberRule` 参与编号读写和校验；`DocumentBehaviorRegistry` 通过类路径扫描发现扩展和注解路由，不能仅凭普通静态引用次数判断是否使用。
+- 这轮未发现有充分证据可安全删除的 Kotlin 生产文件。该结论仅为文件 / 启动链首轮审查；反射调用、扩展函数、私有方法与所有方法级死代码仍需继续人工核对，不将 Kotlin 编译 / 测试通过等同于死代码扫描完成。
+
+本轮组件删除及 Token 清理仍需以新 HEAD 的完整 CI 验证；K 工作包整体保持未完成，未勾选其余清理验收项。
