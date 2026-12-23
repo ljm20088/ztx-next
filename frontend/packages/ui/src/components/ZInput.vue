@@ -3,10 +3,12 @@ withDefaults(defineProps<{
   modelValue?: string
   type?: string
   invalid?: boolean
+  showStepper?: boolean
 }>(), {
   modelValue: '',
   type: 'text',
   invalid: false,
+  showStepper: false,
 })
 
 const emit = defineEmits<{
@@ -36,8 +38,13 @@ defineOptions({ inheritAttrs: false })
 <template>
   <input
     v-bind="$attrs"
-    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-colors placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-55"
-    :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
+    class="ztx-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+    :class="[
+      invalid ? 'border-ztx-danger' : 'border-ztx-border-strong',
+      { 'tabular-nums': type === 'date' || type === 'number' },
+      type === 'number' ? 'ztx-input-number' : '',
+    ]"
+    :data-show-stepper="showStepper ? 'true' : undefined"
     :type="type"
     :value="modelValue"
     :aria-invalid="invalid || undefined"
@@ -48,15 +55,3 @@ defineOptions({ inheritAttrs: false })
   />
 </template>
 
-<style scoped>
-/* 明确接管输入框焦点样式，避免浏览器默认黑色轮廓或全局样式覆盖 ZTX 焦点状态。 */
-.ztx-input:focus {
-  outline: none;
-  border-color: var(--ztx-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ztx-primary) 15%, transparent);
-}
-
-.ztx-input:focus-visible {
-  outline: none;
-}
-</style>

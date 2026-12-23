@@ -29,7 +29,7 @@ apps/purchase/purchase_order/
 
 - `purchase_order.json` 与 `purchase_order_item.json` 是两个独立的 Metadata 定义；Work Order Task 和 Maintenance Request Task 同样使用独立文件。
 - 子表定义与父单据聚合在同一目录，不代表子表拥有独立业务 CRUD。
-- 子表使用独立 JSON Metadata，并通过 `isChild` 标记；父子关系只由父 DocType 的 Table 字段 `target` 声明。Registry 根据子 DocType 的技术标识解析关系；父单据统一负责校验、保存、事务和生命周期。
+- 子表使用独立 JSON Metadata，不配置 `isChild`；Registry 根据父 DocType 的 Table.target 推断子 DocType 身份，并由父单据统一负责校验、保存、事务和生命周期。
 - DocType 专属测试与业务文件、元数据放在同一目录，不创建 `tests/` 子目录；平台通用测试和共享夹具留在 `src/test/kotlin/`。
 - Gradle 将业务目录中的 `*Test.kt` 仅编译到 test source set，并从生产源码集中排除。
 - 不创建空的 Rules、Services 或 DSL 目录。
@@ -120,7 +120,7 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 - 一个 DocType 一个 JSON 文件，包括所有子表 DocType。
 - 父子关系只由父字段 `type: Table` 的 `target` 声明。
 - `Table.target` 统一引用子 DocType 的技术标识 `name`。
-- 子 DocType 不再配置 `parent`、`parentField`；这些关系由 Registry 从父 Table 字段推导。
+- 子 DocType 不再配置 `parent`、`parentField` 或 `isChild`；这些关系由 Registry 从父 Table 字段推导。
 - 不再使用父 Metadata 内嵌 `children` 的第二种定义形式。
 - 子表独立定义不开放独立 CRUD，仍由父单据统一保存。
 
@@ -131,7 +131,7 @@ Schema Planner 从已验证元数据生成关系型结构计划。Synchronizer �
 
 ### 11.1 主业务类自动发现
 
-- DocType 主业务类由 `module`、`name` 和 DocType 名称推导。
+- DocType 主业务类由 `module`、`name` 和 DocType 名称推导；`module` 默认从 `apps/{module}/...` Metadata 路径推断。
 - 约定包名：`com.ztx.erp.{module}.{name去掉下划线}.{PascalCase DocType}`。
 - 采购订单对应 `com.ztx.erp.purchase.purchaseorder.PurchaseOrder`。
 - 主业务类是无参构造的 Kotlin class，实现 `DocumentBehavior`；普通 DocType 没有 Kotlin 类时正常运行。

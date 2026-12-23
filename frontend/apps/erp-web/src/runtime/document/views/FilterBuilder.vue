@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { X } from 'lucide-vue-next'
-import { ZButton, ZInput, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
-import type { RuntimeField } from '../metadata'
+import { ZButton, ZDatePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
+import { numberInputStep, type RuntimeField } from '../metadata'
 import { documentClient } from '../document-client'
+import { getFieldOptionOptions } from '../option-dictionaries'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
 
 defineOptions({ name: 'FilterBuilder' })
@@ -52,6 +52,10 @@ function patchCondition(index: number, patch: Partial<FilterCondition>) {
 function fieldFor(node: FilterCondition) {
   return props.fields.find(field => field.name === node.field)
 }
+function selectOptions(field?: RuntimeField) {
+  return getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true })
+}
+
 function operators(field?: RuntimeField) {
   switch (field?.type) {
     case 'link': return [{ value: 'eq', label: '等于' }, { value: 'ne', label: '不等于' }, { value: 'is_set', label: '有值' }, { value: 'is_not_set', label: '无值' }]
@@ -74,10 +78,33 @@ function changeField(index: number, fieldName: string) {
   linkOptions.value = options
   patchCondition(index, { field: fieldName, operator, value: '' })
 }
+const datePresetOptions: Array<{ value: DateRangePreset; label: string }> = [
+  { value: 'today', label: '今天' },
+  { value: 'yesterday', label: '昨天' },
+  { value: 'this_week', label: '本周' },
+  { value: 'last_week', label: '上周' },
+  { value: 'this_month', label: '本月' },
+  { value: 'last_month', label: '上月' },
+  { value: 'last_7_days', label: '近 7 天' },
+  { value: 'last_30_days', label: '近 30 天' },
+]
 function valueInputType(field?: RuntimeField) {
-  if (field?.type === 'date') return 'date'
   if (['money', 'quantity', 'decimal'].includes(field?.type ?? '')) return 'number'
   return 'text'
+}
+function applyDatePreset(index: number, preset: DateRangePreset) {
+  const current = props.modelValue.children[index]
+  if (current?.type !== 'condition' || fieldFor(current)?.type !== 'date') return
+  const range = getDateRangeForPreset(preset)
+  // Given 用户在日期条件中选择一个相对日期快捷项，When 转换为查询条件，Then 以嵌套 AND 组保留闭区间语义。
+  updateNode(index, {
+    type: 'group',
+    logic: 'and',
+    children: [
+      { type: 'condition', field: current.field, operator: 'gte', value: range.start },
+      { type: 'condition', field: current.field, operator: 'lte', value: range.end },
+    ],
+  })
 }
 function updateValue(index: number, value: string) {
   linkRequestGeneration[index] = (linkRequestGeneration[index] ?? 0) + 1
@@ -147,30 +174,80 @@ watch(
       <span class="text-ztx-caption text-ztx-muted">组内条件</span>
       <ZSelect :model-value="modelValue.logic" :options="[{ value: 'and', label: '且（AND）' }, { value: 'or', label: '或（OR）' }]" aria-label="条件组逻辑" trigger-class="min-w-28" @update:modelValue="updateGroup({ logic: $event as 'and' | 'or' })" />
     </div>
-    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-2 flex min-w-0 items-center gap-1.5">
+    <div v-for="(node, index) in modelValue.children" :key="index" class="mb-3 min-w-0">
       <template v-if="node.type === 'condition'">
-        <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" class="shrink-0" trigger-class="w-[110px] min-w-[110px] shrink-0" @update:modelValue="changeField(index, $event)" />
-        <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" class="shrink-0" trigger-class="w-[88px] min-w-[88px] shrink-0" @update:modelValue="patchCondition(index, { operator: $event })" />
-        <template v-if="!['is_set', 'is_not_set'].includes(node.operator)">
-          <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')"  :options="(fieldFor(node)?.options ?? []).map(option => ({ value: option, label: option }))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-0 w-full" @update:modelValue="updateValue(index, $event)" />
-          <ZLinkSelect
-            v-else-if="fieldFor(node)?.type === 'link'"
-            :model-value="String(node.value ?? '')"
-            :display-value="linkLabels[index] ?? ''"
-            :options="linkOptions[index] ?? []"
-            :loading="linkLoading[index] ?? false"
-            class="min-w-0 flex-1"
-            aria-label="筛选值"
-            placeholder="搜索并选择关联记录"
-            @update:modelValue="updateValue(index, $event)"
-            @search="searchLink(index, fieldFor(node)?.target ?? '', $event)"
-            @select="selectLink(index, $event)"
-          />
-          <ZInput v-else :model-value="String(node.value ?? '')" :type="valueInputType(fieldFor(node))" :step="valueInputType(fieldFor(node)) === 'number' ? 'any' : undefined" class="min-w-32 flex-[2]" aria-label="筛选值" placeholder="输入筛选值" @value-change="updateValue(index, $event)" />
-        </template>
+        <div class="grid min-w-0 items-center gap-1.5" :class="fieldFor(node)?.type === 'date' ? 'grid-cols-[100px_84px_minmax(190px,1fr)_28px]' : 'grid-cols-[110px_88px_minmax(0,1fr)_28px]'">
+          <ZSelect :model-value="node.field" :options="fields.filter(item => item.type !== 'table').map(field => ({ value: field.name, label: field.label || field.name }))" aria-label="筛选字段" :trigger-class="fieldFor(node)?.type === 'date' ? 'w-full min-w-0' : 'w-[110px] min-w-[110px]'" @update:modelValue="changeField(index, $event)" />
+          <ZSelect :model-value="node.operator" :options="operators(fieldFor(node))" aria-label="筛选操作符" :trigger-class="fieldFor(node)?.type === 'date' ? 'w-full min-w-0' : 'w-[88px] min-w-[88px]'" @update:modelValue="patchCondition(index, { operator: $event })" />
+          <template v-if="fieldFor(node)?.type === 'date'">
+            <ZDatePicker
+              v-if="!['is_set', 'is_not_set'].includes(node.operator)"
+              :model-value="String(node.value ?? '')"
+              class="min-w-0 w-full"
+              aria-label="筛选日期"
+              @update:modelValue="updateValue(index, $event)"
+            >
+              <template #shortcuts>
+                <div class="space-y-1.5" data-ztx-date-shortcuts>
+                  <span class="block text-ztx-caption text-ztx-muted">快捷日期范围</span>
+                  <div class="grid grid-cols-4 gap-1">
+                    <button
+                      v-for="preset in datePresetOptions"
+                      :key="preset.value"
+                      type="button"
+                      :aria-label="'快捷范围：' + preset.label"
+                      class="min-h-10 rounded-ztx-sm px-1 text-ztx-caption text-ztx-text hover:bg-ztx-surface-warm hover:text-ztx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
+                      @click="applyDatePreset(index, preset.value)"
+                    >{{ preset.label }}</button>
+                  </div>
+                </div>
+              </template>
+            </ZDatePicker>
+            <div v-else />
+          </template>
+          <template v-else>
+            <template v-if="!['is_set', 'is_not_set'].includes(node.operator)">
+              <ZSelect v-if="fieldFor(node)?.type === 'select' && node.operator !== 'in'" :model-value="String(node.value ?? '')" :options="selectOptions(fieldFor(node))" placeholder="请选择" aria-label="筛选值" trigger-class="min-w-0 w-full" @update:modelValue="updateValue(index, $event)" />
+              <ZLinkSelect
+                v-else-if="fieldFor(node)?.type === 'link'"
+                :model-value="String(node.value ?? '')"
+                :display-value="linkLabels[index] ?? ''"
+                :options="linkOptions[index] ?? []"
+                :loading="linkLoading[index] ?? false"
+                class="min-w-0 w-full"
+                aria-label="筛选值"
+                placeholder="搜索并选择关联记录"
+                @update:modelValue="updateValue(index, $event)"
+                @search="searchLink(index, fieldFor(node)?.target ?? '', $event)"
+                @select="selectLink(index, $event)"
+              />
+              <ZInput
+                v-else
+                :model-value="String(node.value ?? '')"
+                :type="valueInputType(fieldFor(node))"
+                :step="numberInputStep(fieldFor(node))"
+                :show-stepper="fieldFor(node)?.showStepper"
+                class="min-w-0 w-full"
+                aria-label="筛选值"
+                placeholder="输入筛选值"
+                @value-change="updateValue(index, $event)"
+              />
+            </template>
+            <div v-else />
+          </template>
+          <button type="button" class="grid size-7 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" @click="removeNode(index)"><X :size="14" /></button>
+        </div>
       </template>
-      <FilterBuilder v-else :model-value="node" :fields="fields" :depth="depth + 1" class="w-full" @update:modelValue="updateNode(index, $event)" />
-      <button type="button" class="grid size-7 shrink-0 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" title="删除条件" @click="removeNode(index)"><X :size="14" /></button>
+      <div v-else class="grid min-w-0 grid-cols-[minmax(0,1fr)_28px] items-start gap-1.5">
+        <FilterBuilder
+          :model-value="node"
+          :fields="fields"
+          :depth="depth + 1"
+          class="w-full min-w-0"
+          @update:modelValue="updateNode(index, $event)"
+        />
+        <button type="button" class="mt-1 grid size-7 place-items-center rounded text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30" aria-label="删除条件" @click="removeNode(index)"><X :size="14" /></button>
+      </div>
     </div>
     <div data-testid="filter-group-actions" class="flex flex-wrap items-center gap-2">
       <ZButton variant="ghost" size="sm" @click="addCondition">+ 添加条件</ZButton>

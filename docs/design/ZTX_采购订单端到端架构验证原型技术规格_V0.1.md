@@ -184,7 +184,7 @@ db.update("PurchaseOrder", id, changes)
 val supplierName = db.getValue(
     "Supplier",
     supplierId,
-    "name"
+    "supplier_name"
 )
 ```
 
@@ -379,7 +379,7 @@ JSON 应定义业务结构，而不是把所有业务逻辑写成配置表达式
   "views": {
     "list": {
       "fields": [
-        "name",
+        "code",
         "supplier",
         "order_date",
         "delivery_date",
@@ -729,7 +729,7 @@ pur.purchase_receipt_line
 CREATE TABLE pur.purchase_order (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
-    name VARCHAR(64) NOT NULL,
+    code VARCHAR(140) NOT NULL,
     supplier_id UUID NOT NULL,
     order_date DATE NOT NULL,
     delivery_date DATE,
@@ -751,7 +751,7 @@ CREATE TABLE pur.purchase_order_item (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     purchase_order_id UUID NOT NULL,
-    line_no INTEGER NOT NULL,
+    code VARCHAR(140) NOT NULL,
     item_id UUID NOT NULL,
     description VARCHAR(500),
     unit_id UUID NOT NULL,
@@ -767,7 +767,7 @@ CREATE TABLE pur.purchase_order_item (
         REFERENCES pur.purchase_order(id),
 
     CONSTRAINT uq_purchase_order_item
-        UNIQUE (purchase_order_id, line_no)
+        UNIQUE (purchase_order_id, code)
 );
 ```
 
@@ -1490,7 +1490,7 @@ PurchaseOrderBusinessLogicTest.kt
 
 ### 27.1 单 DocType 主业务文件
 
-采购订单保持单个 `PurchaseOrder.kt`，不拆分 Pricing、Approval、Api 等文件。普通 DocType 不需要创建空 Kotlin 文件。Runtime 根据 DocType 的 module、name 和名称约定发现主业务类。
+采购订单保持单个 `PurchaseOrder.kt`，不拆分 Pricing、Approval、Api 等文件。普通 DocType 不需要创建空 Kotlin 文件。Runtime 根据 DocType 的 module、由 `doctype` 推导的技术标识和类名约定发现主业务类。
 
 ### 27.2 生命周期与普通方法
 
@@ -1525,3 +1525,56 @@ DocType JSON 保留字段类型、required、readOnly、options、Link/Table 关
 ## UI Runtime 实施补充（Issue #5）
 
 采购订单列表、元数据表单、Document Client、Link 关联查询、服务端列表查询和真实 API 浏览器验收的实施契约见 [Issue #5 实施记录](../implementation/issue-5-purchase-order-ui-runtime.md)。本补充只记录 UI Runtime 的基础 CRUD，不扩展为 Submit / Cancel 工作流或最终权限安全边界。
+
+
+
+### 11.5 Document 身份、业务编号与子表行号规范（2026-12-21 修订）
+
+本节统一覆盖早期 SQL 示例中关于通用业务编号和子表排序的设计。后续实现以本节及《ZTX DocType Metadata 规范》第 10 节为准。
+
+- 所有主表和子表以 UUIDv4 id 作为主键和唯一关联标识。
+- 数据库不设置通用 code 列。业务编号使用有明确业务语义的字段，例如 purchase_order_no、sales_order_no、supplier_code、item_code；没有业务编号需求的 DocType 不创建编号字段。
+- 数据库业务记录表不设置通用 name；Metadata JSON 不声明根级 name，内部技术标识由 doctype 推导；fields[].name 保持不变。
+- 子表不设置通用 code 或 idx，使用 Runtime 维护的整数 line_no 排序。保存父单据时按明细数组顺序重新分配 1、2、3……；读取按 line_no ASC；重排不改变明细 id。
+- 所有 Link 和父子关系仍使用 id。业务编号只用于业务识别，不承担主键或关联职责。
+
+### 11.6 独立编号管理配置
+
+编号规则由系统配置维护，Document Runtime 统一执行；Metadata 仅声明具体业务编号字段，不携带生成算法。
+
+- 每个租户、每个 DocType 最多一条有效编号规则，并指定一个已在 Metadata 中声明的文本类业务编号字段。
+- 第一版编号方式为 AUTO / MANUAL。AUTO 由后端生成，MANUAL 由用户输入；不支持多编号系列、用户选择系列、条件匹配或自定义脚本。
+- 自动编号模板采用固定前缀 + 年份 + 固定宽度流水号，例如 PO{YY}{SEQ:4} 生成 PO260001，SO{YY}{SEQ:4} 生成 SO260001。
+- 第一版流水周期支持不重置或每年重置；当前原型按 UTC 自然年计算，租户时区能力接入后再按租户时区计算。
+- 编号规则独立配置创建后是否允许编辑。实际修改还必须通过现有角色权限及字段写入权限；后端执行强制校验，前端只负责呈现。
+- AUTO 在首次成功保存新单据时分配，不在打开表单时分配；客户端不能指定或伪造自动生成值。MANUAL 在保存时校验必填和唯一性。
+- 编号分配使用 PostgreSQL 原子计数，不使用 MAX(编号)+1；同一租户、同一 DocType 内唯一。已使用编号不回收，允许流水有间隔。修改规则仅影响新单据。
+- 一条规则绑定一个 DocType 的一个编号字段；规则表按 tenant_id + doctype 唯一，自动流水按 tenant_id + doctype + period_key 唯一。
+
+### 11.7 Supplier / Item 主编号与物料外部识别号
+
+第一阶段业务配置默认值：
+
+- Supplier 使用 `supplier_code`，编号模式为 MANUAL，当前默认 `allow_edit_after_create = TRUE`，保持既有可编辑行为。
+- Item 使用企业内部 `item_code`，编号模式为 MANUAL，当前默认 `allow_edit_after_create = TRUE`，保持既有可编辑行为。
+- MANUAL 表示新建时由用户录入；保存后是否允许修改由编号规则决定，并继续受角色 / 字段写入权限约束。当前原型尚无 RBAC 中间件，后续接入认证授权后完成权限联动。
+- 当前不自动生成 Supplier / Item 主编号。
+
+Item 可能有多个外部识别号，但它们不构成 Item 的多个主编号，也不构成多条 Item 编号生成规则：
+
+- 供应商物料号：`supplier_item_no`，关联 supplier id；同一 Item 可对应多个 Supplier。
+- 制造商料号：`manufacturer_part_no`，关联 manufacturer id；同一 Item 可有多个制造商标识，可设置默认项。
+- 客户物料参考号：`customer_item_no`，关联 customer 或 customer group；待销售 / 客户模块具备真实使用场景后再实施。
+- 条码：可有多个条码值，可按条码类型及 UOM 区分；扫码能力需要时再实施。
+
+这些编号是带来源上下文的 Item 关联信息，不能替代内部 `item_code`，不能作为主键或 Link 目标，也不由 Document Number Runtime 生成。不要用通用 `alternate_code` 字段混存不同来源的编号。当前阶段只明确模型边界，不提前建设尚无业务消费者的完整子功能。
+
+### 11.7 数据库迁移约定
+
+V1–V9 历史迁移保持不变。通用 code 和子表排序字段的语义调整通过 V10 或更高版本迁移：
+
+- 主表旧 code 值迁移至各 DocType 对应的业务字段；例如 Supplier → supplier_code、Item → item_code。
+- 子表按旧 code ASC 转换为每个父记录内连续的整数 line_no，保留子表 id 与 parent id。
+- 确认数据转换后删除主表 / 子表通用 code 列；子表保留 line_no。
+- 为业务编号字段建立租户范围唯一约束，为子表建立父记录范围 line_no 唯一约束。
+- Schema Planner 不再创建通用 code；子表由 Runtime 维护 line_no。生产普通启动仍只读校验，不自动执行迁移或 DDL。

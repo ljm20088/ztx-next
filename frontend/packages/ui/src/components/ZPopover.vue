@@ -21,19 +21,27 @@ function onInteractOutside(event: Event) {
 <template>
   <PopoverRoot v-model:open="open">
     <PopoverTrigger as-child>
-      <button type="button" :aria-label="label" aria-haspopup="dialog" :aria-expanded="open"  :disabled="disabled" :title="label" :class="['inline-grid h-[30px] w-[30px] place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary hover:bg-ztx-surface-warm hover:text-ztx-primary-strong disabled:opacity-40', triggerClass]">
+      <button
+        type="button"
+        :aria-label="label"
+        aria-haspopup="dialog"
+        :aria-expanded="open"
+        :disabled="disabled"
+        :class="['inline-grid h-ztx-icon-button w-ztx-icon-button place-items-center rounded-ztx-sm border-0 bg-transparent text-ztx-text-secondary transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary-strong ztx-focus-ring active:bg-ztx-surface-soft disabled:cursor-not-allowed disabled:text-ztx-disabled-icon disabled:opacity-100', triggerClass]"
+      >
         <slot name="trigger" />
       </button>
     </PopoverTrigger>
     <PopoverPortal>
       <PopoverContent
         role="dialog"
+        data-ztx-overlay
         @interact-outside="onInteractOutside"
         :aria-label="contentLabel ?? label"
         :align="align"
         :side="side"
         :side-offset="sideOffset"
-         :class="['z-[var(--ztx-layer-popover)] flex max-h-[min(70vh,42rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none', contentClass]"
+        :class="['z-[var(--ztx-layer-popover)] flex max-h-[min(70dvh,42rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none', contentClass]"
       >
         <slot />
       </PopoverContent>

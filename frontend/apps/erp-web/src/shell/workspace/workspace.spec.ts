@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useWorkspaceStore } from './workspace'
 
 describe('工作区标签', () => {
-  beforeEach(() => setActivePinia(createPinia()))
+  beforeEach(() => {
+    window.sessionStorage.removeItem('ztx:workspace-session:v1')
+    setActivePinia(createPinia())
+  })
 
   it('分别维护平台和企业标签，不混合两种身份的工作区', () => {
     // Given 企业工作区默认只有不可关闭的首页标签
@@ -32,6 +36,39 @@ describe('工作区标签', () => {
     // Then 平台工作区回到不可关闭的概览标签
     expect(store.activePath).toBe('/platform/admin')
     expect(store.tabs[0]?.closable).toBe(false)
+  })
+
+  it('浏览器刷新后恢复工作区标签、激活页和列表状态，但不恢复未保存标记', async () => {
+    // Given 用户打开两个业务页面并设置列表查询状态，其中一个标签曾有未保存修改。
+    const store = useWorkspaceStore()
+    store.openTab({ path: '/developer/lists/PurchaseOrder', title: '采购订单', closable: true })
+    store.openTab({ path: '/developer/documents/PurchaseOrder/PO-1', title: 'PO-1 属性', closable: true })
+    store.setDirty('/developer/documents/PurchaseOrder/PO-1', true)
+    store.setListState('PurchaseOrder', {
+      quickFilterValues: { status: 'Open' },
+      quickLinkLabels: {},
+      filters: [],
+      appliedFilters: [],
+      sortField: 'modified',
+      sortDirection: 'desc',
+      page: 2,
+      pageSize: 50,
+    })
+    await nextTick()
+
+    // When 模拟浏览器刷新，重新创建 Pinia 与工作区 store。
+    setActivePinia(createPinia())
+    const restored = useWorkspaceStore()
+
+    // Then 标签顺序、激活页面和列表查询状态恢复，但 dirty 不恢复，避免虚假的未保存提示。
+    expect(restored.tabs.map(tab => tab.path)).toEqual([
+      '/workspace',
+      '/developer/lists/PurchaseOrder',
+      '/developer/documents/PurchaseOrder/PO-1',
+    ])
+    expect(restored.activePath).toBe('/developer/documents/PurchaseOrder/PO-1')
+    expect(restored.tabs.find(tab => tab.path.endsWith('/PO-1'))?.dirty).toBeUndefined()
+    expect(restored.getListState('PurchaseOrder')).toMatchObject({ page: 2, pageSize: 50, sortDirection: 'desc' })
   })
 
   it('保存新建单据后按规范化路由路径原位迁移标签，不产生重复标签', () => {
@@ -76,6 +113,22 @@ describe('工作区标签', () => {
     ])
     expect(store.activePath).toBe('/developer/documents/PurchaseOrder/record-1')
     expect(store.tabs.filter(tab => tab.title.includes('单据'))).toHaveLength(1)
+  })
+
+  it('明确放弃关闭标签后只在该路径下一次激活时消费丢弃标记', () => {
+    const store = useWorkspaceStore()
+    const discardedPath = '/developer/documents/purchase_order/order-1'
+    const untouchedPath = '/developer/documents/purchase_order/order-2'
+
+    // Given 用户明确放弃并关闭第一张未保存单据
+    store.markTabDiscarded(discardedPath)
+
+    // When 对应表单实例重新激活
+    expect(store.consumeTabDiscarded(discardedPath)).toBe(true)
+
+    // Then 该标记只消费一次，其他单据路径不受影响
+    expect(store.consumeTabDiscarded(discardedPath)).toBe(false)
+    expect(store.consumeTabDiscarded(untouchedPath)).toBe(false)
   })
 
 })

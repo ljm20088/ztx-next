@@ -14,6 +14,8 @@ data class AppConfig(
     val databasePassword: String,
     val flywayMode: String,
     val schemaSyncMode: String,
+    val metadataHotReloadEnabled: Boolean,
+    val metadataDirectory: String,
 ) {
     companion object {
         fun load(): AppConfig = load(System.getenv())
@@ -31,6 +33,15 @@ data class AppConfig(
             val server = mergeSections(section(defaults, "server"), section(profileConfig, "server"))
             val database = mergeSections(section(defaults, "database"), section(profileConfig, "database"))
             val schema = mergeSections(section(defaults, "schema"), section(profileConfig, "schema"))
+            val metadata = mergeSections(section(defaults, "metadata"), section(profileConfig, "metadata"))
+            val metadataHotReloadRequested = when (val value = metadata["hot-reload"]) {
+                null -> false
+                is Boolean -> value
+                else -> value.toString().toBooleanStrictOrNull()
+                    ?: error("metadata.hot-reload 必须是布尔值")
+            }
+            val metadataDirectory = metadata["directory"]?.toString() ?: "apps"
+            require(metadataDirectory.isNotBlank()) { "metadata.directory 不能为空" }
 
             // 环境变量覆盖集中在配置入口，业务代码不直接读取进程环境。
             fun configured(
@@ -50,6 +61,8 @@ data class AppConfig(
                 databasePassword = configured("POSTGRES_PASSWORD", database["password"]),
                 flywayMode = configured("ZTX_FLYWAY_MODE", schema["flyway-mode"] ?: if (profile == "prod") "validate" else "migrate"),
                 schemaSyncMode = configured("ZTX_SCHEMA_SYNC_MODE", schema["sync-mode"] ?: if (profile == "prod") "validate" else "apply"),
+                metadataHotReloadEnabled = profile == "dev" && metadataHotReloadRequested,
+                metadataDirectory = metadataDirectory,
             ).also { config ->
                 require(config.flywayMode in setOf("migrate", "validate")) { "ZTX_FLYWAY_MODE 只能是 migrate 或 validate" }
                 require(config.schemaSyncMode in setOf("apply", "validate", "plan")) { "ZTX_SCHEMA_SYNC_MODE 只能是 apply、validate 或 plan" }

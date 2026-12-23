@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 export interface WorkspaceTab { path: string; title: string; closable: boolean; dirty?: boolean }
@@ -12,16 +12,56 @@ export interface WorkspaceListState {
   sortField: string
   sortDirection: 'asc' | 'desc'
   page: number
+  /** 旧版本的 sessionStorage 记录可能没有 pageSize，读取时回退为默认值。 */
+  pageSize?: number
 }
 type WorkspaceMode = 'tenant' | 'platform'
 
 export const useWorkspaceStore = defineStore('workspace', () => {
+  const storageKey = 'ztx:workspace-session:v1'
+  const defaults = {
+    tenantTabs: [{ path: '/workspace', title: '工作台', closable: false }],
+    platformTabs: [{ path: '/platform/admin', title: '平台概览', closable: false }],
+    tenantActivePath: '/workspace',
+    platformActivePath: '/platform/admin',
+    listStates: {} as Record<string, WorkspaceListState>,
+  }
+  function readSession() {
+    if (typeof window === 'undefined') return defaults
+    try {
+      const raw = window.sessionStorage.getItem(storageKey)
+      if (!raw) return defaults
+      const value = JSON.parse(raw) as Partial<typeof defaults>
+      const validTabs = (items: unknown, fallback: WorkspaceTab[]) => {
+        if (!Array.isArray(items)) return fallback
+        const seen = new Set<string>()
+        const tabs = items.filter((item): item is WorkspaceTab => {
+          if (!item || typeof item !== 'object') return false
+          const tab = item as WorkspaceTab
+          if (typeof tab.path !== 'string' || typeof tab.title !== 'string' || typeof tab.closable !== 'boolean' || seen.has(tab.path)) return false
+          seen.add(tab.path)
+          return true
+        }).map(item => ({ path: item.path, title: item.title, closable: item.closable }))
+        return tabs.length ? tabs : fallback
+      }
+      return {
+        tenantTabs: validTabs(value.tenantTabs, defaults.tenantTabs),
+        platformTabs: validTabs(value.platformTabs, defaults.platformTabs),
+        tenantActivePath: typeof value.tenantActivePath === 'string' ? value.tenantActivePath : defaults.tenantActivePath,
+        platformActivePath: typeof value.platformActivePath === 'string' ? value.platformActivePath : defaults.platformActivePath,
+        listStates: value.listStates && typeof value.listStates === 'object' ? value.listStates : defaults.listStates,
+      }
+    } catch { return defaults }
+  }
+  const restored = readSession()
   const mode = ref<WorkspaceMode>('tenant')
-  const tenantTabs = ref<WorkspaceTab[]>([{ path: '/workspace', title: '工作台', closable: false }])
-  const platformTabs = ref<WorkspaceTab[]>([{ path: '/platform/admin', title: '平台概览', closable: false }])
-  const tenantActivePath = ref('/workspace')
-  const platformActivePath = ref('/platform/admin')
-  const listStates = ref<Record<string, WorkspaceListState>>({})
+  const tenantTabs = ref<WorkspaceTab[]>(restored.tenantTabs)
+  const platformTabs = ref<WorkspaceTab[]>(restored.platformTabs)
+  const tenantActivePath = ref(restored.tenantActivePath)
+  const platformActivePath = ref(restored.platformActivePath)
+  const listStates = ref<Record<string, WorkspaceListState>>(restored.listStates)
+  // 用户明确放弃并关闭标签后，记下该路径；该表单下次激活时重新读取服务端值。
+  const discardedTabPaths = ref<Record<string, boolean>>({})
   const tabs = computed(() => mode.value === 'platform' ? platformTabs.value : tenantTabs.value)
   const activePath = computed(() => mode.value === 'platform' ? platformActivePath.value : tenantActivePath.value)
 
@@ -68,6 +108,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (tab) tab.dirty = dirty
   }
 
+  function markTabDiscarded(path: string) {
+    discardedTabPaths.value[path] = true
+  }
+
+  function consumeTabDiscarded(path: string): boolean {
+    if (!discardedTabPaths.value[path]) return false
+    delete discardedTabPaths.value[path]
+    return true
+  }
+
   function activateTab(path: string) {
     if (tabs.value.some(item => item.path === path)) {
       if (mode.value === 'platform') platformActivePath.value = path
@@ -88,5 +138,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, replaceTabPath, closeTab, getListState, setListState }
+  if (typeof window !== 'undefined') {
+    // 只保存工作区导航与列表查询状态；dirty / 未保存表单内容绝不写入 sessionStorage。
+    const persistSession = () => {
+      try {
+        window.sessionStorage.setItem(storageKey, JSON.stringify({
+          tenantTabs: tenantTabs.value.map(({ path, title, closable }) => ({ path, title, closable })),
+          platformTabs: platformTabs.value.map(({ path, title, closable }) => ({ path, title, closable })),
+          tenantActivePath: tenantActivePath.value,
+          platformActivePath: platformActivePath.value,
+          listStates: listStates.value,
+        }))
+      } catch { /* 存储不可用或空间不足时不影响工作区使用 */ }
+    }
+    // 标签和当前页变化时同步写入，避免用户紧接着刷新时丢失尚未执行的异步 watcher。
+    watch([tenantTabs, platformTabs, tenantActivePath, platformActivePath, listStates], persistSession, {
+      deep: true,
+      flush: 'sync',
+    })
+    // 页面刷新 / 关闭前再保存一次最后状态；未保存表单值与 dirty 标记仍不进入存储。
+    window.addEventListener('pagehide', persistSession)
+  }
+
+  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, replaceTabPath, closeTab, getListState, setListState }
 })

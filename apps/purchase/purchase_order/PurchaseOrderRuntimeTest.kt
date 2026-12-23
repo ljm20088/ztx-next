@@ -1,6 +1,7 @@
 package com.ztx.erp.purchase.purchaseorder
 
 import com.ztx.erp.runtime.DocumentListQuery
+import com.ztx.erp.runtime.DocumentNumberRule
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
@@ -223,6 +224,37 @@ class PurchaseOrderRuntimeTest {
         var createCalls = 0
         var listCalls = 0
 
+        override fun getNumberRule(
+            doctype: String,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<DocumentNumberRule?> =
+            Future.succeededFuture(
+                if (doctype == "Purchase Order") {
+                    DocumentNumberRule(
+                        doctype = doctype,
+                        numberField = "purchase_order_no",
+                        mode = "AUTO",
+                        pattern = "PO{YY}{SEQ:4}",
+                        resetPeriod = "YEARLY",
+                        allowEditAfterCreate = false,
+                    )
+                } else {
+                    null
+                },
+            )
+
+        override fun nextNumber(
+            rule: DocumentNumberRule,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<String> = Future.succeededFuture("PO260001")
+
+        override fun isNumberAvailable(
+            rule: DocumentNumberRule,
+            value: String,
+            excludeId: UUID?,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<Boolean> = Future.succeededFuture(true)
+
         override fun exists(
             doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
@@ -245,7 +277,23 @@ class PurchaseOrderRuntimeTest {
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject?> = Future.succeededFuture(null)
+        ): Future<JsonObject?> {
+            if (doctype != "Option Dictionary") return Future.succeededFuture(null)
+            val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+            if (id != dictionaryId) return Future.succeededFuture(null)
+            val items = JsonArray()
+                .add(JsonObject().put("value", "Draft").put("label", "草稿").put("status", "Active"))
+                .add(JsonObject().put("value", "Submitted").put("label", "已提交").put("status", "Active"))
+                .add(JsonObject().put("value", "Closed").put("label", "已关闭").put("status", "Active"))
+                .add(JsonObject().put("value", "Cancelled").put("label", "已取消").put("status", "Active"))
+            return Future.succeededFuture(
+                JsonObject()
+                    .put("id", dictionaryId.toString())
+                    .put("version", 1L)
+                    .put("dictionary_code", "purchase_order_status")
+                    .put("items", items),
+            )
+        }
 
         override fun update(
             doctype: String,
@@ -255,6 +303,34 @@ class PurchaseOrderRuntimeTest {
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> = Future.succeededFuture(null)
+
+        override fun list(
+            doctype: String,
+            definition: com.ztx.erp.runtime.DocumentDefinition,
+            page: Int,
+            pageSize: Int,
+            query: DocumentListQuery,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<JsonObject> {
+            listCalls++
+            if (doctype != "Option Dictionary") {
+                return Future.succeededFuture(
+                    JsonObject().put("items", JsonArray()).put("total", 0).put("page", page).put("pageSize", pageSize),
+                )
+            }
+            val dictionaryCode = query.filters?.getJsonArray("children")?.getJsonObject(0)?.getString("value")
+            val items = JsonArray()
+            if (dictionaryCode == "purchase_order_status") {
+                items.add(
+                    JsonObject()
+                        .put("id", UUID.nameUUIDFromBytes("purchase_order_status".toByteArray()).toString())
+                        .put("dictionary_code", "purchase_order_status"),
+                )
+            }
+            return Future.succeededFuture(
+                JsonObject().put("items", items).put("total", items.size()).put("page", page).put("pageSize", pageSize),
+            )
+        }
 
         override fun list(
             doctype: String,

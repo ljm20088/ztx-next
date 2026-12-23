@@ -32,6 +32,8 @@ class AppConfigTest {
         // Then：仅指定的配置项被覆盖。
         assertEquals(8181, config.httpPort)
         assertEquals("ztx_erp", config.databaseName)
+        assertEquals(true, config.metadataHotReloadEnabled)
+        assertEquals("apps", config.metadataDirectory)
     }
     // 生产环境默认只校验，不自动修改数据库结构
     @Test
@@ -50,6 +52,7 @@ class AppConfigTest {
         // Then：Flyway 和 Metadata Schema Synchronizer 都只执行校验。
         assertEquals("validate", config.flywayMode)
         assertEquals("validate", config.schemaSyncMode)
+        assertEquals(false, config.metadataHotReloadEnabled)
     }
 
     // 部署任务可以显式启用迁移和结构同步

@@ -1,20 +1,20 @@
 import type { Component } from 'vue'
 import {
-  BarChart3,
-  Boxes,
-  Calculator,
-  ClipboardCheck,
-  Factory,
-  Handshake,
-  House,
-  Settings,
-  ShoppingCart,
-  ShieldCheck,
-} from 'lucide-vue-next'
+  ZBarChart3 as BarChart3,
+  ZBoxes as Boxes,
+  ZCalculator as Calculator,
+  ZClipboardCheck as ClipboardCheck,
+  ZFactory as Factory,
+  ZHandshake as Handshake,
+  ZHouse as House,
+  ZSettings as Settings,
+  ZShoppingCart as ShoppingCart,
+  ZShieldCheck as ShieldCheck,
+} from '@ztx/ui'
 
 export interface MenuFeature { id:string; label:string; path:string; description:string }
-export interface MenuCategory { id:string; label:string; features:MenuFeature[] }
-export interface MenuModule { id:string; label:string; icon:Component; categories:MenuCategory[] }
+interface MenuCategory { id:string; label:string; features:MenuFeature[] }
+interface MenuModule { id:string; label:string; icon:Component; categories:MenuCategory[] }
 
 const feature = (id:string, label:string, path:string, description:string):MenuFeature =>
   ({ id, label, path, description })
@@ -162,6 +162,8 @@ export const menuModules:MenuModule[] = [
         feature('appearance','界面偏好','/system/appearance','调整主题与界面密度'),
         feature('notifications','通知设置','/system/notifications','设置站内通知偏好'),
         feature('global-settings','企业参数','/system/settings','维护企业级系统参数'),
+        feature('numbering','编号管理','/system/numbering','配置各业务单据编号生成与编辑规则'),
+        feature('dictionaries','字典管理','/developer/lists/option_dictionary','维护业务字段使用的下拉选项字典'),
       ]},
       {id:'low-code',label:'低代码开发',features:[
         feature('doctypes','DocType 管理','/developer/doctypes','定义低代码业务对象'),
@@ -193,4 +195,59 @@ export const platformMenuModules:MenuModule[] = [
 
 export function findFeature(path:string):MenuFeature|undefined {
   return [...menuModules,...platformMenuModules].flatMap(item=>item.categories).flatMap(item=>item.features).find(item=>item.path===path)
+}
+
+
+export interface NavigationTarget { moduleId: string; categoryId: string }
+
+const metadataNavigationPaths: Record<string, string> = {
+  purchase_order: '/purchase/orders',
+  supplier: '/purchase/suppliers',
+  item: '/purchase/items',
+  work_order: '/production/orders',
+  option_dictionary: '/developer/lists/option_dictionary',
+}
+
+function normalizeDocType(value: string): string {
+  return value
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase()
+}
+
+function findFeatureLocation(modules: MenuModule[], path: string): NavigationTarget | undefined {
+  for (const module of modules) {
+    for (const category of module.categories) {
+      if (category.features.some(item => item.path === path)) {
+        return { moduleId: module.id, categoryId: category.id }
+      }
+    }
+  }
+  return undefined
+}
+
+/**
+ * 根据当前路由定位导航分支。动态 Metadata 页面通过 DocType 对应到现有业务入口，
+ * 不依赖已打开的其他 Tab，也不将菜单悬停状态当作当前页面位置。
+ */
+export function findNavigationTarget(path: string, doctype = ''): NavigationTarget | undefined {
+  const modules = path.startsWith('/platform/') ? platformMenuModules : menuModules
+  const directMatch = findFeatureLocation(modules, path)
+  if (directMatch) return directMatch
+
+  const normalizedDocType = normalizeDocType(doctype)
+  const metadataPath = metadataNavigationPaths[normalizedDocType]
+  if (metadataPath) {
+    const metadataMatch = findFeatureLocation(modules, metadataPath)
+    if (metadataMatch) return metadataMatch
+  }
+
+  if (path.startsWith('/reports/')) {
+    return findFeatureLocation(modules, '/reports/overview')
+  }
+  if (path === '/tenant/account') {
+    return findFeatureLocation(modules, '/workspace/security')
+  }
+  return undefined
 }

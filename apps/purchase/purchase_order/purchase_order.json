@@ -1,17 +1,19 @@
 {
   "doctype": "Purchase Order",
-  "name": "purchase_order",
-  "version": 1,
-  "module": "purchase",
   "table": "pur.purchase_order",
   "label": "采购订单",
   "referenceTargets": [
-    "Supplier",
     "Currency",
-    "Item",
     "Unit"
   ],
   "fields": [
+    {
+      "name": "purchase_order_no",
+      "label": "采购订单编号",
+      "type": "Text",
+      "required": true,
+      "unique": true
+    },
     {
       "name": "supplier",
       "label": "供应商",
@@ -41,13 +43,9 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
+      "dictionary": "purchase_order_status",
       "readOnly": true,
-      "options": [
-        "Draft",
-        "Submitted",
-        "Closed",
-        "Cancelled"
-      ]
+      "defaultValue": "Draft"
     },
     {
       "name": "total_amount",
@@ -71,20 +69,14 @@
   ],
   "views": {
     "list": {
-      "primaryField": "name",
       "pinnedColumns": [
-        "name",
+        "purchase_order_no",
         "supplier"
       ],
       "fields": [
-        "name",
+        "purchase_order_no",
         "supplier",
-        {
-          "field": "order_date",
-          "width": 140,
-          "minWidth": 120,
-          "maxWidth": 180
-        },
+        "order_date",
         "delivery_date",
         "status",
         "total_amount"
@@ -96,31 +88,18 @@
         "status",
         "total_amount"
       ],
-      "sort": [
-        "name",
+      "quickFilters": [
         "supplier",
         "order_date",
-        "delivery_date",
-        "status",
-        "total_amount",
-        "modified_at"
-      ],
-      "quickFilters": [
-        { "field": "supplier", "width": 220 },
-        { "field": "order_date", "width": 160 },
-        { "field": "status", "width": 150 }
+        "status"
       ],
       "search": {
-        "defaultField": "name",
+        "defaultField": "purchase_order_no",
         "fields": [
-          "name",
+          "purchase_order_no",
           "supplier",
           "status"
         ]
-      },
-      "defaultSort": {
-        "field": "modified_at",
-        "direction": "desc"
       }
     },
     "form": {
@@ -128,12 +107,6 @@
       "editableValues": [
         "Draft"
       ],
-      "statusLabels": {
-        "Draft": "草稿",
-        "Submitted": "已提交",
-        "Closed": "已关闭",
-        "Cancelled": "已取消"
-      },
       "sections": [
         {
           "label": "基本信息",

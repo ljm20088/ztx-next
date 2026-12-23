@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, h, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
-import { ZButton, ZDataGrid, ZDropdownMenu, ZDropdownMenuItem, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect } from '@ztx/ui'
-import { Download, Filter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-vue-next'
+import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
+import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
+import { notify } from '../../../shared/overlays'
 import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
-import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
-import { isFilterComplete, type FilterGroup } from '../filter-query'
+import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
+import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { createXlsxWorkbook } from './xlsx-export'
 
 const route = useRoute()
@@ -28,8 +30,11 @@ function readSavedListState(key: string): WorkspaceListState | undefined {
 const initialListState = readSavedListState(doctype.value)
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
+function normalizePageSize(value: number | undefined) {
+  return Number.isInteger(value) && (value ?? -1) >= 0 && (value ?? 101) <= 100 ? value! : 20
+}
 const page = ref(initialListState?.page ?? 1)
-const pageSize = 20
+const pageSize = ref(normalizePageSize(initialListState?.pageSize))
 const total = ref(0)
 const quickFilterValues = ref<Record<string, string>>({ ...(initialListState?.quickFilterValues ?? {}) })
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
@@ -51,30 +56,24 @@ function countFilterConditions(group: FilterGroup): number {
     count + (node.type === 'condition' ? 1 : countFilterConditions(node)), 0)
 }
 const activeFilterCount = computed(() => quickFilterConditions.value.length + countFilterConditions(appliedFilters.value))
-const quickFilterConditions = computed(() => (definition.value?.list.quickFilters ?? []).flatMap(item => {
-  const value = quickFilterValues.value[item.field]?.trim()
+const quickFilterConditions = computed(() => (definition.value?.list.quickFilters ?? []).flatMap(fieldName => {
+  const value = quickFilterValues.value[fieldName]?.trim()
   if (!value) return []
-  const field = definition.value?.fields.find(candidate => candidate.name === item.field)
+  const field = definition.value?.fields.find(candidate => candidate.name === fieldName)
   if (!field) return []
-  return [{ type: 'condition' as const, field: item.field, operator: field.type === 'input' ? 'contains' : 'eq', value }]
+  return [{ type: 'condition' as const, field: fieldName, operator: field.type === 'input' ? 'contains' : 'eq', value }]
 }))
-const combinedFilters = computed<FilterGroup>(() => ({
-  type: 'group',
-  logic: 'and',
-  children: [...quickFilterConditions.value, ...appliedFilters.value.children],
-}))
-const sortDescription = computed(() => {
-  if (!sortField.value) return '最后更新时间 ↓'
-  const label = visibleFields.value.find(field => field.name === sortField.value)?.label ?? sortField.value
-  return label + (sortDirection.value === 'asc' ? ' ↑' : ' ↓')
-})
+const combinedFilters = computed<FilterGroup>(() =>
+  combineFilters(quickFilterConditions.value, appliedFilters.value),
+)
 const busy = ref(false)
 const error = ref('')
-const selectedCount = ref(0)
 const selectedRows = ref<DocumentRecord[]>([])
+const preserveSelectionOnActivation = ref(false)
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
 const exportOpen = ref(false)
+const exportingAll = ref(false)
 watch(filtersOpen, open => {
   // Given 用户打开筛选面板，When 开始编辑，Then 从已应用条件复制草稿，取消关闭不会污染当前查询。
   if (!open) return
@@ -110,6 +109,7 @@ function persistListState() {
     sortField: sortField.value,
     sortDirection: sortDirection.value,
     page: page.value,
+    pageSize: pageSize.value,
   }
   workspace.setListState(doctype.value, state)
   try {
@@ -133,10 +133,11 @@ function restoreListState() {
   sortField.value = savedState.sortField
   sortDirection.value = savedState.sortDirection
   page.value = savedState.page
+  pageSize.value = normalizePageSize(savedState.pageSize)
 }
 
 watch(
-  [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page],
+  [quickFilterValues, quickLinkLabels, filters, appliedFilters, sortField, sortDirection, page, pageSize],
   persistListState,
   { deep: true },
 )
@@ -147,90 +148,138 @@ const visibleFields = computed(() => {
   const names = definition.value?.list.columns ?? []
   return names.map(name => all.find(field => field.name === name)).filter((field): field is RuntimeField => !!field)
 })
-function defaultColumnWidth(field: RuntimeField) {
-  const widths: Record<string, number> = {
-    date: 140,
-    select: 128,
-    money: 160,
-    quantity: 132,
-    decimal: 132,
-    link: 220,
-    table: 200,
-    input: 180,
+const filterableFields = computed(() => {
+  const current = definition.value
+  return current
+    ? current.fields.filter(field => current.list.filters.includes(field.name))
+    : []
+})
+
+function quickFilterType(fieldName: string): string {
+  const field = definition.value?.fields.find(item => item.name === fieldName)
+  if (!field) return 'text'
+  if (field.type === 'link' || field.type === 'date' || field.type === 'select') return field.type
+  if (['money', 'quantity', 'decimal'].includes(field.type)) return 'number'
+  return 'text'
+}
+
+function quickFilterClass(fieldName: string): string {
+  return 'quick-filter-field quick-filter-field--' + quickFilterType(fieldName)
+}
+
+function selectFilterOptions(field?: RuntimeField) {
+  return [
+    { value: '', label: field?.label ?? field?.name ?? '请选择' },
+    ...getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true }),
+  ]
+}
+
+function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown {
+  if (field.type === 'date') {
+    const value = record[field.name]
+    return typeof value === 'string' ? formatDateValue(value) : ''
   }
-  return widths[field.type] ?? 180
+  return record[field.name + '_display'] ?? record[field.name] ?? ''
 }
 
 const columns = computed(() => visibleFields.value.map(field => {
-  const option = definition.value?.list.columnOptions[field.name]
-  const isPrimary = definition.value?.list.primaryField === field.name
-  const canNavigate = isPrimary || (field.type === 'link' && !!field.target)
+  const isIdentifier = definition.value?.identifierField === field.name
+  const canNavigate = isIdentifier || (field.type === 'link' && !!field.target)
+  const hasDictionary = !!field.dictionary
+  const numeric = ['money', 'quantity', 'decimal'].includes(field.type)
+  const widthLimits = listColumnWidthLimits(field.type)
   return {
     id: field.name,
-    accessorFn: (row: DocumentRecord) => row[field.name + '_display'] ?? row[field.name] ?? '',
+    meta: { align: numeric ? 'right' : field.type === 'date' ? 'center' : 'left', tabularNums: numeric || field.type === 'date' },
+    accessorFn: (row: DocumentRecord) => displayFieldValue(row, field),
     header: field.label || field.name,
-    size: option?.width ?? defaultColumnWidth(field),
-    minSize: option?.minWidth ?? (field.type === 'link' ? 160 : 100),
-    maxSize: option?.maxWidth ?? 520,
+    size: inferListColumnWidth(field, rows.value.map(record => displayFieldValue(record, field))),
+    minSize: widthLimits.min,
+    maxSize: widthLimits.max,
     enableSorting: definition.value?.list.sort.includes(field.name) ?? false,
-    cell: canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
-      const record = row.original
-      const targetDoctype = isPrimary ? doctype.value : field.target
-      const targetId = isPrimary ? record.id : record[field.name]
-      const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
-      return targetDoctype && typeof targetId === 'string' && targetId
-        ? h('button', {
-            type: 'button',
-            class: 'text-ztx-primary-strong hover:underline',
-            onClick: () => openDocument(targetDoctype, targetId),
-          }, value)
-        : value
-    } : undefined,
+    cell: field.type === 'date'
+      ? ({ row }: { row: { original: DocumentRecord } }) => displayFieldValue(row.original, field)
+      : hasDictionary
+      ? ({ row }: { row: { original: DocumentRecord } }) => {
+          const record = row.original
+          const value = String(record[field.name] ?? '')
+          const translated = getOptionLabel(field.dictionary, value)
+          const label = translated !== value ? translated : String(record[field.name + '_display'] ?? value)
+          return value ? h('div', { class: 'flex h-5 items-center' }, [h(ZStatusTag, { status: value, label, class: '!min-h-5 !py-0' })]) : ''
+        }
+      : canNavigate ? ({ row }: { row: { original: DocumentRecord } }) => {
+          const record = row.original
+          const targetDoctype = isIdentifier ? doctype.value : field.target
+          const targetId = isIdentifier ? record.id : record[field.name]
+          const value = String(record[field.name + '_display'] ?? record[field.name] ?? '')
+          return targetDoctype && typeof targetId === 'string' && targetId
+            ? h('button', {
+                type: 'button',
+                class: 'text-ztx-primary-strong hover:underline',
+                onClick: () => openDocument(targetDoctype, targetId),
+              }, value)
+            : value
+        } : undefined,
   }
 }))
 
-async function load() {
+async function load(options: { preserveSelection?: boolean } = {}) {
   const generation = ++loadGeneration
   const requestedDoctype = doctype.value
-  const requestedPage = page.value
+  const requestedPage = pageSize.value === 0 ? 1 : page.value
+  if (page.value !== requestedPage) page.value = requestedPage
+  const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
   const isCurrentRequest = () => generation === loadGeneration && doctype.value === requestedDoctype
   busy.value = true
   error.value = ''
   try {
-    if (!definition.value || definition.value.doctype !== requestedDoctype) {
+    if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
       const meta = await documentClient.getMetadata(requestedDoctype)
       if (!isCurrentRequest()) return
       // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
-      if (!definition.value || definition.value.doctype !== requestedDoctype) {
+      if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
         definition.value = normalizeMetadata(meta.metadata)
-        quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(item => [item.field, quickFilterValues.value[item.field] ?? '']))
+        quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(fieldName => [fieldName, quickFilterValues.value[fieldName] ?? '']))
         quickLinkOptions.value = {}
         // 恢复的关联字段显示名称属于已保存的列表查询状态，加载 Metadata 时不能清空。
         workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
         if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
       }
     }
+    if (definition.value && normalizeDoctypeKey(definition.value.doctype) === normalizeDoctypeKey(requestedDoctype)) {
+      await loadFieldOptionDictionaries(definition.value.fields)
+      if (!isCurrentRequest()) return
+    }
     const result = await documentClient.list(requestedDoctype, {
       page: requestedPage,
-      pageSize,
+      pageSize: requestedPageSize,
       filters: combinedFilters.value.children.length ? combinedFilters.value : undefined,
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
     })
     if (!isCurrentRequest()) return
-    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    const lastPage = requestedPageSize === 0 ? 1 : Math.max(1, Math.ceil(result.total / requestedPageSize))
     if (requestedPage > lastPage) {
       page.value = lastPage
-      await load()
+      await load(options)
       return
     }
+    if (options.preserveSelection) preserveSelectionOnActivation.value = true
     rows.value = result.items
     total.value = result.total
+    if (options.preserveSelection) {
+      // 等 DataGrid 按稳定记录 ID 恢复仍存在的勾选项后，再关闭本次保留标记。
+      await nextTick()
+      if (isCurrentRequest()) preserveSelectionOnActivation.value = false
+    }
   } catch (cause) {
     if (isCurrentRequest()) error.value = formatApiError(cause)
   } finally {
-    if (isCurrentRequest()) busy.value = false
+    if (isCurrentRequest()) {
+      busy.value = false
+      if (options.preserveSelection) preserveSelectionOnActivation.value = false
+    }
   }
 }
 
@@ -249,8 +298,8 @@ function setQuickFilter(field: string, value: string) {
   searchTimer = setTimeout(searchNow, 300)
 }
 function invalidateQuickLinkSearches() {
-  for (const item of definition.value?.list.quickFilters ?? []) {
-    quickLinkSearchGeneration.set(item.field, (quickLinkSearchGeneration.get(item.field) ?? 0) + 1)
+  for (const fieldName of definition.value?.list.quickFilters ?? []) {
+    quickLinkSearchGeneration.set(fieldName, (quickLinkSearchGeneration.get(fieldName) ?? 0) + 1)
   }
 }
 async function searchQuickLink(field: RuntimeField, query: string) {
@@ -267,31 +316,24 @@ async function searchQuickLink(field: RuntimeField, query: string) {
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
   }
 }
-function previousPage() {
-  if (page.value > 1) {
-    page.value--
-    void load()
-  }
-}
-function nextPage() {
-  if (page.value * pageSize < total.value) {
-    page.value++
-    void load()
-  }
-}
 function openDocument(targetDoctype: string, id: string) {
   // Given 用户从列表打开单据，When 路由切换可能触发整页历史恢复，Then 先同步保存当前列表查询状态。
   persistListState()
   void router.push('/developer/documents/' + encodeURIComponent(targetDoctype) + '/' + encodeURIComponent(id))
 }
 
-function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
+function exportRows(
+  source: DocumentRecord[],
+  scope: 'selected' | 'page' | 'all',
+  context: { doctype?: string; fields?: RuntimeField[]; label?: string } = {},
+) {
   if (!source.length) return
-  const fields = visibleFields.value
+  const fields = context.fields ?? visibleFields.value
+  const exportDoctype = context.doctype ?? doctype.value
   const workbook = createXlsxWorkbook(
     fields.map(field => field.label || field.name),
-    source.map(row => fields.map(field => row[field.name + '_display'] ?? row[field.name])),
-    definition.value?.label || doctype.value,
+    source.map(row => fields.map(field => displayFieldValue(row, field))),
+    context.label ?? definition.value?.label ?? exportDoctype,
   )
   const blob = new Blob([workbook.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -299,11 +341,72 @@ function exportRows(source: DocumentRecord[], scope: 'selected' | 'page') {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = doctype.value + '-' + scope + '.xlsx'
+  anchor.download = exportDoctype + '-' + scope + '.xlsx'
   document.body.append(anchor)
   anchor.click()
   anchor.remove()
   URL.revokeObjectURL(url)
+}
+
+async function exportAllRows() {
+  if (busy.value || exportingAll.value || total.value <= 0) return
+  // 导出时固定本次查询条件与列定义；即使用户切换标签或修改筛选，也不改变正在生成的文件内容。
+  const exportDoctype = doctype.value
+  const exportFields = [...visibleFields.value]
+  const exportLabel = definition.value?.label || exportDoctype
+  const exportFilters = combinedFilters.value.children.length
+    ? JSON.parse(JSON.stringify(combinedFilters.value)) as FilterGroup
+    : undefined
+  const exportSortField = sortField.value || undefined
+  const exportSortDirection = sortDirection.value
+  const allRowsAlreadyLoaded = pageSize.value === 0
+  const loadedRows = [...rows.value]
+  const loadedTotal = total.value
+  exportOpen.value = false
+  exportingAll.value = true
+  try {
+    let exportItems: DocumentRecord[]
+    if (allRowsAlreadyLoaded) {
+      // 分页器已经显示全部数据时直接复用完整列表，避免为同一结果重复请求服务端。
+      exportItems = loadedRows
+      if (exportItems.length !== loadedTotal) {
+        throw new Error(`当前已加载数据不完整：应有 ${loadedTotal} 条，实际显示 ${exportItems.length} 条。请刷新后重试。`)
+      }
+    } else {
+      const result = await documentClient.list(exportDoctype, {
+        page: 1,
+        pageSize: 0,
+        filters: exportFilters,
+        sortField: exportSortField,
+        sortDirection: exportSortDirection,
+      })
+      exportItems = result.items
+      if (exportItems.length !== result.total) {
+        throw new Error(`导出结果数量不完整：应有 ${result.total} 条，实际收到 ${exportItems.length} 条。请刷新后重试。`)
+      }
+    }
+    if (!exportItems.length) {
+      notify({ title: '没有可导出的查询结果', tone: 'info' })
+      return
+    }
+    exportRows(exportItems, 'all', {
+      doctype: exportDoctype,
+      fields: exportFields,
+      label: exportLabel,
+    })
+    notify({
+      title: '导出完成',
+      description: `已导出全部查询结果，共 ${exportItems.length} 条记录。`,
+      tone: 'success',
+    })
+  } catch (cause) {
+    const description = cause instanceof Error && cause.name === 'Error'
+      ? cause.message
+      : formatApiError(cause)
+    notify({ title: '导出失败', description, tone: 'danger' })
+  } finally {
+    exportingAll.value = false
+  }
 }
 function clearFilters() {
   filters.value = { type: 'group', logic: 'and', children: [] }
@@ -315,14 +418,14 @@ function clearAllFilters() {
   invalidateQuickLinkSearches()
   filters.value = { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = { type: 'group', logic: 'and', children: [] }
-  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
+  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(fieldName => [fieldName, '']))
   quickLinkLabels.value = {}
   filtersOpen.value = false
   searchNow()
 }
 function clearQuery() {
   invalidateQuickLinkSearches()
-  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(item => [item.field, '']))
+  quickFilterValues.value = Object.fromEntries((definition.value?.list.quickFilters ?? []).map(fieldName => [fieldName, '']))
   quickLinkLabels.value = {}
   filters.value = { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = { type: 'group', logic: 'and', children: [] }
@@ -345,17 +448,20 @@ function changeSort(next: SortingState) {
   sortDirection.value = first?.desc ? 'desc' : 'asc'
   searchNow()
 }
-const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const pageNumbers = computed(() => {
-  const start = Math.max(1, Math.min(page.value - 2, pageCount.value - 4))
-  return Array.from({ length: Math.min(5, pageCount.value) }, (_, index) => start + index)
-})
-function goToPage(target: number) {
-  if (target >= 1 && target <= pageCount.value && target !== page.value) {
+function changePage(target: number) {
+  if (Number.isInteger(target) && target >= 1 && target <= pageCount.value && target !== page.value) {
     page.value = target
     void load()
   }
 }
+function changePageSize(target: number) {
+  if (Number.isInteger(target) && target >= 0 && target <= 100 && target !== pageSize.value) {
+    pageSize.value = target
+    page.value = 1
+    void load()
+  }
+}
+const pageCount = computed(() => pageSize.value === 0 ? 1 : Math.max(1, Math.ceil(total.value / pageSize.value)))
 const activeListDoctype = ref(route.name === 'metadata-list' ? doctype.value : '')
 watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
@@ -377,12 +483,14 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   sortDirection.value = savedState?.sortDirection ?? 'desc'
   rows.value = []
   page.value = savedState?.page ?? 1
+  pageSize.value = normalizePageSize(savedState?.pageSize)
   void load()
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
 onActivated(() => {
   restoreListState()
-  void load()
+  // 仅标签重新激活所触发的这次请求保留当前页勾选；其他查询请求一律清空。
+  void load({ preserveSelection: true })
 })
 onDeactivated(persistListState)
 onUnmounted(() => {
@@ -392,54 +500,71 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-3 text-ztx-text">
-    <header class="flex min-w-0 flex-nowrap items-center gap-2">
-      <div v-if="definition?.list.quickFilters.length" class="flex min-w-0 flex-1 items-center gap-2">
-        <div v-for="item in definition.list.quickFilters" :key="item.field" class="min-w-0 shrink" :style="{ width: (item.width ?? 190) + 'px' }">
+  <section class="flex h-full min-h-0 w-full max-w-none flex-1 flex-col gap-2 text-ztx-text">
+    <header class="flex min-w-0 items-start gap-2">
+      <div v-if="definition?.list.quickFilters.length" data-testid="list-quick-search" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div
+          v-for="fieldName in definition.list.quickFilters"
+          :key="fieldName"
+          :data-quick-filter-field="fieldName"
+          :data-quick-filter-type="quickFilterType(fieldName)"
+          :class="quickFilterClass(fieldName)"
+        >
           <ZLinkSelect
-            v-if="definition.fields.find(field => field.name === item.field)?.type === 'link'"
-            :model-value="quickFilterValues[item.field] ?? ''"
-            :display-value="quickLinkLabels[item.field] ?? ''"
-            :options="quickLinkOptions[item.field] ?? []"
-            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @search="searchQuickLink(definition.fields.find(field => field.name === item.field)!, $event)"
-            @update:modelValue="setQuickFilter(item.field, $event)"
-            @select="quickLinkLabels[item.field] = $event.label"
+            v-if="definition.fields.find(field => field.name === fieldName)?.type === 'link'"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :display-value="quickLinkLabels[fieldName] ?? ''"
+            :options="quickLinkOptions[fieldName] ?? []"
+            :placeholder="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            @search="searchQuickLink(definition.fields.find(field => field.name === fieldName)!, $event)"
+            @update:modelValue="setQuickFilter(fieldName, $event)"
+            @select="quickLinkLabels[fieldName] = $event.label"
           />
           <ZSelect
-            v-else-if="definition.fields.find(field => field.name === item.field)?.type === 'select'"
-            :model-value="quickFilterValues[item.field] ?? ''"
-            :options="[{ value: '', label: item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field }, ...(definition.fields.find(field => field.name === item.field)?.options ?? []).map(option => ({ value: option, label: option }))]"
-            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
+            v-else-if="definition.fields.find(field => field.name === fieldName)?.type === 'select'"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :options="selectFilterOptions(definition.fields.find(field => field.name === fieldName))"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
             trigger-class="w-full"
-            @update:modelValue="setQuickFilter(item.field, $event)"
+            @update:modelValue="setQuickFilter(fieldName, $event)"
+          />
+          <ZDatePicker
+            v-else-if="definition.fields.find(field => field.name === fieldName)?.type === 'date'"
+            class="w-full"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :placeholder="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            @update:modelValue="setQuickFilter(fieldName, $event)"
+            @enter="searchNow"
           />
           <ZInput
             v-else
-            :model-value="quickFilterValues[item.field] ?? ''"
-            :type="definition.fields.find(field => field.name === item.field)?.type === 'date' ? 'date' : ['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'number' : 'text'"
-            :step="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === item.field)?.type ?? '') ? 'any' : undefined"
-            :placeholder="item.placeholder ?? item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            :aria-label="item.label ?? definition.fields.find(field => field.name === item.field)?.label ?? item.field"
-            @input="setQuickFilter(item.field, $event)"
+            class="w-full"
+            :model-value="quickFilterValues[fieldName] ?? ''"
+            :type="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === fieldName)?.type ?? '') ? 'number' : 'text'"
+            :step="numberInputStep(definition.fields.find(field => field.name === fieldName))"
+            :show-stepper="definition.fields.find(field => field.name === fieldName)?.showStepper"
+            :placeholder="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            :aria-label="definition.fields.find(field => field.name === fieldName)?.label ?? fieldName"
+            @input="setQuickFilter(fieldName, $event)"
             @enter="searchNow"
           />
         </div>
       </div>
-      <div v-else class="min-w-0 flex-1" />
-      <div class="ml-auto flex shrink-0 items-center justify-end gap-1">
-        <div class="inline-flex h-[30px] items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
-          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[440px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
+      <div v-else data-testid="list-quick-search" class="min-w-0 flex-1" />
+      <div data-testid="list-toolbar-actions" class="ml-auto flex shrink-0 items-center justify-end gap-1">
+        <div class="inline-flex h-ztx-icon-button items-center overflow-hidden rounded-ztx-sm border border-ztx-border bg-ztx-surface">
+          <ZPopover v-model:open="filtersOpen" label="筛选" content-label="筛选条件" content-class="!w-[500px] !max-w-[calc(100vw-1rem)] !gap-2.5 !p-3" trigger-class="!w-auto !px-0" :disabled="busy" align="end" side="bottom">
           <template #trigger>
-            <span class="inline-flex h-[28px] items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
+            <span class="inline-flex h-ztx-control-sm items-center gap-1.5 px-2 text-ztx-caption text-ztx-text-secondary hover:bg-ztx-surface-soft">
               <Filter :size="14" />
-              <span>过滤</span>
-              <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-[10px] leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
+              <span>筛选</span>
+              <span v-if="activeFilterCount" class="min-w-4 rounded-full bg-ztx-surface-soft px-1 text-center text-ztx-caption leading-4 tabular-nums text-ztx-primary-strong">{{ activeFilterCount }}</span>
             </span>
           </template>
           <template v-if="definition">
-            <FilterBuilder v-model="filters" :fields="visibleFields.filter(field => definition?.list.filters.includes(field.name))" />
+            <FilterBuilder v-model="filters" :fields="filterableFields" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
               <div class="ml-auto flex justify-end gap-2">
@@ -449,20 +574,10 @@ onUnmounted(() => {
             </div>
           </template>
           </ZPopover>
-          <button v-if="activeFilterCount" type="button" aria-label="清除所有筛选条件" title="清除所有筛选条件" class="grid size-7 place-items-center border-l border-ztx-border text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none" :disabled="busy" @click="clearAllFilters">
+          <button v-if="activeFilterCount" type="button" aria-label="清除所有筛选条件"  class="grid size-7 place-items-center border-l border-ztx-border text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger focus-visible:outline-none" :disabled="busy" @click="clearAllFilters">
             <X :size="14" />
           </button>
         </div>
-        <ZIconButton label="刷新" :disabled="busy" @click="load">
-          <RefreshCw :size="16" />
-        </ZIconButton>
-        <ZDropdownMenu v-model:open="exportOpen" label="导出" :disabled="busy || !rows.length" align="end">
-          <template #trigger><Download :size="16" /></template>
-          <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
-            导出已选记录（{{ selectedRows.length }}）
-          </ZDropdownMenuItem>
-          <ZDropdownMenuItem @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
-        </ZDropdownMenu>
         <ZDropdownMenu v-model:open="moreOpen" label="更多" :disabled="busy" align="end">
           <template #trigger><MoreHorizontal :size="17" /></template>
           <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
@@ -473,20 +588,109 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <p v-if="error" class="rounded-ztx-sm border border-ztx-danger/30 bg-ztx-danger/5 px-3 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ error }}</p>
+    <ZAlert v-if="error && rows.length" tone="error" role="alert">{{ error }}</ZAlert>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
-      :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
-      @sort-change="changeSort" @selection-change="selectedCount = $event" @selection-rows="selectedRows = $event" />
+      :show-row-number="true" :row-number-offset="(page - 1) * pageSize" :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
+      :preserve-selection-on-data-change="preserveSelectionOnActivation"
+      @sort-change="changeSort" @selection-rows="selectedRows = $event">
+      <template #empty-state>
+        <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
+          <span class="text-ztx-caption text-ztx-muted">正在加载列表</span>
+          <div v-for="row in 5" :key="row" class="grid grid-cols-4 items-center gap-4">
+            <ZSkeleton width="72%" />
+            <ZSkeleton width="88%" />
+            <ZSkeleton width="64%" />
+            <ZSkeleton width="80%" />
+          </div>
+        </div>
+        <ZEmptyState v-else-if="error" kind="error" :description="error">
+          <template #action>
+            <ZButton variant="secondary" size="sm" @click="load()">重试</ZButton>
+          </template>
+        </ZEmptyState>
+        <ZEmptyState v-else-if="activeFilterCount" kind="search">
+          <template #action>
+            <ZButton variant="secondary" size="sm" @click="clearQuery">清除搜索条件</ZButton>
+          </template>
+        </ZEmptyState>
+        <ZEmptyState v-else kind="empty" />
+      </template>
+    </ZDataGrid>
 
-    <footer class="flex flex-wrap items-center justify-between gap-3 text-ztx-caption text-ztx-muted">
-      <span aria-live="polite">共 {{ total }} 条 · 已选 {{ selectedCount }} 条 · 排序：{{ sortDescription }}</span>
-      <nav class="ml-auto flex items-center gap-1" aria-label="列表分页">
-        <ZButton variant="secondary" size="sm" :disabled="busy || page <= 1" @click="previousPage">上一页</ZButton>
-        <button v-for="number in pageNumbers" :key="number" type="button" class="min-w-8 rounded-ztx-sm px-2 py-1.5 tabular-nums" :class="number === page ? 'bg-ztx-primary text-white' : 'hover:bg-ztx-surface-raised'" :aria-current="number === page ? 'page' : undefined" @click="goToPage(number)">{{ number }}</button>
-        <ZButton variant="secondary" size="sm" :disabled="busy || page >= pageCount" @click="nextPage">下一页</ZButton>
-        <span class="ml-2 tabular-nums">共 {{ pageCount }} 页</span>
-      </nav>
+    <footer data-testid="list-footer" class="flex min-w-0 min-h-12 items-center gap-2 overflow-x-auto px-1 py-2 text-ztx-caption text-ztx-muted">
+      <ZPagination
+        data-testid="list-pagination"
+        class="shrink-0"
+        compact
+        allow-all
+        :page="page"
+        :page-size="pageSize"
+        :total="total"
+        :selected-count="selectedRows.length"
+        :disabled="busy"
+        aria-label="列表分页"
+        @update:page="changePage"
+        @update:page-size="changePageSize"
+      />
+      <div data-testid="list-footer-actions" class="flex shrink-0 items-center gap-1">
+        <ZDropdownMenu
+          v-model:open="exportOpen"
+          :label="exportingAll ? '正在导出全部查询结果' : '导出'"
+          :disabled="busy || exportingAll || !rows.length"
+          align="end"
+          side="top"
+          trigger-class="!h-ztx-control !w-ztx-control"
+        >
+          <template #trigger>
+            <RefreshCw v-if="exportingAll" :size="16" class="animate-spin" />
+            <Download v-else :size="16" />
+          </template>
+          <ZDropdownMenuItem v-if="pageSize !== 0" @select="exportRows(rows, 'page')">导出当前页</ZDropdownMenuItem>
+          <ZDropdownMenuItem v-if="selectedRows.length" @select="exportRows(selectedRows, 'selected')">
+            导出已选记录（{{ selectedRows.length }}）
+          </ZDropdownMenuItem>
+          <ZDropdownMenuItem @select="exportAllRows">
+            导出全部查询结果（{{ total }}）
+          </ZDropdownMenuItem>
+        </ZDropdownMenu>
+        <ZIconButton label="刷新" button-class="!h-ztx-control !w-ztx-control" :disabled="busy" @click="load()">
+          <RefreshCw :size="16" />
+        </ZIconButton>
+      </div>
     </footer>
   </section>
 </template>
+
+<style scoped>
+/* 快速搜索按字段类型分配空间：关联选择与文本搜索优先获得宽度，日期居中，枚举状态保持紧凑。 */
+.quick-filter-field {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.quick-filter-field--link {
+  min-width: 200px;
+  max-width: 360px;
+  flex: 2 1 240px;
+}
+.quick-filter-field--text {
+  min-width: 180px;
+  max-width: 360px;
+  flex: 2 1 220px;
+}
+.quick-filter-field--date {
+  min-width: 150px;
+  max-width: 240px;
+  flex: 1 1 170px;
+}
+.quick-filter-field--select {
+  min-width: 128px;
+  max-width: 180px;
+  flex: 1 1 140px;
+}
+.quick-filter-field--number {
+  min-width: 140px;
+  max-width: 220px;
+  flex: 1 1 160px;
+}
+</style>

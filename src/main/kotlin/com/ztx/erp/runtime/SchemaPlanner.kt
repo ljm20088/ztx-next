@@ -258,10 +258,11 @@ class SchemaPlanner {
                 table = mainParts.second,
                 columns = mainColumns,
                 constraints =
-                    listOf(
-                        "CONSTRAINT ${quote(indexName(mainParts.second, "pk"))} PRIMARY KEY (\"id\")",
-                        "CONSTRAINT ${quote(indexName(mainParts.second, "tenant_name"))} UNIQUE (\"tenant_id\", \"name\")",
-                    ),
+                    listOf("CONSTRAINT ${quote(indexName(mainParts.second, "pk"))} PRIMARY KEY (\"id\")") +
+                        definition.fields.filter { it.unique }.map { field ->
+                            "CONSTRAINT ${quote(indexName(mainParts.second, "tenant_${field.name}"))} " +
+                                "UNIQUE (\"tenant_id\", ${quote(columnName(field))})"
+                        },
                 indexes =
                     listOf(
                         "CREATE INDEX IF NOT EXISTS ${quote(indexName(mainParts.second, "tenant_created"))} " +
@@ -297,12 +298,12 @@ class SchemaPlanner {
                             "CONSTRAINT ${quote(indexName(parts.second, "pk"))} PRIMARY KEY (\"id\")",
                             "CONSTRAINT ${quote(indexName(parts.second, "parent_fk"))} FOREIGN KEY (${quote(parentColumn)}) " +
                                 "REFERENCES ${qualified(mainParts.first, mainParts.second)} (\"id\") ON DELETE CASCADE",
-                            "CONSTRAINT ${quote(indexName(parts.second, "parent_line"))} " +
-                                "UNIQUE (${quote(parentColumn)}, \"line_no\")",
+                            "CONSTRAINT ${quote(indexName(parts.second, "parent_line_no"))} " +
+                                "UNIQUE (\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
                         ),
                     indexes =
                         listOf(
-                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "tenant_parent_line"))} " +
+                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "tenant_parent_line_no"))} " +
                                 "ON ${qualified(parts.first, parts.second)} " +
                                 "(\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
                         ),
@@ -315,7 +316,6 @@ class SchemaPlanner {
         listOf(
             SchemaColumn("id", "UUID", true),
             SchemaColumn("tenant_id", "UUID", true, tenantDefault),
-            SchemaColumn("name", "VARCHAR(64)", true),
             SchemaColumn("version", "BIGINT", true, "1"),
             SchemaColumn("created_by", "UUID", true, tenantDefault),
             SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
@@ -542,6 +542,7 @@ class SchemaPlanner {
             "id",
             "tenant_id",
             "name",
+            "code",
             "version",
             "created_by",
             "created_at",

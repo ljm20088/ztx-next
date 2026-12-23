@@ -1,7 +1,9 @@
 package com.ztx.erp
 
+import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataResourceLoader
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -42,4 +44,13 @@ class MetadataResourceLoaderTest {
             Files.deleteIfExists(jarPath)
         }
     }
+    @Test
+    fun `无效 JSON 元数据应报告资源路径`() {
+        val failure = assertThrows(MetadataException::class.java) {
+            MetadataResourceLoader.parse("apps/broken/doctype.json", "{")
+        }
+
+        assertTrue(failure.message!!.contains("apps/broken/doctype.json"))
+    }
+
 }

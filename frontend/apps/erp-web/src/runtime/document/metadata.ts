@@ -12,11 +12,17 @@ export interface RuntimeField {
   type: string
   required?: boolean
   readOnly?: boolean
+  unique?: boolean
   target?: string
+  dictionary?: string
   defaultValue?: unknown
   options?: string[]
   childFields?: RuntimeField[]
   calculation?: RuntimeCalculation
+  precision?: number
+  min?: string
+  max?: string
+  showStepper?: boolean
 }
 
 export interface RuntimeSection {
@@ -24,37 +30,32 @@ export interface RuntimeSection {
   fields: string[]
 }
 
-export interface RuntimeQuickFilter {
-  field: string
-  label?: string
-  placeholder?: string
-  width?: number
+/**
+ * Route parameters are normally snake_case while Metadata carries display DocType
+ * names (for example, "Purchase Order"). Normalize both forms before comparing.
+ */
+export function normalizeDoctypeKey(value: string): string {
+  return value.trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+    .replace(/_+/g, '_')
 }
-
-export interface RuntimeListColumn {
-  field: string
-  width?: number
-  minWidth?: number
-  maxWidth?: number
-  pinned?: boolean
-}
-
 export interface RuntimeDefinition {
   doctype: string
   label?: string
+  identifierField?: string
   fields: RuntimeField[]
   list: {
     columns: string[]
-    primaryField?: string
     pinnedColumns: string[]
-    columnOptions: Record<string, RuntimeListColumn>
     filters: string[]
     sort: string[]
     search: string[]
     defaultSearchField?: string
-    quickFilters: RuntimeQuickFilter[]
+    quickFilters: string[]
   }
-  form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[]; statusLabels: Record<string, string> }
+  form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[] }
 }
 
 function runtimeFieldType(value: unknown): string {
@@ -100,21 +101,72 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     type: runtimeFieldType(value.type),
     required: value.required === true,
     readOnly: value.readOnly === true,
+    unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
+    dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
     childFields: childFields?.map(child => normalizeField(child as Record<string, unknown>)),
     calculation: normalizeCalculation(value.calculation),
+    precision: typeof value.precision === 'number' ? Math.max(0, Math.min(8, Math.trunc(value.precision))) : undefined,
+    min: value.min === undefined || value.min === null ? undefined : String(value.min),
+    max: value.max === undefined || value.max === null ? undefined : String(value.max),
+    showStepper: value.showStepper === true,
   }
 }
 
+/** 依据字段类型和可配置精度生成明确的数字步进间隔。 */
+export function numberInputStep(field?: Pick<RuntimeField, 'type' | 'precision' | 'showStepper'>): string | undefined {
+  if (!field || !['money', 'quantity', 'decimal'].includes(field.type)) return undefined
+  // 金额默认两位小数；数量 / 小数未配置精度时不擅自限制制造计量精度。
+  // 明确启用原生 spinner 时，为无精度字段提供有效步长，避免 step="any" 导致步进不可用。
+  if (field.precision === undefined) {
+    if (field.type === 'money') return '0.01'
+    return field.showStepper ? '1' : 'any'
+  }
+  return String(10 ** -field.precision)
+}
+
 function fieldNames(values: unknown, fallback: string[] = []): string[] {
-  if (!Array.isArray(values)) return fallback
-  return values.map(value => {
-    if (typeof value === 'string') return value
-    if (value && typeof value === 'object' && 'field' in value) return String((value as Record<string, unknown>).field)
-    return ''
-  }).filter(Boolean)
+  if (!Array.isArray(values) || values.length === 0) return fallback
+  return values.filter((value): value is string => typeof value === 'string')
+}
+
+function inferIdentifierField(fields: RuntimeField[], explicit: unknown): string | undefined {
+  if (typeof explicit === 'string' && explicit.length > 0) return explicit
+  const candidates = fields.filter(field =>
+    field.type === 'input' &&
+    field.unique === true &&
+    (field.name.endsWith('_no') || field.name.endsWith('_code')),
+  )
+  return candidates.length === 1 ? candidates[0]?.name : undefined
+}
+
+/** 列宽上下限按字段类型统一约束，自动估算和用户拖动共用同一边界。 */
+export function listColumnWidthLimits(type: string): { min: number; max: number } {
+  const bounds: Record<string, { min: number; max: number }> = {
+    date: { min: 112, max: 148 },
+    select: { min: 88, max: 144 },
+    money: { min: 108, max: 164 },
+    quantity: { min: 108, max: 156 },
+    decimal: { min: 108, max: 156 },
+    link: { min: 144, max: 280 },
+    input: { min: 120, max: 320 },
+    table: { min: 120, max: 200 },
+  }
+  return bounds[type] ?? { min: 120, max: 320 }
+}
+
+/** 根据表头和当前页内容估算列宽；固定类型边界，长文本不会无限撑宽。 */
+export function inferListColumnWidth(field: Pick<RuntimeField, 'name' | 'label' | 'type'>, values: unknown[] = []): number {
+  const limit = listColumnWidthLimits(field.type)
+  const measure = (value: unknown) => Array.from(String(value ?? '')).reduce((width, character) =>
+    width + (/[\u2e80-\u9fff\uf900-\ufaff]/.test(character) ? 13 : 7), 0)
+  const contentWidth = Math.max(
+    measure(field.label || field.name),
+    ...values.map(measure),
+  ) + 32
+  return Math.max(limit.min, Math.min(limit.max, Math.ceil(contentWidth)))
 }
 
 /** 将规范 DocType JSON 转成 UI Runtime 使用的轻量视图模型，不复制业务规则。 */
@@ -133,43 +185,26 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const form = views.form && typeof views.form === 'object' ? views.form as Record<string, unknown> : {}
   const rawSections = Array.isArray(form.sections) ? form.sections as Record<string, unknown>[] : []
   const rawListFields = Array.isArray(list.fields) ? list.fields : []
-  const listColumns = fieldNames(rawListFields, fields.map(field => field.name))
-  const columnOptions: Record<string, RuntimeListColumn> = {}
-  for (const item of rawListFields) {
-    if (!item || typeof item !== 'object' || !('field' in item)) continue
-    const option = item as Record<string, unknown>
-    const field = String(option.field)
-    columnOptions[field] = {
-      field,
-      width: typeof option.width === 'number' ? option.width : undefined,
-      minWidth: typeof option.minWidth === 'number' ? option.minWidth : undefined,
-      maxWidth: typeof option.maxWidth === 'number' ? option.maxWidth : undefined,
-      pinned: option.pinned === true,
-    }
-  }
-  const inferredPinnedColumns = rawListFields
-    .filter(item => !!item && typeof item === 'object' && (item as Record<string, unknown>).pinned === true)
-    .map(item => String((item as Record<string, unknown>).field))
-  const pinnedColumns = fieldNames(list.pinnedColumns, inferredPinnedColumns)
-  if (listColumns.includes('name') && !fields.some(field => field.name === 'name')) {
-    fields.unshift({ name: 'name', label: '单据编号', type: 'input', readOnly: true })
-  }
-  const sections = rawSections.map(section => ({
-    label: typeof section.label === 'string' ? section.label : '基本信息',
-    fields: fieldNames(section.fields),
-  })).filter(section => section.fields.length > 0)
+  const defaultListFields = fields.filter(field => field.type !== 'table').map(field => field.name)
+  const listColumns = fieldNames(rawListFields, defaultListFields)
+  const pinnedColumns = fieldNames(list.pinnedColumns)
+  const sections = rawSections.length
+    ? rawSections.map(section => ({
+        label: typeof section.label === 'string' ? section.label : '基本信息',
+        fields: fieldNames(section.fields),
+      })).filter(section => section.fields.length > 0)
+    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name) }] : []
   const formFields = sections.flatMap(section => section.fields)
   return {
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
+    identifierField: inferIdentifierField(fields, value.identifierField),
     fields,
     list: {
       columns: listColumns,
-      primaryField: typeof list.primaryField === 'string' ? list.primaryField : undefined,
       pinnedColumns,
-      columnOptions,
       filters: fieldNames(list.filters, listColumns),
-      sort: fieldNames(list.sort, listColumns),
+      sort: fieldNames(list.sort, [...listColumns, 'modified_at']),
       search: fieldNames(
         list.search && typeof list.search === 'object' && !Array.isArray(list.search)
           ? (list.search as Record<string, unknown>).fields
@@ -180,24 +215,15 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
         typeof (list.search as Record<string, unknown>).defaultField === 'string'
         ? String((list.search as Record<string, unknown>).defaultField)
         : undefined,
-      quickFilters: Array.isArray(list.quickFilters) ? list.quickFilters.flatMap(item => {
-        if (!item || typeof item !== 'object') return []
-        const option = item as Record<string, unknown>
-        if (typeof option.field !== 'string') return []
-        return [{
-          field: option.field,
-          label: typeof option.label === 'string' ? option.label : undefined,
-          placeholder: typeof option.placeholder === 'string' ? option.placeholder : undefined,
-          width: typeof option.width === 'number' ? Math.max(120, Math.min(360, option.width)) : undefined,
-        }]
-      }) : [],
+      quickFilters: Array.isArray(list.quickFilters)
+        ? list.quickFilters.filter((item): item is string => typeof item === 'string')
+        : [],
     },
     form: {
       fields: formFields,
       sections,
       statusField: typeof form.statusField === 'string' ? form.statusField : undefined,
       editableValues: fieldNames(form.editableValues),
-      statusLabels: form.statusLabels && typeof form.statusLabels === 'object' ? form.statusLabels as Record<string, string> : {},
     },
   }
 }

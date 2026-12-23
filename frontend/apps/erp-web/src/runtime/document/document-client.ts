@@ -1,9 +1,9 @@
 import { requestJson } from '../../shared/api'
 import type { FilterGroup } from './filter-query'
 
-export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number; name?: string }
+export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number }
 export type LinkOption = { id: string; label: string; description?: string }
-export type DocumentListQuery = {
+type DocumentListQuery = {
   page: number
   pageSize: number
   search?: string
@@ -14,13 +14,13 @@ export type DocumentListQuery = {
   sortDirection?: 'asc' | 'desc'
   filters?: FilterGroup
 }
-export type DocumentListResult = {
+type DocumentListResult = {
   items: DocumentRecord[]
   total: number
   page: number
   pageSize: number
 }
-export type MetadataResult = { valid: boolean; metadata: Record<string, unknown>; version: number }
+type MetadataResult = { valid: boolean; metadata: Record<string, unknown>; version: number }
 
 function queryString(values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams()
@@ -62,6 +62,14 @@ export class DocumentClient {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(document),
+    })
+  }
+
+  delete(doctype: string, id: string, version: number): Promise<void> {
+    return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ version }),
     })
   }
 

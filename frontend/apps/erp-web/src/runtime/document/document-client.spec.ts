@@ -25,6 +25,20 @@ describe('DocumentClient', () => {
     expect(decodeURIComponent(url)).toContain('"logic":"or"')
   })
 
+  // 场景：通用删除必须携带当前版本并接受 204 No Content。
+  it('删除单据时携带版本号并处理无响应正文', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new DocumentClient()
+
+    await expect(client.delete('Supplier', 'supplier-1', 3)).resolves.toBeUndefined()
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toContain('/api/v1/documents/Supplier/supplier-1')
+    expect(init.method).toBe('DELETE')
+    expect(init.body).toBe(JSON.stringify({ version: 3 }))
+  })
+
   // 场景：单据读写与关联选择应经过同一个 Document Client。
   it('统一创建、读取、更新单据并搜索关联选项', async () => {
     const fetchMock = vi.fn()

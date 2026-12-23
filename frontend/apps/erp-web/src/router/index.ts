@@ -13,6 +13,7 @@ import MetadataDesigner from '../features/metadata/MetadataDesigner.vue'
 import ListView from '../runtime/document/views/ListView.vue'
 import FormView from '../runtime/document/views/FormView.vue'
 import ReportView from '../features/reports/ReportView.vue'
+import NumberingSettings from '../features/system/NumberingSettings.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -34,7 +35,18 @@ export const router = createRouter({
     { path: '/developer/lists/:doctype', name: 'metadata-list', component: ListView, meta: { title: '元数据列表', closable: true } },
     { path: '/developer/documents/:doctype/:id?', name: 'metadata-document', component: FormView, meta: { title: '元数据单据', closable: true } },
     { path: '/reports/:reportId', name: 'report-view', component: ReportView, meta: { title: '报表', closable: true } },
+    { path: '/system/numbering', name: 'numbering-settings', component: NumberingSettings, meta: { title: '编号管理', closable: true } },
     { path: '/:section/:feature', name: 'feature', component: PlaceholderView },
     { path: '/:pathMatch(.*)*', redirect: '/workspace' },
   ],
 })
+
+
+// 仅开发环境提供真实浏览器组件键盘验收入口，不进入生产路由。
+if (import.meta.env.DEV) {
+  router.addRoute({
+    path: '/__test/controls',
+    name: 'control-accessibility-harness',
+    component: () => import('../dev/ControlAccessibilityHarness.vue'),
+  })
+}

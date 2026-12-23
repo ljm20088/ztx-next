@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput, ZDataGrid, type ColumnDef } from '@ztx/ui'
-import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
+import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput, ZDataGrid, type ColumnDef } from '@ztx/ui'
+import { createJsonRequesterWithAuthRedirect, formatApiError } from '../../shared/api'
 
 type Field = { key:string; label:string; hint?:string }
 type RecordRow = Record<string,unknown>
@@ -74,18 +74,7 @@ const gridColumns=computed<ColumnDef<RecordRow, unknown>[]>(()=>columns.value.ma
   },
 })))
 function resetForm(){Object.keys(form).forEach(key=>delete form[key]);fields.value.forEach(field=>form[field.key]='')}
-async function api<T>(path:string,method='GET',payload?:unknown):Promise<T>{
-  try{
-    return await requestJson<T>(path,{
-      method,
-      headers:payload===undefined?undefined:{'content-type':'application/json'},
-      body:payload===undefined?undefined:JSON.stringify(payload),
-    })
-  }catch(cause){
-    if(cause instanceof ApiRequestError&&cause.status===401)await router.replace('/tenant/login')
-    throw cause
-  }
-}
+const api = createJsonRequesterWithAuthRedirect(() => router.replace('/tenant/login'))
 async function load(){
   if(!resource.value)return
   loading.value=true;error.value=''
@@ -141,17 +130,17 @@ onMounted(()=>{resetForm();void load()})
 </script>
 
 <template>
-  <section class="mx-auto w-full max-w-[1280px] text-ztx-text">
-    <div class="mb-[14px] flex items-center justify-end gap-2">
+  <section class="mx-auto w-full max-w-ztx-content text-ztx-text">
+    <div class="mb-4 flex items-center justify-end gap-2">
       <ZButton v-if="fields.length" variant="secondary" @click="showCreateForm=!showCreateForm">{{showCreateForm?'收起新增':'新增'}}</ZButton>
       <ZButton variant="secondary" :disabled="loading" @click="load">刷新</ZButton>
     </div>
     <ZAlert v-if="message" class="mb-3" tone="success">{{message}}</ZAlert>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{error}}</ZAlert>
 
-    <section v-if="fields.length && showCreateForm" class="mb-[14px rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="fields.length && showCreateForm" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">新增{{pageTitle}}</h2>
-      <form class="grid grid-cols-3 items-end gap-3 max-[900px]:grid-cols-2 max-[640px]:grid-cols-1" @submit.prevent="create">
+      <form class="grid grid-cols-3 items-end gap-3 max-[900px]:grid-cols-2" @submit.prevent="create">
         <ZFormField v-for="field in fields" :key="field.key" :label="field.label" :field-id="'org-'+field.key">
           <ZInput :id="'org-'+field.key" v-model="form[field.key]" :placeholder="field.hint??field.label" :type="field.key==='password'?'password':'text'" :required="field.key==='password'"/>
         </ZFormField>
@@ -159,7 +148,7 @@ onMounted(()=>{resetForm();void load()})
       </form>
     </section>
 
-    <section v-if="resource==='group-master'||resource==='group-master-usage'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='group-master'||resource==='group-master-usage'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-2 text-ztx-section-title font-semibold">企业启用范围</h2>
       <div class="flex flex-wrap items-end gap-2">
         <ZFormField label="企业 ID" field-id="group-company-id"><ZInput id="group-company-id" v-model="companyId" placeholder="输入企业 UUID"/></ZFormField>
@@ -176,7 +165,7 @@ onMounted(()=>{resetForm();void load()})
       <p class="mt-1 text-ztx-caption text-ztx-muted">企业补充信息与集团控制字段分开保存，集团控制字段不可被企业覆盖。</p>
     </section>
 
-    <section v-if="resource==='group-master-requests'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='group-master-requests'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-2 text-ztx-section-title font-semibold">审批集团档案申请</h2>
       <div class="flex flex-wrap items-end gap-2">
         <ZFormField label="申请 ID" field-id="group-request-id"><ZInput id="group-request-id" v-model="requestId" placeholder="输入待审批申请 UUID"/></ZFormField>
@@ -184,18 +173,18 @@ onMounted(()=>{resetForm();void load()})
       </div>
     </section>
 
-    <section v-if="resource==='positions'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='positions'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">岗位组合模块角色</h2>
-      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2 max-[700px]:grid-cols-1">
+      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2">
         <ZFormField label="岗位 ID" field-id="position-id"><ZInput id="position-id" v-model="positionId"/></ZFormField>
         <ZFormField label="模块角色 ID（多个用逗号分隔）" field-id="role-ids"><ZInput id="role-ids" v-model="roleIds"/></ZFormField>
         <ZButton @click="assignPositionRoles">保存岗位组合</ZButton>
       </div>
     </section>
 
-    <section v-if="resource==='employments'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='employments'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">任职岗位与有效权限</h2>
-      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2 max-[700px]:grid-cols-1">
+      <div class="grid grid-cols-[1fr_2fr_auto] items-end gap-2">
         <ZFormField label="任职 ID" field-id="employment-id"><ZInput id="employment-id" v-model="employmentId"/></ZFormField>
         <ZFormField label="岗位 ID（多个用逗号分隔）" field-id="employment-position-ids"><ZInput id="employment-position-ids" v-model="positionIds"/></ZFormField>
         <ZButton @click="assignEmploymentPositions">分配岗位</ZButton>
@@ -203,9 +192,9 @@ onMounted(()=>{resetForm();void load()})
       <div class="mt-3 flex flex-wrap items-center gap-2"><ZButton variant="secondary" @click="inspectEffective">查看合并权限</ZButton><pre v-if="effectiveResult" class="max-h-64 w-full overflow-auto rounded bg-ztx-page p-3 text-xs">{{effectiveResult}}</pre></div>
     </section>
 
-    <section v-if="resource==='roles'" class="mb-[14px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <section v-if="resource==='roles'" class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">角色功能、数据和字段权限</h2>
-      <div class="grid grid-cols-3 items-end gap-2 max-[800px]:grid-cols-2 max-[600px]:grid-cols-1">
+      <div class="grid grid-cols-3 items-end gap-2 max-[800px]:grid-cols-2">
         <ZFormField label="角色 ID" field-id="permission-role-id"><ZInput id="permission-role-id" v-model="roleId"/></ZFormField>
         <ZFormField label="权限标识" field-id="permission-key"><ZInput id="permission-key" v-model="permissionKey" placeholder="例如 purchase.order.approve"/></ZFormField>
         <ZFormField label="授权效果" field-id="permission-effect"><ZInput id="permission-effect" v-model="effect" placeholder="ALLOW / DENY"/></ZFormField>
@@ -217,7 +206,14 @@ onMounted(()=>{resetForm();void load()})
 
     <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <div class="mb-2 flex items-center justify-between"><h2 class="m-0 text-ztx-section-title font-semibold">{{pageTitle}}</h2><span class="text-ztx-caption text-ztx-muted">共 {{rows.length}} 条</span></div>
-      <ZDataGrid :data="rows" :columns="gridColumns" :searchable="true" />
+      <ZDataGrid :data="rows" :columns="gridColumns" :searchable="true">
+        <template #empty-state="{ search }">
+          <ZEmptyState v-if="loading" kind="loading" :title="'正在加载'+pageTitle" description="正在读取当前资源的数据。" />
+          <ZEmptyState v-else-if="error" kind="error" :title="pageTitle+'暂不可用'" description="请检查上方错误提示，并点击刷新重试。" />
+          <ZEmptyState v-else-if="search" kind="search" />
+          <ZEmptyState v-else kind="empty" :title="'暂无'+pageTitle" :description="'当前没有'+pageTitle+'记录。'" />
+        </template>
+      </ZDataGrid>
     </section>
   </section>
 </template>

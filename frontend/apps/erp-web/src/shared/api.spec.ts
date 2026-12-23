@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiRequestError, formatApiError, requestJson } from './api'
+import { ApiRequestError, createJsonRequesterWithAuthRedirect, formatApiError, requestJson, requestJsonWithAuthRedirect } from './api'
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 describe('shared API error handling', () => {
   it('parses nested backend error responses and keeps trace IDs', async () => {
@@ -65,4 +65,40 @@ describe('shared API error handling', () => {
     expect(headers.get('x-test-header')).toBe('present')
     expect(requestOptions.credentials).toBe('include')
   })
+  it('redirects to the caller-selected login route when the session expires', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: 'SESSION_EXPIRED', message: 'session expired', userMessage: '登录状态已失效' },
+    }), { status: 401, headers: { 'content-type': 'application/json' } })))
+    const redirect = vi.fn()
+    await expect(requestJsonWithAuthRedirect('/api/test', undefined, redirect)).rejects.toMatchObject({ status: 401 })
+    expect(redirect).toHaveBeenCalledTimes(1)
+  })
+  it('does not redirect for non-authentication API errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: 'FORBIDDEN', message: 'forbidden', userMessage: '无权访问' },
+    }), { status: 403, headers: { 'content-type': 'application/json' } })))
+    const redirect = vi.fn()
+    await expect(requestJsonWithAuthRedirect('/api/test', undefined, redirect)).rejects.toMatchObject({ status: 403 })
+    expect(redirect).not.toHaveBeenCalled()
+  })
+  it('复用 JSON 请求方法、请求头和请求体，同时保留调用方登录入口', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ saved: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const redirect = vi.fn()
+    const request = createJsonRequesterWithAuthRedirect(redirect)
+
+    await expect(request<{ saved: boolean }>('/api/test', 'POST', { name: 'ACME' }))
+      .resolves.toEqual({ saved: true })
+
+    const [input, options] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit]
+    expect(input).toBe('/api/test')
+    expect(options.method).toBe('POST')
+    expect(new Headers(options.headers).get('content-type')).toBe('application/json')
+    expect(options.body).toBe(JSON.stringify({ name: 'ACME' }))
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
 })

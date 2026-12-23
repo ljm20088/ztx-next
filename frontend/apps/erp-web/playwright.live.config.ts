@@ -12,8 +12,20 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5173',
     trace: 'retain-on-failure',
-    ...devices['Desktop Chrome'],
   },
+  projects: [
+    { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      // Pad 竖屏：桌面浏览器视口 + 触控能力，不启用手机 isMobile 布局。
+      name: 'pad-touch-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true, isMobile: false },
+    },
+    {
+      // Pad 横屏：与竖屏使用相同浏览器能力，仅改变方向与可用宽度。
+      name: 'pad-landscape-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: false },
+    },
+  ],
   webServer: {
     command: 'pnpm dev',
     url: 'http://127.0.0.1:5173',
