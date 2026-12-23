@@ -5,6 +5,7 @@ import com.ztx.erp.runtime.SchemaPlanner
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 class SchemaPlannerTest {
@@ -15,6 +16,10 @@ class SchemaPlannerTest {
         assertTrue(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request_task\""))
         assertTrue(plan.contains("NUMERIC(12,6)"))
         assertTrue(plan.contains("FOREIGN KEY (\"maintenance_request_id\")"))
+        assertTrue(plan.contains("\"line_no\" INTEGER NOT NULL"))
+        assertTrue(plan.contains("UNIQUE (\"tenant_id\", \"purchase_order_id\", \"line_no\")"))
+        assertFalse(plan.contains("\"name\""))
+        assertFalse(plan.contains("\"code\""))
     }
 
     @Test

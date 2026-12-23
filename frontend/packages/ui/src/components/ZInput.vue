@@ -3,26 +3,55 @@ withDefaults(defineProps<{
   modelValue?: string
   type?: string
   invalid?: boolean
+  showStepper?: boolean
 }>(), {
   modelValue: '',
   type: 'text',
   invalid: false,
+  showStepper: false,
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  valueChange: [value: string]
+  input: [value: string]
+  enter: []
 }>()
+
+let lastEmittedValue: string | undefined
+
+function handleInput(event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  lastEmittedValue = value
+  emit('update:modelValue', value)
+  emit('valueChange', value)
+  emit('input', value)
+}
+
+function handleChange(event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  if (value !== lastEmittedValue) handleInput(event)
+}
 defineOptions({ inheritAttrs: false })
 </script>
 
 <template>
   <input
     v-bind="$attrs"
-    class="ztx-input h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-colors placeholder:text-ztx-muted focus:border-ztx-primary focus:outline-none focus:ring-2 focus:ring-ztx-primary/15 disabled:cursor-not-allowed disabled:bg-ztx-surface-soft disabled:opacity-55"
-    :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
+    class="ztx-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
+    :class="[
+      invalid ? 'border-ztx-danger' : 'border-ztx-border-strong',
+      { 'tabular-nums': type === 'date' || type === 'number' },
+      type === 'number' ? 'ztx-input-number' : '',
+    ]"
+    :data-show-stepper="showStepper ? 'true' : undefined"
     :type="type"
     :value="modelValue"
     :aria-invalid="invalid || undefined"
-    @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+    @input="handleInput"
+    @change="handleChange"
+    @blur="handleChange"
+    @keydown.enter.prevent="emit('enter')"
   />
 </template>
+

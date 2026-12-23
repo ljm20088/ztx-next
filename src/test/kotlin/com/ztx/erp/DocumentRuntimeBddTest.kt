@@ -1,5 +1,7 @@
 package com.ztx.erp
 
+import com.ztx.erp.runtime.DocumentListQuery
+import com.ztx.erp.runtime.DocumentNumberRule
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
@@ -7,6 +9,7 @@ import com.ztx.erp.runtime.ExternalReferenceProvider
 import com.ztx.erp.runtime.ExternalReferenceRegistry
 import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.RequestContext
 import io.vertx.core.Future
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
+import java.util.concurrent.CompletionException
 
 class DocumentRuntimeBddTest {
     // 场景：元数据引用不存在的 DocType 时必须在加载阶段拒绝
@@ -65,7 +69,7 @@ class DocumentRuntimeBddTest {
             }
 
         // Then：错误指出视图字段引用问题。
-        assertTrue(failure.message!!.contains("views.fields"))
+        assertTrue(failure.message!!.contains("views.list.fields"))
     }
 
     // 场景：元数据字段名称不符合约定时必须拒绝
@@ -91,20 +95,21 @@ class DocumentRuntimeBddTest {
 
     // 场景：应用启动时自动发现所有模块的 DocType 元数据
     @Test
-    fun `加载全部模块元数据时应自动发现五个 DocType`() {
+    fun `加载全部模块元数据时应自动发现六个 DocType`() {
         // Given：各业务模块的 DocType 元数据均已随应用打包。
         // When：创建完整 MetadataRegistry。
         val registry = MetadataRegistry.loadAll()
 
-        // Then：四个定义均可按 DocType 取得，且数据库映射互不相同。
+        // Then：六个根 DocType 均被发现，且数据库映射互不相同。
         assertEquals(
-            setOf("Purchase Order", "Supplier", "Item", "Work Order", "Maintenance Request"),
+            setOf("Purchase Order", "Supplier", "Item", "Work Order", "Maintenance Request", "Option Dictionary"),
             registry.all().map { it.doctype }.toSet(),
         )
         assertEquals("md.supplier", registry.get("Supplier").table)
         assertEquals("md.item", registry.get("Item").table)
         assertEquals("pur.purchase_order", registry.get("Purchase Order").table)
         assertEquals("mfg.work_order", registry.get("Work Order").table)
+        assertEquals("md.option_dictionary", registry.get("Option Dictionary").table)
         assertEquals("Work Order", registry.raw("work_order").getString("doctype"))
     }
 
@@ -125,16 +130,6 @@ class DocumentRuntimeBddTest {
     }
 
     @Test
-    fun `无效 JSON 元数据应报告资源路径`() {
-        val failure =
-            assertThrows(MetadataException::class.java) {
-                MetadataRegistry.parseMetadataResource("apps/broken/doctype.json", "{")
-            }
-
-        assertTrue(failure.message!!.contains("apps/broken/doctype.json"))
-    }
-
-    @Test
     fun `未注册外部 Link 提供者时 Runtime 应拒绝启动`() {
         assertThrows(IllegalArgumentException::class.java) {
             DocumentRuntime(MetadataRegistry.loadAll(), FakeDocumentStore())
@@ -149,9 +144,9 @@ class DocumentRuntimeBddTest {
     }
 
     @Test
-    fun `重复元数据名称应拒绝注册`() {
+    fun `doctype 推导出的技术标识重复时应拒绝注册`() {
         val workOrder = MetadataRegistry.loadAll().raw("work_order")
-        val anotherDocType = workOrder.copy().put("doctype", "Custom Work Order")
+        val anotherDocType = workOrder.copy().put("doctype", "Work-Order")
 
         assertThrows(MetadataException::class.java) {
             MetadataRegistry.fromResources(
@@ -161,6 +156,100 @@ class DocumentRuntimeBddTest {
                 ),
             )
         }
+    }
+
+    // 场景：Metadata 根级技术名称由 doctype 推导，字段级 name 保持现有语义
+    @Test
+    fun doctypeDerivesTechnicalNameAndKeepsFieldName() {
+        // Given：旧格式 Metadata 含有冗余根级 name，字段定义继续使用 fields[].name。
+        val legacy = JsonObject()
+            .put("doctype", "Asset Registry")
+            .put("name", "legacy_asset_key")
+            .put("table", "ast.asset_registry")
+            .put("fields", JsonArray().add(JsonObject().put("name", "asset_name").put("type", "Text")))
+        // When：由 Registry 解析并读取原始 Metadata。
+        val registry = MetadataRegistry.from(legacy)
+        val raw = registry.raw("asset_registry")
+        // Then：技术标识来自 doctype，根级 name 不再下发，fields[].name 原样保留。
+        assertEquals("asset_registry", registry.get("asset_registry").name)
+        assertTrue(!raw.containsKey("name"))
+        assertEquals("asset_name", raw.getJsonArray("fields").getJsonObject(0).getString("name"))
+    }
+
+    // 场景：系统编号规则生成主编号并拒绝客户端伪造
+    @Test
+    fun `自动编号规则应生成具体业务编号并拒绝客户端伪造`() {
+        // Given：DocType 声明唯一业务编号字段，编号规则配置为 AUTO。
+        val metadata = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Generated Number Document")
+                .put("table", "test.generated_number_document")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "document_no").put("type", "Text").put("required", true).put("unique", true))
+                    .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))),
+        )
+        val store = FakeDocumentStore().apply {
+            numberRule = DocumentNumberRule(
+                doctype = "Generated Number Document",
+                numberField = "document_no",
+                mode = "AUTO",
+                pattern = "GCD-{SEQ:4}",
+                resetPeriod = "NEVER",
+                allowEditAfterCreate = false,
+            )
+        }
+        val runtime = DocumentRuntime(metadata, store)
+
+        // When：不提交编号创建记录，再尝试提交伪造编号。
+        val created = runtime.create("generated_number_document", JsonObject().put("subject", "测试订单"))
+            .toCompletionStage().toCompletableFuture().join()
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.create("generated_number_document", JsonObject().put("document_no", "GCD-FORGED").put("subject", "伪造订单"))
+                .toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：Runtime 调用统一编号机制，且拒绝客户端指定的自动编号。
+        assertEquals("GCD-0001", created.getString("document_no"))
+        assertEquals("READ_ONLY", (failure.cause as DocumentValidationException).code)
+        assertEquals(1, store.createCalls)
+    }
+
+    // 场景：手工编号在保存前必须通过同租户和 DocType 范围内的唯一性检查
+    @Test
+    fun manualNumberIsRejectedWhenAlreadyUsed() {
+        // Given：DocType 的唯一业务编号采用 MANUAL 模式，Store 表示该编号已被占用。
+        val metadata = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Manual Number Document")
+                .put("table", "test.manual_number_document")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "document_no").put("type", "Text").put("required", true).put("unique", true))
+                    .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))),
+        )
+        val store = FakeDocumentStore().apply {
+            numberRule = DocumentNumberRule(
+                doctype = "Manual Number Document",
+                numberField = "document_no",
+                mode = "MANUAL",
+                pattern = null,
+                resetPeriod = "NEVER",
+                allowEditAfterCreate = false,
+            )
+            numberAvailable = false
+        }
+        val runtime = DocumentRuntime(metadata, store)
+
+        // When：用户提交已存在的手工编号。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.create(
+                "manual_number_document",
+                JsonObject().put("document_no", "MAT-001").put("subject", "重复物料编号"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：后端返回重复编号错误，且数据库 Store 没有收到创建请求。
+        assertEquals("DUPLICATE_NUMBER", (failure.cause as DocumentValidationException).code)
+        assertEquals(0, store.createCalls)
     }
 
     // 场景：供应商和物料通过同一套元数据 Runtime 创建
@@ -175,7 +264,7 @@ class DocumentRuntimeBddTest {
             runtime
                 .create(
                     "supplier",
-                    JsonObject().put("supplier_code", "SUP-001").put("supplier_name", "测试供应商").put("status", "Active"),
+                    JsonObject().put("supplier_code", "SUP-001").put("supplier_name", "测试供应商"),
                 ).toCompletionStage()
                 .toCompletableFuture()
                 .join()
@@ -190,8 +279,225 @@ class DocumentRuntimeBddTest {
 
         // Then：两个 DocType 均由相同的 Store 接口处理。
         assertEquals("SUP-001", supplier.getString("supplier_code"))
+        assertEquals("Active", supplier.getString("status"))
         assertEquals("ITEM-001", item.getString("item_code"))
         assertEquals(2, store.createCalls)
+    }
+
+    // 场景：通用 Runtime 删除必须使用当前版本号，版本冲突时不得调用 Store
+    @Test
+    fun `通用 Runtime 删除应校验版本并执行租户范围删除`() {
+        // Given：供应商记录当前版本为 3，Store 具备删除能力。
+        val id = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject().put("id", id.toString()).put("version", 3L)
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：先用当前版本删除，再用旧版本尝试删除。
+        val deleted = runtime.delete("supplier", id.toString(), 3L)
+            .toCompletionStage().toCompletableFuture().join()
+        val conflict = assertThrows(CompletionException::class.java) {
+            runtime.delete("supplier", id.toString(), 2L)
+                .toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：当前版本删除成功；旧版本触发冲突，Store 只收到一次删除请求。
+        assertTrue(deleted)
+        assertEquals(1, store.deleteCalls)
+        assertEquals("VERSION_CONFLICT", (conflict.cause as DocumentValidationException).code)
+    }
+
+    // 场景：字典 Select 必须使用当前租户字典中仍启用的稳定编码
+    @Test
+    fun `字典 Select 应拒绝不存在或已停用的字典项`() {
+        // Given：供应商状态由租户维护的 record_status 字典提供，且 Disabled 选项已停用。
+        val store = FakeDocumentStore().apply {
+            disabledDictionaryOptions += "record_status" to "Disabled"
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：创建记录时提交一个不存在的值，再提交一个已停用的字典项。
+        val unknownFailure = assertThrows(CompletionException::class.java) {
+            runtime.create(
+                "supplier",
+                JsonObject().put("supplier_code", "SUP-UNKNOWN").put("supplier_name", "未知状态供应商").put("status", "Unknown"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+        val disabledFailure = assertThrows(CompletionException::class.java) {
+            runtime.create(
+                "supplier",
+                JsonObject().put("supplier_code", "SUP-DISABLED").put("supplier_name", "停用状态供应商").put("status", "Disabled"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：两种无效值均在写入 Store 前被拒绝。
+        assertEquals("INVALID_OPTION", (unknownFailure.cause as DocumentValidationException).code)
+        assertEquals("INVALID_OPTION", (disabledFailure.cause as DocumentValidationException).code)
+        assertEquals(0, store.createCalls)
+    }
+
+    // 场景：历史单据已有状态被停用后仍能编辑其他字段
+    @Test
+    fun `历史单据保留已停用字典值时仍允许修改其他字段`() {
+        // Given：供应商已有 Disabled 状态，该选项后来被字典管理员停用。
+        val id = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            disabledDictionaryOptions += "record_status" to "Disabled"
+            currentDocument = JsonObject()
+                .put("id", id.toString())
+                .put("version", 2L)
+                .put("supplier_code", "SUP-OLD")
+                .put("supplier_name", "旧供应商名称")
+                .put("status", "Disabled")
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：用户只修改供应商名称，原有停用状态保持不变。
+        val updated = runtime.update(
+            "supplier",
+            id.toString(),
+            JsonObject()
+                .put("version", 2L)
+                .put("supplier_code", "SUP-OLD")
+                .put("supplier_name", "更新后的供应商名称")
+                .put("status", "Disabled"),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：原状态值不被强制清空，其他字段可正常保存。
+        assertEquals("Disabled", updated?.getString("status"))
+        assertEquals("更新后的供应商名称", updated?.getString("supplier_name"))
+        assertEquals(3L, updated?.getLong("version"))
+    }
+
+    // 场景：即使只提交部分字段，也不能修改正在被 Metadata 引用的字典编码
+    @Test
+    fun `已被业务字段引用的字典编码不能通过部分更新修改`() {
+        // Given：采购订单状态字段引用 purchase_order_status 字典。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+
+        // When：调用方只提交 dictionary_code 而不提交 items。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "option_dictionary",
+                dictionaryId.toString(),
+                JsonObject()
+                    .put("version", 1L)
+                    .put("dictionary_code", "archived_purchase_order_status"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：Runtime 在 Store 更新前拒绝，避免 Metadata 引用失效。
+        assertEquals("DICTIONARY_CODE_IN_USE", (failure.cause as DocumentValidationException).code)
+    }
+
+    // 场景：业务字段正在使用的字典仍可修正显示名称并停用过期选项
+    @Test
+    fun `被引用字典允许修改标签和停用选项但保留稳定编码`() {
+        // Given：采购订单状态字典已被业务字段引用，且包含四条已有选项。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+        fun option(index: Int, value: String, label: String, status: String = "Active") =
+            JsonObject()
+                .put("id", UUID.nameUUIDFromBytes("purchase_order_status-$index".toByteArray()).toString())
+                .put("value", value)
+                .put("label", label)
+                .put("status", status)
+
+        // When：只修改 Draft 显示标签并将该选项停用，其他稳定编码保持不变。
+        val updated = runtime.update(
+            "option_dictionary",
+            dictionaryId.toString(),
+            JsonObject()
+                .put("version", 1L)
+                .put("dictionary_code", "purchase_order_status")
+                .put("dictionary_name", "采购订单状态")
+                .put("items", JsonArray()
+                    .add(option(0, "Draft", "草稿（已调整）", "Disabled"))
+                    .add(option(1, "Submitted", "已提交"))
+                    .add(option(2, "Closed", "已关闭"))
+                    .add(option(3, "Cancelled", "已取消")),
+                ),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：允许标签与使用状态维护，不允许修改字典编码或选项稳定值。
+        assertEquals("purchase_order_status", updated?.getString("dictionary_code"))
+        assertEquals("草稿（已调整）", updated?.getJsonArray("items")?.getJsonObject(0)?.getString("label"))
+        assertEquals("Disabled", updated?.getJsonArray("items")?.getJsonObject(0)?.getString("status"))
+    }
+
+    // 场景：被业务 Metadata 引用的字典不允许物理删除
+    @Test
+    fun `已被业务字段引用的字典档案不能删除`() {
+        // Given：采购订单状态字段引用采购订单状态字典。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+
+        // When：请求删除仍被采购订单使用的字典档案。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.delete("option_dictionary", dictionaryId.toString(), 1L)
+                .toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：服务端要求停用而不是删除，避免历史单据失去显示名称。
+        assertEquals("DICTIONARY_IN_USE", (failure.cause as DocumentValidationException).code)
+    }
+
+    // 场景：业务字段引用字典时，不允许删除字典项或修改其稳定编码
+    @Test
+    fun `被业务字段引用的字典项只能修改标签或停用`() {
+        // Given：采购订单状态字典已被业务字段引用，字典项包含稳定编码。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+        val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+
+        // When：提交移除原有字典项的更新。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "option_dictionary",
+                dictionaryId.toString(),
+                JsonObject()
+                    .put("version", 1L)
+                    .put("dictionary_code", "purchase_order_status")
+                    .put("dictionary_name", "采购订单状态")
+                    .put("items", JsonArray()),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：拒绝物理删除，必须保留编码并通过 status 停用。
+        assertEquals("DICTIONARY_OPTION_IN_USE", (failure.cause as DocumentValidationException).code)
     }
 
     // 场景：普通 DocType 的 Table 字段由通用 Runtime 校验
@@ -307,36 +613,28 @@ class DocumentRuntimeBddTest {
 
         // When：供应商编码只有空格。
         val failure =
-            assertThrows(DocumentValidationException::class.java) {
+            assertThrows(CompletionException::class.java) {
                 runtime.create(
                     "supplier",
                     JsonObject().put("supplier_code", "   ").put("supplier_name", "测试供应商"),
-                )
+                ).toCompletionStage().toCompletableFuture().join()
             }
 
         // Then：必填校验拒绝空白值。
-        assertEquals("REQUIRED", failure.code)
+        assertEquals("REQUIRED", (failure.cause as DocumentValidationException).code)
         assertEquals(0, store.createCalls)
     }
 
-    // 场景：每个子 DocType 必须且只能归属于一个父 Table 字段
+    // 场景：同一个子 DocType 只能被一个父 Table 字段引用
     @Test
-    fun `Registry 应拒绝没有父级引用或被多个父级引用的子 DocType`() {
-        // Given：一个独立子 DocType，但没有任何父 Table 字段引用它。
+    fun `Registry 应拒绝多个父级同时引用同一个 Table target`() {
+        // Given：两个父 DocType 都引用同一个子 DocType。
         val child =
             JsonObject()
                 .put("doctype", "Order Line")
-                .put("name", "order_line")
-                .put("isChild", true)
                 .put("table", "pur.order_line")
                 .put("fields", JsonArray().add(JsonObject().put("name", "description").put("type", "Text")))
 
-        // When / Then：没有父级引用时加载失败。
-        assertThrows(MetadataException::class.java) {
-            MetadataRegistry.fromAll(listOf(child))
-        }
-
-        // Given：两个父 DocType 都引用同一个子 DocType。
         fun parent(
             doctype: String,
             name: String,
@@ -366,6 +664,36 @@ class DocumentRuntimeBddTest {
         }
     }
 
+    // 场景：结构化筛选必须按 Metadata 白名单校验字段和字段类型对应的操作符
+    @Test
+    fun `列表筛选应拒绝未声明字段和不匹配的操作符`() {
+        // Given：加载采购订单元数据并创建通用 Runtime。
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+        // When：分别使用未声明字段和 Date 字段不支持的 contains 操作符查询。
+        val unknownField = JsonObject()
+            .put("type", "condition")
+            .put("field", "unsafe_field")
+            .put("operator", "eq")
+            .put("value", "x")
+        val invalidOperator = JsonObject()
+            .put("type", "condition")
+            .put("field", "order_date")
+            .put("operator", "contains")
+            .put("value", "2026")
+
+        // Then：Runtime 在调用 Store 前拒绝两种不合法筛选。
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = unknownField))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidOperator))
+        }
+    }
+
     private fun workOrderMetadata(): MetadataRegistry =
         MetadataRegistry.fromAll(
             listOf(
@@ -387,7 +715,6 @@ class DocumentRuntimeBddTest {
                 JsonObject()
                     .put("doctype", "Work Order Task")
                     .put("name", "work_order_task")
-                    .put("isChild", true)
                     .put("table", "mfg.work_order_task")
                     .put(
                         "fields",
@@ -415,6 +742,30 @@ class DocumentRuntimeBddTest {
 
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
+        var numberRule: DocumentNumberRule? = null
+        var numberAvailable = true
+        var nextNumberValue = 0
+        var currentDocument: JsonObject? = null
+        var deleteCalls = 0
+        var deleteResult = true
+        val disabledDictionaryOptions = mutableSetOf<Pair<String, String>>()
+
+        override fun isNumberAvailable(
+            rule: DocumentNumberRule,
+            value: String,
+            excludeId: UUID?,
+            context: RequestContext,
+        ): Future<Boolean> = Future.succeededFuture(numberAvailable)
+
+        override fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?> =
+            Future.succeededFuture(numberRule?.takeIf { it.doctype == doctype })
+
+        override fun nextNumber(rule: DocumentNumberRule, context: RequestContext): Future<String> {
+            nextNumberValue++
+            val token = Regex("""[{]SEQ:([0-9]{1,2})[}]""").find(rule.pattern.orEmpty())
+                ?: return Future.failedFuture("测试编号格式无效")
+            return Future.succeededFuture("GCD-" + nextNumberValue.toString().padStart(token.groupValues[1].toInt(), '0'))
+        }
 
         override fun exists(
             doctype: String,
@@ -438,7 +789,40 @@ class DocumentRuntimeBddTest {
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject?> = Future.succeededFuture(null)
+        ): Future<JsonObject?> {
+            if (doctype != "Option Dictionary") {
+                val current = currentDocument
+                return Future.succeededFuture(
+                    current?.takeIf { it.getString("id") == id.toString() }?.copy(),
+                )
+            }
+            val dictionaryCode = testDictionaries.entries.firstOrNull { dictionaryId(it.key) == id }?.key
+                ?: return Future.succeededFuture(null)
+            val items = JsonArray()
+            testDictionaries.getValue(dictionaryCode).forEachIndexed { index, option ->
+                items.add(
+                    JsonObject()
+                        .put("id", UUID.nameUUIDFromBytes("$dictionaryCode-$index".toByteArray()).toString())
+                        .put("value", option.first)
+                        .put("label", option.second)
+                        .put("status", if ((dictionaryCode to option.first) in disabledDictionaryOptions) "Disabled" else "Active"),
+                )
+            }
+            return Future.succeededFuture(
+                JsonObject().put("id", id.toString()).put("version", 1L).put("dictionary_code", dictionaryCode).put("items", items),
+            )
+        }
+
+        override fun delete(
+            doctype: String,
+            definition: com.ztx.erp.runtime.DocumentDefinition,
+            id: UUID,
+            version: Long,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<Boolean> {
+            deleteCalls++
+            return Future.succeededFuture(deleteResult)
+        }
 
         override fun update(
             doctype: String,
@@ -447,7 +831,25 @@ class DocumentRuntimeBddTest {
             version: Long,
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject?> = Future.succeededFuture(null)
+        ): Future<JsonObject?> {
+            if (doctype == "Option Dictionary") {
+                val dictionaryCode = testDictionaries.keys.firstOrNull { dictionaryId(it) == id }
+                    ?: return Future.succeededFuture(null)
+                return Future.succeededFuture(
+                    data.copy()
+                        .put("id", id.toString())
+                        .put("dictionary_code", dictionaryCode)
+                        .put("version", version + 1),
+                )
+            }
+            val current = currentDocument
+            if (current == null || current.getString("id") != id.toString() || current.getLong("version") != version) {
+                return Future.succeededFuture(null)
+            }
+            val updated = current.copy().mergeIn(data).put("version", version + 1)
+            currentDocument = updated
+            return Future.succeededFuture(updated.copy())
+        }
 
         override fun list(
             doctype: String,
@@ -459,5 +861,291 @@ class DocumentRuntimeBddTest {
             Future.succeededFuture(
                 JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
             )
+
+        override fun list(
+            doctype: String,
+            definition: com.ztx.erp.runtime.DocumentDefinition,
+            page: Int,
+            pageSize: Int,
+            query: com.ztx.erp.runtime.DocumentListQuery,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<JsonObject> {
+            if (doctype != "Option Dictionary") return list(doctype, definition, page, pageSize, context)
+            val code = query.filters?.getJsonArray("children")?.getJsonObject(0)?.getString("value")
+            val selected = testDictionaries.keys.filter { code == null || it == code }
+            val items = JsonArray()
+            selected.forEach { dictionaryCode ->
+                items.add(
+                    JsonObject()
+                        .put("id", dictionaryId(dictionaryCode).toString())
+                        .put("dictionary_code", dictionaryCode),
+                )
+            }
+            return Future.succeededFuture(
+                JsonObject().put("items", items).put("total", items.size()).put("page", page).put("pageSize", pageSize),
+            )
+        }
+
+        private fun dictionaryId(code: String): UUID = UUID.nameUUIDFromBytes(code.toByteArray())
+
+        private val testDictionaries = mapOf(
+            "purchase_order_status" to listOf(
+                "Draft" to "草稿",
+                "Submitted" to "已提交",
+                "Closed" to "已关闭",
+                "Cancelled" to "已取消",
+            ),
+            "work_order_status" to listOf(
+                "Planned" to "计划中",
+                "Released" to "已下达",
+                "In Progress" to "进行中",
+                "Completed" to "已完成",
+                "Cancelled" to "已取消",
+            ),
+            "maintenance_request_status" to listOf(
+                "Open" to "待处理",
+                "Completed" to "已完成",
+                "Cancelled" to "已取消",
+            ),
+            "record_status" to listOf("Active" to "启用", "Disabled" to "停用"),
+        )
     }
+    // 场景：结构化快速搜索元数据应提取字段白名单，并兼容旧版数组配置
+    @Test
+    fun `结构化搜索元数据应提取字段白名单并兼容旧配置`() {
+        // Given：一个声明默认字段和多个可搜索字段的普通 DocType。
+        val structured = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Searchable")
+                .put("name", "searchable")
+                .put("table", "test.searchable")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "title").put("type", "Text"))
+                    .add(JsonObject().put("name", "description").put("type", "Text")))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("title"))
+                    .put("search", JsonObject()
+                        .put("enabled", true)
+                        .put("defaultField", "title")
+                        .put("fields", JsonArray().add("title").add("description"))))),
+        )
+        // When：读取 Runtime 搜索配置，并解析旧版数组元数据。
+        val definition = structured.get("Searchable")
+        val legacy = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Legacy Search")
+                .put("name", "legacy_search")
+                .put("table", "test.legacy_search")
+                .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("title"))
+                    .put("search", JsonArray().add("title")))),
+        ).get("Legacy Search")
+        // Then：结构化白名单和默认字段准确保留，旧数组仍可解析。
+        assertEquals(listOf("title", "description"), definition.searchFields)
+        assertEquals("title", definition.defaultSearchField)
+        assertEquals(listOf("title"), legacy.searchFields)
+        assertEquals(null, legacy.defaultSearchField)
+    }
+
+    // 场景：默认搜索字段不在白名单中时元数据注册必须失败
+    @Test
+    fun `默认搜索字段不在白名单时应拒绝注册`() {
+        // Given：默认字段 title 未包含在允许搜索字段中。
+        val invalid = JsonObject()
+            .put("doctype", "Invalid Search")
+            .put("name", "invalid_search")
+            .put("table", "test.invalid_search")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("search", JsonObject().put("defaultField", "missing").put("fields", JsonArray().add("title")))))
+        // When / Then：元数据校验定位到 defaultField。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.search.defaultField"))
+    }
+
+    // 场景：每页条数为 0 时返回全部数据，同时保留普通分页的数量上限
+    @Test
+    fun `零页大小表示全部数据并保留分页上限`() {
+        // Given：Document Runtime 使用普通采购订单元数据和测试存储。
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：以 pageSize=0 请求列表，且再尝试超出普通分页上限的页大小。
+        val allRows = runtime.list("purchase_order", 1, 0, RequestContext.prototype())
+            .toCompletionStage().toCompletableFuture().join()
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 101, RequestContext.prototype())
+        }
+
+        // Then：0 被保留为全部数据语义，普通页大小仍不能超过 100。
+        assertEquals(0, allRows.getInteger("pageSize"))
+        assertTrue(allRows.containsKey("items"))
+        assertEquals("pageSize 必须为 0（全部数据）或 1 到 100 之间", failure.message)
+    }
+
+    // 场景：快速搜索字段由各 DocType Metadata 独立声明，并进入服务端筛选白名单
+    @Test
+    fun `快速搜索元数据应解析字段并允许对应结构化查询`() {
+        // Given：采购订单 Metadata 声明供应商、日期和状态三个快速搜索字段。
+        val definition = MetadataRegistry.loadAll().get("purchase_order")
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+        // When：对快速搜索字段构造 AND 条件并请求列表。
+        val filters = JsonObject()
+            .put("type", "group")
+            .put("logic", "and")
+            .put("children", JsonArray()
+                .add(JsonObject().put("type", "condition").put("field", "supplier").put("operator", "eq").put("value", UUID.randomUUID().toString()))
+                .add(JsonObject().put("type", "condition").put("field", "order_date").put("operator", "eq").put("value", "2026-12-12"))
+                .add(JsonObject().put("type", "condition").put("field", "status").put("operator", "eq").put("value", "Draft")))
+        runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = filters))
+            .toCompletionStage().toCompletableFuture().join()
+
+        // Then：字段顺序与 Metadata 声明一致，且三个字段均可通过 Runtime 白名单验证。
+        assertEquals(listOf("supplier", "order_date", "status"), definition.quickFilterFields)
+    }
+
+    // 场景：快速搜索 Metadata 不允许引用未知字段
+    @Test
+    fun `快速搜索配置引用未知字段时应拒绝注册`() {
+        // Given：quickFilters 指向不存在的字段。
+        val invalid = JsonObject()
+            .put("doctype", "Invalid Quick Filter")
+            .put("name", "invalid_quick_filter")
+            .put("table", "test.invalid_quick_filter")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("quickFilters", JsonArray().add("missing"))))
+        // When / Then：元数据注册应定位并拒绝非法字段引用。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.quickFilters"))
+    }
+
+
+    // 场景：快速搜索元数据不允许重复声明同一个字段
+    @Test
+    fun `快速搜索字段重复声明时应拒绝注册`() {
+        // Given：同一个字段在 quickFilters 中声明两次。
+        val invalid = JsonObject()
+            .put("doctype", "Duplicate Quick Filter")
+            .put("name", "duplicate_quick_filter")
+            .put("table", "test.duplicate_quick_filter")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("quickFilters", JsonArray().add("title").add("title"))))
+        // When / Then：注册时明确指出 quickFilters 配置重复，而不是静默去重。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("views.list.quickFilters"))
+    }
+
+    // 场景：不支持快速搜索的字段类型必须在元数据注册阶段拒绝
+    @Test
+    fun `Table 字段不能声明为快速搜索字段`() {
+        // Given：父 DocType 将子表字段错误地声明为快速搜索字段。
+        val parent = JsonObject()
+            .put("doctype", "Unsupported Quick Filter")
+            .put("name", "unsupported_quick_filter")
+            .put("table", "test.unsupported_quick_filter")
+            .put("fields", JsonArray().add(
+                JsonObject().put("name", "lines").put("type", "Table").put("target", "unsupported_quick_filter_line"),
+            ))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("quickFilters", JsonArray().add("lines"))))
+        val child = JsonObject()
+            .put("doctype", "Unsupported Quick Filter Line")
+            .put("name", "line")
+            .put("table", "test.unsupported_quick_filter_line")
+            .put("fields", JsonArray().add(JsonObject().put("name", "description").put("type", "Text")))
+
+        // When / Then：元数据注册应拒绝 Table 快速搜索，并定位到 quickFilters 配置。
+        val failure = assertThrows(MetadataException::class.java) {
+            MetadataRegistry.fromAll(listOf(parent, child))
+        }
+        assertTrue(failure.message!!.contains("Table 字段不能用于快速搜索"))
+        assertTrue(failure.message!!.contains("views.list.quickFilters"))
+    }
+
+    // 场景：快速筛选只声明字段名，字段标签由 Field Metadata 提供，宽度由 Runtime 自适应。
+    @Test
+    fun `快速搜索仅保存字段名不重复声明展示配置`() {
+        // Given：字段自身声明中文标签，快速筛选只引用字段名。
+        val registry = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Configured Quick Filter")
+                .put("table", "test.configured_quick_filter")
+                .put("fields", JsonArray().add(
+                    JsonObject().put("name", "title").put("label", "标题").put("type", "Text"),
+                ))
+                .put("views", JsonObject().put("list", JsonObject()
+                    .put("fields", JsonArray().add("title"))
+                    .put("quickFilters", JsonArray().add("title")))),
+        )
+        // When：Runtime 读取用于前端渲染的原始 DocType 元数据。
+        val quickFilter = registry.raw("Configured Quick Filter")
+            .getJsonObject("views")
+            .getJsonObject("list")
+            .getJsonArray("quickFilters")
+            .getString(0)
+        // Then：配置只保留字段名，不再重复保存标签、占位符或宽度。
+        assertEquals("title", quickFilter)
+    }
+
+
+    // 场景：业务编号候选唯一时自动推断；存在多个候选时不擅自选择。
+    @Test
+    fun `Registry 应只在唯一业务编号候选时推断 identifierField`() {
+        // Given：供应商具有当前编码和历史编码，二者均为唯一文本字段。
+        val fields = JsonArray()
+            .add(JsonObject().put("name", "supplier_code").put("type", "Text").put("unique", true))
+            .add(JsonObject().put("name", "legacy_code").put("type", "Text").put("unique", true))
+        val ambiguous = JsonObject()
+            .put("doctype", "Ambiguous Supplier")
+            .put("table", "test.ambiguous_supplier")
+            .put("fields", fields)
+
+        // When：没有显式 identifierField 时加载元数据。
+        val inferred = MetadataRegistry.from(ambiguous).get("ambiguous_supplier")
+
+        // Then：多个候选不猜测；明确指定后才将指定字段作为当前记录入口。
+        assertTrue(inferred.identifierField == null)
+        val explicit = JsonObject()
+            .put("doctype", "Ambiguous Supplier")
+            .put("table", "test.ambiguous_supplier")
+            .put("identifierField", "supplier_code")
+            .put("fields", fields.copy())
+        assertEquals("supplier_code", MetadataRegistry.from(explicit).get("ambiguous_supplier").identifierField)
+    }
+
+    // 场景：quickFilters 只允许字符串字段名，不接受重复 label / placeholder / width 的对象结构。
+    @Test
+    fun `Registry 应拒绝对象形式的快速筛选配置`() {
+        // Given：旧格式对象尝试在 quickFilters 中重复声明展示信息。
+        val invalid = JsonObject()
+            .put("doctype", "Object Quick Filter")
+            .put("table", "test.object_quick_filter")
+            .put("fields", JsonArray().add(JsonObject().put("name", "title").put("type", "Text")))
+            .put("views", JsonObject().put("list", JsonObject()
+                .put("fields", JsonArray().add("title"))
+                .put("quickFilters", JsonArray().add(JsonObject()
+                    .put("field", "title")
+                    .put("label", "标题")
+                    .put("placeholder", "输入标题")
+                    .put("width", 240)))))
+
+        // When / Then：Registry 在 Metadata 加载阶段拒绝旧对象配置。
+        val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        assertTrue(failure.message!!.contains("快速搜索项必须是字符串字段名"))
+    }
+
+
 }

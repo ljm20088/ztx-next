@@ -1,5 +1,7 @@
 package com.ztx.erp.purchase.purchaseorder
 
+import com.ztx.erp.runtime.DocumentListQuery
+import com.ztx.erp.runtime.DocumentNumberRule
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
@@ -164,6 +166,29 @@ class PurchaseOrderRuntimeTest {
         assertEquals(0, store.createCalls)
     }
 
+    // 场景：列表查询只能使用 Metadata 声明的列表字段，不能把 Table 表单字段拼进 SQL。
+    @Test
+    fun listQueryRejectsFieldsOutsideListMetadata() {
+        // Given：采购订单 items 是表单明细 Table，不是列表列。
+        val store = FakeDocumentStore()
+        val runtime =
+            DocumentRuntime(
+                MetadataRegistry.loadAll(),
+                store,
+                externalReferences = testExternalReferences(),
+            )
+
+        // When：客户端尝试按 items 字段筛选。
+        val failure =
+            assertThrows(IllegalArgumentException::class.java) {
+                runtime.list("purchase_order", 1, 20, query = DocumentListQuery(filterField = "items"))
+            }
+
+        // Then：请求在访问 Store 前被拒绝。
+        assertEquals("不允许筛选字段：items", failure.message)
+        assertEquals(0, store.listCalls)
+    }
+
     private fun testExternalReferences(): ExternalReferenceRegistry =
         ExternalReferenceRegistry.of(
             listOf(
@@ -197,6 +222,38 @@ class PurchaseOrderRuntimeTest {
 
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
+        var listCalls = 0
+
+        override fun getNumberRule(
+            doctype: String,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<DocumentNumberRule?> =
+            Future.succeededFuture(
+                if (doctype == "Purchase Order") {
+                    DocumentNumberRule(
+                        doctype = doctype,
+                        numberField = "purchase_order_no",
+                        mode = "AUTO",
+                        pattern = "PO{YY}{SEQ:4}",
+                        resetPeriod = "YEARLY",
+                        allowEditAfterCreate = false,
+                    )
+                } else {
+                    null
+                },
+            )
+
+        override fun nextNumber(
+            rule: DocumentNumberRule,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<String> = Future.succeededFuture("PO260001")
+
+        override fun isNumberAvailable(
+            rule: DocumentNumberRule,
+            value: String,
+            excludeId: UUID?,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<Boolean> = Future.succeededFuture(true)
 
         override fun exists(
             doctype: String,
@@ -220,7 +277,23 @@ class PurchaseOrderRuntimeTest {
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject?> = Future.succeededFuture(null)
+        ): Future<JsonObject?> {
+            if (doctype != "Option Dictionary") return Future.succeededFuture(null)
+            val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
+            if (id != dictionaryId) return Future.succeededFuture(null)
+            val items = JsonArray()
+                .add(JsonObject().put("value", "Draft").put("label", "草稿").put("status", "Active"))
+                .add(JsonObject().put("value", "Submitted").put("label", "已提交").put("status", "Active"))
+                .add(JsonObject().put("value", "Closed").put("label", "已关闭").put("status", "Active"))
+                .add(JsonObject().put("value", "Cancelled").put("label", "已取消").put("status", "Active"))
+            return Future.succeededFuture(
+                JsonObject()
+                    .put("id", dictionaryId.toString())
+                    .put("version", 1L)
+                    .put("dictionary_code", "purchase_order_status")
+                    .put("items", items),
+            )
+        }
 
         override fun update(
             doctype: String,
@@ -236,10 +309,40 @@ class PurchaseOrderRuntimeTest {
             definition: com.ztx.erp.runtime.DocumentDefinition,
             page: Int,
             pageSize: Int,
+            query: DocumentListQuery,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject> =
-            Future.succeededFuture(
+        ): Future<JsonObject> {
+            listCalls++
+            if (doctype != "Option Dictionary") {
+                return Future.succeededFuture(
+                    JsonObject().put("items", JsonArray()).put("total", 0).put("page", page).put("pageSize", pageSize),
+                )
+            }
+            val dictionaryCode = query.filters?.getJsonArray("children")?.getJsonObject(0)?.getString("value")
+            val items = JsonArray()
+            if (dictionaryCode == "purchase_order_status") {
+                items.add(
+                    JsonObject()
+                        .put("id", UUID.nameUUIDFromBytes("purchase_order_status".toByteArray()).toString())
+                        .put("dictionary_code", "purchase_order_status"),
+                )
+            }
+            return Future.succeededFuture(
+                JsonObject().put("items", items).put("total", items.size()).put("page", page).put("pageSize", pageSize),
+            )
+        }
+
+        override fun list(
+            doctype: String,
+            definition: com.ztx.erp.runtime.DocumentDefinition,
+            page: Int,
+            pageSize: Int,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<JsonObject> {
+            listCalls++
+            return Future.succeededFuture(
                 JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
             )
+        }
     }
 }

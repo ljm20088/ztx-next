@@ -21,8 +21,8 @@ class MetadataSchemaEvolutionValidator {
             throw SchemaMigrationRequiredException("$doctype 修改主表映射需要显式迁移")
         }
         validateFields(doctype, "fields", previous.getJsonArray("fields"), current.getJsonArray("fields"))
-        val oldChildren = childrenByName(previous.getJsonArray("children"))
-        val newChildren = childrenByName(current.getJsonArray("children"))
+        val oldChildren = childrenByParentField(previous.getJsonArray("children"))
+        val newChildren = childrenByParentField(current.getJsonArray("children"))
         (oldChildren.keys - newChildren.keys).forEach { name ->
             throw SchemaMigrationRequiredException("$doctype 删除子表 $name 需要显式迁移")
         }
@@ -48,11 +48,30 @@ class MetadataSchemaEvolutionValidator {
     ) {
         val oldFields = fieldsByName(previous)
         val newFields = fieldsByName(current)
+        val oldCode = oldFields["code"]
+        val oldCodeRequired = oldCode?.getBoolean("required") ?: false
+        val legacyNumberReplacement = if (oldCode != null) {
+            newFields.values.singleOrNull { field ->
+                val fieldName = field.getString("name").orEmpty()
+                (fieldName.endsWith("_code") || fieldName.endsWith("_no")) &&
+                    field.getString("type") == "Text" &&
+                    field.getBoolean("required", false) == oldCodeRequired &&
+                    field.getBoolean("unique", false)
+            }
+        } else {
+            null
+        }
         (oldFields.keys - newFields.keys).forEach { name ->
-            throw SchemaMigrationRequiredException("$doctype 删除字段 $location.$name 需要显式迁移")
+            if (name != "code" || legacyNumberReplacement == null) {
+                throw SchemaMigrationRequiredException("$doctype 删除字段 $location.$name 需要显式迁移")
+            }
         }
         oldFields.forEach { (name, oldField) ->
-            val newField = newFields.getValue(name)
+            val newField = newFields[name]
+                ?: (if (name == "code") legacyNumberReplacement else null)
+                ?: throw SchemaMigrationRequiredException(
+                    "$doctype 删除字段 $location.$name 需要显式迁移",
+                )
             val oldRequired = oldField.getBoolean("required") ?: false
             val newRequired = newField.getBoolean("required") ?: false
             if (
@@ -70,6 +89,11 @@ class MetadataSchemaEvolutionValidator {
     private fun fieldsByName(fields: JsonArray?): Map<String, JsonObject> =
         fields?.mapNotNull { it as? JsonObject }?.associateBy { requireNotNull(it.getString("name")) } ?: emptyMap()
 
-    private fun childrenByName(children: JsonArray?): Map<String, JsonObject> =
-        children?.mapNotNull { it as? JsonObject }?.associateBy { requireNotNull(it.getString("name")) } ?: emptyMap()
+    private fun childrenByParentField(children: JsonArray?): Map<String, JsonObject> =
+        children?.mapNotNull { it as? JsonObject }?.associateBy { child ->
+            child.getString("parentField")
+                ?: child.getString("name")
+                ?: child.getString("doctype")
+                ?: throw IllegalArgumentException("Metadata 子表快照缺少 parentField 和 doctype")
+        } ?: emptyMap()
 }

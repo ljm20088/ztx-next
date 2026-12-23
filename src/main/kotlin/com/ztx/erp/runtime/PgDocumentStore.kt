@@ -10,6 +10,7 @@ import io.vertx.sqlclient.Tuple
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 
 class PgDocumentStore(
@@ -35,18 +36,11 @@ class PgDocumentStore(
     ): Future<JsonObject> {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now()
-        val prefix =
-            definition.name
-                .split("_")
-                .joinToString("") { it.take(1) }
-                .uppercase()
-        val name = "$prefix-${id.toString().take(8).uppercase()}"
         val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
         val columns =
             listOf(
                 "id",
                 "tenant_id",
-                "name",
                 "version",
                 "created_by",
                 "created_at",
@@ -58,7 +52,6 @@ class PgDocumentStore(
                 .tuple()
                 .addValue(id)
                 .addValue(context.tenantId)
-                .addValue(name)
                 .addValue(1L)
                 .addValue(context.userId)
                 .addValue(now)
@@ -163,20 +156,148 @@ class PgDocumentStore(
         }
     }
 
+    override fun delete(
+        doctype: String,
+        definition: DocumentDefinition,
+        id: UUID,
+        version: Long,
+        context: RequestContext,
+    ): Future<Boolean> {
+        val sql =
+            "DELETE FROM ${tableName(definition.table)} " +
+                "WHERE id = $1 AND tenant_id = $2 AND version = $3"
+        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId, version))
+            .map { it.rowCount() > 0 }
+    }
+
     override fun list(
         doctype: String,
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,
         context: RequestContext,
+    ): Future<JsonObject> = list(doctype, definition, page, pageSize, DocumentListQuery(), context)
+
+    override fun list(
+        doctype: String,
+        definition: DocumentDefinition,
+        page: Int,
+        pageSize: Int,
+        query: DocumentListQuery,
+        context: RequestContext,
     ): Future<JsonObject> {
-        val offset = (page - 1) * pageSize
-        val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} WHERE tenant_id = $1"
+        val parameters = mutableListOf<Any?>(context.tenantId)
+        fun bind(value: Any?): String {
+            parameters.add(value)
+            return "$" + parameters.size
+        }
+        fun referenceExpression(field: FieldDefinition): String? {
+            if (field.type != "Link") return null
+            val target = metadata.find(field.target.orEmpty()) ?: return null
+            val displayField = target.displayField ?: return null
+            return "(SELECT link_target.${quoteIdentifier(displayField)} FROM ${tableName(target.table)} link_target " +
+                "WHERE link_target.id = t.${quoteIdentifier(columnName(field))} AND link_target.tenant_id = t.tenant_id)"
+        }
+        fun textExpression(fieldName: String): String {
+            val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
+            return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}::text"
+        }
+        fun sortExpression(fieldName: String): String {
+            if (fieldName == "modified_at" || fieldName == "created_at") return "t.${quoteIdentifier(fieldName)}"
+            val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
+            return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}"
+        }
+
+        val conditions = mutableListOf("t.tenant_id = $1")
+        if (!query.search.isNullOrBlank()) {
+            val fields = query.searchFields.ifEmpty { definition.searchFields.ifEmpty { definition.listFields } }
+                .filter { definition.field(it) != null }
+            if (fields.isNotEmpty()) {
+                val parameter = bind("%" + query.search.trim() + "%")
+                conditions += fields.joinToString(" OR ", prefix = "(", postfix = ")") { field ->
+                    textExpression(field) + " ILIKE " + parameter
+                }
+            }
+        }
+        fun compileFilter(node: JsonObject): String? {
+            when (node.getString("type")) {
+                "group" -> {
+                    val logic = if (node.getString("logic")?.equals("or", true) == true) " OR " else " AND "
+                    val children = node.getJsonArray("children") ?: JsonArray()
+                    val expressions = children.mapNotNull { child -> compileFilter(child as JsonObject) }
+                    if (expressions.isEmpty()) return null
+                    return expressions.joinToString(logic, prefix = "(", postfix = ")")
+                }
+                "condition" -> {
+                    val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
+                    val field = definition.field(fieldName)
+                        ?: throw IllegalArgumentException("未知筛选字段：$fieldName")
+                    val expression = "t.${quoteIdentifier(columnName(field))}"
+                    val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                    return when (operator) {
+                        "is_set" -> "$expression IS NOT NULL"
+                        "is_not_set" -> "$expression IS NULL"
+                        "eq", "ne", "gt", "gte", "lt", "lte" -> {
+                            val symbol = when (operator) {
+                                "eq" -> "="; "ne" -> "<>"; "gt" -> ">"; "gte" -> ">="; "lt" -> "<"; else -> "<="
+                            }
+                            val raw = node.getValue("value")
+                            val value = when (field?.type) {
+                                "Date" -> LocalDate.parse(raw.toString())
+                                "Link" -> UUID.fromString(raw.toString())
+                                "Money", "Quantity", "Decimal" -> BigDecimal(raw.toString())
+                                else -> raw.toString()
+                            }
+                            "$expression $symbol ${bind(value)}"
+                        }
+                        "contains", "starts_with", "ends_with" -> {
+                            val raw = node.getValue("value").toString()
+                            val pattern = when (operator) {
+                                "starts_with" -> raw + "%"
+                                "ends_with" -> "%" + raw
+                                else -> "%" + raw + "%"
+                            }
+                            "$expression ILIKE ${bind(pattern)}"
+                        }
+                        "in" -> {
+                            val values = node.getJsonArray("value") ?: throw IllegalArgumentException("in 操作符的值必须是数组")
+                            val placeholders = values.map { value -> bind(value.toString()) }
+                            "$expression IN (${placeholders.joinToString(", ")})"
+                        }
+                        else -> throw IllegalArgumentException("不支持的筛选操作符：$operator")
+                    }
+                }
+                else -> throw IllegalArgumentException("未知筛选条件节点类型")
+            }
+        }
+        query.filters?.let { filter ->
+            compileFilter(filter)?.let { conditions += it }
+        }
+        if (!query.filterField.isNullOrBlank() && !query.filterValue.isNullOrBlank()) {
+            conditions += textExpression(query.filterField) + " ILIKE " + bind("%" + query.filterValue.trim() + "%")
+        }
+        val where = conditions.joinToString(" AND ")
+        val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} t WHERE $where"
+        val countParameters = parameters.toList()
+        val sortField = query.sortField?.takeIf { it.isNotBlank() } ?: definition.defaultSortField
+        val sort = sortExpression(sortField)
+        val direction = if (query.sortField == null) {
+            if (definition.defaultSortDirection == "asc") "ASC" else "DESC"
+        } else if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
+        val pagination = if (pageSize == 0) {
+            ""
+        } else {
+            " LIMIT ${bind(pageSize)} OFFSET ${bind((page - 1) * pageSize)}"
+        }
         val recordsSql =
-            "SELECT * FROM ${tableName(definition.table)} " +
-                "WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3"
-        val count = pool.preparedQuery(countSql).execute(Tuple.of(context.tenantId))
-        val records = pool.preparedQuery(recordsSql).execute(Tuple.of(context.tenantId, pageSize, offset))
+            "SELECT t.* FROM ${tableName(definition.table)} t WHERE $where " +
+                "ORDER BY $sort $direction, t.created_at DESC, t.id DESC$pagination"
+        val countValues = Tuple.tuple()
+        val recordsValues = Tuple.tuple()
+        countParameters.forEach(countValues::addValue)
+        parameters.forEach(recordsValues::addValue)
+        val count = pool.preparedQuery(countSql).execute(countValues)
+        val records = pool.preparedQuery(recordsSql).execute(recordsValues)
         return count.compose { totals ->
             records.compose { rows ->
                 loadListDocuments(definition, rows, context).map { items ->
@@ -302,7 +423,7 @@ class PgDocumentStore(
             val parentColumn = definition.name + "_id"
             val sql =
                 "SELECT * FROM ${tableName(child.table)} " +
-                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no"
+                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no ASC"
             result =
                 result.compose { current ->
                     pool.preparedQuery(sql).execute(Tuple.of(parentId, context.tenantId)).compose { rows ->
@@ -361,7 +482,6 @@ class PgDocumentStore(
         val document =
             JsonObject()
                 .put("id", row.getUUID("id").toString())
-                .put("name", row.getString("name"))
                 .put("version", row.getLong("version"))
                 .put("created_at", row.getOffsetDateTime("created_at")?.toString())
                 .put("modified_at", row.getOffsetDateTime("modified_at")?.toString())
@@ -416,4 +536,118 @@ class PgDocumentStore(
     }
 
     private fun placeholder(position: Int): String = "\u0024" + position
+
+    override fun getNumberRule(
+        doctype: String,
+        context: RequestContext,
+    ): Future<DocumentNumberRule?> {
+        val sql = """
+            SELECT doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
+            FROM platform.document_number_rule
+            WHERE tenant_id = $1 AND doctype = $2
+        """.trimIndent()
+        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, doctype)).map { rows ->
+            rows.firstOrNull()?.let { row ->
+                DocumentNumberRule(
+                    doctype = row.getString("doctype"),
+                    numberField = row.getString("number_field"),
+                    mode = row.getString("mode"),
+                    pattern = row.getString("pattern"),
+                    resetPeriod = row.getString("reset_period"),
+                    allowEditAfterCreate = row.getBoolean("allow_edit_after_create"),
+                )
+            }
+        }
+    }
+
+    override fun saveNumberRule(
+        rule: DocumentNumberRule,
+        context: RequestContext,
+    ): Future<DocumentNumberRule> {
+        val sql = """
+            INSERT INTO platform.document_number_rule
+                (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (tenant_id, doctype) DO UPDATE SET
+                number_field = EXCLUDED.number_field,
+                mode = EXCLUDED.mode,
+                pattern = EXCLUDED.pattern,
+                reset_period = EXCLUDED.reset_period,
+                allow_edit_after_create = EXCLUDED.allow_edit_after_create,
+                modified_at = now()
+            RETURNING doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
+        """.trimIndent()
+        return pool.preparedQuery(sql).execute(
+            Tuple.of(
+                context.tenantId,
+                rule.doctype,
+                rule.numberField,
+                rule.mode,
+                rule.pattern,
+                rule.resetPeriod,
+                rule.allowEditAfterCreate,
+            ),
+        ).map { rows ->
+            val row = rows.first()
+            DocumentNumberRule(
+                doctype = row.getString("doctype"),
+                numberField = row.getString("number_field"),
+                mode = row.getString("mode"),
+                pattern = row.getString("pattern"),
+                resetPeriod = row.getString("reset_period"),
+                allowEditAfterCreate = row.getBoolean("allow_edit_after_create"),
+            )
+        }
+    }
+
+    override fun isNumberAvailable(
+        rule: DocumentNumberRule,
+        value: String,
+        excludeId: UUID?,
+        context: RequestContext,
+    ): Future<Boolean> {
+        val definition = metadata.all().firstOrNull { it.doctype == rule.doctype }
+            ?: return Future.failedFuture("编号规则引用的 DocType 不存在：" + rule.doctype)
+        val field = definition.field(rule.numberField)
+            ?: return Future.failedFuture("编号规则引用的字段不存在：${rule.numberField}")
+        val column = quoteIdentifier(columnName(field))
+        val sql = if (excludeId == null) {
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2)"
+        } else {
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2 AND id <> $3)"
+        }
+        val values = if (excludeId == null) {
+            Tuple.of(context.tenantId, value)
+        } else {
+            Tuple.of(context.tenantId, value, excludeId)
+        }
+        return pool.preparedQuery(sql).execute(values).map { rows -> rows.first().getBoolean(0) }
+    }
+
+    override fun nextNumber(
+        rule: DocumentNumberRule,
+        context: RequestContext,
+    ): Future<String> {
+        require(rule.mode == "AUTO" && !rule.pattern.isNullOrBlank()) { "编号规则未配置自动编号格式" }
+        // 当前原型的租户上下文尚未提供时区；先使用 UTC，自租户时区配置接入后替换此默认值。
+        val now = LocalDate.now(ZoneOffset.UTC)
+        val periodKey = if (rule.resetPeriod == "YEARLY") now.year.toString() else "never"
+        val sql = """
+            INSERT INTO platform.document_number_counter (tenant_id, doctype, period_key, current_value)
+            VALUES ($1, $2, $3, 1)
+            ON CONFLICT (tenant_id, doctype, period_key)
+            DO UPDATE SET current_value = platform.document_number_counter.current_value + 1
+            RETURNING current_value
+        """.trimIndent()
+        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, rule.doctype, periodKey)).map { rows ->
+            val sequence = rows.first().getLong("current_value")
+            val sequenceToken = Regex("""[{]SEQ:([0-9]{1,2})[}]""").find(rule.pattern!!)
+                ?: throw IllegalStateException("编号格式缺少 SEQ 模板")
+            val width = sequenceToken.groupValues[1].toInt()
+            rule.pattern
+                .replace("{YY}", (now.year % 100).toString().padStart(2, '0'))
+                .replace(sequenceToken.value, sequence.toString().padStart(width, '0'))
+        }
+    }
+
 }

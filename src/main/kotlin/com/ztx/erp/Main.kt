@@ -3,10 +3,14 @@ package com.ztx.erp
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.ExternalReferenceRegistry
+import com.ztx.erp.runtime.MetadataFileWatcher
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.MetadataRuntimeSnapshot
+import com.ztx.erp.runtime.MetadataRuntimeSnapshots
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
 import com.ztx.erp.runtime.SchemaSynchronizer
+import com.ztx.erp.runtime.loadFromDirectory
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
 import io.vertx.core.Vertx
@@ -17,6 +21,7 @@ import io.vertx.pgclient.PgConnectOptions
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PoolOptions
 import org.flywaydb.core.Flyway
+import java.nio.file.Paths
 
 fun main(args: Array<String>) {
     val config = AppConfig.load()
@@ -49,7 +54,13 @@ fun main(args: Array<String>) {
         }
     }
 
-    val metadataRegistry = MetadataRegistry.loadAll()
+    val metadataDirectory = Paths.get(config.metadataDirectory)
+    val metadataRegistry =
+        if (config.metadataHotReloadEnabled) {
+            MetadataRegistry.loadFromDirectory(metadataDirectory)
+        } else {
+            MetadataRegistry.loadAll()
+        }
     val schemaSynchronizer = SchemaSynchronizer(
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
         config.databaseUser,
@@ -84,14 +95,75 @@ fun main(args: Array<String>) {
     val configuredPool = poolBuilder.connectingTo(connectOptions)
     val database = configuredPool.using(vertx).build()
 
+    val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
+    val router = createRouter(vertx, database, config.serviceName, metadataRegistry, snapshots)
+    val metadataWatcher =
+        if (config.metadataHotReloadEnabled) {
+            MetadataFileWatcher(metadataDirectory, snapshots) { updatedMetadata, previous ->
+                // 业务 Kotlin 行为与路由属于代码部署；仅重建使用新 Metadata 的 Runtime / Store。
+                createRuntimeSnapshot(updatedMetadata, database, previous.behaviors)
+            }.start()
+        } else {
+            null
+        }
+    if (metadataWatcher != null) {
+        Runtime.getRuntime().addShutdownHook(Thread { metadataWatcher.close() })
+        println("[Metadata 热更新] 已启用，监控目录：${metadataDirectory.toAbsolutePath().normalize()}")
+    }
+
     val server = vertx.createHttpServer()
-    server.requestHandler(createRouter(vertx, database, config.serviceName, metadataRegistry))
+    server.requestHandler(router)
     val listenFuture = server.listen(config.httpPort)
     listenFuture.onSuccess { println("${config.applicationName} Server listening on ${it.actualPort()}") }
     listenFuture.onFailure {
+        metadataWatcher?.close()
         System.err.println("Unable to start ${config.applicationName} Server: ${it.message}")
         vertx.close()
     }
+}
+
+/**
+ * 每个 Runtime Snapshot 持有相互匹配的 Metadata、DocumentRuntime、Store 和业务行为注册表。
+ * Metadata 热更新时复用代码行为实例，只替换由新 Metadata 构建的 Runtime / Store。
+ */
+internal fun createRuntimeSnapshot(
+    metadataRegistry: MetadataRegistry,
+    database: Pool?,
+    behaviors: DocumentBehaviorRegistry? = null,
+): MetadataRuntimeSnapshot {
+    val behaviorRegistry = behaviors ?: DocumentBehaviorRegistry.discover(metadataRegistry)
+    val externalReferences =
+        if (database == null) {
+            ExternalReferenceRegistry.empty()
+        } else {
+            ExternalReferenceRegistry.of(
+                listOf(
+                    PgExternalReferenceProvider(
+                        database,
+                        mapOf("Currency" to "md.currency", "Unit" to "md.unit"),
+                        displayFields = mapOf("Currency" to "currency_code", "Unit" to "unit_code"),
+                        searchFields = mapOf(
+                            "Currency" to listOf("currency_code", "currency_name"),
+                            "Unit" to listOf("unit_code", "unit_name"),
+                        ),
+                    ),
+                ),
+            )
+        }
+    val documentRuntime =
+        database?.let {
+            DocumentRuntime(
+                metadataRegistry,
+                PgDocumentStore(it, metadataRegistry),
+                externalReferences = externalReferences,
+                behaviors = behaviorRegistry,
+            )
+        }
+    return MetadataRuntimeSnapshot(
+        metadata = metadataRegistry,
+        documentRuntime = documentRuntime,
+        behaviors = behaviorRegistry,
+    )
 }
 
 internal fun createRouter(
@@ -99,21 +171,11 @@ internal fun createRouter(
     database: Pool? = null,
     serviceName: String = "ztx-erp",
     metadataRegistry: MetadataRegistry = MetadataRegistry.loadAll(),
+    snapshotManager: MetadataRuntimeSnapshots? = null,
 ): Router {
     val router = Router.router(vertx)
-    val behaviorRegistry = DocumentBehaviorRegistry.discover(metadataRegistry)
-    val documentRuntime =
-        database?.let {
-            DocumentRuntime(
-                metadataRegistry,
-                PgDocumentStore(it, metadataRegistry),
-                externalReferences =
-                    ExternalReferenceRegistry.of(
-                        listOf(PgExternalReferenceProvider(it, mapOf("Currency" to "md.currency", "Unit" to "md.unit"))),
-                    ),
-                behaviors = behaviorRegistry,
-            )
-        }
+    val snapshots = snapshotManager ?: MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
+    val behaviorRegistry = snapshots.current().behaviors
 
     router.get("/health/live").handler { ctx ->
         ctx.json(JsonObject().put("status", "UP").put("service", serviceName))
@@ -141,20 +203,24 @@ internal fun createRouter(
         }
     }
     router.get("/api/v1/metadata/:doctype").handler { ctx ->
+        val snapshot = snapshots.current()
         val doctype = ctx.pathParam("doctype") ?: ""
-        val definition = runCatching { metadataRegistry.get(doctype) }.getOrNull()
+        val definition = runCatching { snapshot.metadata.get(doctype) }.getOrNull()
         if (definition == null) {
             ctx.response().setStatusCode(404).end()
             return@handler
         }
+        ctx.response().putHeader("x-ztx-metadata-revision", snapshot.revision.toString())
         ctx.json(
             JsonObject()
                 .put("valid", true)
-                .put("metadata", metadataRegistry.raw(doctype))
-                .put("version", definition.version),
+                .put("metadata", snapshot.metadata.raw(doctype))
+                .put("version", definition.version)
+                .put("runtimeRevision", snapshot.revision),
         )
     }
-    registerDocumentRoutes(router, documentRuntime)
+    registerDocumentRoutes(router) { snapshots.current().documentRuntime }
+    // 业务路由来自 Kotlin 代码，热更新仅允许保持 DocType 集合 / module 不变的 Metadata 调整。
     registerBusinessRoutes(router, behaviorRegistry)
     return router
 }

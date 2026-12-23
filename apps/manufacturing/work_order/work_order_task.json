@@ -1,9 +1,5 @@
 {
   "doctype": "Work Order Task",
-  "name": "work_order_task",
-  "version": 1,
-  "module": "manufacturing",
-  "isChild": true,
   "table": "mfg.work_order_task",
   "label": "工序任务",
   "fields": [

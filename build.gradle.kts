@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
+    alias(libs.plugins.kotlin.jvm)
     application
 }
 
@@ -19,8 +19,8 @@ dependencies {
     runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql.driver)
     testImplementation(libs.junit.jupiter)
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.1")
-    testImplementation("io.vertx:vertx-web-client:5.2.3")
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.vertx.web.client)
 }
 
 application {
@@ -47,7 +47,31 @@ tasks.processResources {
     }
 }
 
+tasks.register<JavaExec>("demoDataSeed") {
+    group = "ztx"
+    description = "生成 ZTX 业务演示数据（仅允许本机开发数据库）"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ztx.erp.demo.DemoDatasetMainKt")
+    args("seed")
+}
+
+tasks.register<JavaExec>("demoDataReset") {
+    group = "ztx"
+    description = "重置 ZTX 业务演示数据（仅删除登记的数据）"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ztx.erp.demo.DemoDatasetMainKt")
+    args("reset")
+}
+
 tasks.test {
     useJUnitPlatform()
 }
 
+// Windows Git Bash 下确保 JavaExec 子进程的标准输出和错误输出使用 UTF-8。
+tasks.named<JavaExec>("run") {
+    jvmArgs(
+        "-Dfile.encoding=UTF-8",
+        "-Dsun.stdout.encoding=UTF-8",
+        "-Dsun.stderr.encoding=UTF-8"
+    )
+}

@@ -1,9 +1,16 @@
+export interface ApiFieldError {
+  field: string
+  code?: string
+  message: string
+}
+
 export interface ApiError {
   code: string
   message: string
   userMessage: string
   traceId?: string
   retryable: boolean
+  fieldErrors?: ApiFieldError[]
   details?: unknown
 }
 
@@ -60,6 +67,13 @@ function normalizeError(
       retryable: typeof envelope.retryable === 'boolean'
         ? envelope.retryable
         : status >= 500 || status === 429,
+      fieldErrors: Array.isArray(envelope.fieldErrors)
+        ? envelope.fieldErrors.filter(isRecord).map(item => ({
+          field: typeof item.field === 'string' ? item.field : '',
+          code: typeof item.code === 'string' ? item.code : undefined,
+          message: typeof item.message === 'string' ? item.message : '字段校验失败',
+        })).filter(item => item.field !== '')
+        : undefined,
       details: envelope.details,
     }
   }

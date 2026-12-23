@@ -8,3 +8,7 @@ database:
 schema:
   flyway-mode: validate
   sync-mode: validate
+
+metadata:
+  hot-reload: false
+  directory: apps

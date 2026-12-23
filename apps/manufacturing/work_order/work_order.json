@@ -1,11 +1,15 @@
 {
   "doctype": "Work Order",
-  "name": "work_order",
-  "version": 1,
-  "module": "manufacturing",
   "table": "mfg.work_order",
   "label": "生产工单",
   "fields": [
+    {
+      "name": "work_order_no",
+      "label": "工单编号",
+      "type": "Text",
+      "required": true,
+      "unique": true
+    },
     {
       "name": "subject",
       "label": "工单主题",
@@ -16,13 +20,8 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "options": [
-        "Planned",
-        "Released",
-        "In Progress",
-        "Completed",
-        "Cancelled"
-      ]
+      "dictionary": "work_order_status",
+      "defaultValue": "Planned"
     },
     {
       "name": "planned_start_date",
@@ -37,14 +36,7 @@
     }
   ],
   "views": {
-    "list": {
-      "fields": [
-        "name",
-        "subject",
-        "status",
-        "planned_start_date"
-      ]
-    },
+    "list": {},
     "form": {
       "sections": [
         {

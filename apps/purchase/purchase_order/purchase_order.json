@@ -1,17 +1,19 @@
 {
   "doctype": "Purchase Order",
-  "name": "purchase_order",
-  "version": 1,
-  "module": "purchase",
   "table": "pur.purchase_order",
   "label": "采购订单",
   "referenceTargets": [
-    "Supplier",
     "Currency",
-    "Item",
     "Unit"
   ],
   "fields": [
+    {
+      "name": "purchase_order_no",
+      "label": "采购订单编号",
+      "type": "Text",
+      "required": true,
+      "unique": true
+    },
     {
       "name": "supplier",
       "label": "供应商",
@@ -41,19 +43,21 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
+      "dictionary": "purchase_order_status",
       "readOnly": true,
-      "options": [
-        "Draft",
-        "Submitted",
-        "Closed",
-        "Cancelled"
-      ]
+      "defaultValue": "Draft"
     },
     {
       "name": "total_amount",
       "label": "订单总金额",
       "type": "Money",
-      "readOnly": true
+      "readOnly": true,
+      "calculation": {
+        "operation": "sum",
+        "table": "items",
+        "field": "amount",
+        "precision": 2
+      }
     },
     {
       "name": "items",
@@ -65,16 +69,44 @@
   ],
   "views": {
     "list": {
+      "pinnedColumns": [
+        "purchase_order_no",
+        "supplier"
+      ],
       "fields": [
-        "name",
+        "purchase_order_no",
         "supplier",
         "order_date",
         "delivery_date",
         "status",
         "total_amount"
-      ]
+      ],
+      "filters": [
+        "supplier",
+        "order_date",
+        "delivery_date",
+        "status",
+        "total_amount"
+      ],
+      "quickFilters": [
+        "supplier",
+        "order_date",
+        "status"
+      ],
+      "search": {
+        "defaultField": "purchase_order_no",
+        "fields": [
+          "purchase_order_no",
+          "supplier",
+          "status"
+        ]
+      }
     },
     "form": {
+      "statusField": "status",
+      "editableValues": [
+        "Draft"
+      ],
       "sections": [
         {
           "label": "基本信息",

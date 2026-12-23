@@ -75,16 +75,19 @@ class PurchaseOrderApiTest {
         // When：读取采购订单定义及其子表关系。
         val purchaseOrder = registry.get("purchase_order")
         val itemsField = purchaseOrder.field("items")
+        assertTrue(purchaseOrder.listFields.contains("order_date"))
         val child = purchaseOrder.children.single()
 
-        // Then：子表有独立 DocType 身份，但不作为可独立 CRUD 的根 DocType 暴露。
+        // Then：模块、业务标识和子 DocType 身份均由路径 / 字段关系推断，不需要 JSON 重复标记。
+        assertEquals("purchase", purchaseOrder.module)
+        assertEquals("purchase_order_no", purchaseOrder.identifierField)
         assertEquals("purchase_order_item", itemsField?.target)
         assertEquals("Purchase Order Item", child.doctype)
         assertEquals("items", child.name)
         assertEquals("pur.purchase_order_line", child.table)
         val exposedChild = registry.raw("purchase_order").getJsonArray("children").getJsonObject(0)
         assertEquals("Purchase Order Item", exposedChild.getString("doctype"))
-        assertTrue(exposedChild.getBoolean("isChild"))
+        assertFalse(exposedChild.containsKey("isChild"))
         assertFalse(registry.all().any { it.doctype == "Purchase Order Item" })
     }
 
@@ -112,11 +115,11 @@ class PurchaseOrderApiTest {
     // 场景：普通 public Kotlin 方法不应自动暴露为 HTTP API
     @Test
     fun ordinaryPublicMethodIsNotExposedAsHttpRoute() {
-        // Given：PurchaseOrder.calculateTotal 是普通 public 方法，没有 @ZtxRoute。
+        // Given：PurchaseOrder.beforeSave 是 Runtime 生命周期方法，没有 @ZtxRoute。
         // When：尝试访问一个仿照方法名构造的 HTTP 路径。
         val response =
             client
-                .post(port, "localhost", "/api/v1/purchase-orders/PO-2026-001/calculateTotal")
+                .post(port, "localhost", "/api/v1/purchase-orders/PO-2026-001/beforeSave")
                 .sendJsonObject(JsonObject())
                 .toCompletionStage()
                 .toCompletableFuture()
