@@ -41,10 +41,6 @@ const fieldOptions = computed(() => (selectedEntry.value?.numberFields ?? []).ma
   label: field.label ? field.label + ' · ' + field.name : field.name,
 })))
 
-function request<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
-  return requestJsonWithAuthRedirect<T>(input, init, () => router.replace('/tenant/login'))
-}
-
 function loadRule(entry?: NumberRuleEntry) {
   if (!entry) return
   const rule = entry.rule
@@ -61,7 +57,7 @@ async function refresh() {
   success.value = ''
   loadFailed.value = false
   try {
-    const response = await request<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' })
+    const response = await requestJsonWithAuthRedirect<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' }, () => router.replace('/tenant/login'))
     entries.value = (response.items ?? []).filter(item => item.numberFields?.length > 0)
     if (!entries.value.some(item => item.doctype === selectedDocType.value)) {
       selectedDocType.value = entries.value[0]?.doctype ?? ''
@@ -82,7 +78,7 @@ async function save() {
   error.value = ''
   success.value = ''
   try {
-    const saved = await request<NumberRule>('/api/v1/number-rules/' + encodeURIComponent(entry.doctype), {
+    const saved = await requestJsonWithAuthRedirect<NumberRule>('/api/v1/number-rules/' + encodeURIComponent(entry.doctype), {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -92,7 +88,7 @@ async function save() {
         resetPeriod: mode.value === 'AUTO' ? resetPeriod.value : 'NEVER',
         allowEditAfterCreate: allowEditAfterCreate.value,
       }),
-    })
+    }, () => router.replace('/tenant/login'))
     entry.rule = saved
     success.value = entry.label + '编号规则已保存'
   } catch (cause) {
