@@ -265,3 +265,11 @@
 
 **结论：** 本轮不强行迁移 TenantOrganization 或 NumberingSettings，也不创建第二套 CRUD 引擎。K 工作包先完成已有页面横切重复逻辑的安全收敛；跨页面的普通档案迁移仍须按真实后端支持情况切成独立纵向工作包，不能把缺少 API 的 UI 当作已经具备可迁移的 CRUD。
 - 另对当前 20 个应用 Vue 页面检查未闭合的 Tailwind 任意值 class；只发现 `TenantOrganization.vue` 新增表单容器的 `mb-[14px` 缺少右方括号，已修正为 `mb-[14px]`。未发现其他同类问题，不扩大为无证据的 CSS class 清理。
+
+### 8.11 Gradle 版本目录未使用项清理（2026-12-23）
+
+- 核对 `build.gradle.kts` 的实际依赖声明，以及 Kotlin / 测试代码和仓库资源引用后，确认 `testcontainers` 版本号没有对应 library alias、Gradle 依赖声明或容器测试入口。
+- `slf4j-api` 与 `logback-classic` 仅在 `libs.versions.toml` 中定义别名；根构建没有引用这两个别名，当前生产 / 测试代码也没有显式 SLF4J / Logback API 调用或 Logback 配置文件。
+- 删除孤立的 `testcontainers` 版本号、未使用的 `slf4j` / `logback` 版本号及两个未使用 library alias。此举只清理版本目录元数据，不改变当前实际依赖图；Vert.x、Flyway、PostgreSQL JDBC、SnakeYAML、JUnit 和 Vert.x Web Client 依赖均保留。
+- 未来确实需要容器测试或独立日志后端时，再按实际使用场景加入依赖与版本，不预留无人引用的版本别名。
+- 清理后必须由当前 HEAD 的 Gradle 配置 / 后端测试 CI 验证；K 工作包整体未完成，不提前勾选依赖清理验收项。
