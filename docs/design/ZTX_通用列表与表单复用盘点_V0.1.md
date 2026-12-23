@@ -297,3 +297,10 @@
 - 编号规则读取与保存均接入 requestJsonWithAuthRedirect，会话失效时返回租户登录页；请求路径、方法、JSON 请求体和 API 契约不变。
 - 新增 NumberingSettings 页面测试，覆盖加载中、成功显示规则、真实空结果、加载失败及重试恢复。
 - 规则编辑控件、自动 / 手工编号模式、流水周期、创建后编辑策略保持专用配置界面；编号流水分配、并发安全和唯一性仍由后端 Number Runtime 负责，不迁移或简化领域逻辑。
+### 8.15 JSON API 请求包装收敛（2026-12-23）
+
+- PlatformAdmin、TenantManagement 与 TenantOrganization 各自维护了一份相同的 JSON 请求包装：默认 GET、按需设置 JSON Content-Type、序列化 payload，并在 401 时执行页面指定的登录跳转。
+- 在 shared/api.ts 新增 createJsonRequesterWithAuthRedirect 工厂，统一请求方法 / 请求头 / 请求体序列化和 401 委托；三个页面分别提供平台或租户登录回调，不将路由依赖放入 API Client。
+- 删除三个页面中的重复包装函数，原调用方式和业务 API 路径、方法、payload 保持不变。登录页仍用普通 requestJson，让用户名 / 密码错误继续留在登录表单，不触发会话跳转；其他不使用 JSON payload 的 GET 请求仍可直接使用 requestJsonWithAuthRedirect。
+- 新增共享 API 测试验证 POST 方法、JSON Content-Type、payload 序列化和不触发未授权回调；已有 401 / 403 测试继续验证跳转条件。
+- 此次是三处已确认重复实现的轻量收敛，不改平台 / 租户的身份边界，不改服务端 API 或认证流程。

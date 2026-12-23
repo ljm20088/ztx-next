@@ -19,3 +19,16 @@ export async function requestJsonWithAuthRedirect<T>(
     throw cause
   }
 }
+
+/** Reuse the same JSON request shape while leaving the login destination to each page. */
+export function createJsonRequesterWithAuthRedirect(
+  onUnauthorized: () => Promise<unknown> | void,
+) {
+  return function request<T>(path: string, method = 'GET', payload?: unknown): Promise<T> {
+    return requestJsonWithAuthRedirect<T>(path, {
+      method,
+      headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    }, onUnauthorized)
+  }
+}

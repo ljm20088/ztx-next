@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiRequestError, formatApiError, requestJson, requestJsonWithAuthRedirect } from './api'
+import { ApiRequestError, createJsonRequesterWithAuthRedirect, formatApiError, requestJson, requestJsonWithAuthRedirect } from './api'
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 describe('shared API error handling', () => {
   it('parses nested backend error responses and keeps trace IDs', async () => {
@@ -81,4 +81,24 @@ describe('shared API error handling', () => {
     await expect(requestJsonWithAuthRedirect('/api/test', undefined, redirect)).rejects.toMatchObject({ status: 403 })
     expect(redirect).not.toHaveBeenCalled()
   })
+  it('复用 JSON 请求方法、请求头和请求体，同时保留调用方登录入口', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ saved: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const redirect = vi.fn()
+    const request = createJsonRequesterWithAuthRedirect(redirect)
+
+    await expect(request<{ saved: boolean }>('/api/test', 'POST', { name: 'ACME' }))
+      .resolves.toEqual({ saved: true })
+
+    const [input, options] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit]
+    expect(input).toBe('/api/test')
+    expect(options.method).toBe('POST')
+    expect(new Headers(options.headers).get('content-type')).toBe('application/json')
+    expect(options.body).toBe(JSON.stringify({ name: 'ACME' }))
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
 })

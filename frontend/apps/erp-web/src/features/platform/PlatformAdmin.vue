@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput } from '@ztx/ui'
-import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
+import { createJsonRequesterWithAuthRedirect, formatApiError } from '../../shared/api'
 
 const router = useRouter()
 const admin = ref<{ id: string; username: string; mfaEnabled: boolean } | null>(null)
@@ -15,13 +15,7 @@ const oldPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 
-async function request<T>(path: string, method = 'GET', payload?: unknown): Promise<T> {
-  return await requestJsonWithAuthRedirect<T>(path, {
-    method,
-    headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
-    body: payload === undefined ? undefined : JSON.stringify(payload),
-  }, () => router.replace('/platform/login'))
-}
+const request = createJsonRequesterWithAuthRedirect(() => router.replace('/platform/login'))
 
 async function loadAdmin() {
   loadingAdmin.value = true

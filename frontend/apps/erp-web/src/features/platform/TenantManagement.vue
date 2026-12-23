@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput, ZStatusTag, ZTable } from '@ztx/ui'
-import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
+import { createJsonRequesterWithAuthRedirect, formatApiError } from '../../shared/api'
 
 type Tenant = { id: string; code: string; name: string; status: 'PENDING'|'PROVISIONING'|'ACTIVE'|'INACTIVE'|'FAILED'; databaseName: string; lastError: string|null }
 const router=useRouter()
@@ -21,13 +21,7 @@ async function copySetupToken(){
  catch{error.value='无法访问剪贴板，请手动复制凭据'}
 }
 
-async function request<T>(path:string,method='GET',payload?:unknown):Promise<T>{
- return await requestJsonWithAuthRedirect<T>(path,{
-  method,
-  headers:payload===undefined?undefined:{'content-type':'application/json'},
-  body:payload===undefined?undefined:JSON.stringify(payload),
- },()=>router.replace('/platform/login'))
-}
+const request = createJsonRequesterWithAuthRedirect(() => router.replace('/platform/login'))
 async function load(){
  loadingList.value=true
  listLoadError.value=false

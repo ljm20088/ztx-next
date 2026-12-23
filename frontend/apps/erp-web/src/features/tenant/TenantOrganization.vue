@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput, ZDataGrid, type ColumnDef } from '@ztx/ui'
-import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
+import { createJsonRequesterWithAuthRedirect, formatApiError } from '../../shared/api'
 
 type Field = { key:string; label:string; hint?:string }
 type RecordRow = Record<string,unknown>
@@ -74,13 +74,7 @@ const gridColumns=computed<ColumnDef<RecordRow, unknown>[]>(()=>columns.value.ma
   },
 })))
 function resetForm(){Object.keys(form).forEach(key=>delete form[key]);fields.value.forEach(field=>form[field.key]='')}
-async function api<T>(path:string,method='GET',payload?:unknown):Promise<T>{
-  return await requestJsonWithAuthRedirect<T>(path,{
-    method,
-    headers:payload===undefined?undefined:{'content-type':'application/json'},
-    body:payload===undefined?undefined:JSON.stringify(payload),
-  },()=>router.replace('/tenant/login'))
-}
+const api = createJsonRequesterWithAuthRedirect(() => router.replace('/tenant/login'))
 async function load(){
   if(!resource.value)return
   loading.value=true;error.value=''
