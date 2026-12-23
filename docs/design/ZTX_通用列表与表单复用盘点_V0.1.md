@@ -191,3 +191,26 @@
 - 原页面自行编写原生 table、表头单元格间距和空结果文案；改为复用 `ZTable` 的统一表格容器 / 单元格样式、`ZEmptyState` 的加载 / 空结果状态，以及 `ZStatusTag` 的结果状态呈现。
 - 补充明确 loading 状态，避免首次 API 请求尚未完成时短暂显示“暂无审计记录”。
 - 此次属于基础 UI 复用，不改变 API、字段、排序、权限或只读行为。新增组件测试覆盖加载过程、成功数据和空结果；完成与否以当前提交 CI 为准。
+
+
+### 8.6 CSS / Tailwind Token 第二轮消费者核对与首批清理（2026-12-23）
+
+本轮对当前分支 145 个前端源码 / 配置文件进行 Token 名称检索，并对全部 53 个 Vue 文件和 82 个 TypeScript 文件核对 `@theme` 实际生成的常用 utility 名称。区分了直接 CSS 变量引用、Tailwind utility 消费和仅存在于定义 / 测试中的候选；没有把“存在于 `@theme` 映射”视为实际消费者。
+
+**确认保留的动态 / 间接消费者：**
+
+- 图标尺寸：`ZIcon` 根据 `size` 档位动态读取 `--ztx-icon-size-*`；`ZIconButton` 使用 md 尺寸。
+- 品牌标记尺寸：`ZBrandMark` 使用 `size-ztx-brand-mark-sm/lg`。
+- 图表系列色：`WorkspaceHome` 使用 `--ztx-chart-series-1/2`。
+- 浮层层级：Workspace 与 ZTX 浮层组件直接引用 `--ztx-layer-*`。
+- 内容宽度、常用字号、品牌字距、圆角、阴影、控件与表格尺寸均找到真实 utility / CSS 消费者，保留。
+
+**首批确认无消费者并清理：**
+
+- 删除无运行时引用的 `disabled-opacity`、`border-width`、`popover-overlap`。
+- 删除未被源码使用的显式 `space-1..8` 与 `space-section` 别名及对应 Tailwind 映射；保留 `--ztx-space-unit: 4px`，由 Tailwind 默认 spacing utility 派生常用间距。
+- 删除未使用的 `font-weight-ztx-*`、`tracking-ztx-normal/wide` 与 `text-ztx-brand` 映射及对应变量；保留实际使用的 `tracking-ztx-brand`。
+- 删除未找到消费者的 rail、on-primary-soft、welcome-start/end、success-indicator、icon-muted、number-accent 颜色变量及映射。
+- 更新主题测试：去掉对废弃 Token 的值断言，改为验证 4px 基础单位通过 Tailwind 全局 spacing 映射；禁用控件仍断言使用语义色并保持 opacity=1，不再保留无人消费的 opacity Token。
+
+**验证边界：** 首批删除以源码直接引用与 utility 名称扫描结果为依据；生产 CSS 构建和完整 CI 仍需验证此次变更。K 工作包整体仍未完成，Kotlin 后端死代码审查、其他专用页面重复能力的逐项审查，以及当前提交的 CI 验收仍未完成。未据此勾选 K 的整体验收项。

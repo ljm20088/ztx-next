@@ -139,7 +139,6 @@ describe('ZTX Design Tokens', () => {
     expect(appStyles).toContain('::-webkit-inner-spin-button')
     expect(appStyles).toContain('*::selection')
     expect(appStyles).toContain('scrollbar-color')
-    expect(theme).toContain('--ztx-disabled-opacity:')
     expect(theme).toContain('--ztx-scrollbar-thumb:')
     expect(theme).toContain('--ztx-selection-background:')
   })
@@ -154,7 +153,6 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-disabled-border']).toBe('#e5ddd3')
     expect(tokens['ztx-disabled-text']).toBe('#71685f')
     expect(tokens['ztx-disabled-icon']).toBe('#71685f')
-    expect(tokens['ztx-disabled-opacity']).toBe('1')
     expect(tokens['ztx-disabled-text']).toBeTruthy()
     expect(zInput).toContain('disabled:bg-ztx-disabled-bg')
     expect(zInput).toContain('disabled:border-ztx-disabled-border')
@@ -201,13 +199,6 @@ describe('ZTX Design Tokens', () => {
     expect(tokens['ztx-line-height-section-title']).toBe('1.35')
     expect(tokens['ztx-line-height-body']).toBe('1.5')
     expect(tokens['ztx-line-height-caption']).toBe('1.4')
-    expect(tokens['ztx-font-weight-regular']).toBe('400')
-    expect(tokens['ztx-font-weight-medium']).toBe('500')
-    expect(tokens['ztx-font-weight-semibold']).toBe('600')
-    expect(tokens['ztx-font-weight-bold']).toBe('700')
-    expect(tokens['ztx-font-weight-extrabold']).toBe('800')
-    expect(tokens['ztx-letter-spacing-normal']).toBe('0')
-    expect(tokens['ztx-letter-spacing-wide']).toBe('0.02em')
     expect(tokens['ztx-letter-spacing-brand']).toBe('0.1em')
     expect(tokens['ztx-font-family-sans']).toContain('PingFang SC')
     expect(tokens['ztx-font-family-sans']).toContain('Segoe UI')
@@ -304,15 +295,13 @@ describe('ZTX Design Tokens', () => {
     expect(workspaceHome).not.toContain('--ztx-text-muted')
   })
 
-  // 场景：常用间距档位必须遵循 4px 基础倍数。
-  it('常用间距档位均为 4px 的整数倍', () => {
-    // Given 统一的 4px 间距 Token。
-    const names = ['ztx-space-1', 'ztx-space-2', 'ztx-space-3', 'ztx-space-4', 'ztx-space-5', 'ztx-space-6', 'ztx-space-8']
-    // When 将 Token 值转换为像素。
-    const values = names.map(name => Number.parseFloat(tokens[name]))
-    // Then 所有间距值均为 4px 的整数倍。
-    expect(values).toEqual([4, 8, 12, 16, 20, 24, 32])
-    expect(values.every(value => value % 4 === 0)).toBe(true)
+  // 场景：Tailwind 默认间距档位统一以 4px 作为基础单位。
+  it('Tailwind 间距从统一的 4px 基础单位派生', () => {
+    // Given 设计 Token 与 Tailwind 的全局 spacing 映射。
+    // When 检查根间距单位和样式入口。
+    // Then p-1、gap-2 等默认 utility 使用统一的 4px 倍数，不额外暴露无人消费的重复别名。
+    expect(tokens['ztx-space-unit']).toBe('4px')
+    expect(appStyles).toContain('--spacing: var(--ztx-space-unit)')
   })
 
   // 场景：所有基础控件的禁用状态使用统一 Token，禁止残留独立 opacity 灰化。

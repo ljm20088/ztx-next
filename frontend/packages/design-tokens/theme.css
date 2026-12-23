@@ -8,12 +8,10 @@
   --ztx-primary-hover: #824b31;
   --ztx-primary-strong: #75432d;
   --ztx-on-primary: #fffaf5;
-  --ztx-on-primary-soft: #fff9f2;
   --ztx-focus-ring: var(--ztx-primary);
 
-  /* 页面与表面层级：页面底色 < 导航轨道 / 柔和表面 < 卡片表面 < 悬停 / 抬升表面 */
+  /* 页面与表面层级：页面底色 < 柔和表面 < 卡片表面 < 悬停 / 抬升表面 */
   --ztx-page: #f5f1eb;
-  --ztx-rail: #eee8df;
   --ztx-surface-soft: #f0ebe3;
   --ztx-surface-warm: #f5eadf;
   --ztx-surface: #fffdf9;
@@ -21,9 +19,7 @@
   --ztx-surface-hover: #fffaf4;
   --ztx-surface-hover-warm: #fffaf3;
   --ztx-accent-soft: #efe4d5;
-  --ztx-welcome-start: #f1e6d8;
   --ztx-welcome-middle: #f8f2ea;
-  --ztx-welcome-end: #f4ece2;
 
   /* 文字色：普通文字与辅助文字均满足浅色表面上的可读性要求 */
   --ztx-text: #302c27;
@@ -36,7 +32,6 @@
   --ztx-disabled-border: #e5ddd3;
   --ztx-disabled-text: #71685f;
   --ztx-disabled-icon: #71685f;
-  --ztx-disabled-opacity: 1;
   --ztx-selection-background: #eadbc9;
   --ztx-scrollbar-track: #f0ebe3;
   --ztx-scrollbar-thumb: #d8cbbd;
@@ -47,13 +42,11 @@
   --ztx-border-strong: #d8cbbd;
   --ztx-border-hover: #d0b59b;
   --ztx-border-accent: #e4d4c2;
-  --ztx-border-width: 1px;
 
   /* 语义状态：状态文字使用专用前景色，不能只依赖背景色传达状态 */
   --ztx-success: #557b57;
   --ztx-success-text: #4f6b4e;
   --ztx-success-soft: #e9f0e5;
-  --ztx-success-indicator: #6c946e;
   --ztx-warning: #94601f;
   --ztx-warning-text: #85551c;
   --ztx-warning-soft: #f6eddc;
@@ -75,21 +68,11 @@
   --ztx-icon-size-lg: 18px;
   --ztx-icon-size-xl: 20px;
 
-  /* 图标与数字强调色 */
-  --ztx-icon-muted: #7e858d;
+  /* 数字辅助色 */
   --ztx-number-muted: #80644c;
-  --ztx-number-accent: #8c6747;
 
-  /* 4px 基础间距：Tailwind 默认 spacing 映射同样以此为单位 */
+  /* 4px 基础间距：Tailwind 默认 spacing 档位统一从此单位派生 */
   --ztx-space-unit: 4px;
-  --ztx-space-1: 4px;
-  --ztx-space-2: 8px;
-  --ztx-space-3: 12px;
-  --ztx-space-4: 16px;
-  --ztx-space-5: 20px;
-  --ztx-space-6: 24px;
-  --ztx-space-8: 32px;
-  --ztx-space-section: var(--ztx-space-3);
 
   /* 框架尺寸 */
   --ztx-topbar-height: 44px;
@@ -99,7 +82,6 @@
   --ztx-content-max-width: 1180px;
   --ztx-content-wide-max-width: 1440px;
   --ztx-auth-panel-max-width: 440px;
-  --ztx-popover-overlap: 8px;
 
   /* 控件与表格尺寸 */
   --ztx-control-height-sm: 28px;
@@ -141,19 +123,11 @@
   --ztx-line-height-section-title: 1.35;
   --ztx-line-height-body: 1.5;
   --ztx-line-height-caption: 1.4;
-  --ztx-font-weight-regular: 400;
-  --ztx-font-weight-medium: 500;
-  --ztx-font-weight-semibold: 600;
-  --ztx-font-weight-bold: 700;
-  --ztx-font-weight-extrabold: 800;
-  --ztx-letter-spacing-normal: 0;
-  --ztx-letter-spacing-wide: 0.02em;
   --ztx-letter-spacing-brand: 0.1em;
   --ztx-font-family-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --ztx-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   --ztx-font-size-nav: 14px;
-  --ztx-font-size-brand: 19px;
 
 }
 
