@@ -86,11 +86,9 @@ describe('ZTX Design Tokens', () => {
       ['ztx-danger-text', 'ztx-danger-soft'],
       ['ztx-status-muted', 'ztx-surface'],
       ['ztx-number-muted', 'ztx-surface'],
-      ['ztx-number-accent', 'ztx-surface'],
       ['ztx-chart-series-1', 'ztx-surface'],
       ['ztx-chart-series-2', 'ztx-surface'],
     ]
-    const iconPairs: Array<[string, string]> = [['ztx-icon-muted', 'ztx-surface']]
 
     // When 按 WCAG 相对亮度公式计算对比度。
     const textResults = textPairs.map(([foreground, background]) => ({
