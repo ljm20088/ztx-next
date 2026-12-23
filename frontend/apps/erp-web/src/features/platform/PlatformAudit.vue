@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { ZAlert, ZButton, ZEmptyState, ZStatusTag, ZTable } from '@ztx/ui'
 import { useRouter } from 'vue-router'
-import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
+import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
 
 type AuditEvent = {
   id: string
@@ -22,9 +22,8 @@ async function refresh() {
   loading.value = true
   error.value = ''
   try {
-    events.value = await requestJson<AuditEvent[]>('/api/v1/platform/audit', { cache: 'no-store' })
+    events.value = await requestJsonWithAuthRedirect<AuditEvent[]>('/api/v1/platform/audit', { cache: 'no-store' }, () => router.replace('/platform/login'))
   } catch (cause) {
-    if (cause instanceof ApiRequestError && cause.status === 401) await router.replace('/platform/login')
     error.value = formatApiError(cause)
   } finally {
     loading.value = false

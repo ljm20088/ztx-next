@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ZAlert, ZButton, ZFormField, ZInput } from '@ztx/ui'
-import { ApiRequestError, formatApiError, requestJson } from '../../shared/api'
+import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
 
 const router = useRouter()
 const admin = ref<{ id: string; username: string; mfaEnabled: boolean } | null>(null)
@@ -15,16 +15,11 @@ const newPassword = ref('')
 const confirmPassword = ref('')
 
 async function request<T>(path: string, method = 'GET', payload?: unknown): Promise<T> {
-  try {
-    return await requestJson<T>(path, {
-      method,
-      headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
-      body: payload === undefined ? undefined : JSON.stringify(payload),
-    })
-  } catch (cause) {
-    if (cause instanceof ApiRequestError && cause.status === 401) await router.replace('/platform/login')
-    throw cause
-  }
+  return await requestJsonWithAuthRedirect<T>(path, {
+    method,
+    headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  }, () => router.replace('/platform/login'))
 }
 
 onMounted(async () => {
