@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZFormField, ZInput } from '@ztx/ui'
+import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput } from '@ztx/ui'
 import { formatApiError, requestJsonWithAuthRedirect } from '../../shared/api'
 
 const router = useRouter()
 const admin = ref<{ id: string; username: string; mfaEnabled: boolean } | null>(null)
 const message = ref('')
 const error = ref('')
+const loadingAdmin = ref(false)
 const enrollment = ref<{ secret: string; otpauthUri: string } | null>(null)
 const code = ref('')
 const oldPassword = ref('')
@@ -22,10 +23,19 @@ async function request<T>(path: string, method = 'GET', payload?: unknown): Prom
   }, () => router.replace('/platform/login'))
 }
 
-onMounted(async () => {
-  try { admin.value = await request<{ id: string; username: string; mfaEnabled: boolean }>('/api/v1/platform/auth/me') }
-  catch (cause) { error.value = formatApiError(cause) }
-})
+async function loadAdmin() {
+  loadingAdmin.value = true
+  error.value = ''
+  try {
+    admin.value = await request<{ id: string; username: string; mfaEnabled: boolean }>('/api/v1/platform/auth/me')
+  } catch (cause) {
+    error.value = formatApiError(cause)
+  } finally {
+    loadingAdmin.value = false
+  }
+}
+
+onMounted(() => { void loadAdmin() })
 
 async function beginMfa() {
   try {
@@ -70,7 +80,25 @@ async function changePassword() {
     </header>
     <ZAlert v-if="message" class="mb-3" tone="info">{{ message }}</ZAlert>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
-    <div v-if="admin" class="grid grid-cols-2 gap-[14px] max-[780px]:grid-cols-1">
+    <ZEmptyState
+      v-if="loadingAdmin"
+      class="rounded-ztx-md border border-ztx-border bg-ztx-surface"
+      kind="loading"
+      title="正在读取平台管理员信息"
+      description="正在验证平台管理员身份并读取账户安全设置。"
+    />
+    <ZEmptyState
+      v-else-if="!admin"
+      class="rounded-ztx-md border border-ztx-border bg-ztx-surface"
+      kind="error"
+      title="平台管理员信息暂不可用"
+      description="请检查上方错误信息，然后重试读取管理员账户。"
+    >
+      <template #action>
+        <ZButton size="sm" variant="secondary" :disabled="loadingAdmin" @click="loadAdmin">重试</ZButton>
+      </template>
+    </ZEmptyState>
+    <div v-else class="grid grid-cols-2 gap-[14px] max-[780px]:grid-cols-1">
       <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
         <span class="text-ztx-caption font-bold tracking-ztx-brand text-ztx-muted">CURRENT IDENTITY</span><h2 class="my-2 text-ztx-section-title font-semibold">管理员身份</h2>
         <dl class="m-0">
