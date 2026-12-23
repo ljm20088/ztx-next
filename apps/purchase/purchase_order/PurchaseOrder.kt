@@ -69,14 +69,6 @@ open class PurchaseOrder : DocumentBehavior {
         document.put("total_amount", total.setScale(6, RoundingMode.HALF_UP))
     }
 
-    fun calculateTotal(items: JsonArray): BigDecimal =
-        items.fold(BigDecimal.ZERO) { total, value ->
-            val row = value as JsonObject
-            total.add(
-                decimal(row.getValue("quantity"), "quantity")
-                    .multiply(decimal(row.getValue("unit_price"), "unit_price")),
-            )
-        }.setScale(6, RoundingMode.HALF_UP)
 
     @ZRoute(method = "POST", path = "/api/v1/purchase-orders/:id/summary")
     fun summary(context: ApiContext): Future<JsonObject> {

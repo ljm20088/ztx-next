@@ -242,3 +242,5 @@
 - 删除该内部转发方法，将“无效 JSON 元数据应报告资源路径”测试移动到 `MetadataResourceLoaderTest`，直接测试真正负责解析的 `MetadataResourceLoader.parse`；异常类型与资源路径断言保持不变。
 - 反向核对后确认 `MetadataRegistry.externalReferenceTargets` 由 `DocumentRuntime` 初始化时用于检查缺失 Provider；`MetadataFileWatcher.start` 由应用启动入口调用、`pollNow` 由热更新测试触发；快照发布 / 兼容检查、编号规则、字典校验和行为注册均有运行时链路或测试覆盖，保留。
 - 此次只清理一个职责重复的内部转发入口，不代表 Kotlin 全部方法已完成死代码审计；其他方法仍按“源码调用 + 测试 + 反射 / 约定入口”逐项判断。K 工作包不提前标记完成。
+
+- 同一轮方法级审计还删除了未被任何业务流程调用的 `PurchaseOrder.calculateTotal()`：其金额计算与 `beforeSave()` 保存时的行金额 / 总金额计算重复，唯一引用只是用于验证“普通 public 方法不会自动成为 HTTP 路由”的测试路径。该路由安全测试已改为检查实际由 Runtime 调用、但未标注 `@ZRoute` 的 `beforeSave`；保留测试目的与保存逻辑，不再保留无消费者的第二套计算实现。

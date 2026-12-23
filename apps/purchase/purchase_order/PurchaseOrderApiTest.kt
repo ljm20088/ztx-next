@@ -115,11 +115,11 @@ class PurchaseOrderApiTest {
     // 场景：普通 public Kotlin 方法不应自动暴露为 HTTP API
     @Test
     fun ordinaryPublicMethodIsNotExposedAsHttpRoute() {
-        // Given：PurchaseOrder.calculateTotal 是普通 public 方法，没有 @ZtxRoute。
+        // Given：PurchaseOrder.beforeSave 是 Runtime 生命周期方法，没有 @ZtxRoute。
         // When：尝试访问一个仿照方法名构造的 HTTP 路径。
         val response =
             client
-                .post(port, "localhost", "/api/v1/purchase-orders/PO-2026-001/calculateTotal")
+                .post(port, "localhost", "/api/v1/purchase-orders/PO-2026-001/beforeSave")
                 .sendJsonObject(JsonObject())
                 .toCompletionStage()
                 .toCompletableFuture()
