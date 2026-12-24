@@ -15,8 +15,7 @@
     "test:e2e": "pnpm --filter @ztx/erp-web test:e2e",
     "lint": "eslint . --ext .js,.ts,.vue",
     "format:metadata": "prettier --write \"../apps/**/*.json\"",
-    "check:metadata-format": "prettier --check \"../apps/**/*.json\"",
-    "check": "pnpm check:metadata-format && pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+    "check": "prettier --check \"../apps/**/*.json\" && pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "devDependencies": {
     "@eslint/js": "10.0.0",

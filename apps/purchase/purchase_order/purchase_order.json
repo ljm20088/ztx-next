@@ -9,14 +9,7 @@
     { "name": "order_date", "label": "采购日期", "type": "Date", "required": true },
     { "name": "delivery_date", "label": "要求交货日期", "type": "Date" },
     { "name": "currency", "label": "币种", "type": "Link", "required": true, "target": "Currency" },
-    {
-      "name": "status",
-      "label": "状态",
-      "type": "Select",
-      "dictionary": "purchase_order_status",
-      "readOnly": true,
-      "defaultValue": "Draft"
-    },
+    { "name": "status", "label": "状态", "type": "Select", "dictionary": "purchase_order_status", "readOnly": true, "defaultValue": "Draft" },
     {
       "name": "total_amount",
       "label": "订单总金额",
