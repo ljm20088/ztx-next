@@ -260,6 +260,7 @@ describe('normalizeMetadata', () => {
     expect(result.form.sections).toEqual([{
       label: '基本信息',
       fields: ['number', 'description', 'items'],
+      moreFields: [],
     }])
   })
 
