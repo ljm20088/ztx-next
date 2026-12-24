@@ -39,7 +39,7 @@
       "statusField": "status",
       "editableValues": ["Draft"],
       "sections": [
-        { "label": "基本信息", "fields": ["purchase_order_no", "status", "supplier_code", "supplier", "order_date", "delivery_date", "contact_person", "purchaser", "currency", "payment_terms"], "moreFields": ["trade_terms", "destination", "destination_port", "carrier", "supplier_order_no", "purchase_group", "applicant", "exchange_rate", "language", "contract_date", "remarks"] },
+        { "label": "基本信息", "fields": ["purchase_order_no", "status", "supplier", "order_date", "delivery_date", "contact_person", "purchaser", "currency", "payment_terms"], "moreFields": ["trade_terms", "destination", "destination_port", "carrier", "supplier_order_no", "purchase_group", "applicant", "exchange_rate", "language", "contract_date", "remarks"] },
         { "label": "采购明细", "fields": ["items"] }
       ]
     }
