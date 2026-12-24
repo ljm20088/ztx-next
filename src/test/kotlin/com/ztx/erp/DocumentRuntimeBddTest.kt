@@ -305,6 +305,8 @@ class DocumentRuntimeBddTest {
         // When：分别搜索供应商候选项并按 UUID 恢复已选项。
         val searched = runtime.searchReferences("Supplier", "测试供应商", 20)
             .toCompletionStage().toCompletableFuture().join().getJsonObject(0)
+        val searchedByCode = runtime.searchReferences("Supplier", "SUP-001", 20)
+            .toCompletionStage().toCompletableFuture().join().getJsonObject(0)
         val selected = runtime.getReference("Supplier", supplierId.toString())
             .toCompletionStage().toCompletableFuture().join()
 
@@ -312,6 +314,9 @@ class DocumentRuntimeBddTest {
         assertEquals(supplierId.toString(), searched.getString("id"))
         assertEquals("测试供应商", searched.getString("label"))
         assertEquals("SUP-001", searched.getString("description"))
+        assertEquals(supplierId.toString(), searchedByCode.getString("id"))
+        assertEquals("测试供应商", searchedByCode.getString("label"))
+        assertEquals("SUP-001", searchedByCode.getString("description"))
         assertEquals(supplierId.toString(), selected!!.getString("id"))
         assertEquals("测试供应商", selected.getString("label"))
         assertEquals("SUP-001", selected.getString("description"))

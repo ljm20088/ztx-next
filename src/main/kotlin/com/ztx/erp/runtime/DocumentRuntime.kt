@@ -429,7 +429,7 @@ class DocumentRuntime(
         val definition = metadata.find(target)
         if (definition == null) return externalReferences.search(target, search, limit, context)
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
-        val searchFields = (listOf(displayField) + definition.listFields).distinct()
+        val searchFields = (listOf(displayField) + listOfNotNull(definition.identifierField) + definition.listFields).distinct()
             .filter { definition.field(it) != null }
         return list(
             target,

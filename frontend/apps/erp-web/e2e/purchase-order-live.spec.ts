@@ -123,7 +123,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     elements.map(element => element.getAttribute('data-field-name')),
   )
   expect(expandedFieldOrder).toEqual([
-    'purchase_order_no', 'status', 'supplier_code', 'supplier', 'order_date', 'delivery_date',
+    'purchase_order_no', 'status', 'supplier_code', 'supplier_name', 'order_date', 'delivery_date',
     'contact_person', 'purchaser', 'currency', 'payment_terms', 'remarks',
     'trade_terms', 'destination', 'destination_port', 'carrier', 'supplier_order_no',
     'purchase_group', 'applicant', 'exchange_rate', 'language', 'contract_date',
@@ -150,19 +150,22 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(shortFooterBounds).not.toBeNull()
   expect(Math.abs(shortFooterBounds!.y + shortFooterBounds!.height - shortFormBounds!.y - shortFormBounds!.height)).toBeLessThan(2)
   // Given 采购订单 Metadata 标记了必填字段，When 表单渲染，Then 可见必填提示并向辅助技术暴露 required 语义。
-  await expect(page.getByLabel('供应商', { exact: true })).toHaveAttribute('required', '')
+  await expect(page.getByLabel('供应商编号', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('placeholder', '')
   await expect(page.getByLabel('币种', { exact: true })).toHaveAttribute('required', '')
 
-  await page.getByLabel('供应商', { exact: true }).fill(supplierName)
+  await page.getByLabel('供应商编号', { exact: true }).fill(supplierCode)
   await page.getByRole('option', { name: supplierName }).click()
   const supplierCodeInput = page.getByTestId('linked-identifier-supplier')
+  const supplierNameInput = page.getByTestId('linked-supplier-name')
   await expect(supplierCodeInput).toHaveValue(supplierCode)
-  await expect(supplierCodeInput).toHaveAttribute('readonly', '')
-  // Given 供应商编号和普通文本字段均使用 ZInput，When 比较实际渲染样式，Then 控件尺寸、边框、背景和字号保持一致。
+  await expect(supplierCodeInput).toHaveAttribute('role', 'combobox')
+  await expect(supplierNameInput).toHaveValue(supplierName)
+  await expect(supplierNameInput).toHaveAttribute('readonly', '')
+  // Given 供应商名称只读输入框与普通文本字段均使用 ZInput，When 比较实际渲染样式，Then 控件尺寸、边框、背景和字号保持一致。
   const [supplierCodeStyle, contactPersonStyle] = await Promise.all([
-    supplierCodeInput.evaluate(element => {
+    supplierNameInput.evaluate(element => {
       const style = getComputedStyle(element)
       return {
         height: style.height,
@@ -310,8 +313,18 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 浏览器重新打开单据。
   // Then API 数据恢复到表单，状态字段仍显示草稿且保持只读。
   await page.reload()
-  await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
-  await expect(page.getByTestId('linked-identifier-supplier')).toHaveValue(supplierCode)
+  await expect(page.getByLabel('供应商编号', { exact: true })).toHaveValue(supplierCode)
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue(supplierName)
+  await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
+  await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
+  // Given 已保存的采购订单默认处于只读状态，When 点击编辑，Then 整张单据进入编辑模式，而供应商名称仍不可直接修改。
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(page.getByLabel('联系人', { exact: true })).toBeEnabled()
+  await expect(page.getByTestId('linked-identifier-supplier')).toHaveAttribute('role', 'combobox')
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveAttribute('readonly', '')
+  await page.getByRole('button', { name: '取消编辑', exact: true }).click()
+  await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
+  await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   await expect(page.getByLabel('联系人', { exact: true })).toHaveValue('采购联系人甲')
   await expect(page.getByLabel('采购员', { exact: true })).toHaveValue('采购员甲')
@@ -1155,6 +1168,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
   await page.getByRole('row').filter({ hasText: supplierName }).first().locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
   const saveButton = page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })
   // 先编辑字段使表单进入 dirty 状态；干净表单禁用保存按钮是正常的防误操作行为。
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-03')
@@ -1186,6 +1200,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByText('这张采购订单已被其他用户修改。请重新加载最新版本后再继续。')).toBeVisible()
   await page.getByRole('button', { name: '重新加载最新版本' }).click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-04')
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
 
   // Given 已重新加载服务端最新版本，When 再次修改并保存，Then 新版本应成功持久化。
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-05')

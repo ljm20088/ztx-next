@@ -5,13 +5,13 @@ import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSe
 import { ApiRequestError, formatApiError, requestJson } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
-import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
-type FormLayoutItem = { field: RuntimeField; isMore?: boolean; isIdentifier?: boolean }
+type FormLayoutItem = { field: RuntimeField; isMore?: boolean; isIdentifier?: boolean; isLinkedName?: boolean }
 type FormSection = {
   key: string
   label: string
@@ -35,6 +35,7 @@ const fieldErrors = reactive<Record<string, string>>({})
 const invalidDateFields = reactive<Record<string, boolean>>({})
 const busy = ref(false)
 const writePending = ref(false)
+const isEditing = ref(true)
 const error = ref('')
 const message = ref('')
 const conflict = ref(false)
@@ -63,10 +64,12 @@ function documentTabTitle(documentLabel: string, record: DocumentData, fallbackI
   const identifier = documentNumber || fallbackId
   return `${documentLabel} · ${identifier.slice(0, 24)}`
 }
-const editable = computed(() =>
-  !documentId.value || !definition.value?.form.statusField ||
+const isPurchaseOrder = computed(() => normalizeDoctypeKey(doctype.value) === 'purchase_order')
+const statusAllowsEditing = computed(() =>
+  !definition.value?.form.statusField ||
   definition.value.form.editableValues.includes(status.value),
 )
+const editable = computed(() => statusAllowsEditing.value && (!isPurchaseOrder.value || isEditing.value))
 const expandedMoreSections = reactive<Record<string, boolean>>({})
 const formSections = computed<FormSection[]>(() => {
   if (!definition.value) return []
@@ -81,7 +84,9 @@ const formSections = computed<FormSection[]>(() => {
     const fields = resolveFields(section.fields)
     const moreFields = resolveFields(section.moreFields)
     const layoutItems: FormLayoutItem[] = [
-      ...fields.flatMap(field => field.showIdentifier ? [{ field, isIdentifier: true }, { field }] : [{ field }]),
+      ...fields.flatMap(field => field.showIdentifier
+        ? [{ field, isIdentifier: true }, { field, isLinkedName: true }]
+        : [{ field }]),
       ...moreFields.map(field => ({ field, isMore: true })),
     ]
     return {
@@ -290,6 +295,7 @@ async function load() {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
+    isEditing.value = !isPurchaseOrder.value || !identity.id
     await loadFieldOptionDictionaries(definition.value.fields)
     if (!isCurrent(identity)) return
     // 编号规则是独立系统配置；离线 Metadata / UI 测试及规则 API 暂不可用时，不阻断普通文档打开。
@@ -510,6 +516,7 @@ async function save() {
     if (!isCurrent(identity)) return
     savedSnapshot.value = snapshot()
     message.value = `${definition.value.label || identity.doctype}已保存`
+    if (isPurchaseOrder.value) isEditing.value = false
     writePending.value = false
     if (!identity.id && saved.id) {
       const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
@@ -560,6 +567,34 @@ async function deleteDocument() {
     busy.value = false
   }
 }
+function beginEditing() {
+  if (!statusAllowsEditing.value || !documentId.value) return
+  isEditing.value = true
+  error.value = ''
+  message.value = ''
+}
+
+async function cancelEditing() {
+  if (busy.value || writePending.value) return
+  if (isDirty.value) {
+    const confirmed = await confirmAction({
+      title: '放弃未保存的修改？',
+      description: '当前采购订单有尚未保存的修改。取消编辑后，这些修改将无法恢复。',
+      confirmLabel: '放弃修改',
+      cancelLabel: '继续编辑',
+      tone: 'danger',
+    })
+    if (!confirmed) return
+  }
+  restoreSnapshot()
+  Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  Object.keys(invalidDateFields).forEach(key => delete invalidDateFields[key])
+  error.value = ''
+  message.value = ''
+  conflict.value = false
+  isEditing.value = false
+}
+
 async function reloadLatest() {
   message.value = ''
   await load()
@@ -567,6 +602,9 @@ async function reloadLatest() {
 }
 function linkDisplay(field: RuntimeField) {
   return linkLabels[field.name] || String(document[field.name + '_display'] ?? '')
+}
+function linkIdentifierDisplay(field: RuntimeField) {
+  return field.showIdentifier ? linkDescriptions[field.name] || '' : linkDisplay(field)
 }
 function childLinkKey(tableName: string, rowIndex: number, childName: string) {
   return tableName + '.' + rowIndex + '.' + childName
@@ -624,19 +662,47 @@ onActivated(() => {
       </div>
       <div data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
         <template v-for="item in section.layoutItems" :key="item.field.name + (item.isIdentifier ? ':identifier' : '')">
-          <div class="contents" :data-field-name="item.isIdentifier ? 'supplier_code' : item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
-          <ZFormField v-if="item.isIdentifier" label="供应商编号" field-id="doc-supplier-code" data-form-field-item>
-            <ZInput
+          <div class="contents" :data-field-name="item.isIdentifier ? 'supplier_code' : item.isLinkedName ? 'supplier_name' : item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
+          <ZFormField v-if="item.isIdentifier" label="供应商编号" field-id="doc-supplier-code"
+            :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
+            <ZLinkSelect
+              v-if="editable"
               id="doc-supplier-code"
-              :model-value="linkDescriptions[item.field.name] ?? ''"
+              :required="item.field.required"
+              :model-value="String(document[item.field.name] ?? '')"
+              :display-value="linkIdentifierDisplay(item.field)"
+              :options="linkOptions[item.field.name] ?? []"
+              :loading="linkLoading[item.field.name]"
+              :disabled="busy || item.field.readOnly || !editable"
+              :invalid="!!fieldError(item.field.name)"
+              aria-label="供应商编号"
+              data-testid="linked-identifier-supplier"
+              :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(item.field.name, $event)"
+              @search="searchLink(item.field.target, item.field.name, $event)"
+              @select="setLinkLabel(item.field.name, $event)"
+            />
+            <ZInput
+              v-else
+              id="doc-supplier-code"
+              :model-value="linkIdentifierDisplay(item.field)"
               readonly
               role="link"
-              aria-label="供应商编号，打开供应商档案"
+              aria-label="供应商编号"
               data-testid="linked-identifier-supplier"
               title="打开供应商档案"
               class="cursor-pointer"
               @click="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
               @enter="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
+            />
+          </ZFormField>
+          <ZFormField v-else-if="item.isLinkedName" label="供应商名称" field-id="doc-supplier-name" data-form-field-item>
+            <ZInput
+              id="doc-supplier-name"
+              :model-value="linkDisplay(item.field)"
+              readonly
+              aria-label="供应商名称"
+              data-testid="linked-supplier-name"
             />
           </ZFormField>
           <ZFormField v-else-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
@@ -860,6 +926,19 @@ onActivated(() => {
         <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
       </div>
       <div class="flex items-center gap-2">
+        <ZButton
+          v-if="isPurchaseOrder && documentId && !isEditing && statusAllowsEditing"
+          data-testid="document-edit"
+          :disabled="busy || writePending"
+          @click="beginEditing"
+        >编辑</ZButton>
+        <ZButton
+          v-if="isPurchaseOrder && documentId && isEditing"
+          variant="ghost"
+          data-testid="document-cancel-edit"
+          :disabled="busy || writePending"
+          @click="cancelEditing"
+        >取消编辑</ZButton>
         <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
