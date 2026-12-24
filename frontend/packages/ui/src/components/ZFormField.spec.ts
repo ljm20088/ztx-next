@@ -33,8 +33,11 @@ describe('ZFormField', () => {
     const defaultLabel = defaultAligned.get('label')
 
     // Then 指定字段左对齐，未配置字段继续使用原来的右对齐。
+    expect(leftLabel.classes()).toContain('min-[761px]:w-auto')
     expect(leftLabel.classes()).toContain('min-[761px]:justify-start')
     expect(leftLabel.classes()).toContain('min-[761px]:text-left')
+    expect(leftAligned.get('.ztx-form-field').classes()).toContain('min-[761px]:gap-2')
+    expect(defaultLabel.classes()).toContain('min-[761px]:w-28')
     expect(defaultLabel.classes()).toContain('min-[761px]:justify-end')
     expect(defaultLabel.classes()).toContain('min-[761px]:text-right')
   })

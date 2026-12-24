@@ -833,7 +833,7 @@ onActivated(() => {
   grid-template-columns: repeat(var(--form-column-count), minmax(0, 1fr));
   grid-template-rows: repeat(var(--form-row-count), auto);
   align-items: start;
-  column-gap: 1.25rem;
+  column-gap: 1rem;
   row-gap: 0.75rem;
 }
 

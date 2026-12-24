@@ -17,12 +17,16 @@ withDefaults(defineProps<{
 </script>
 
 <template>
-  <div class="ztx-form-field flex min-w-0 gap-1.5" :class="orientation === 'horizontal' ? 'flex-col min-[761px]:flex-row min-[761px]:items-center min-[761px]:gap-3' : 'flex-col'">
+  <div class="ztx-form-field flex min-w-0 gap-1.5" :class="orientation === 'horizontal'
+    ? labelAlign === 'left'
+      ? 'flex-col min-[761px]:flex-row min-[761px]:items-center min-[761px]:gap-2'
+      : 'flex-col min-[761px]:flex-row min-[761px]:items-center min-[761px]:gap-3'
+    : 'flex-col'">
     <label
       class="ztx-form-field__label flex items-center gap-1 text-ztx-body font-semibold text-ztx-text-secondary"
       :class="orientation === 'horizontal'
         ? labelAlign === 'left'
-          ? 'min-[761px]:w-28 min-[761px]:shrink-0 min-[761px]:justify-start min-[761px]:text-left'
+          ? 'min-[761px]:w-auto min-[761px]:shrink-0 min-[761px]:justify-start min-[761px]:text-left'
           : 'min-[761px]:w-28 min-[761px]:shrink-0 min-[761px]:justify-end min-[761px]:text-right'
         : 'justify-start text-left'"
       :for="fieldId"

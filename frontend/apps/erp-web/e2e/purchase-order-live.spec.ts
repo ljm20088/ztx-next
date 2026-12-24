@@ -115,10 +115,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 采购订单 Metadata 标记了必填字段，When 表单渲染，Then 可见必填提示并向辅助技术暴露 required 语义。
   await expect(page.getByLabel('供应商', { exact: true })).toHaveAttribute('required', '')
   const supplierLabel = page.locator('label[for="doc-supplier"]')
-  await expect(supplierLabel).toHaveClass(/min-\[761px\]:justify-start/)
+  await expect(supplierLabel).toHaveClass(/min-\[761px\]:w-auto/)
+  await expect(supplierLabel).toHaveClass(/min-\[761px\]:text-left/)
   if (formViewportWidth >= 761) {
-    await expect.poll(() => supplierLabel.evaluate(element => getComputedStyle(element).justifyContent)).toBe('flex-start')
-    await expect.poll(() => supplierLabel.evaluate(element => getComputedStyle(element).textAlign)).toBe('left')
+    const supplierLabelBounds = await supplierLabel.boundingBox()
+    const supplierInputBounds = await page.getByLabel('供应商', { exact: true }).boundingBox()
+    expect(supplierLabelBounds).not.toBeNull()
+    expect(supplierInputBounds).not.toBeNull()
+    expect(supplierInputBounds!.x - supplierLabelBounds!.x - supplierLabelBounds!.width).toBeCloseTo(8, 0)
+    expect(await basicInfoGrid.evaluate(element => getComputedStyle(element).columnGap)).toBe('16px')
   }
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('placeholder', '')
