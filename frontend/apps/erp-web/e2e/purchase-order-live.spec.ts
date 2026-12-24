@@ -91,7 +91,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const formFooter = page.getByTestId('form-footer')
   // Given 新建采购订单已应用 Metadata 默认值，Then 状态标签立即显示中文“草稿”。
   await expect(page.getByText('草稿', { exact: true })).toBeVisible()
-  // Given 采购订单基本信息由 Metadata 声明四组字段，When 检查响应式布局，Then 桌面四列、Pad 两列、窄屏单列。
+  // Given 采购订单基本信息由 Metadata 声明四组字段。
+  // When 检查不同视口下的响应式布局。
+  // Then 桌面四列、Pad 两列、窄屏单列。
   const formViewportWidth = await page.evaluate(() => window.innerWidth)
   const basicInfoGrid = page.getByTestId('form-field-columns').first()
   await expect(basicInfoGrid).toHaveAttribute('data-column-count', '4')
