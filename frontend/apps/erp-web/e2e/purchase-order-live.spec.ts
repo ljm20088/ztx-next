@@ -114,6 +114,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(Math.abs(shortFooterBounds!.y + shortFooterBounds!.height - shortFormBounds!.y - shortFormBounds!.height)).toBeLessThan(2)
   // Given 采购订单 Metadata 标记了必填字段，When 表单渲染，Then 可见必填提示并向辅助技术暴露 required 语义。
   await expect(page.getByLabel('供应商', { exact: true })).toHaveAttribute('required', '')
+  const supplierLabel = page.locator('label[for="doc-supplier"]')
+  await expect(supplierLabel).toHaveClass(/min-\[761px\]:justify-start/)
+  if (formViewportWidth >= 761) {
+    await expect.poll(() => supplierLabel.evaluate(element => getComputedStyle(element).justifyContent)).toBe('flex-start')
+    await expect.poll(() => supplierLabel.evaluate(element => getComputedStyle(element).textAlign)).toBe('left')
+  }
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('placeholder', '')
   await expect(page.getByLabel('币种', { exact: true })).toHaveAttribute('required', '')
@@ -1367,4 +1373,30 @@ test('真实 PostgreSQL API：删除单据需版本匹配并级联删除明细',
   expect(deleteResponse.status()).toBe(204)
   const deletedResponse = await request.get(api + '/api/v1/documents/purchase_order/' + created.id)
   expect(deletedResponse.status()).toBe(404)
+})
+
+
+test('通用档案表单仅保留标题，不重复显示顶部编号和状态', async ({ page, request }) => {
+  const suffix = randomUUID().replaceAll('-', '')
+  const supplierCode = 'UI-HEADER-' + suffix
+  const supplierName = 'Header Test Supplier ' + suffix
+
+  // Given 创建一条包含编号和状态的供应商档案。
+  const response = await request.post(api + '/api/v1/documents/supplier', {
+    data: { supplier_code: supplierCode, supplier_name: supplierName, status: 'Active' },
+  })
+  expect(response.ok()).toBeTruthy()
+  const supplier = await response.json() as { id: string }
+
+  // When 打开不使用 columns 分组的供应商通用表单。
+  await page.goto('/developer/documents/supplier/' + supplier.id)
+  const form = page.getByTestId('document-form')
+  const heading = form.getByRole('heading', { level: 1, name: '供应商' })
+  await expect(heading).toBeVisible()
+
+  // Then 标题容器只保留标题，编号和状态仍由表单字段及底部单据区承载。
+  const headingContainer = heading.locator('xpath=..')
+  await expect(headingContainer.locator(':scope > *')).toHaveCount(1)
+  await expect(form.getByRole('combobox', { name: '状态' })).toBeVisible()
+  await expect(form.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
 })

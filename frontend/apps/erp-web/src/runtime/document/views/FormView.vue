@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
-import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, ZStatusTag, type ZLinkOption } from '@ztx/ui'
+import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError, requestJson } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
-import { getOptionLabel, getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
+import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
@@ -49,10 +49,6 @@ const status = computed(() => {
   const field = definition.value?.form.statusField
   return field ? String(document[field] ?? '') : ''
 })
-const statusFieldDefinition = computed(() =>
-  definition.value?.fields.find(field => field.name === definition.value?.form.statusField),
-)
-const statusLabel = computed(() => getOptionLabel(statusFieldDefinition.value?.dictionary, status.value))
 const numberField = computed(() => definition.value?.fields.find(field => field.name === numberRule.value?.numberField) ?? definition.value?.fields.find(field => field.unique))
 const displayNumber = computed(() => {
   const field = numberField.value
@@ -586,12 +582,8 @@ onActivated(() => {
 
 <template>
   <section data-testid="document-form" class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto text-ztx-text">
-    <div v-if="!hasColumnLayout" class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
-        <ZStatusTag v-if="definition?.form.statusField && status" :status="status" :label="statusLabel" />
-      </div>
-      <span v-if="displayNumber" class="text-ztx-caption tabular-nums text-ztx-muted">{{ displayNumber }}</span>
+    <div v-if="!hasColumnLayout" class="flex items-center">
+      <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
     </div>
 
     <ZAlert v-if="error" :tone="conflict ? 'warning' : 'error'" role="alert">{{ error }}</ZAlert>
@@ -610,7 +602,7 @@ onActivated(() => {
       >
         <template v-for="item in section.layoutFields" :key="item.field.name">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
-            :required="item.field.required" :error="fieldError(item.field.name)" :style="item.style" data-form-field-item>
+            :required="item.field.required" :error="fieldError(item.field.name)" label-align="left" :style="item.style" data-form-field-item>
             <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
               :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
               :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"

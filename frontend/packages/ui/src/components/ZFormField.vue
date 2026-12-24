@@ -8,9 +8,11 @@ withDefaults(defineProps<{
   hint?: string
   error?: string
   orientation?: 'vertical' | 'horizontal'
+  labelAlign?: 'left' | 'right'
 }>(), {
   required: false,
   orientation: 'horizontal',
+  labelAlign: 'right',
 })
 </script>
 
@@ -19,7 +21,9 @@ withDefaults(defineProps<{
     <label
       class="ztx-form-field__label flex items-center gap-1 text-ztx-body font-semibold text-ztx-text-secondary"
       :class="orientation === 'horizontal'
-        ? 'min-[761px]:w-28 min-[761px]:shrink-0 min-[761px]:justify-end min-[761px]:text-right'
+        ? labelAlign === 'left'
+          ? 'min-[761px]:w-28 min-[761px]:shrink-0 min-[761px]:justify-start min-[761px]:text-left'
+          : 'min-[761px]:w-28 min-[761px]:shrink-0 min-[761px]:justify-end min-[761px]:text-right'
         : 'justify-start text-left'"
       :for="fieldId"
     >
