@@ -11,7 +11,13 @@ import { getOptionLabel, getFieldOptionOptions, invalidateOptionDictionaries, lo
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
-type FormSection = { label: string; fields: RuntimeField[] }
+type FormSection = {
+  label: string
+  fields: RuntimeField[]
+  columns?: RuntimeField[][]
+  layoutFields: Array<{ field: RuntimeField; style?: Record<string, string> }>
+  gridStyle?: Record<string, string>
+}
 const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
@@ -68,12 +74,44 @@ const formSections = computed<FormSection[]>(() => {
   const sections = definition.value.form.sections.length
     ? definition.value.form.sections
     : [{ label: '基本信息', fields: definition.value.form.fields }]
-  return sections.map(section => ({
-    label: section.label,
-    fields: section.fields.map(name => definition.value?.fields.find(field => field.name === name))
-      .filter((field): field is RuntimeField => !!field),
-  }))
+  return sections.map(section => {
+    const fieldByName = new Map(definition.value!.fields.map(field => [field.name, field]))
+    const resolveFields = (names: string[]) => names
+      .map(name => fieldByName.get(name))
+      .filter((field): field is RuntimeField => !!field)
+    const columns = section.columns
+      ?.map(resolveFields)
+      .filter(column => column.length > 0)
+    const fields = columns?.length ? columns.flat() : resolveFields(section.fields)
+    const rowCount = Math.max(1, ...(columns ?? []).map(column => column.length))
+    const layoutFields = columns?.length
+      ? columns.flatMap((column, columnIndex) => column.map((field, rowIndex) => ({
+          field,
+          style: {
+            '--form-column': String(columnIndex + 1),
+            '--form-row': String(rowIndex + 1),
+            '--form-tablet-column': String(columnIndex % 2 + 1),
+            '--form-tablet-row': String(Math.floor(columnIndex / 2) * rowCount + rowIndex + 1),
+            '--form-mobile-row': String(columnIndex * rowCount + rowIndex + 1),
+          },
+        })))
+      : fields.map(field => ({ field }))
+    const gridStyle = columns?.length ? {
+      '--form-column-count': String(columns.length),
+      '--form-row-count': String(rowCount),
+      '--form-tablet-row-count': String(Math.ceil(columns.length / 2) * rowCount),
+      '--form-mobile-row-count': String(columns.length * rowCount),
+    } : undefined
+    return {
+      label: section.label,
+      fields,
+      ...(columns?.length ? { columns } : {}),
+      layoutFields,
+      gridStyle,
+    }
+  })
 })
+const hasColumnLayout = computed(() => formSections.value.some(section => !!section.columns?.length))
 const calculatedDocumentFields = computed(() =>
   (definition.value?.fields ?? []).filter(field => field.calculation?.operation === 'sum'),
 )
@@ -548,7 +586,7 @@ onActivated(() => {
 
 <template>
   <section data-testid="document-form" class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto text-ztx-text">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div v-if="!hasColumnLayout" class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
         <ZStatusTag v-if="definition?.form.statusField && status" :status="status" :label="statusLabel" />
@@ -564,90 +602,95 @@ onActivated(() => {
 
     <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 mt-0 border-b border-ztx-border pb-2 text-ztx-section-title font-semibold">{{ section.label }}</h2>
-      <div data-testid="form-field-grid" class="grid grid-cols-2 gap-x-5 gap-y-3 max-[900px]:grid-cols-1">
-        <template v-for="field in section.fields" :key="field.name">
-          <ZFormField v-if="field.type !== 'table'" :label="field.label || field.name" :field-id="'doc-' + field.name"
-            :required="field.required" :error="fieldError(field.name)">
-            <ZLinkSelect v-if="field.type === 'link' && field.target" :id="'doc-' + field.name" :required="field.required"
-              :model-value="String(document[field.name] ?? '')" :display-value="linkDisplay(field)"
-              :options="linkOptions[field.name] ?? []" :loading="linkLoading[field.name]"
-              :disabled="busy || field.readOnly || !editable" :invalid="!!fieldError(field.name)" :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
-              @update:model-value="setFieldValue(field.name, $event)"
-              @search="searchLink(field.target, field.name, $event)" @select="setLinkLabel(field.name, $event)" />
+      <div
+        :data-testid="section.columns?.length ? 'form-field-columns' : 'form-field-grid'"
+        :data-column-count="section.columns?.length"
+        :class="section.columns?.length ? 'form-field-columns' : 'grid grid-cols-2 gap-x-5 gap-y-3 max-[900px]:grid-cols-1'"
+        :style="section.gridStyle"
+      >
+        <template v-for="item in section.layoutFields" :key="item.item.field.name">
+          <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
+            :required="item.field.required" :error="fieldError(item.field.name)" :style="item.style" data-form-field-item>
+            <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
+              :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
+              :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
+              :disabled="busy || item.field.readOnly || !editable" :invalid="!!fieldError(item.field.name)" :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(item.field.name, $event)"
+              @search="searchLink(item.field.target, item.field.name, $event)" @select="setLinkLabel(item.field.name, $event)" />
             <ZSelect
-              v-else-if="field.type === 'select'"
-              :id="'doc-' + field.name"
-              :name="field.name"
-              :required="field.required"
-              :model-value="String(document[field.name] ?? '')"
-              :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(field.dictionary, field.options ?? [])]"
-              :disabled="busy || field.readOnly || !editable"
-              :invalid="!!fieldError(field.name)"
-              :aria-label="field.label || field.name"
-              :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
-              @update:model-value="setFieldValue(field.name, $event)"
+              v-else-if="item.field.type === 'select'"
+              :id="'doc-' + item.field.name"
+              :name="item.field.name"
+              :required="item.field.required"
+              :model-value="String(document[item.field.name] ?? '')"
+              :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(item.field.dictionary, item.field.options ?? [])]"
+              :disabled="busy || item.field.readOnly || !editable"
+              :invalid="!!fieldError(item.field.name)"
+              :aria-label="item.field.label || item.field.name"
+              :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(item.field.name, $event)"
             />
             <ZDatePicker
-              v-else-if="field.type === 'date'"
-              :id="'doc-' + field.name"
-              :name="field.name"
-              :required="field.required"
-              :model-value="String(fieldValue(field) ?? '')"
-              :disabled="busy || field.readOnly || !editable"
-              :invalid="!!fieldError(field.name)"
-              :aria-label="field.label || field.name"
-              :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
-              @update:model-value="setFieldValue(field.name, $event)"
-              @validation-change="setDateValidation(field.name, $event)"
+              v-else-if="item.field.type === 'date'"
+              :id="'doc-' + item.field.name"
+              :name="item.field.name"
+              :required="item.field.required"
+              :model-value="String(fieldValue(item.field) ?? '')"
+              :disabled="busy || item.field.readOnly || !editable"
+              :invalid="!!fieldError(item.field.name)"
+              :aria-label="item.field.label || item.field.name"
+              :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(item.field.name, $event)"
+              @validation-change="setDateValidation(item.field.name, $event)"
             />
             <ZInputNumber
-              v-else-if="['money', 'quantity', 'decimal'].includes(field.type)"
-              :id="'doc-' + field.name"
-              :required="field.required"
-              :model-value="String(fieldValue(field) ?? '')"
-              :precision="field.precision ?? (field.type === 'money' ? 2 : undefined)"
-              :min="field.min"
-              :max="field.max"
-              :step="numberInputStep(field)"
-              :show-stepper="field.showStepper"
-              :disabled="busy || field.readOnly || !editable"
-              :readonly="field.readOnly"
-              :invalid="!!fieldError(field.name)"
-              :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
-              @update:model-value="setFieldValue(field.name, $event)"
+              v-else-if="['money', 'quantity', 'decimal'].includes(item.field.type)"
+              :id="'doc-' + item.field.name"
+              :required="item.field.required"
+              :model-value="String(fieldValue(item.field) ?? '')"
+              :precision="item.field.precision ?? (item.field.type === 'money' ? 2 : undefined)"
+              :min="item.field.min"
+              :max="item.field.max"
+              :step="numberInputStep(item.field)"
+              :show-stepper="item.field.showStepper"
+              :disabled="busy || item.field.readOnly || !editable"
+              :readonly="item.field.readOnly"
+              :invalid="!!fieldError(item.field.name)"
+              :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(item.field.name, $event)"
             />
             <ZInput
               v-else
-              :id="'doc-' + field.name"
-              :required="field.required"
-              :model-value="String(fieldValue(field) ?? '')"
+              :id="'doc-' + item.field.name"
+              :required="item.field.required"
+              :model-value="String(fieldValue(item.field) ?? '')"
               type="text"
-              :disabled="busy || field.readOnly || !editable"
-              :readonly="field.readOnly"
-              :invalid="!!fieldError(field.name)"
-              :aria-describedby="fieldError(field.name) ? 'doc-' + field.name + '-error' : undefined"
-              @update:model-value="setFieldValue(field.name, $event)"
+              :disabled="busy || item.field.readOnly || !editable"
+              :readonly="item.field.readOnly"
+              :invalid="!!fieldError(item.field.name)"
+              :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(item.field.name, $event)"
             />
           </ZFormField>
 
-          <div v-else class="col-span-2 min-w-0 max-[900px]:col-span-1">
+          <div v-else :style="item.style" data-form-field-item class="col-span-2 min-w-0 max-[900px]:col-span-1">
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
-                <h3 class="m-0 text-ztx-body font-semibold">{{ field.label || field.name }}</h3>
-                <small v-if="fieldError(field.name)" class="text-ztx-caption text-ztx-danger" role="alert">{{ fieldError(field.name) }}</small>
-                <span v-if="detailTableScrollStates[field.name]?.hasOverflow" data-testid="detail-table-overflow-hint" class="mt-1 block text-ztx-caption text-ztx-muted">
-                  {{ detailTableScrollStates[field.name]?.canScrollRight ? '可横向滚动查看全部字段' : '可向左滚动查看其他字段' }}
+                <h3 class="m-0 text-ztx-body font-semibold">{{ item.field.label || item.field.name }}</h3>
+                <small v-if="fieldError(item.field.name)" class="text-ztx-caption text-ztx-danger" role="alert">{{ fieldError(item.field.name) }}</small>
+                <span v-if="detailTableScrollStates[item.field.name]?.hasOverflow" data-testid="detail-table-overflow-hint" class="mt-1 block text-ztx-caption text-ztx-muted">
+                  {{ detailTableScrollStates[item.field.name]?.canScrollRight ? '可横向滚动查看全部字段' : '可向左滚动查看其他字段' }}
                 </span>
               </div>
-              <ZButton variant="secondary" size="sm" :disabled="busy || field.readOnly || !editable" @click="addDetailRow(field)">添加明细</ZButton>
+              <ZButton variant="secondary" size="sm" :disabled="busy || item.field.readOnly || !editable" @click="addDetailRow(item.field)">添加明细</ZButton>
             </div>
             <div class="relative min-w-0">
               <div
                 data-testid="detail-table-scroll"
                 role="region"
-                :aria-label="detailTableRegionLabel(field)"
-                :ref="detailTableScrollRef(field.name)"
-                @scroll="updateDetailTableScrollState(field.name)"
+                :aria-label="detailTableRegionLabel(item.field)"
+                :ref="detailTableScrollRef(item.field.name)"
+                @scroll="updateDetailTableScrollState(item.field.name)"
                 tabindex="0"
                 class="overflow-x-auto rounded-ztx-sm border border-ztx-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30"
               >
@@ -655,116 +698,116 @@ onActivated(() => {
                 <thead class="bg-ztx-surface-soft text-ztx-caption text-ztx-muted">
                   <tr class="border-b border-ztx-border">
                     <th class="sticky left-0 z-20 w-10 bg-ztx-surface-soft px-2 py-2">#</th>
-                    <th v-for="child in field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-2']">{{ child.label || child.name }}</th>
+                    <th v-for="child in item.field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-2']">{{ child.label || child.name }}</th>
                     <th class="sticky right-0 z-20 w-16 min-w-16 bg-ztx-surface-soft px-2 py-2" />
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(row, rowIndex) in detailRows(field)" :key="String(row.id ?? rowIndex)" class="border-b border-ztx-border last:border-0">
+                  <tr v-for="(row, rowIndex) in detailRows(item.field)" :key="String(row.id ?? rowIndex)" class="border-b border-ztx-border last:border-0">
                     <td class="sticky left-0 z-10 bg-ztx-surface px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
-                    <td v-for="(child, childIndex) in field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-1.5 align-top']">
+                    <td v-for="(child, childIndex) in item.field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-1.5 align-top']">
                       <ZLinkSelect v-if="child.type === 'link' && child.target" :required="child.required"
-                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child))"
-                        :display-value="childLinkDisplay(field.name, row, Number(rowIndex), child)"
-                        :options="linkOptions[childLinkKey(field.name, Number(rowIndex), child.name)] ?? []"
-                        :loading="linkLoading[childLinkKey(field.name, Number(rowIndex), child.name)]"
-                        :disabled="busy || child.readOnly || field.readOnly || !editable"
-                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
-                        :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
-                        @search="searchLink(child.target, childLinkKey(field.name, Number(rowIndex), child.name), $event)"
-                        @select="setLinkLabel(childLinkKey(field.name, Number(rowIndex), child.name), $event)"
-                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)" />
+                        :display-value="childLinkDisplay(item.field.name, row, Number(rowIndex), child)"
+                        :options="linkOptions[childLinkKey(item.field.name, Number(rowIndex), child.name)] ?? []"
+                        :loading="linkLoading[childLinkKey(item.field.name, Number(rowIndex), child.name)]"
+                        :disabled="busy || child.readOnly || item.field.readOnly || !editable"
+                        :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
+                        :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
+                        @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
+                        @search="searchLink(child.target, childLinkKey(item.field.name, Number(rowIndex), child.name), $event)"
+                        @select="setLinkLabel(childLinkKey(item.field.name, Number(rowIndex), child.name), $event)"
+                        @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect
                         v-else-if="child.type === 'select'"
                         :name="child.name"
                         :required="child.required"
-                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(row[child.name] ?? '')"
                         :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(child.dictionary, child.options ?? [])]"
-                        :disabled="busy || child.readOnly || field.readOnly || !editable"
-                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
+                        :disabled="busy || child.readOnly || item.field.readOnly || !editable"
+                        :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-label="child.label || child.name"
-                        :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
-                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
+                        :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
+                        @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
+                        @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
                       />
                       <ZDatePicker
                         v-else-if="child.type === 'date'"
                         :name="child.name"
                         :required="child.required"
-                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child) ?? '')"
-                        :disabled="busy || child.readOnly || field.readOnly || !editable"
-                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
+                        :disabled="busy || child.readOnly || item.field.readOnly || !editable"
+                        :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-label="child.label || child.name"
-                        :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
-                        @validation-change="setDateValidation(field.name + '[' + rowIndex + '].' + child.name, $event)"
-                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
+                        :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
+                        @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
+                        @validation-change="setDateValidation(item.field.name + '[' + rowIndex + '].' + child.name, $event)"
+                        @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
                       />
                       <ZInputNumber
                         v-else-if="['money', 'quantity', 'decimal'].includes(child.type)"
                         :required="child.required"
-                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child) ?? '')"
                         :precision="child.precision ?? (child.type === 'money' ? 2 : undefined)"
                         :min="child.min"
                         :max="child.max"
                         :step="numberInputStep(child)"
                         :show-stepper="child.showStepper"
-                        :disabled="busy || child.readOnly || field.readOnly || !editable"
-                        :readonly="child.readOnly || field.readOnly"
-                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
-                        :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
-                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
+                        :disabled="busy || child.readOnly || item.field.readOnly || !editable"
+                        :readonly="child.readOnly || item.field.readOnly"
+                        :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
+                        :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
+                        @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
+                        @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
                       />
                       <ZInput
                         v-else
                         :required="child.required"
-                        :data-grid-cell="detailCellId(field.name, Number(rowIndex), childIndex)"
+                        :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child) ?? '')"
                         type="text"
-                        :disabled="busy || child.readOnly || field.readOnly || !editable"
-                        :readonly="child.readOnly || field.readOnly"
-                        :invalid="!!fieldError(field.name + '[' + rowIndex + '].' + child.name)"
-                        :aria-describedby="fieldError(field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        @update:model-value="setChildValue(field.name, Number(rowIndex), child.name, $event)"
-                        @keydown="onDetailKeydown($event, field.name, Number(rowIndex), childIndex)"
+                        :disabled="busy || child.readOnly || item.field.readOnly || !editable"
+                        :readonly="child.readOnly || item.field.readOnly"
+                        :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
+                        :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
+                        @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
+                        @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
                       />
-                      <small v-if="fieldError(field.name + '[' + rowIndex + '].' + child.name)" :id="detailCellId(field.name, Number(rowIndex), childIndex) + '-error'" class="mt-1 block text-ztx-caption text-ztx-danger" role="alert">
-                        {{ fieldError(field.name + '[' + rowIndex + '].' + child.name) }}
+                      <small v-if="fieldError(item.field.name + '[' + rowIndex + '].' + child.name)" :id="detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error'" class="mt-1 block text-ztx-caption text-ztx-danger" role="alert">
+                        {{ fieldError(item.field.name + '[' + rowIndex + '].' + child.name) }}
                       </small>
                     </td>
                     <td class="sticky right-0 z-10 w-16 min-w-16 bg-ztx-surface px-2 py-2 text-right">
-                      <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-12 whitespace-nowrap items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || field.readOnly || !editable"
-                        @click="removeDetailRow(field, Number(rowIndex))">删除</button>
+                      <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-12 whitespace-nowrap items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || item.field.readOnly || !editable"
+                        @click="removeDetailRow(item.field, Number(rowIndex))">删除</button>
                     </td>
                   </tr>
-                  <tr v-if="detailRows(field).length === 0">
-                    <td :colspan="(field.childFields?.length ?? 0) + 2" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加数据</td>
+                  <tr v-if="detailRows(item.field).length === 0">
+                    <td :colspan="(item.field.childFields?.length ?? 0) + 2" class="px-3 py-7 text-center text-ztx-caption text-ztx-muted">暂无明细，请添加数据</td>
                   </tr>
                 </tbody>
-                <tfoot v-if="summaryField(field)">
+                <tfoot v-if="summaryField(item.field)">
                   <tr class="bg-ztx-surface-soft font-semibold">
-                    <td :colspan="summaryColumnIndex(field) + 1" class="px-3 py-2 text-right">{{ summaryField(field)?.label || '合计' }}</td>
-                    <td data-testid="detail-summary-value" class="px-2 py-2 text-right tabular-nums">{{ fieldValue(summaryField(field)!) }}</td>
-                    <td v-if="(field.childFields?.length ?? 0) > summaryColumnIndex(field) + 1" :colspan="(field.childFields?.length ?? 0) - summaryColumnIndex(field) - 1" />
+                    <td :colspan="summaryColumnIndex(item.field) + 1" class="px-3 py-2 text-right">{{ summaryField(item.field)?.label || '合计' }}</td>
+                    <td data-testid="detail-summary-value" class="px-2 py-2 text-right tabular-nums">{{ fieldValue(summaryField(item.field)!) }}</td>
+                    <td v-if="(item.field.childFields?.length ?? 0) > summaryColumnIndex(item.field) + 1" :colspan="(item.field.childFields?.length ?? 0) - summaryColumnIndex(item.field) - 1" />
                     <td />
                   </tr>
                 </tfoot>
               </table>
               </div>
               <div
-                v-if="detailTableScrollStates[field.name]?.canScrollLeft"
+                v-if="detailTableScrollStates[item.field.name]?.canScrollLeft"
                 data-testid="detail-table-left-overflow-cue"
                 aria-hidden="true"
                 class="pointer-events-none absolute inset-y-0 left-10 z-10 w-5 bg-gradient-to-r from-ztx-surface to-transparent"
               />
               <div
-                v-if="detailTableScrollStates[field.name]?.canScrollRight"
+                v-if="detailTableScrollStates[item.field.name]?.canScrollRight"
                 data-testid="detail-table-right-overflow-cue"
                 aria-hidden="true"
                 class="pointer-events-none absolute inset-y-0 right-16 z-10 w-4 bg-gradient-to-l from-ztx-surface to-transparent"
@@ -773,6 +816,47 @@ onActivated(() => {
             <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
           </div>
         </template>
+
+<style scoped>
+.form-field-columns {
+  display: grid;
+  grid-template-columns: repeat(var(--form-column-count), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--form-row-count), auto);
+  align-items: start;
+  column-gap: 1.25rem;
+  row-gap: 0.75rem;
+}
+
+.form-field-columns > [data-form-field-item] {
+  grid-column: var(--form-column);
+  grid-row: var(--form-row);
+  min-width: 0;
+}
+
+@media (max-width: 1300px) {
+  .form-field-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(var(--form-tablet-row-count), auto);
+  }
+
+  .form-field-columns > [data-form-field-item] {
+    grid-column: var(--form-tablet-column);
+    grid-row: var(--form-tablet-row);
+  }
+}
+
+@media (max-width: 760px) {
+  .form-field-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(var(--form-mobile-row-count), auto);
+  }
+
+  .form-field-columns > [data-form-field-item] {
+    grid-column: 1;
+    grid-row: var(--form-mobile-row);
+  }
+}
+</style>
       </div>
     </div>
 

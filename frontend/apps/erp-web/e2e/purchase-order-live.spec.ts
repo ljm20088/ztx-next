@@ -91,10 +91,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const formFooter = page.getByTestId('form-footer')
   // Given 新建采购订单已应用 Metadata 默认值，Then 状态标签立即显示中文“草稿”。
   await expect(page.getByText('草稿', { exact: true })).toBeVisible()
-  // Given 表单刚打开且内容较短，When 检查字段分组与底部操作区，Then 桌面双列、Pad 竖屏单列，操作区贴合内容视口底部.
+  // Given 采购订单基本信息由 Metadata 声明四组字段，When 检查响应式布局，Then 桌面四列、Pad 两列、窄屏单列。
   const formViewportWidth = await page.evaluate(() => window.innerWidth)
-  const formGridColumns = await page.getByTestId('form-field-grid').first().evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
-  expect(formGridColumns).toBe(formViewportWidth <= 900 ? 1 : 2)
+  const basicInfoGrid = page.getByTestId('form-field-columns').first()
+  await expect(basicInfoGrid).toHaveAttribute('data-column-count', '4')
+  const formGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+  expect(formGridColumns).toBe(formViewportWidth <= 760 ? 1 : formViewportWidth <= 1300 ? 2 : 4)
+  await expect(page.getByLabel('采购订单编号', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('要求交货日期', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('状态', { exact: true })).toBeDisabled()
   await expect(formFooter).toBeInViewport()
   const shortFormBounds = await documentForm.boundingBox()
   const shortFooterBounds = await formFooter.boundingBox()

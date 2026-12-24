@@ -200,6 +200,56 @@ describe('normalizeMetadata', () => {
       .toBe(120)
   })
 
+  // 场景：基本信息使用 columns 分组时，Runtime 保留每组字段顺序且兼容传统 fields 分区。
+  it('保留 Metadata 表单分区的列分组', () => {
+    // Given 一个包含四组基本信息字段和一个传统明细分区的 DocType。
+    const result = normalizeMetadata({
+      doctype: 'Purchase Order',
+      fields: [
+        { name: 'purchase_order_no', type: 'Text' },
+        { name: 'supplier', type: 'Link', target: 'Supplier' },
+        { name: 'order_date', type: 'Date' },
+        { name: 'delivery_date', type: 'Date' },
+        { name: 'currency', type: 'Link', target: 'Currency' },
+        { name: 'status', type: 'Select', options: ['Draft'] },
+        { name: 'items', type: 'Table', target: 'Purchase Order Item' },
+      ],
+      views: {
+        form: {
+          sections: [
+            {
+              label: '基本信息',
+              columns: [
+                ['purchase_order_no', 'supplier'],
+                ['order_date', 'delivery_date'],
+                ['currency'],
+                ['status'],
+              ],
+            },
+            { label: '采购明细', fields: ['items'] },
+          ],
+        },
+      },
+    })
+
+    // When Runtime 归一化表单分区。
+    // Then 列分组和顺序完整保留，并展平为表单字段；传统 fields 分区保持原结构。
+    expect(result.form.sections[0]).toEqual({
+      label: '基本信息',
+      fields: ['purchase_order_no', 'supplier', 'order_date', 'delivery_date', 'currency', 'status'],
+      columns: [
+        ['purchase_order_no', 'supplier'],
+        ['order_date', 'delivery_date'],
+        ['currency'],
+        ['status'],
+      ],
+    })
+    expect(result.form.sections[1]).toEqual({ label: '采购明细', fields: ['items'] })
+    expect(result.form.fields).toEqual([
+      'purchase_order_no', 'supplier', 'order_date', 'delivery_date', 'currency', 'status', 'items',
+    ])
+  })
+
   // 场景：列表和表单未单独配置时，Runtime 按默认约定生成视图。
   it('推断列表筛选排序搜索字段与默认表单分区', () => {
     const result = normalizeMetadata({

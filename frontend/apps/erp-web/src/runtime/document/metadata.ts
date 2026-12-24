@@ -28,6 +28,7 @@ export interface RuntimeField {
 export interface RuntimeSection {
   label: string
   fields: string[]
+  columns?: string[][]
 }
 
 /**
@@ -189,10 +190,17 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const listColumns = fieldNames(rawListFields, defaultListFields)
   const pinnedColumns = fieldNames(list.pinnedColumns)
   const sections = rawSections.length
-    ? rawSections.map(section => ({
-        label: typeof section.label === 'string' ? section.label : '基本信息',
-        fields: fieldNames(section.fields),
-      })).filter(section => section.fields.length > 0)
+    ? rawSections.map(section => {
+        const columns = Array.isArray(section.columns)
+          ? section.columns.map(column => fieldNames(column)).filter(column => column.length > 0)
+          : undefined
+        const sectionFields = columns?.length ? columns.flat() : fieldNames(section.fields)
+        return {
+          label: typeof section.label === 'string' ? section.label : '基本信息',
+          fields: sectionFields,
+          ...(columns?.length ? { columns } : {}),
+        }
+      }).filter(section => section.fields.length > 0)
     : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name) }] : []
   const formFields = sections.flatMap(section => section.fields)
   return {
