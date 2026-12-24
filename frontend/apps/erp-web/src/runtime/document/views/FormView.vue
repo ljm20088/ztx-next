@@ -15,7 +15,7 @@ type FormSection = {
   label: string
   fields: RuntimeField[]
   columns?: RuntimeField[][]
-  layoutFields: Array<{ field: RuntimeField; style?: Record<string, string> }>
+  layoutFields: Array<{ field: RuntimeField; style?: Record<string, string>; labelWidth?: string }>
   gridStyle?: Record<string, string>
 }
 const route = useRoute()
@@ -81,16 +81,13 @@ const formSections = computed<FormSection[]>(() => {
     const fields = columns?.length ? columns.flat() : resolveFields(section.fields)
     const rowCount = Math.max(1, ...(columns ?? []).map(column => column.length))
     const layoutFields = columns?.length
-      ? columns.flatMap((column, columnIndex) => column.map((field, rowIndex) => ({
-          field,
-          style: {
-            '--form-column': String(columnIndex + 1),
-            '--form-row': String(rowIndex + 1),
-            '--form-tablet-column': String(columnIndex % 2 + 1),
-            '--form-tablet-row': String(Math.floor(columnIndex / 2) * rowCount + rowIndex + 1),
-            '--form-mobile-row': String(columnIndex * rowCount + rowIndex + 1),
-          },
-        })))
+      ? columns.flatMap(column => {
+          const labelUnits = Math.max(...column.map(field =>
+            Array.from(field.label || field.name).length + (field.required ? 0.75 : 0),
+          ))
+          const labelWidth = `${labelUnits.toFixed(2)}em`
+          return column.map(field => ({ field, labelWidth }))
+        })
       : fields.map(field => ({ field }))
     const gridStyle = columns?.length ? {
       '--form-column-count': String(columns.length),
@@ -592,7 +589,7 @@ onActivated(() => {
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
 
-    <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <div v-for="section in formSections" :key="section.label" class="form-section-card rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 mt-0 border-b border-ztx-border pb-2 text-ztx-section-title font-semibold">{{ section.label }}</h2>
       <div
         :data-testid="section.columns?.length ? 'form-field-columns' : 'form-field-grid'"
@@ -602,7 +599,7 @@ onActivated(() => {
       >
         <template v-for="item in section.layoutFields" :key="item.field.name">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
-            :required="item.field.required" :error="fieldError(item.field.name)" label-align="left" :style="item.style" data-form-field-item>
+            :required="item.field.required" :error="fieldError(item.field.name)" label-align="left" :label-width="item.labelWidth" :style="item.style" data-form-field-item>
             <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
               :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
               :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
@@ -828,12 +825,16 @@ onActivated(() => {
 </template>
 
 <style scoped>
+.form-section-card {
+  container-type: inline-size;
+}
+
 .form-field-columns {
   display: grid;
   grid-template-columns: repeat(var(--form-column-count), minmax(0, 1fr));
   grid-template-rows: repeat(var(--form-row-count), auto);
   align-items: start;
-  column-gap: 1rem;
+  column-gap: clamp(0.75rem, 1.5cqi, 1.5rem);
   row-gap: 0.75rem;
 }
 
