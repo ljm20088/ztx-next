@@ -608,7 +608,7 @@ onActivated(() => {
         :class="section.columns?.length ? 'form-field-columns' : 'grid grid-cols-2 gap-x-5 gap-y-3 max-[900px]:grid-cols-1'"
         :style="section.gridStyle"
       >
-        <template v-for="item in section.layoutFields" :key="item.item.field.name">
+        <template v-for="item in section.layoutFields" :key="item.field.name">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
             :required="item.field.required" :error="fieldError(item.field.name)" :style="item.style" data-form-field-item>
             <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
@@ -817,6 +817,24 @@ onActivated(() => {
           </div>
         </template>
 
+      </div>
+    </div>
+
+    <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="text-ztx-caption text-ztx-muted">
+          {{ documentId ? '单据 ' + (displayNumber || documentId) : '新建' + (definition?.label || doctype) }}
+          <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
+        </span>
+        <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
+      </div>
+      <div class="flex items-center gap-2">
+        <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
+      </div>
+    </footer>
+  </section>
+</template>
+
 <style scoped>
 .form-field-columns {
   display: grid;
@@ -857,20 +875,3 @@ onActivated(() => {
   }
 }
 </style>
-      </div>
-    </div>
-
-    <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
-      <div class="flex min-w-0 items-center gap-3">
-        <span class="text-ztx-caption text-ztx-muted">
-          {{ documentId ? '单据 ' + (displayNumber || documentId) : '新建' + (definition?.label || doctype) }}
-          <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
-        </span>
-        <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
-      </div>
-      <div class="flex items-center gap-2">
-        <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
-      </div>
-    </footer>
-  </section>
-</template>
