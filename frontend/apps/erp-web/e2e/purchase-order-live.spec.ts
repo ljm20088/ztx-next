@@ -156,7 +156,37 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   await page.getByLabel('供应商', { exact: true }).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
-  await expect(page.getByTestId('linked-identifier-supplier')).toHaveText(supplierCode)
+  const supplierCodeInput = page.getByTestId('linked-identifier-supplier')
+  await expect(supplierCodeInput).toHaveValue(supplierCode)
+  await expect(supplierCodeInput).toHaveAttribute('readonly', '')
+  // Given 供应商编号和普通文本字段均使用 ZInput，When 比较实际渲染样式，Then 控件尺寸、边框、背景和字号保持一致。
+  const [supplierCodeStyle, contactPersonStyle] = await Promise.all([
+    supplierCodeInput.evaluate(element => {
+      const style = getComputedStyle(element)
+      return {
+        height: style.height,
+        borderWidth: style.borderTopWidth,
+        borderColor: style.borderTopColor,
+        borderRadius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        paddingLeft: style.paddingLeft,
+        fontSize: style.fontSize,
+      }
+    }),
+    page.getByLabel('联系人', { exact: true }).evaluate(element => {
+      const style = getComputedStyle(element)
+      return {
+        height: style.height,
+        borderWidth: style.borderTopWidth,
+        borderColor: style.borderTopColor,
+        borderRadius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        paddingLeft: style.paddingLeft,
+        fontSize: style.fontSize,
+      }
+    }),
+  ])
+  expect(supplierCodeStyle).toEqual(contactPersonStyle)
   await page.getByLabel('联系人', { exact: true }).fill('采购联系人甲')
   await page.getByLabel('采购员', { exact: true }).fill('采购员甲')
   await page.getByLabel('付款条件', { exact: true }).fill('月结 30 天')
@@ -280,7 +310,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Then API 数据恢复到表单，状态字段仍显示草稿且保持只读。
   await page.reload()
   await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
-  await expect(page.getByTestId('linked-identifier-supplier')).toHaveText(supplierCode)
+  await expect(page.getByTestId('linked-identifier-supplier')).toHaveValue(supplierCode)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   await expect(page.getByLabel('联系人', { exact: true })).toHaveValue('采购联系人甲')
   await expect(page.getByLabel('采购员', { exact: true })).toHaveValue('采购员甲')
@@ -363,7 +393,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/Supplier/')
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
   const workspaceTabs = page.getByRole('navigation', { name: '工作区标签' })
-  const supplierTab = workspaceTabs.locator('.workspace-tab-item').filter({ hasText: '供应商' }).locator('.workspace-tab')
+  const supplierTab = workspaceTabs.getByRole('button', { name: /^供应商 · / })
   await expect(supplierTab).toBeVisible()
   expect(await supplierTab.innerText()).not.toContain('属性')
 

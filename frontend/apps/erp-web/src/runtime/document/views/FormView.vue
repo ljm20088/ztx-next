@@ -626,15 +626,18 @@ onActivated(() => {
         <template v-for="item in section.layoutItems" :key="item.field.name + (item.isIdentifier ? ':identifier' : '')">
           <div class="contents" :data-field-name="item.isIdentifier ? 'supplier_code' : item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
           <ZFormField v-if="item.isIdentifier" label="供应商编号" field-id="doc-supplier-code" data-form-field-item>
-            <button v-if="document[item.field.name] && linkDescriptions[item.field.name]"
-              type="button" data-testid="linked-identifier-supplier"
-              class="text-ztx-primary-strong hover:underline"
+            <ZInput
+              id="doc-supplier-code"
+              :model-value="linkDescriptions[item.field.name] ?? ''"
+              readonly
+              role="link"
+              aria-label="供应商编号，打开供应商档案"
+              data-testid="linked-identifier-supplier"
               title="打开供应商档案"
-              :aria-label="'打开供应商档案 ' + linkDescriptions[item.field.name]"
-              @click="openLinkedDocument(String(item.field.target), String(document[item.field.name]))">
-              {{ linkDescriptions[item.field.name] }}
-            </button>
-            <span v-else class="text-ztx-muted">—</span>
+              class="cursor-pointer"
+              @click="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
+              @enter="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
+            />
           </ZFormField>
           <ZFormField v-else-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
             :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
