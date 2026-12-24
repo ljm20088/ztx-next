@@ -304,6 +304,7 @@ class DocumentRuntime(
                         behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
                         behaviors.validate(definition.doctype, data, behaviorContext)
                         behaviors.beforeSave(definition.doctype, data, behaviorContext)
+                        if (statusField != null) data.put(statusField, currentStatus)
                         if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
                             data.put(numberField, current.getValue(numberField))
                         }

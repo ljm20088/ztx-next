@@ -668,7 +668,7 @@ class DocumentRuntimeBddTest {
         val updated = runtime.update(
             "status_rule_test",
             id.toString(),
-            JsonObject().put("version", 1L).put("subject", "允许修改").put("status", "Draft"),
+            JsonObject().put("version", 1L).put("subject", "允许修改"),
         ).toCompletionStage().toCompletableFuture().join()
 
         // Then：允许保存，并由 Store 正常递增版本号。

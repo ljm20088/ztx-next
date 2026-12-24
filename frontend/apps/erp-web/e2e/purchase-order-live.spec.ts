@@ -314,7 +314,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 已保存的采购订单。
   // When 浏览器重新打开单据。
-  // Then API 数据恢复到表单，状态字段仍显示草稿且保持只读。
+  // Then API 数据恢复到表单，状态字段仍显示未审核且保持只读。
   await page.reload()
   await expect(page.getByLabel('供应商编号', { exact: true })).toHaveValue(supplierCode)
   await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue(supplierName)
@@ -1239,7 +1239,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 0, '状态')
   await chooseZSelect(page, '筛选操作符', 0, '等于')
-  await chooseZSelect(page, '筛选值', 0, '草稿')
+  await chooseZSelect(page, '筛选值', 0, '未审核')
   await page.getByRole('button', { name: '应用筛选' }).click()
   await expect(page.getByTestId('list-pagination')).toContainText('2 条记录')
   const refreshWithQuery = page.waitForResponse(response => {
