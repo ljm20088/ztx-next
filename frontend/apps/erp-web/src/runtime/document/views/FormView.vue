@@ -11,9 +11,7 @@ import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDic
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
-type FormLayoutItem =
-  | { kind: 'field'; field: RuntimeField; isMore?: boolean }
-  | { kind: 'more-toggle' }
+type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
 type FormSection = {
   key: string
   label: string
@@ -81,10 +79,10 @@ const formSections = computed<FormSection[]>(() => {
       .filter((field): field is RuntimeField => !!field)
     const fields = resolveFields(section.fields)
     const moreFields = resolveFields(section.moreFields)
-    const layoutItems: FormLayoutItem[] = fields.map(field => ({ kind: 'field', field }))
-    if (moreFields.length) {
-      layoutItems.push({ kind: 'more-toggle' }, ...moreFields.map(field => ({ kind: 'field' as const, field, isMore: true })))
-    }
+    const layoutItems: FormLayoutItem[] = [
+      ...fields.map(field => ({ field })),
+      ...moreFields.map(field => ({ field, isMore: true })),
+    ]
     return {
       key: String(sectionIndex) + ':' + section.label,
       label: section.label,
@@ -595,21 +593,23 @@ onActivated(() => {
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
 
     <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
-      <h2 class="mb-3 mt-0 border-b border-ztx-border pb-2 text-ztx-section-title font-semibold">{{ section.label }}</h2>
+      <div data-testid="form-section-header" class="mb-3 flex items-center justify-between gap-3 border-b border-ztx-border pb-2">
+        <h2 class="m-0 text-ztx-section-title font-semibold">{{ section.label }}</h2>
+        <button
+          v-if="section.moreFields.length"
+          type="button"
+          data-testid="form-more-toggle"
+          class="form-more-toggle flex min-h-8 shrink-0 items-center gap-2 px-0 text-right text-ztx-caption text-ztx-muted hover:text-ztx-text"
+          :aria-expanded="moreFieldsExpanded(section)"
+          @click="toggleMoreFields(section)"
+        >
+          <span>{{ moreFieldsExpanded(section) ? '收起更多信息' : '更多信息' }}</span>
+          <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
+        </button>
+      </div>
       <div data-testid="form-field-grid" data-max-columns="5" class="form-field-grid">
-        <template v-for="item in section.layoutItems" :key="item.kind === 'more-toggle' ? 'more-toggle' : item.field.name">
-          <button
-            v-if="item.kind === 'more-toggle'"
-            type="button"
-            data-testid="form-more-toggle"
-            class="form-more-toggle flex min-h-8 items-center gap-2 px-0 text-left text-ztx-caption text-ztx-muted hover:text-ztx-text"
-            :aria-expanded="moreFieldsExpanded(section)"
-            @click="toggleMoreFields(section)"
-          >
-            <span>{{ moreFieldsExpanded(section) ? '收起更多信息' : '更多信息' }}</span>
-            <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
-          </button>
-          <div v-else class="contents" v-show="!item.isMore || moreFieldsExpanded(section)">
+        <template v-for="item in section.layoutItems" :key="item.field.name">
+          <div class="contents" :data-field-name="item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
             :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
             <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
@@ -846,10 +846,6 @@ onActivated(() => {
   row-gap: 0.75rem;
 }
 
-.form-more-toggle {
-  grid-column: 1 / -1;
-}
-
 .form-more-chevron {
   width: 0.4rem;
   height: 0.4rem;
@@ -861,5 +857,11 @@ onActivated(() => {
 
 .form-more-chevron.is-expanded {
   transform: translateY(0.1rem) rotate(225deg);
+}
+
+@media (max-width: 760px) {
+  .form-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

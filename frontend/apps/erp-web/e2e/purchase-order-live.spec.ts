@@ -94,21 +94,39 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Then 更多信息默认收起，状态控件不可见且未丢失默认值。
   const statusControl = page.getByRole('combobox', { name: '状态' })
   const moreInfoToggle = page.getByTestId('form-more-toggle')
+  const sectionHeader = page.getByTestId('form-section-header').first()
+  const originalViewport = page.viewportSize() ?? { width: 1280, height: 900 }
+  const basicInfoGrid = page.getByTestId('form-field-grid').first()
+  await expect(basicInfoGrid).toHaveAttribute('data-max-columns', '5')
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
   await expect(statusControl).toBeHidden()
+  // Given 基本信息标题栏右侧展示更多信息入口。
+  // When 测量按钮与标题栏边界。
+  // Then 按钮应贴近标题栏右边缘，而不是占据网格新行。
+  const headerBounds = await sectionHeader.boundingBox()
+  const toggleBounds = await moreInfoToggle.boundingBox()
+  expect(headerBounds).not.toBeNull()
+  expect(toggleBounds).not.toBeNull()
+  expect(Math.abs(headerBounds!.x + headerBounds!.width - toggleBounds!.x - toggleBounds!.width)).toBeLessThan(2)
   await moreInfoToggle.click()
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'true')
   await expect(statusControl).toContainText('草稿')
   await expect(statusControl).toBeDisabled()
+  // Given 常用字段与更多字段位于同一个自动网格。
+  // When 展开更多信息并读取字段排列顺序。
+  // Then 更多字段紧接常用字段，不插入独立的整行分隔项。
+  const expandedFieldOrder = await basicInfoGrid.locator('[data-field-name]').evaluateAll(elements =>
+    elements.map(element => element.getAttribute('data-field-name')),
+  )
+  expect(expandedFieldOrder).toEqual([
+    'purchase_order_no', 'supplier', 'order_date', 'delivery_date', 'currency', 'status',
+  ])
   await moreInfoToggle.click()
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
   await expect(statusControl).toBeHidden()
   // Given 基本信息采用自动网格布局。
   // When 检查宽屏与窄屏下的列数。
   // Then 宽屏显示五列，窄屏自动收缩为一列。
-  const originalViewport = page.viewportSize() ?? { width: 1280, height: 900 }
-  const basicInfoGrid = page.getByTestId('form-field-grid').first()
-  await expect(basicInfoGrid).toHaveAttribute('data-max-columns', '5')
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
   const wideGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(wideGridColumns).toBe(5)
