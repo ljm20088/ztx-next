@@ -89,8 +89,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
   const documentForm = page.getByTestId('document-form')
   const formFooter = page.getByTestId('form-footer')
-  // Given 新建采购订单已应用 Metadata 默认值，Then 状态标签立即显示中文“草稿”。
-  await expect(page.getByText('草稿', { exact: true })).toBeVisible()
+  // Given 新建采购订单已应用 Metadata 默认值。
+  // When 查看基本信息中的状态字段。
+  // Then 状态选择器显示中文“草稿”且保持只读。
+  const statusControl = page.getByRole('combobox', { name: '状态' })
+  await expect(statusControl).toContainText('草稿')
+  await expect(statusControl).toBeDisabled()
   // Given 采购订单基本信息由 Metadata 声明四组字段。
   // When 检查不同视口下的响应式布局。
   // Then 桌面四列、Pad 两列、窄屏单列。
@@ -216,12 +220,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(Number(saved.total_amount)).toBe(25)
   expect((saved.items as Record<string, unknown>[])[0]?.item).toBe(item.id)
 
-  // Given 已保存的采购订单，When 浏览器重新打开，Then API 数据应恢复到表单。
+  // Given 已保存的采购订单。
+  // When 浏览器重新打开单据。
+  // Then API 数据恢复到表单，状态字段仍显示草稿且保持只读。
   await page.reload()
   await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
-  await expect(page.locator('.ztx-badge')).toContainText('草稿')
-  await expect(page.locator('.ztx-badge')).toHaveClass(/text-ztx-text-secondary/)
+  const reloadedStatus = page.getByRole('combobox', { name: '状态' })
+  await expect(reloadedStatus).toContainText('草稿')
+  await expect(reloadedStatus).toBeDisabled()
 
   // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
   for (let index = 0; index < 21; index++) {
