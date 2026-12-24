@@ -11,7 +11,7 @@ import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDic
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
-type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
+type FormLayoutItem = { field: RuntimeField; isMore?: boolean; isIdentifier?: boolean }
 type FormSection = {
   key: string
   label: string
@@ -81,7 +81,7 @@ const formSections = computed<FormSection[]>(() => {
     const fields = resolveFields(section.fields)
     const moreFields = resolveFields(section.moreFields)
     const layoutItems: FormLayoutItem[] = [
-      ...fields.map(field => ({ field })),
+      ...fields.flatMap(field => field.showIdentifier ? [{ field, isIdentifier: true }, { field }] : [{ field }]),
       ...moreFields.map(field => ({ field, isMore: true })),
     ]
     return {
@@ -623,26 +623,27 @@ onActivated(() => {
         </button>
       </div>
       <div data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
-        <template v-for="item in section.layoutItems" :key="item.field.name">
-          <div class="contents" :data-field-name="item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
-          <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
+        <template v-for="item in section.layoutItems" :key="item.field.name + (item.isIdentifier ? ':identifier' : '')">
+          <div class="contents" :data-field-name="item.isIdentifier ? 'supplier_code' : item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
+          <ZFormField v-if="item.isIdentifier" label="供应商编号" field-id="doc-supplier-code" data-form-field-item>
+            <button v-if="document[item.field.name] && linkDescriptions[item.field.name]"
+              type="button" data-testid="linked-identifier-supplier"
+              class="text-ztx-primary-strong hover:underline"
+              title="打开供应商档案"
+              :aria-label="'打开供应商档案 ' + linkDescriptions[item.field.name]"
+              @click="openLinkedDocument(String(item.field.target), String(document[item.field.name]))">
+              {{ linkDescriptions[item.field.name] }}
+            </button>
+            <span v-else class="text-ztx-muted">—</span>
+          </ZFormField>
+          <ZFormField v-else-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
             :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
-            <div v-if="item.field.type === 'link' && item.field.target" class="flex min-w-0 items-center gap-2">
-              <ZLinkSelect :id="'doc-' + item.field.name" :required="item.field.required"
-                :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
-                :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
-                :disabled="busy || item.field.readOnly || !editable" :invalid="!!fieldError(item.field.name)" :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
-                @update:model-value="setFieldValue(item.field.name, $event)"
-                @search="searchLink(item.field.target, item.field.name, $event)" @select="setLinkLabel(item.field.name, $event)" />
-              <button v-if="item.field.showIdentifier && document[item.field.name] && linkDescriptions[item.field.name]"
-                type="button" :data-testid="'linked-identifier-' + item.field.name"
-                class="shrink-0 whitespace-nowrap text-ztx-primary-strong hover:underline"
-                :title="'打开' + (item.field.target === 'Supplier' ? '供应商' : item.field.target) + '档案'"
-                :aria-label="'打开' + (item.field.target === 'Supplier' ? '供应商' : item.field.target) + '档案 ' + linkDescriptions[item.field.name]"
-                @click="openLinkedDocument(item.field.target, String(document[item.field.name]))">
-                {{ linkDescriptions[item.field.name] }}
-              </button>
-            </div>
+            <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
+              :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
+              :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
+              :disabled="busy || item.field.readOnly || !editable" :invalid="!!fieldError(item.field.name)" :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              @update:model-value="setFieldValue(item.field.name, $event)"
+              @search="searchLink(item.field.target, item.field.name, $event)" @select="setLinkLabel(item.field.name, $event)" />
             <ZSelect
               v-else-if="item.field.type === 'select'"
               :id="'doc-' + item.field.name"

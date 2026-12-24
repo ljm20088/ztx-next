@@ -122,7 +122,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     elements.map(element => element.getAttribute('data-field-name')),
   )
   expect(expandedFieldOrder).toEqual([
-    'purchase_order_no', 'status', 'supplier', 'order_date', 'delivery_date',
+    'purchase_order_no', 'status', 'supplier_code', 'supplier', 'order_date', 'delivery_date',
     'contact_person', 'purchaser', 'currency', 'payment_terms',
     'trade_terms', 'destination', 'destination_port', 'carrier', 'supplier_order_no',
     'purchase_group', 'applicant', 'exchange_rate', 'language', 'contract_date', 'remarks',
