@@ -12,7 +12,10 @@
   "views": {
     "list": {},
     "form": {
-      "sections": [{ "label": "基本信息", "fields": ["subject", "needed_date", "status"] }, { "label": "维修任务", "fields": ["tasks"] }]
+      "sections": [
+        { "label": "基本信息", "fields": ["subject", "needed_date", "status"] },
+        { "label": "维修任务", "fields": ["tasks"] }
+      ]
     }
   }
 }
