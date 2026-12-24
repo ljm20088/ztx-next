@@ -418,13 +418,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 真实 API 列表已渲染采购订单数据，When 检查数值对齐、自定义 renderer 和滚动区域。
   await expect(page.locator('td[data-column-id="total_amount"]').first()).toHaveClass(/text-right/)
-  await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
-  // Given 采购订单列表有真实数据，When 点击供应商 Link，Then 打开供应商档案。
-  await page.locator('td[data-column-id="supplier"] button').first().click()
+  const supplierLink = page.locator('td[data-column-id="supplier"] button').first()
+  await expect(supplierLink).toBeVisible()
+  const linkedSupplierCode = (await supplierLink.innerText()).trim()
+  // Given 采购订单列表有真实数据，When 点击当前行的供应商 Link，Then 打开对应供应商档案。
+  await supplierLink.click()
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/Supplier/')
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
   const workspaceTabs = page.getByRole('navigation', { name: '工作区标签' })
-  const supplierTab = workspaceTabs.getByRole('button', { name: '供应商 · ' + supplierCode, exact: true })
+  const supplierTab = workspaceTabs.getByRole('button', { name: '供应商 · ' + linkedSupplierCode, exact: true })
   await expect(supplierTab).toBeVisible()
   expect(await supplierTab.innerText()).not.toContain('属性')
 
