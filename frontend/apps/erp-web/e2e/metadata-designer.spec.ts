@@ -13,7 +13,6 @@ const definitions = [
   { name: 'supplier', label: '供应商', doctype: 'Supplier', fields: [{ name: 'supplier_name', label: '供应商名称', type: 'Text' }] },
   { name: 'item', label: '物料', doctype: 'Item', fields: [{ name: 'item_name', label: '物料名称', type: 'Text' }] },
   { name: 'work_order', label: '生产工单', doctype: 'Work Order', fields: [{ name: 'subject', label: '工单主题', type: 'Text' }] },
-  { name: 'maintenance_request', label: '维修申请', doctype: 'Maintenance Request', fields: [{ name: 'subject', label: '主题', type: 'Text' }] },
 ]
 
 test('DocType 设计器只展示 API 可读取的定义并保持只读', async ({ page }, testInfo) => {

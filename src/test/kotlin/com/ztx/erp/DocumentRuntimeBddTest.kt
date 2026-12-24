@@ -95,14 +95,14 @@ class DocumentRuntimeBddTest {
 
     // 场景：应用启动时自动发现所有模块的 DocType 元数据
     @Test
-    fun `加载全部模块元数据时应自动发现六个 DocType`() {
+    fun `加载全部模块元数据时应自动发现五个 DocType`() {
         // Given：各业务模块的 DocType 元数据均已随应用打包。
         // When：创建完整 MetadataRegistry。
         val registry = MetadataRegistry.loadAll()
 
-        // Then：六个根 DocType 均被发现，且数据库映射互不相同。
+        // Then：五个根 DocType 均被发现，且数据库映射互不相同。
         assertEquals(
-            setOf("Purchase Order", "Supplier", "Item", "Work Order", "Maintenance Request", "Option Dictionary"),
+            setOf("Purchase Order", "Supplier", "Item", "Work Order", "Option Dictionary"),
             registry.all().map { it.doctype }.toSet(),
         )
         assertEquals("md.supplier", registry.get("Supplier").table)
@@ -899,11 +899,6 @@ class DocumentRuntimeBddTest {
                 "Planned" to "计划中",
                 "Released" to "已下达",
                 "In Progress" to "进行中",
-                "Completed" to "已完成",
-                "Cancelled" to "已取消",
-            ),
-            "maintenance_request_status" to listOf(
-                "Open" to "待处理",
                 "Completed" to "已完成",
                 "Cancelled" to "已取消",
             ),

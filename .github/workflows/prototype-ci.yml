@@ -208,16 +208,6 @@ jobs:
           stale_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-work-order-stale.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Stale Work Order","status":"Planned","tasks":[{"operation":"Stale Update"}]}')
           test "$stale_status" = "409"
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/metadata/work_order" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["valid"] is True; assert d["metadata"]["doctype"] == "Work Order"'
-          maintenance_request=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/maintenance_request -H 'content-type: application/json' -d '{"subject":"CI Maintenance Request","needed_date":"2026-12-05","status":"Open"}')
-          maintenance_request_id=$(printf '%s' "$maintenance_request" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "CI Maintenance Request"; assert __import__("re").fullmatch(r"MR[0-9]{2}[0-9]{4}", d["maintenance_request_no"]); print(d["id"])')
-          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "CI Maintenance Request"; assert d["status"] == "Open"'
-          maintenance_request_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id" -H 'content-type: application/json' -d '{"version":1,"subject":"CI Updated Maintenance Request","needed_date":"2026-12-06","status":"Completed"}')
-          printf '%s' "$maintenance_request_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "CI Updated Maintenance Request"'
-          curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/maintenance_request/$maintenance_request_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "CI Updated Maintenance Request"'
-          curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/maintenance_request?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'mtn' AND table_name = 'maintenance_request';" | grep -q '^1$'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'mtn' AND table_name = 'maintenance_request_task';" | grep -q '^0$'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.ztx_schema_state WHERE doctype = 'Maintenance Request' AND metadata_hash <> '';" | grep -q '^1$'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q ^1
           # 两个请求同时使用同一版本更新同一供应商，只允许一个成功。
           concurrent_supplier=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Supplier","status":"Active"}')
@@ -264,22 +254,22 @@ jobs:
           fi
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 42.50; assert len(d["items"]) == 2'
           # 通过真实 PostgreSQL 验证安全新增列、幂等同步和删除字段阻断。
-          metadata_file=apps/maintenance/maintenance_request/maintenance_request.json
-          cp "$metadata_file" /tmp/maintenance_request.original.json
-          python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
+          metadata_file=apps/master_data/supplier/supplier.json
+          cp "$metadata_file" /tmp/supplier.original.json
+          python -c 'import json; p="apps/master_data/supplier/supplier.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
           touch "$metadata_file"
-          python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
+          python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 第二次 apply 不应重复创建列或改变结构。
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='mtn' AND table_name='maintenance_request' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 移除已部署字段必须在 plan 中明确提示，并被 apply 阻断。
-          cp /tmp/maintenance_request.original.json "$metadata_file"
+          cp /tmp/supplier.original.json "$metadata_file"
           touch "$metadata_file"
-          python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert not any(f["name"] == "ci_schema_probe" for f in d["fields"])'
+          python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert not any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
-          grep -Fq '需要显式迁移：Maintenance Request' /tmp/ztx-delete-field-plan.log
+          grep -Fq '需要显式迁移：Supplier' /tmp/ztx-delete-field-plan.log
           set +e
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare' > /tmp/ztx-delete-field-apply.log 2>&1
           delete_field_apply_status=$?
@@ -290,10 +280,10 @@ jobs:
           fi
           grep -Fq '删除字段 fields.ci_schema_probe 需要显式迁移' /tmp/ztx-delete-field-apply.log
           # 恢复 Metadata 后重新 apply，应可恢复一致状态。
-          python -c 'import json; p="apps/maintenance/maintenance_request/maintenance_request.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
+          python -c 'import json; p="apps/master_data/supplier/supplier.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
           touch "$metadata_file"
-          python -c 'import json; d=json.load(open("apps/maintenance/maintenance_request/maintenance_request.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
-          echo "已恢复 Maintenance Request ci_schema_probe Metadata"
+          python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
+          echo "已恢复 Supplier ci_schema_probe Metadata"
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
           # 数据库字段类型低于 Metadata 声明的 Text 时，受控 apply 可无损扩容为 TEXT；不兼容变化仍由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
@@ -361,18 +351,18 @@ jobs:
           test "$flyway_before" = "$flyway_after"
           test "$schema_state_before" = "$schema_state_after"
           # 缺失索引必须被生产只读校验发现，不能被它自动创建。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'DROP INDEX mtn.ix_maintenance_request_tenant_created;'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'DROP INDEX pur.ix_purchase_order_tenant_created;'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
-          grep -q '创建索引 mtn.ix_maintenance_request_tenant_created' /tmp/ztx-schema-diff.log
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          grep -q '创建索引 pur.ix_purchase_order_tenant_created' /tmp/ztx-schema-diff.log
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
           if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产只读校验未发现缺失索引"
             exit 1
           fi
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NULL;" | grep -q '^t$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
           # 显式 apply 后应幂等恢复索引；再次生产校验通过。
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('mtn.ix_maintenance_request_tenant_created') IS NOT NULL;" | grep -q '^t$'
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NOT NULL;" | grep -q '^t$'
           ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           test "$flyway_before" = "$flyway_final"

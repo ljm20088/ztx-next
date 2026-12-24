@@ -12,7 +12,7 @@ class SchemaPlannerTest {
     @Test
     fun `元数据应生成主表、有效子表和索引结构计划`() {
         val plan = SchemaPlanner().plan(MetadataRegistry.loadAll()).joinToString("\n") { it.sql }
-        assertTrue(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request\""))
+        assertFalse(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request\""))
         assertFalse(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request_task\""))
         assertTrue(plan.contains("NUMERIC(12,6)"))
         assertTrue(plan.contains("\"line_no\" INTEGER NOT NULL"))
