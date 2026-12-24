@@ -968,7 +968,7 @@ test('通用表单只允许 Metadata 指定的状态进入编辑模式', async (
     version: 1,
     fields: [
       { name: 'subject', label: '主题', type: 'Text' },
-      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status', readOnly: true },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status' },
     ],
     views: {
       form: {
@@ -998,6 +998,7 @@ test('通用表单只允许 Metadata 指定的状态进入编辑模式', async (
   await page.goto(`/developer/documents/status_test/${documentId}`)
   const form = page.getByTestId('document-form')
   await expect(form.getByRole('combobox', { name: '状态', exact: true })).toContainText('打开')
+  await expect(form.getByRole('combobox', { name: '状态', exact: true })).toBeDisabled()
 
   // Then 通用 FormView 不显示编辑入口，业务字段保持只读。
   await expect(form.getByTestId('document-edit')).toHaveCount(0)
