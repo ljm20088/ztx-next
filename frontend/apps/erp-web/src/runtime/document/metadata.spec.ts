@@ -64,6 +64,29 @@ describe('normalizeMetadata', () => {
     expect(result.fields[4]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2 })
   })
 
+  it('treats the field configured as statusField as read-only', () => {
+    // Given 状态字段只通过 form.statusField 声明，没有重复配置 readOnly。
+    const result = normalizeMetadata({
+      doctype: 'Status Test',
+      fields: [
+        { name: 'subject', type: 'Text' },
+        { name: 'status', type: 'Select', dictionary: 'document_status' },
+      ],
+      views: {
+        form: {
+          statusField: 'status',
+          editableValues: ['Draft'],
+        },
+      },
+    })
+
+    // Then Runtime 自动将状态字段归一化为只读，普通业务字段仍可编辑。
+    expect(result.fields.find(field => field.name === 'status')?.readOnly).toBe(true)
+    expect(result.fields.find(field => field.name === 'subject')?.readOnly).toBe(false)
+    expect(result.form.statusField).toBe('status')
+    expect(result.form.editableValues).toEqual(['Draft'])
+  })
+
   it('maps supported quick-filter field types to their runtime controls in Metadata order', () => {
     const result = normalizeMetadata({
       doctype: 'Quick Filter Types',

@@ -186,6 +186,7 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const views = value.views && typeof value.views === 'object' ? value.views as Record<string, unknown> : {}
   const list = views.list && typeof views.list === 'object' ? views.list as Record<string, unknown> : {}
   const form = views.form && typeof views.form === 'object' ? views.form as Record<string, unknown> : {}
+  const statusField = typeof form.statusField === 'string' ? form.statusField : undefined
   const rawSections = Array.isArray(form.sections) ? form.sections as Record<string, unknown>[] : []
   const rawListFields = Array.isArray(list.fields) ? list.fields : []
   const defaultListFields = fields.filter(field => field.type !== 'table').map(field => field.name)
@@ -208,7 +209,7 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
     identifierField: inferIdentifierField(fields, value.identifierField),
-    fields,
+    fields: fields.map(field => field.name === statusField ? { ...field, readOnly: true } : field),
     list: {
       columns: listColumns,
       pinnedColumns,
@@ -231,7 +232,7 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
     form: {
       fields: formFields,
       sections,
-      statusField: typeof form.statusField === 'string' ? form.statusField : undefined,
+      statusField,
       editableValues: fieldNames(form.editableValues),
     },
   }

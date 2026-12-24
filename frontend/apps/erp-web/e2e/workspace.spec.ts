@@ -828,7 +828,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     fields: [
       { name: 'supplier', label: '供应商', type: 'Link' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
-      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status', readOnly: true },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status' },
     ],
     views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }], statusField: 'status', editableValues: ['Draft'] } },
   }

@@ -619,7 +619,6 @@ class DocumentRuntimeBddTest {
                 .put("fields", JsonArray()
                     .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
                     .add(JsonObject().put("name", "status").put("type", "Select").put("required", true)
-                        .put("readOnly", true)
                         .put("options", JsonArray().add("Draft").add("Open").add("Closed").add("Cancelled"))))
                 .put("views", JsonObject().put("form", JsonObject()
                     .put("statusField", "status")
@@ -634,6 +633,19 @@ class DocumentRuntimeBddTest {
                 .put("status", "Open")
         }
         val runtime = DocumentRuntime(metadata, store)
+
+        // Then：Metadata Runtime 自动把 statusField 标记为只读。
+        assertTrue(metadata.get("status_rule_test").field("status")!!.readOnly)
+
+        // When：创建时尝试直接指定状态。
+        val createFailure = assertThrows(CompletionException::class.java) {
+            runtime.create("status_rule_test", JsonObject().put("subject", "非法设置状态").put("status", "Open"))
+                .toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：新建状态只能来自 Metadata 默认值，不能由请求指定。
+        assertEquals("READ_ONLY", (createFailure.cause as DocumentValidationException).code)
+        assertEquals(0, store.createCalls)
 
         // When：通过通用 API 修改处于“打开”状态的记录。
         val locked = assertThrows(CompletionException::class.java) {

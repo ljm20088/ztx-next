@@ -236,6 +236,9 @@ class MetadataRegistry private constructor(
                 null -> emptyList()
                 else -> throw MetadataException("可编辑状态必须是数组", "views.form.editableValues")
             }
+            val statusAwareFields = fields.map { field ->
+                if (field.name == statusField) field.copy(readOnly = true) else field
+            }
             val listFields =
                 list?.getJsonArray("fields")?.mapIndexed { index, value ->
                     value as? String
@@ -269,7 +272,7 @@ class MetadataRegistry private constructor(
                 name = technicalName(json.getString("doctype")!!),
                 version = json.getInteger("version") ?: 1,
                 table = json.getString("table") ?: throw MetadataException("缺少主表映射", "table"),
-                fields = fields,
+                fields = statusAwareFields,
                 children = children,
                 displayField = json.getString("displayField"),
                 identifierField = json.getString("identifierField") ?: fields
@@ -336,6 +339,9 @@ class MetadataRegistry private constructor(
                 if (field.type != "Text" || !field.unique) {
                     throw MetadataException("业务标识字段必须是唯一文本字段", "identifierField")
                 }
+            }
+            if (definition.statusField == null && definition.editableValues.isNotEmpty()) {
+                throw MetadataException("editableValues 必须与 statusField 一起配置", "views.form.editableValues")
             }
             definition.statusField?.let { statusField ->
                 val field = definition.field(statusField)
