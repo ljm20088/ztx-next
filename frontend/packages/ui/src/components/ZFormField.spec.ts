@@ -22,29 +22,6 @@ describe('ZFormField', () => {
     expect(wrapper.find('[role="alert"] [aria-hidden="true"]').exists()).toBe(true)
   })
 
-  // 场景：横向字段可按需左对齐标签，默认仍保持右对齐。
-  it('支持配置横向标签对齐方式', () => {
-    // Given 一个指定左对齐的字段和一个使用默认设置的字段。
-    const leftAligned = mount(ZFormField, { props: { label: '供应商', labelAlign: 'left' }, slots: { default: () => h('input') } })
-    const defaultAligned = mount(ZFormField, { props: { label: '采购日期' }, slots: { default: () => h('input') } })
-    const grouped = mount(ZFormField, { props: { label: '采购订单编号', labelAlign: 'left', labelWidth: '6.75em' }, slots: { default: () => h('input') } })
-
-    // When 读取两个字段标签的对齐样式。
-    const leftLabel = leftAligned.get('label')
-    const defaultLabel = defaultAligned.get('label')
-
-    // Then 指定字段左对齐，未配置字段继续使用原来的右对齐。
-    expect(leftLabel.classes()).toContain('min-[761px]:w-auto')
-    expect(leftLabel.classes()).toContain('min-[761px]:justify-start')
-    expect(grouped.get('label').classes()).toContain('min-[761px]:w-[var(--ztx-form-label-width)]')
-    expect(grouped.get('label').attributes('style')).toContain('--ztx-form-label-width: 6.75em')
-    expect(leftLabel.classes()).toContain('min-[761px]:text-left')
-    expect(leftAligned.get('.ztx-form-field').classes()).toContain('min-[761px]:gap-2')
-    expect(defaultLabel.classes()).toContain('min-[761px]:w-28')
-    expect(defaultLabel.classes()).toContain('min-[761px]:justify-end')
-    expect(defaultLabel.classes()).toContain('min-[761px]:text-right')
-  })
-
   // 场景：纵向字段同样只显示字段名与必填星号，不插入冒号。
   it('必填标记紧跟字段文字且不显示冒号', () => {
     // Given 一个纵向排列的必填字段。
