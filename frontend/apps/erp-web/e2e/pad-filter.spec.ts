@@ -15,8 +15,10 @@ test.beforeEach(async ({ page }) => {
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
-      { value: 'Draft', label: '草稿', status: 'Active' },
-      { value: 'Submitted', label: '已提交', status: 'Active' },
+      { value: 'Draft', label: '未审核', status: 'Active' },
+      { value: 'Open', label: '打开', status: 'Active' },
+      { value: 'Closed', label: '关闭', status: 'Active' },
+      { value: 'Cancelled', label: '取消', status: 'Active' },
     ] }),
   }))
   const metadata = {
@@ -134,14 +136,14 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
     return url.pathname.endsWith('/api/v1/documents/purchase_order') && filters.includes('"value":"Draft"')
   })
   await statusControl.click()
-  await expect(page.getByRole('option', { name: '草稿', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: '未审核', exact: true })).toBeVisible()
   await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
-  await page.getByRole('option', { name: '草稿', exact: true }).click()
+  await page.getByRole('option', { name: '未审核', exact: true }).click()
 
   // Then UI 显示中文标签，但发送给服务端的稳定业务值仍为 Draft；等待列表请求完成后再操作工具栏。
   const response = await statusResponse
   expect(new URL(response.url()).searchParams.get('filters')).toContain('"value":"Draft"')
-  await expect(page.locator('td[data-column-id="status"]')).toContainText('草稿')
+  await expect(page.locator('td[data-column-id="status"]')).toContainText('未审核')
 
   // Given 高级筛选也使用同一状态 Metadata，When 用户为状态添加条件，Then 其枚举选项同样显示中文。
   await page.getByRole('button', { name: '筛选', exact: true }).click()
@@ -153,12 +155,12 @@ test('Pad 快速搜索按字段类型分配宽度，并以中文显示状态但�
   await page.getByRole('option', { name: '状态', exact: true }).click()
   const valueSelector = filterDialog.getByRole('combobox', { name: '筛选值', exact: true }).last()
   await valueSelector.click()
-  await expect(page.getByRole('option', { name: '草稿', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: '未审核', exact: true })).toBeVisible()
   await expect(page.getByRole('option', { name: 'Draft', exact: true })).toHaveCount(0)
 
   // Given 高级筛选中的状态下拉仍展开，When 连续按 Escape，Then 先关闭选项列表，再关闭模态筛选面板。
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('option', { name: '草稿', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: '未审核', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(filterDialog).toBeHidden()
   await page.screenshot({ path: `artifacts/frontend-visual-captures/quick-search-${testInfo.project.name}.png`, fullPage: true })

@@ -53,8 +53,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
-      { value: 'Draft', label: '草稿', status: 'Active' },
-      { value: 'Submitted', label: '已提交', status: 'Active' },
+      { value: 'Draft', label: '未审核', status: 'Active' },
+      { value: 'Open', label: '打开', status: 'Active' },
+      { value: 'Closed', label: '关闭', status: 'Active' },
+      { value: 'Cancelled', label: '取消', status: 'Active' },
     ] }),
   }))
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
@@ -362,7 +364,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then：采购日期、交货日期、状态和订单总金额均在普通单元格中可见。
   await expect(page.locator('td[data-column-id="order_date"]')).toContainText('2026-12-02')
   await expect(page.locator('td[data-column-id="delivery_date"]')).toContainText('2026-12-03')
-  await expect(page.locator('td[data-column-id="status"]')).toContainText('草稿')
+  await expect(page.locator('td[data-column-id="status"]')).toContainText('未审核')
   await expect(page.locator('td[data-column-id="total_amount"]')).toContainText('25')
   // Then 关联字段继续使用可导航的自定义 renderer，金额字段按数值语义右对齐。
   await expect(page.locator('td[data-column-id="supplier"] button')).toContainText('供应商甲')

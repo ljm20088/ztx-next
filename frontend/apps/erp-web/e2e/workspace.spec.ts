@@ -9,8 +9,10 @@ test.beforeEach(async ({ page }) => {
   await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary/dictionary-1', route => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
-      { value: 'Draft', label: '草稿', status: 'Active' },
-      { value: 'Submitted', label: '已提交', status: 'Active' },
+      { value: 'Draft', label: '未审核', status: 'Active' },
+      { value: 'Open', label: '打开', status: 'Active' },
+      { value: 'Closed', label: '关闭', status: 'Active' },
+      { value: 'Cancelled', label: '取消', status: 'Active' },
     ] }),
   }))
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
@@ -855,7 +857,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
   await expectCurrentNavigation(page, '采购管理', '日常业务')
   const statusSelect = page.getByRole('combobox', { name: '状态', exact: true })
-  await expect(statusSelect).toContainText('草稿')
+  await expect(statusSelect).toContainText('未审核')
   await expect(statusSelect).toHaveAttribute('id', 'doc-status')
   await expect(statusSelect).toBeDisabled()
   const statusFormValue = page.locator('select[name="status"]')
@@ -953,6 +955,53 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
   expect(documentFetches).toBe(2)
   await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
+})
+
+
+test('通用表单只允许 Metadata 指定的状态进入编辑模式', async ({ page }) => {
+  // Given 普通 DocType 声明 Draft 是唯一可编辑状态，现有记录处于 Open。
+  const documentId = '8c6f4a81-4c03-4f36-9e1a-0a2f0ce9341a'
+  const metadata = {
+    doctype: 'Status Test',
+    name: 'status_test',
+    label: '状态测试',
+    version: 1,
+    fields: [
+      { name: 'subject', label: '主题', type: 'Text' },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status', readOnly: true },
+    ],
+    views: {
+      form: {
+        sections: [{ label: '基本信息', fields: ['subject', 'status'] }],
+        statusField: 'status',
+        editableValues: ['Draft'],
+      },
+    },
+  }
+  await page.route('**/api/v1/metadata/status_test', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ valid: true, metadata, version: 1 }),
+  }))
+  await page.route('**/api/v1/number-rules', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ items: [] }),
+  }))
+  await page.route(`**/api/v1/documents/status_test/${documentId}`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: documentId, version: 1, subject: '状态不可编辑测试', status: 'Open' }),
+  }))
+
+  // When 打开 Open 状态记录。
+  await page.goto(`/developer/documents/status_test/${documentId}`)
+  const form = page.getByTestId('document-form')
+  await expect(form.getByRole('combobox', { name: '状态', exact: true })).toContainText('打开')
+
+  // Then 通用 FormView 不显示编辑入口，业务字段保持只读。
+  await expect(form.getByTestId('document-edit')).toHaveCount(0)
+  await expect(form.locator('#doc-subject')).toBeDisabled()
 })
 
 

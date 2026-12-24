@@ -128,13 +128,21 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
   // When 用户在通用 Table 明细中新增两个字典项，不进入任何字典专用编辑页面。
   await page.getByRole('button', { name: '添加明细', exact: true }).click()
   await page.locator('[data-grid-cell="items-0-0"]').fill('Draft')
-  await page.locator('[data-grid-cell="items-0-1"]').fill('草稿')
+  await page.locator('[data-grid-cell="items-0-1"]').fill('未审核')
   await expect(page.getByRole('combobox', { name: '使用状态', exact: true })).toContainText('Active')
 
   await page.getByRole('button', { name: '添加明细', exact: true }).click()
-  await page.locator('[data-grid-cell="items-1-0"]').fill('Submitted')
-  await page.locator('[data-grid-cell="items-1-1"]').fill('已提交')
+  await page.locator('[data-grid-cell="items-1-0"]').fill('Open')
+  await page.locator('[data-grid-cell="items-1-1"]').fill('打开')
   await expect(page.locator('[data-grid-cell="items-1-2"]')).toBeVisible()
+
+  await page.getByRole('button', { name: '添加明细', exact: true }).click()
+  await page.locator('[data-grid-cell="items-2-0"]').fill('Closed')
+  await page.locator('[data-grid-cell="items-2-1"]').fill('关闭')
+
+  await page.getByRole('button', { name: '添加明细', exact: true }).click()
+  await page.locator('[data-grid-cell="items-3-0"]').fill('Cancelled')
+  await page.locator('[data-grid-cell="items-3-1"]').fill('取消')
 
   // Then 保存请求携带稳定选项编码、中文标签和默认启用状态。
   const createRequest = page.waitForRequest(request =>
@@ -148,15 +156,17 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
   const payload = request.postDataJSON() as { dictionary_code: string; items: Array<{ value: string; label: string; status: string }> }
   expect(payload.dictionary_code).toBe('purchase_order_status')
   expect(payload.items).toEqual([
-    expect.objectContaining({ value: 'Draft', label: '草稿', status: 'Active' }),
-    expect.objectContaining({ value: 'Submitted', label: '已提交', status: 'Active' }),
+    expect.objectContaining({ value: 'Draft', label: '未审核', status: 'Active' }),
+    expect.objectContaining({ value: 'Open', label: '打开', status: 'Active' }),
+    expect.objectContaining({ value: 'Closed', label: '关闭', status: 'Active' }),
+    expect.objectContaining({ value: 'Cancelled', label: '取消', status: 'Active' }),
   ])
   await expect(page.getByText('字典档案已保存')).toBeVisible()
 
   // When 用户继续在同一通用 FormView 修改字典项名称并停用一个选项。
   await expect(page.getByTestId('document-edit')).toBeVisible()
   await page.getByTestId('document-edit').click()
-  await page.locator('[data-grid-cell="items-0-1"]').fill('草稿（已调整）')
+  await page.locator('[data-grid-cell="items-0-1"]').fill('未审核（已调整）')
   await page.getByRole('combobox', { name: '使用状态', exact: true }).first().click()
   await page.getByRole('option', { name: 'Disabled', exact: true }).click()
   const updateRequest = page.waitForRequest(request =>
@@ -169,7 +179,7 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
   expect(updatePayload.version).toBe(1)
   expect(updatePayload.items[0]).toEqual(expect.objectContaining({
     id: '00000000-0000-0000-0000-000000000080',
-    label: '草稿（已调整）',
+    label: '未审核（已调整）',
     status: 'Disabled',
   }))
   await expect(page.getByText('字典档案已保存')).toBeVisible()

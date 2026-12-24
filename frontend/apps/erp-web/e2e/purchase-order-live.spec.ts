@@ -104,7 +104,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
   await expect(statusControl).toBeVisible()
   await expect(statusControl).toBeDisabled()
-  await expect(statusControl).toContainText('草稿')
+  await expect(statusControl).toContainText('未审核')
   await expect(page.getByLabel('备注', { exact: true })).toBeVisible()
   // Given 基本信息标题与展开图标并排显示。
   // When 测量标题和图标的位置。
@@ -117,7 +117,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(toggleBounds!.x - headingBounds!.x - headingBounds!.width).toBeLessThan(12)
   await moreInfoToggle.click()
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(statusControl).toContainText('草稿')
+  await expect(statusControl).toContainText('未审核')
   await expect(statusControl).toBeDisabled()
   // Given 常用字段与更多字段位于同一个自动网格。
   // When 展开更多信息并读取字段排列顺序。
@@ -330,7 +330,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('付款条件', { exact: true })).toHaveValue('月结 30 天')
   const reloadedStatus = page.getByRole('combobox', { name: '状态' })
   await expect(reloadedStatus).toBeVisible()
-  await expect(reloadedStatus).toContainText('草稿')
+  await expect(reloadedStatus).toContainText('未审核')
   await expect(reloadedStatus).toBeDisabled()
   await page.getByTestId('linked-identifier-supplier').click()
   await expect(page).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id))
@@ -1056,7 +1056,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 0, '状态')
   await chooseZSelect(page, '筛选操作符', 0, '等于')
-  await chooseZSelect(page, '筛选值', 0, '已关闭')
+  await chooseZSelect(page, '筛选值', 0, '关闭')
   await nestedGroups.nth(0).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 1, '供应商')
   await chooseZSelect(page, '筛选操作符', 1, '等于')
@@ -1077,7 +1077,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(filterDialog).toBeVisible()
   await expect(page.getByTestId('add-root-filter-group')).toBeVisible()
 
-  // Given 第一组条件无法匹配当前草稿单据，When 增加第二个 AND 组，Then OR 组合仍能命中目标单据。
+  // Given 第一组条件无法匹配当前未审核单据，When 增加第二个 AND 组，Then OR 组合仍能命中目标单据。
   await page.getByTestId('add-root-filter-group').click()
   await nestedGroups.nth(1).getByRole('button', { name: '+ 添加条件', exact: true }).click()
   await chooseZSelect(page, '筛选字段', 2, '采购日期')
@@ -1111,15 +1111,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选字段', 3, '状态')
   await chooseZSelect(page, '筛选操作符', 3, '等于')
   // 日期条件现在由独立的 ZDatePicker 提供名称“筛选日期”，因此这里只剩三个“筛选值”控件（含关联输入）。
-  // Given 状态条件位于第二个嵌套条件组，When 选择草稿状态，Then 只操作该组内真实的 ZSelect，避免全页重复 aria-label 导致定位漂移。
+  // Given 状态条件位于第二个嵌套条件组，When 选择未审核状态，Then 只操作该组内真实的 ZSelect，避免全页重复 aria-label 导致定位漂移。
   const nestedStatusValue = nestedGroups.nth(1).getByRole('combobox', { name: '筛选值', exact: true })
   await nestedStatusValue.click()
   const nestedStatusOptions = page.getByRole('listbox')
   await expect(nestedStatusOptions).toBeVisible()
-  await nestedStatusOptions.getByRole('option', { name: '草稿', exact: true }).click()
+  await nestedStatusOptions.getByRole('option', { name: '未审核', exact: true }).click()
   // Given 两个嵌套 AND 条件组已填写，When 保存视觉证据，Then 可检查完整高级筛选布局。
   await page.screenshot({ path: 'artifacts/frontend-visual-captures/filter-panel-advanced.png', fullPage: true })
-  // Then 用户看到“已关闭 / 草稿”，但查询树中的状态仍使用稳定值 Closed / Draft。
+  // Then 用户看到“关闭 / 未审核”，但查询树中的状态仍使用稳定值 Closed / Draft。
   const localizedStatusFilterRequest = page.waitForRequest(request => {
     const url = new URL(request.url())
     const filters = url.searchParams.get('filters') ?? ''
@@ -1132,7 +1132,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(localizedStatusFilters).toContain('"value":"Closed"')
   expect(localizedStatusFilters).toContain('"value":"Draft"')
   await expect(page.getByTestId('list-pagination')).toContainText('1 条记录')
-  await expect(page.getByText('状态：草稿')).toHaveCount(0)
+  await expect(page.getByText('状态：未审核')).toHaveCount(0)
   // Given 快速搜索和高级筛选共生效五条条件，When 查看筛选按钮，Then 显示统一条件数量并提供一键清除。
   const filterButton = page.getByRole('button', { name: '筛选', exact: true })
   await expect(filterButton).toContainText('5')
@@ -1191,7 +1191,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-03')
   await expect(saveButton).toBeEnabled()
 
-  // Given 已加载且有未保存修改的草稿单据，When 另一个请求先更新版本，Then 当前表单提交旧版本必须提示乐观锁冲突。
+  // Given 已加载且有未保存修改的未审核单据，When 另一个请求先更新版本，Then 当前表单提交旧版本必须提示乐观锁冲突。
   const beforeConflict = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
   const originalLine = (beforeConflict.items as Record<string, unknown>[])[0]!
   const originalVersion = Number(beforeConflict.version)

@@ -43,7 +43,7 @@ class PurchaseOrderRuntimeTest {
                 .toCompletableFuture()
                 .join()
 
-        // Then：Runtime 设置草稿状态，计算总金额，并将数据交给统一 Store。
+        // Then：Runtime 设置未审核状态，计算总金额，并将数据交给统一 Store。
         assertEquals("Draft", created.getString("status"))
         assertEquals(BigDecimal("25.000000"), BigDecimal(created.getValue("total_amount").toString()))
         assertEquals(1, store.createCalls)
