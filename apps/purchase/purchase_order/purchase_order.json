@@ -29,12 +29,7 @@
       "label": "订单总金额",
       "type": "Money",
       "readOnly": true,
-      "calculation": {
-        "operation": "sum",
-        "table": "items",
-        "field": "amount",
-        "precision": 2
-      }
+      "calculation": { "operation": "sum", "table": "items", "field": "amount", "precision": 2 }
     },
     { "name": "items", "label": "采购明细", "type": "Table", "required": true, "target": "purchase_order_item" }
   ],
