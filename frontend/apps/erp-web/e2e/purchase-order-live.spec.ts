@@ -317,14 +317,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue(supplierName)
   await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
   await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
-  // Given 已保存的采购订单默认处于只读状态，When 点击编辑，Then 整张单据进入编辑模式，而供应商名称仍不可直接修改。
-  await page.getByRole('button', { name: '编辑', exact: true }).click()
-  await expect(page.getByLabel('联系人', { exact: true })).toBeEnabled()
-  await expect(page.getByTestId('linked-identifier-supplier')).toHaveAttribute('role', 'combobox')
-  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveAttribute('readonly', '')
-  await page.getByRole('button', { name: '取消编辑', exact: true }).click()
-  await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
-  await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   await expect(page.getByLabel('联系人', { exact: true })).toHaveValue('采购联系人甲')
   await expect(page.getByLabel('采购员', { exact: true })).toHaveValue('采购员甲')
@@ -350,6 +342,21 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('语言', { exact: true })).toHaveValue('中文')
   await expect(page.getByLabel('合同日期', { exact: true })).toHaveValue('2026-11-30')
   await expect(page.getByLabel('备注', { exact: true })).toHaveValue('测试采购订单备注')
+
+  // Given 采购订单处于编辑模式，When 修改备注并保存，Then 保存后恢复只读状态，不再出现编辑取消操作。
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(page.getByLabel('联系人', { exact: true })).toBeEnabled()
+  await expect(page.getByTestId('linked-identifier-supplier')).toHaveAttribute('role', 'combobox')
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveAttribute('readonly', '')
+  await page.getByLabel('备注', { exact: true }).fill('编辑模式保存的备注')
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText('采购订单已保存')).toBeVisible()
+  await expect(page.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
+  await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
+  await expect(page.getByLabel('备注', { exact: true })).toHaveValue('编辑模式保存的备注')
+  await expect(page.getByLabel('备注', { exact: true })).toBeDisabled()
+  await expect(page.getByTestId('document-cancel-edit')).toHaveCount(0)
+
 
   // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
   for (let index = 0; index < 21; index++) {

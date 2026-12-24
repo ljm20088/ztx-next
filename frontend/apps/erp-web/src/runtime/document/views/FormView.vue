@@ -574,26 +574,6 @@ function beginEditing() {
   message.value = ''
 }
 
-async function cancelEditing() {
-  if (busy.value || writePending.value) return
-  if (isDirty.value) {
-    const confirmed = await confirmAction({
-      title: '放弃未保存的修改？',
-      description: '当前采购订单有尚未保存的修改。取消编辑后，这些修改将无法恢复。',
-      confirmLabel: '放弃修改',
-      cancelLabel: '继续编辑',
-      tone: 'danger',
-    })
-    if (!confirmed) return
-  }
-  restoreSnapshot()
-  Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
-  Object.keys(invalidDateFields).forEach(key => delete invalidDateFields[key])
-  error.value = ''
-  message.value = ''
-  conflict.value = false
-  isEditing.value = false
-}
 
 async function reloadLatest() {
   message.value = ''
@@ -932,13 +912,6 @@ onActivated(() => {
           :disabled="busy || writePending"
           @click="beginEditing"
         >编辑</ZButton>
-        <ZButton
-          v-if="isPurchaseOrder && documentId && isEditing"
-          variant="ghost"
-          data-testid="document-cancel-edit"
-          :disabled="busy || writePending"
-          @click="cancelEditing"
-        >取消编辑</ZButton>
         <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
