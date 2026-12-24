@@ -607,7 +607,7 @@ onActivated(() => {
           <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
         </button>
       </div>
-      <div data-testid="form-field-grid" data-max-columns="5" class="form-field-grid">
+      <div data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
         <template v-for="item in section.layoutItems" :key="item.field.name">
           <div class="contents" :data-field-name="item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
@@ -840,7 +840,7 @@ onActivated(() => {
 <style scoped>
 .form-field-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc((100% - 5rem) / 5)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc((100% - 3.75rem) / 4)), 1fr));
   align-items: start;
   column-gap: 1.25rem;
   row-gap: 0.75rem;

@@ -97,7 +97,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const sectionHeader = page.getByTestId('form-section-header').first()
   const originalViewport = page.viewportSize() ?? { width: 1280, height: 900 }
   const basicInfoGrid = page.getByTestId('form-field-grid').first()
-  await expect(basicInfoGrid).toHaveAttribute('data-max-columns', '5')
+  await expect(basicInfoGrid).toHaveAttribute('data-max-columns', '4')
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
   await expect(statusControl).toBeHidden()
   // Given 基本信息标题栏右侧展示更多信息入口。
@@ -126,10 +126,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(statusControl).toBeHidden()
   // Given 基本信息采用自动网格布局。
   // When 检查宽屏与窄屏下的列数。
-  // Then 宽屏显示五列，窄屏自动收缩为一列。
+  // Then 宽屏最多显示四列，窄屏自动收缩为一列。
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
   const wideGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
-  expect(wideGridColumns).toBe(5)
+  expect(wideGridColumns).toBe(4)
   await page.setViewportSize({ width: 390, height: originalViewport.height })
   const narrowGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(narrowGridColumns).toBe(1)
