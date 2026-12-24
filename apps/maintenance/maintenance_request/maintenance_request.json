@@ -8,8 +8,5 @@
     { "name": "needed_date", "label": "要求日期", "type": "Date" },
     { "name": "status", "label": "状态", "type": "Select", "dictionary": "maintenance_request_status", "defaultValue": "Open" }
   ],
-  "views": {
-    "list": {},
-    "form": { "sections": [{ "label": "基本信息", "fields": ["subject", "needed_date", "status"] }] }
-  }
+  "views": { "list": {}, "form": { "sections": [{ "label": "基本信息", "fields": ["subject", "needed_date", "status"] }] } }
 }

@@ -9,8 +9,5 @@
     { "name": "planned_start_date", "label": "计划开始日期", "type": "Date" },
     { "name": "tasks", "label": "工序任务", "type": "Table", "target": "work_order_task" }
   ],
-  "views": {
-    "list": {},
-    "form": { "sections": [{ "label": "工单信息", "fields": ["subject", "status", "planned_start_date", "tasks"] }] }
-  }
+  "views": { "list": {}, "form": { "sections": [{ "label": "工单信息", "fields": ["subject", "status", "planned_start_date", "tasks"] }] } }
 }
