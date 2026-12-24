@@ -5,13 +5,7 @@
   "fields": [
     { "name": "work_order_no", "label": "工单编号", "type": "Text", "required": true, "unique": true },
     { "name": "subject", "label": "工单主题", "type": "Text", "required": true },
-    {
-      "name": "status",
-      "label": "状态",
-      "type": "Select",
-      "dictionary": "work_order_status",
-      "defaultValue": "Planned"
-    },
+    { "name": "status", "label": "状态", "type": "Select", "dictionary": "work_order_status", "defaultValue": "Planned" },
     { "name": "planned_start_date", "label": "计划开始日期", "type": "Date" },
     { "name": "tasks", "label": "工序任务", "type": "Table", "target": "work_order_task" }
   ],
