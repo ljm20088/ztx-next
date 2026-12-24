@@ -252,7 +252,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('option', { name: 'EA' }).click()
   await quantityCell.fill('0')
   await priceCell.fill('12.5')
-  await page.getByTestId('document-save').click()
+  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('采购数量必须大于零').first()).toBeVisible()
   await expect(quantityCell).toHaveAttribute('aria-invalid', 'true')
   const quantityErrorId = await quantityCell.getAttribute('aria-describedby')
@@ -1219,7 +1219,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 已重新加载服务端最新版本，When 再次修改并保存，Then 新版本应成功持久化。
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-05')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await page.getByTestId('document-save').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   const updated = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
   expect(updated.version).toBe(3)
