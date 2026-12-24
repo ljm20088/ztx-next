@@ -873,6 +873,8 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   })
 
   // Given 工作区标签的关闭控件是独立原生按钮，不嵌套在标签按钮内部。
+  await expect(page.getByTestId('document-edit')).toBeVisible()
+  await page.getByTestId('document-edit').click()
   await page.locator('#doc-supplier').fill('SUP-EDITED')
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
   const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })

@@ -152,6 +152,8 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
   await expect(page.getByText('字典档案已保存')).toBeVisible()
 
   // When 用户继续在同一通用 FormView 修改字典项名称并停用一个选项。
+  await expect(page.getByTestId('document-edit')).toBeVisible()
+  await page.getByTestId('document-edit').click()
   await page.locator('[data-grid-cell="items-0-1"]').fill('草稿（已调整）')
   await page.getByRole('combobox', { name: '使用状态', exact: true }).first().click()
   await page.getByRole('option', { name: 'Disabled', exact: true }).click()
@@ -159,7 +161,7 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
     request.url().endsWith('/api/v1/documents/option_dictionary/' + dictionaryId) &&
     request.method() === 'PUT',
   )
-  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await page.getByTestId('document-save').click()
   const update = await updateRequest
   const updatePayload = update.postDataJSON() as { version: number; items: Array<{ id: string; label: string; status: string }> }
   expect(updatePayload.version).toBe(1)

@@ -5,7 +5,7 @@ import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSe
 import { ApiRequestError, formatApiError, requestJson } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentRecord } from '../document-client'
-import { normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
@@ -64,12 +64,11 @@ function documentTabTitle(documentLabel: string, record: DocumentData, fallbackI
   const identifier = documentNumber || fallbackId
   return `${documentLabel} · ${identifier.slice(0, 24)}`
 }
-const isPurchaseOrder = computed(() => normalizeDoctypeKey(doctype.value) === 'purchase_order')
 const statusAllowsEditing = computed(() =>
   !definition.value?.form.statusField ||
   definition.value.form.editableValues.includes(status.value),
 )
-const editable = computed(() => statusAllowsEditing.value && (!isPurchaseOrder.value || isEditing.value))
+const editable = computed(() => statusAllowsEditing.value && isEditing.value)
 const expandedMoreSections = reactive<Record<string, boolean>>({})
 const formSections = computed<FormSection[]>(() => {
   if (!definition.value) return []
@@ -295,7 +294,7 @@ async function load() {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
-    isEditing.value = !isPurchaseOrder.value || !identity.id
+    isEditing.value = !identity.id
     await loadFieldOptionDictionaries(definition.value.fields)
     if (!isCurrent(identity)) return
     // 编号规则是独立系统配置；离线 Metadata / UI 测试及规则 API 暂不可用时，不阻断普通文档打开。
@@ -516,7 +515,7 @@ async function save() {
     if (!isCurrent(identity)) return
     savedSnapshot.value = snapshot()
     message.value = `${definition.value.label || identity.doctype}已保存`
-    if (isPurchaseOrder.value) isEditing.value = false
+    isEditing.value = false
     writePending.value = false
     if (!identity.id && saved.id) {
       const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
@@ -625,7 +624,7 @@ onActivated(() => {
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
 
-    <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <div v-for="(section, sectionIndex) in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <div data-testid="form-section-header" class="mb-3 flex items-center justify-between gap-3 border-b border-ztx-border pb-2">
         <div class="flex min-w-0 items-center gap-2">
           <h2 class="m-0 text-ztx-section-title font-semibold">{{ section.label }}</h2>
@@ -643,7 +642,7 @@ onActivated(() => {
           </button>
         </div>
         <ZButton
-          v-if="isPurchaseOrder && section.label === '基本信息' && documentId && statusAllowsEditing"
+          v-if="sectionIndex === 0 && documentId && statusAllowsEditing"
           :data-testid="isEditing ? 'document-save' : 'document-edit'"
           size="sm"
           :disabled="busy || writePending || (isEditing && !isDirty)"
@@ -916,7 +915,7 @@ onActivated(() => {
         <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
       </div>
       <div class="flex items-center gap-2">
-        <ZButton v-if="editable && (!isPurchaseOrder || !documentId)" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
+        <ZButton v-if="editable && !documentId" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
   </section>

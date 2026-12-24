@@ -104,14 +104,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(statusControl).toBeDisabled()
   await expect(statusControl).toContainText('草稿')
   await expect(page.getByLabel('备注', { exact: true })).toBeVisible()
-  // Given 基本信息标题栏右侧展示更多信息入口。
-  // When 测量按钮与标题栏边界。
-  // Then 按钮应贴近标题栏右边缘，而不是占据网格新行。
-  const headerBounds = await sectionHeader.boundingBox()
+  // Given 基本信息标题与展开图标并排显示。
+  // When 测量标题和图标的位置。
+  // Then 图标紧邻标题，不显示“更多信息”文字。
+  const headingBounds = await sectionHeader.getByRole('heading', { name: '基本信息' }).boundingBox()
   const toggleBounds = await moreInfoToggle.boundingBox()
-  expect(headerBounds).not.toBeNull()
+  expect(headingBounds).not.toBeNull()
   expect(toggleBounds).not.toBeNull()
-  expect(Math.abs(headerBounds!.x + headerBounds!.width - toggleBounds!.x - toggleBounds!.width)).toBeLessThan(2)
+  expect(toggleBounds!.x).toBeGreaterThanOrEqual(headingBounds!.x + headingBounds!.width - 1)
+  expect(toggleBounds!.x - headingBounds!.x - headingBounds!.width).toBeLessThan(12)
   await moreInfoToggle.click()
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'true')
   await expect(statusControl).toContainText('草稿')
@@ -251,7 +252,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('option', { name: 'EA' }).click()
   await quantityCell.fill('0')
   await priceCell.fill('12.5')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await page.getByTestId('document-save').click()
   await expect(page.getByText('采购数量必须大于零').first()).toBeVisible()
   await expect(quantityCell).toHaveAttribute('aria-invalid', 'true')
   const quantityErrorId = await quantityCell.getAttribute('aria-describedby')
@@ -1182,8 +1183,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('row').filter({ hasText: supplierName })).toHaveCount(2)
   await page.getByRole('row').filter({ hasText: supplierName }).first().locator('button').first().click()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
-  await page.getByRole('button', { name: '编辑', exact: true }).click()
-  const saveButton = page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })
+  await page.getByTestId('document-edit').click()
+  const saveButton = page.getByTestId('document-save')
   // 先编辑字段使表单进入 dirty 状态；干净表单禁用保存按钮是正常的防误操作行为。
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-03')
   await expect(saveButton).toBeEnabled()
