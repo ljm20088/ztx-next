@@ -15,7 +15,7 @@ type FormSection = {
   label: string
   fields: RuntimeField[]
   columns?: RuntimeField[][]
-  layoutFields: Array<{ field: RuntimeField; style?: Record<string, string> }>
+  layoutGroups: Array<{ id: string; fields: Array<{ field: RuntimeField; style?: Record<string, string> }> }>
   gridStyle?: Record<string, string>
 }
 const route = useRoute()
@@ -79,30 +79,23 @@ const formSections = computed<FormSection[]>(() => {
       ?.map(resolveFields)
       .filter(column => column.length > 0)
     const fields = columns?.length ? columns.flat() : resolveFields(section.fields)
-    const rowCount = Math.max(1, ...(columns ?? []).map(column => column.length))
-    const layoutFields = columns?.length
-      ? columns.flatMap((column, columnIndex) => column.map((field, rowIndex) => ({
-          field,
-          style: {
-            '--form-column': String(columnIndex + 1),
-            '--form-row': String(rowIndex + 1),
-            '--form-tablet-column': String(columnIndex % 2 + 1),
-            '--form-tablet-row': String(Math.floor(columnIndex / 2) * rowCount + rowIndex + 1),
-            '--form-mobile-row': String(columnIndex * rowCount + rowIndex + 1),
-          },
-        })))
-      : fields.map(field => ({ field }))
-    const gridStyle = columns?.length ? {
-      '--form-column-count': String(columns.length),
-      '--form-row-count': String(rowCount),
-      '--form-tablet-row-count': String(Math.ceil(columns.length / 2) * rowCount),
-      '--form-mobile-row-count': String(columns.length * rowCount),
-    } : undefined
+    const layoutGroups = columns?.length
+      ? columns.map((column, columnIndex) => ({
+          id: String(columnIndex),
+          fields: column.map((field, rowIndex) => ({
+            field,
+            style: { '--form-row': String(rowIndex + 1) },
+          })),
+        }))
+      : [{ id: 'default', fields: fields.map(field => ({ field })) }]
+    const gridStyle = columns?.length
+      ? { '--form-column-count': String(columns.length) }
+      : undefined
     return {
       label: section.label,
       fields,
       ...(columns?.length ? { columns } : {}),
-      layoutFields,
+      layoutGroups,
       gridStyle,
     }
   })
@@ -592,7 +585,7 @@ onActivated(() => {
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
 
-    <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <div v-for="section in formSections" :key="section.label" class="form-section-card rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 mt-0 border-b border-ztx-border pb-2 text-ztx-section-title font-semibold">{{ section.label }}</h2>
       <div
         :data-testid="section.columns?.length ? 'form-field-columns' : 'form-field-grid'"
@@ -600,7 +593,12 @@ onActivated(() => {
         :class="section.columns?.length ? 'form-field-columns' : 'grid grid-cols-2 gap-x-5 gap-y-3 max-[900px]:grid-cols-1'"
         :style="section.gridStyle"
       >
-        <template v-for="item in section.layoutFields" :key="item.field.name">
+        <template v-for="group in section.layoutGroups" :key="group.id">
+          <div
+            :class="section.columns?.length ? 'form-field-group' : 'form-field-grid-group'"
+            data-form-field-group
+          >
+            <template v-for="item in group.fields" :key="item.field.name">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
             :required="item.field.required" :error="fieldError(item.field.name)" :style="item.style" data-form-field-item>
             <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
@@ -665,7 +663,7 @@ onActivated(() => {
             />
           </ZFormField>
 
-          <div v-else :style="item.style" data-form-field-item class="col-span-2 min-w-0 max-[900px]:col-span-1">
+          <div v-else :style="item.style" data-form-field-item data-form-field-table class="col-span-2 min-w-0 max-[900px]:col-span-1">
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <h3 class="m-0 text-ztx-body font-semibold">{{ item.field.label || item.field.name }}</h3>
@@ -807,6 +805,8 @@ onActivated(() => {
             </div>
             <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
           </div>
+            </template>
+          </div>
         </template>
 
       </div>
@@ -828,42 +828,91 @@ onActivated(() => {
 </template>
 
 <style scoped>
+.form-section-card {
+  container-type: inline-size;
+}
+
 .form-field-columns {
   display: grid;
   grid-template-columns: repeat(var(--form-column-count), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--form-row-count), auto);
   align-items: start;
-  column-gap: 1.25rem;
+  column-gap: clamp(1.25rem, 2cqi, 2.5rem);
   row-gap: 0.75rem;
 }
 
-.form-field-columns > [data-form-field-item] {
-  grid-column: var(--form-column);
+.form-field-group {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.75rem;
+  min-width: 0;
+}
+
+.form-field-group :deep(.ztx-form-field) {
+  display: contents;
+}
+
+.form-field-group :deep(.ztx-form-field__label) {
+  position: relative;
+  grid-column: 1;
+  grid-row: var(--form-row);
+  width: auto;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: justify;
+  white-space: nowrap;
+}
+
+.form-field-group :deep(.ztx-form-field__label > span:first-child) {
+  flex: 1 1 auto;
+  text-align: justify;
+  text-align-last: justify;
+}
+
+.form-field-group :deep(.ztx-form-field__required) {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 2px);
+  transform: translateY(-50%);
+}
+
+.form-field-group :deep(.ztx-form-field > div) {
+  grid-column: 2;
+  grid-row: var(--form-row);
+  width: 100%;
+  min-width: 0;
+}
+
+.form-field-group > [data-form-field-table] {
+  grid-column: 1 / -1;
   grid-row: var(--form-row);
   min-width: 0;
+}
+
+.form-field-grid-group {
+  display: contents;
 }
 
 @media (max-width: 1300px) {
   .form-field-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(var(--form-tablet-row-count), auto);
-  }
-
-  .form-field-columns > [data-form-field-item] {
-    grid-column: var(--form-tablet-column);
-    grid-row: var(--form-tablet-row);
   }
 }
 
 @media (max-width: 760px) {
   .form-field-columns {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(var(--form-mobile-row-count), auto);
   }
 
-  .form-field-columns > [data-form-field-item] {
-    grid-column: 1;
-    grid-row: var(--form-mobile-row);
+  .form-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .form-field-group :deep(.ztx-form-field) {
+    display: flex;
   }
 }
 </style>
