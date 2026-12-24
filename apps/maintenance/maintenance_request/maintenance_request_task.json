@@ -3,16 +3,7 @@
   "table": "mtn.maintenance_request_task",
   "label": "维修任务",
   "fields": [
-    {
-      "name": "task",
-      "label": "任务",
-      "type": "Text",
-      "required": true
-    },
-    {
-      "name": "planned_hours",
-      "label": "预计工时",
-      "type": "Decimal"
-    }
+    { "name": "task", "label": "任务", "type": "Text", "required": true },
+    { "name": "planned_hours", "label": "预计工时", "type": "Decimal" }
   ]
 }

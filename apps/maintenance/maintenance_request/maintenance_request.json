@@ -3,24 +3,9 @@
   "table": "mtn.maintenance_request",
   "label": "维修申请",
   "fields": [
-    {
-      "name": "maintenance_request_no",
-      "label": "维修申请编号",
-      "type": "Text",
-      "required": true,
-      "unique": true
-    },
-    {
-      "name": "subject",
-      "label": "主题",
-      "type": "Text",
-      "required": true
-    },
-    {
-      "name": "needed_date",
-      "label": "要求日期",
-      "type": "Date"
-    },
+    { "name": "maintenance_request_no", "label": "维修申请编号", "type": "Text", "required": true, "unique": true },
+    { "name": "subject", "label": "主题", "type": "Text", "required": true },
+    { "name": "needed_date", "label": "要求日期", "type": "Date" },
     {
       "name": "status",
       "label": "状态",
@@ -28,31 +13,14 @@
       "dictionary": "maintenance_request_status",
       "defaultValue": "Open"
     },
-    {
-      "name": "tasks",
-      "label": "维修任务",
-      "type": "Table",
-      "target": "maintenance_request_task"
-    }
+    { "name": "tasks", "label": "维修任务", "type": "Table", "target": "maintenance_request_task" }
   ],
   "views": {
     "list": {},
     "form": {
       "sections": [
-        {
-          "label": "基本信息",
-          "fields": [
-            "subject",
-            "needed_date",
-            "status"
-          ]
-        },
-        {
-          "label": "维修任务",
-          "fields": [
-            "tasks"
-          ]
-        }
+        { "label": "基本信息", "fields": ["subject", "needed_date", "status"] },
+        { "label": "维修任务", "fields": ["tasks"] }
       ]
     }
   }

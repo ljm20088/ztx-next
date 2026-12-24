@@ -176,6 +176,9 @@ importers:
       globals:
         specifier: ^16.4.0
         version: 16.5.0
+      prettier:
+        specifier: 3.10.3
+        version: 3.10.3
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -1532,6 +1535,11 @@ packages:
   prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
     engines: {node: '>= 0.8.0'}
+
+  prettier@3.10.3:
+    resolution: {integrity: sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==}
+    engines: {node: '>=14'}
+    hasBin: true
 
   proto-list@1.2.4:
     resolution: {integrity: sha512-vtK/94akxsTMhe0/cbfpR+syPuszcuwhqVjJq26CuNDgFGj682oRBXOP5MJpv2r7JtE8MsiepGIqvvOTBwn2vA==}
@@ -3098,6 +3106,8 @@ snapshots:
       source-map-js: 1.2.4
 
   prelude-ls@1.2.1: {}
+
+  prettier@3.10.3: {}
 
   proto-list@1.2.4: {}
 

@@ -536,9 +536,10 @@ jobs:
           name: frontend-knip-baseline
           path: frontend/artifacts/knip-baseline.json
           if-no-files-found: ignore
-      - name: ESLint、单元测试和生产构建（构建包含 TypeScript 检查）
+      - name: Metadata 格式检查、ESLint、单元测试和生产构建（构建包含 TypeScript 检查）
         working-directory: frontend
         run: |
+          pnpm check:metadata-format
           pnpm lint
           pnpm test
           pnpm build
