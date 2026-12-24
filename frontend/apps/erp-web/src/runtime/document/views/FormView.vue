@@ -659,7 +659,7 @@ onActivated(() => {
               data-testid="linked-identifier-supplier"
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
               @update:model-value="setFieldValue(item.field.name, $event)"
-              @search="searchLink(item.field.target, item.field.name, $event)"
+              @search="searchLink(item.field.target ?? '', item.field.name, $event)"
               @select="setLinkLabel(item.field.name, $event)"
             />
             <ZInput
