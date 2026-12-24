@@ -81,12 +81,22 @@ const formSections = computed<FormSection[]>(() => {
     const fields = columns?.length ? columns.flat() : resolveFields(section.fields)
     const rowCount = Math.max(1, ...(columns ?? []).map(column => column.length))
     const layoutFields = columns?.length
-      ? columns.flatMap(column => {
+      ? columns.flatMap((column, columnIndex) => {
           const labelUnits = Math.max(...column.map(field =>
             Array.from(field.label || field.name).length + (field.required ? 0.75 : 0),
           ))
           const labelWidth = `${labelUnits.toFixed(2)}em`
-          return column.map(field => ({ field, labelWidth }))
+          return column.map((field, rowIndex) => ({
+            field,
+            labelWidth,
+            style: {
+              '--form-column': String(columnIndex + 1),
+              '--form-row': String(rowIndex + 1),
+              '--form-tablet-column': String(columnIndex % 2 + 1),
+              '--form-tablet-row': String(Math.floor(columnIndex / 2) * rowCount + rowIndex + 1),
+              '--form-mobile-row': String(columnIndex * rowCount + rowIndex + 1),
+            },
+          }))
         })
       : fields.map(field => ({ field }))
     const gridStyle = columns?.length ? {
