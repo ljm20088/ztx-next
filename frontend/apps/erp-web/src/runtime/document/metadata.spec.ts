@@ -51,7 +51,7 @@ describe('normalizeMetadata', () => {
     expect(result.identifierField).toBe('purchase_order_no')
     expect(result.form.fields).toEqual(['supplier', 'order_date', 'items'])
     expect(result.form.sections.map(section => section.label)).toEqual(['基本信息', '采购明细'])
-    expect(result.form.sections[1]?.fields).toEqual(['items'])
+    expect(result.form.sections[1]).toEqual({ label: '采购明细', fields: ['items'], moreFields: [] })
     expect(result.form.statusField).toBe('document_state')
     expect(result.form.editableValues).toEqual(['Open'])
     expect(result.fields[1]?.target).toBe('Supplier')
@@ -176,7 +176,7 @@ describe('normalizeMetadata', () => {
 
     expect(result.identifierField).toBe('purchase_order_no')
     expect(result.list.columns).toEqual(['purchase_order_no', 'subject'])
-    expect(result.form.sections).toEqual([{ label: '基本信息', fields: ['purchase_order_no', 'subject', 'items'] }])
+    expect(result.form.sections).toEqual([{ label: '基本信息', fields: ['purchase_order_no', 'subject', 'items'], moreFields: [] }])
   })
 
   // 场景：多个可能的业务编号不能被擅自选中，只有显式指定后才作为当前记录入口。
@@ -200,17 +200,15 @@ describe('normalizeMetadata', () => {
       .toBe(120)
   })
 
-  // 场景：基本信息使用 columns 分组时，Runtime 保留每组字段顺序且兼容传统 fields 分区。
-  it('保留 Metadata 表单分区的列分组', () => {
-    // Given 一个包含四组基本信息字段和一个传统明细分区的 DocType。
+  // 场景：表单分区将常用字段与更多字段分开配置，并保持字段顺序且避免重复引用。
+  it('保留表单常用字段和更多字段的顺序', () => {
+    // Given 一个基本信息分区及一个采购明细分区，更多字段重复引用常用字段和自身。
     const result = normalizeMetadata({
       doctype: 'Purchase Order',
       fields: [
         { name: 'purchase_order_no', type: 'Text' },
         { name: 'supplier', type: 'Link', target: 'Supplier' },
         { name: 'order_date', type: 'Date' },
-        { name: 'delivery_date', type: 'Date' },
-        { name: 'currency', type: 'Link', target: 'Currency' },
         { name: 'status', type: 'Select', options: ['Draft'] },
         { name: 'items', type: 'Table', target: 'Purchase Order Item' },
       ],
@@ -219,12 +217,8 @@ describe('normalizeMetadata', () => {
           sections: [
             {
               label: '基本信息',
-              columns: [
-                ['purchase_order_no', 'supplier'],
-                ['order_date', 'delivery_date'],
-                ['currency'],
-                ['status'],
-              ],
+              fields: ['purchase_order_no', 'supplier', 'order_date'],
+              moreFields: ['status', 'supplier', 'status'],
             },
             { label: '采购明细', fields: ['items'] },
           ],
@@ -233,20 +227,19 @@ describe('normalizeMetadata', () => {
     })
 
     // When Runtime 归一化表单分区。
-    // Then 列分组和顺序完整保留，并展平为表单字段；传统 fields 分区保持原结构。
+    // Then 常用字段与更多字段分别保留顺序，重复字段只保留一次。
     expect(result.form.sections[0]).toEqual({
       label: '基本信息',
-      fields: ['purchase_order_no', 'supplier', 'order_date', 'delivery_date', 'currency', 'status'],
-      columns: [
-        ['purchase_order_no', 'supplier'],
-        ['order_date', 'delivery_date'],
-        ['currency'],
-        ['status'],
-      ],
+      fields: ['purchase_order_no', 'supplier', 'order_date'],
+      moreFields: ['status'],
     })
-    expect(result.form.sections[1]).toEqual({ label: '采购明细', fields: ['items'] })
+    expect(result.form.sections[1]).toEqual({
+      label: '采购明细',
+      fields: ['items'],
+      moreFields: [],
+    })
     expect(result.form.fields).toEqual([
-      'purchase_order_no', 'supplier', 'order_date', 'delivery_date', 'currency', 'status', 'items',
+      'purchase_order_no', 'supplier', 'order_date', 'status', 'items',
     ])
   })
 

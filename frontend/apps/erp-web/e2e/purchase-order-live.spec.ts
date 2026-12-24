@@ -89,23 +89,35 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
   const documentForm = page.getByTestId('document-form')
   const formFooter = page.getByTestId('form-footer')
-  // Given 新建采购订单已应用 Metadata 默认值。
-  // When 查看基本信息中的状态字段。
-  // Then 状态选择器显示中文“草稿”且保持只读。
+  // Given 只读状态字段被配置在更多信息中。
+  // When 新建采购订单并查看默认表单。
+  // Then 更多信息默认收起，状态控件不可见且未丢失默认值。
   const statusControl = page.getByRole('combobox', { name: '状态' })
+  const moreInfoToggle = page.getByTestId('form-more-toggle')
+  await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(statusControl).toBeHidden()
+  await moreInfoToggle.click()
+  await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'true')
   await expect(statusControl).toContainText('草稿')
   await expect(statusControl).toBeDisabled()
-  // Given 采购订单基本信息由 Metadata 声明四组字段。
-  // When 检查不同视口下的响应式布局。
-  // Then 桌面四列、Pad 两列、窄屏单列。
-  const formViewportWidth = await page.evaluate(() => window.innerWidth)
-  const basicInfoGrid = page.getByTestId('form-field-columns').first()
-  await expect(basicInfoGrid).toHaveAttribute('data-column-count', '4')
-  const formGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
-  expect(formGridColumns).toBe(formViewportWidth <= 760 ? 1 : formViewportWidth <= 1300 ? 2 : 4)
+  await moreInfoToggle.click()
+  await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(statusControl).toBeHidden()
+  // Given 基本信息采用自动网格布局。
+  // When 检查宽屏与窄屏下的列数。
+  // Then 宽屏显示五列，窄屏自动收缩为一列。
+  const originalViewport = page.viewportSize() ?? { width: 1280, height: 900 }
+  const basicInfoGrid = page.getByTestId('form-field-grid').first()
+  await expect(basicInfoGrid).toHaveAttribute('data-max-columns', '5')
+  await page.setViewportSize({ width: 2560, height: originalViewport.height })
+  const wideGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+  expect(wideGridColumns).toBe(5)
+  await page.setViewportSize({ width: 390, height: originalViewport.height })
+  const narrowGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+  expect(narrowGridColumns).toBe(1)
+  await page.setViewportSize(originalViewport)
   await expect(page.getByLabel('采购订单编号', { exact: true })).toBeVisible()
   await expect(page.getByLabel('要求交货日期', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('状态', { exact: true })).toBeDisabled()
   await expect(formFooter).toBeInViewport()
   const shortFormBounds = await documentForm.boundingBox()
   const shortFooterBounds = await formFooter.boundingBox()
@@ -227,6 +239,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   const reloadedStatus = page.getByRole('combobox', { name: '状态' })
+  await expect(reloadedStatus).toBeHidden()
+  await page.getByTestId('form-more-toggle').click()
   await expect(reloadedStatus).toContainText('草稿')
   await expect(reloadedStatus).toBeDisabled()
 

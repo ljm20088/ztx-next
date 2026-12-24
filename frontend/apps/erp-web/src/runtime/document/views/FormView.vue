@@ -11,12 +11,15 @@ import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDic
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
+type FormLayoutItem =
+  | { kind: 'field'; field: RuntimeField; isMore?: boolean }
+  | { kind: 'more-toggle' }
 type FormSection = {
+  key: string
   label: string
   fields: RuntimeField[]
-  columns?: RuntimeField[][]
-  layoutFields: Array<{ field: RuntimeField; style?: Record<string, string> }>
-  gridStyle?: Record<string, string>
+  moreFields: RuntimeField[]
+  layoutItems: FormLayoutItem[]
 }
 const route = useRoute()
 const router = useRouter()
@@ -65,49 +68,41 @@ const editable = computed(() =>
   !documentId.value || !definition.value?.form.statusField ||
   definition.value.form.editableValues.includes(status.value),
 )
+const expandedMoreSections = reactive<Record<string, boolean>>({})
 const formSections = computed<FormSection[]>(() => {
   if (!definition.value) return []
   const sections = definition.value.form.sections.length
     ? definition.value.form.sections
-    : [{ label: '基本信息', fields: definition.value.form.fields }]
-  return sections.map(section => {
+    : [{ label: '基本信息', fields: definition.value.form.fields, moreFields: [] }]
+  return sections.map((section, sectionIndex) => {
     const fieldByName = new Map(definition.value!.fields.map(field => [field.name, field]))
     const resolveFields = (names: string[]) => names
       .map(name => fieldByName.get(name))
       .filter((field): field is RuntimeField => !!field)
-    const columns = section.columns
-      ?.map(resolveFields)
-      .filter(column => column.length > 0)
-    const fields = columns?.length ? columns.flat() : resolveFields(section.fields)
-    const rowCount = Math.max(1, ...(columns ?? []).map(column => column.length))
-    const layoutFields = columns?.length
-      ? columns.flatMap((column, columnIndex) => column.map((field, rowIndex) => ({
-          field,
-          style: {
-            '--form-column': String(columnIndex + 1),
-            '--form-row': String(rowIndex + 1),
-            '--form-tablet-column': String(columnIndex % 2 + 1),
-            '--form-tablet-row': String(Math.floor(columnIndex / 2) * rowCount + rowIndex + 1),
-            '--form-mobile-row': String(columnIndex * rowCount + rowIndex + 1),
-          },
-        })))
-      : fields.map(field => ({ field }))
-    const gridStyle = columns?.length ? {
-      '--form-column-count': String(columns.length),
-      '--form-row-count': String(rowCount),
-      '--form-tablet-row-count': String(Math.ceil(columns.length / 2) * rowCount),
-      '--form-mobile-row-count': String(columns.length * rowCount),
-    } : undefined
+    const fields = resolveFields(section.fields)
+    const moreFields = resolveFields(section.moreFields)
+    const layoutItems: FormLayoutItem[] = fields.map(field => ({ kind: 'field', field }))
+    if (moreFields.length) {
+      layoutItems.push({ kind: 'more-toggle' }, ...moreFields.map(field => ({ kind: 'field' as const, field, isMore: true })))
+    }
     return {
+      key: String(sectionIndex) + ':' + section.label,
       label: section.label,
       fields,
-      ...(columns?.length ? { columns } : {}),
-      layoutFields,
-      gridStyle,
+      moreFields,
+      layoutItems,
     }
   })
 })
-const hasColumnLayout = computed(() => formSections.value.some(section => !!section.columns?.length))
+const hasSectionLayout = computed(() =>
+  formSections.value.length > 1 || formSections.value.some(section => section.moreFields.length > 0),
+)
+function moreFieldsExpanded(section: FormSection) {
+  return expandedMoreSections[section.key] === true
+}
+function toggleMoreFields(section: FormSection) {
+  expandedMoreSections[section.key] = !moreFieldsExpanded(section)
+}
 const calculatedDocumentFields = computed(() =>
   (definition.value?.fields ?? []).filter(field => field.calculation?.operation === 'sum'),
 )
@@ -448,7 +443,14 @@ function preparePayload() {
   return payload
 }
 function focusFirstInvalidField() {
-  // Given 字段错误已写入响应式状态，When DOM 更新完成，Then 焦点移动到第一个无效控件。
+  const invalidPaths = [...Object.keys(fieldErrors), ...Object.keys(invalidDateFields)]
+  for (const section of formSections.value) {
+    const hasInvalidMoreField = section.moreFields.some(field =>
+      invalidPaths.some(path => path === field.name || path.startsWith(field.name + '[')),
+    )
+    if (hasInvalidMoreField) expandedMoreSections[section.key] = true
+  }
+  // Given 更多信息中的字段出现校验错误，When 等待展开区域完成渲染，Then 焦点移动到第一个无效控件。
   void nextTick(() => {
     const target = window.document.querySelector<HTMLElement>('[data-testid="document-form"] [aria-invalid="true"]')
     target?.focus()
@@ -582,7 +584,7 @@ onActivated(() => {
 
 <template>
   <section data-testid="document-form" class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto text-ztx-text">
-    <div v-if="!hasColumnLayout" class="flex items-center">
+    <div v-if="!hasSectionLayout" class="flex items-center">
       <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
     </div>
 
@@ -594,15 +596,22 @@ onActivated(() => {
 
     <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 mt-0 border-b border-ztx-border pb-2 text-ztx-section-title font-semibold">{{ section.label }}</h2>
-      <div
-        :data-testid="section.columns?.length ? 'form-field-columns' : 'form-field-grid'"
-        :data-column-count="section.columns?.length"
-        :class="section.columns?.length ? 'form-field-columns' : 'grid grid-cols-2 gap-x-5 gap-y-3 max-[900px]:grid-cols-1'"
-        :style="section.gridStyle"
-      >
-        <template v-for="item in section.layoutFields" :key="item.field.name">
+      <div data-testid="form-field-grid" data-max-columns="5" class="form-field-grid">
+        <template v-for="item in section.layoutItems" :key="item.kind === 'more-toggle' ? 'more-toggle' : item.field.name">
+          <button
+            v-if="item.kind === 'more-toggle'"
+            type="button"
+            data-testid="form-more-toggle"
+            class="form-more-toggle flex min-h-8 items-center gap-2 px-0 text-left text-ztx-caption text-ztx-muted hover:text-ztx-text"
+            :aria-expanded="moreFieldsExpanded(section)"
+            @click="toggleMoreFields(section)"
+          >
+            <span>{{ moreFieldsExpanded(section) ? '收起更多信息' : '更多信息' }}</span>
+            <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
+          </button>
+          <div v-else class="contents" v-show="!item.isMore || moreFieldsExpanded(section)">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
-            :required="item.field.required" :error="fieldError(item.field.name)" :style="item.style" data-form-field-item>
+            :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
             <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
               :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
               :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
@@ -665,7 +674,7 @@ onActivated(() => {
             />
           </ZFormField>
 
-          <div v-else :style="item.style" data-form-field-item class="col-span-2 min-w-0 max-[900px]:col-span-1">
+          <div v-else data-form-field-item class="col-span-full min-w-0">
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <h3 class="m-0 text-ztx-body font-semibold">{{ item.field.label || item.field.name }}</h3>
@@ -807,6 +816,7 @@ onActivated(() => {
             </div>
             <p class="mt-2 text-ztx-caption text-ztx-muted">可使用 Tab 在单元格间移动，Enter / ↑ / ↓ 在明细行间导航；计算字段由服务端重新计算并校验。</p>
           </div>
+          </div>
         </template>
 
       </div>
@@ -828,42 +838,28 @@ onActivated(() => {
 </template>
 
 <style scoped>
-.form-field-columns {
+.form-field-grid {
   display: grid;
-  grid-template-columns: repeat(var(--form-column-count), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--form-row-count), auto);
+  grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc((100% - 5rem) / 5)), 1fr));
   align-items: start;
   column-gap: 1.25rem;
   row-gap: 0.75rem;
 }
 
-.form-field-columns > [data-form-field-item] {
-  grid-column: var(--form-column);
-  grid-row: var(--form-row);
-  min-width: 0;
+.form-more-toggle {
+  grid-column: 1 / -1;
 }
 
-@media (max-width: 1300px) {
-  .form-field-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(var(--form-tablet-row-count), auto);
-  }
-
-  .form-field-columns > [data-form-field-item] {
-    grid-column: var(--form-tablet-column);
-    grid-row: var(--form-tablet-row);
-  }
+.form-more-chevron {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: translateY(-0.1rem) rotate(45deg);
+  transition: transform 150ms ease;
 }
 
-@media (max-width: 760px) {
-  .form-field-columns {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(var(--form-mobile-row-count), auto);
-  }
-
-  .form-field-columns > [data-form-field-item] {
-    grid-column: 1;
-    grid-row: var(--form-mobile-row);
-  }
+.form-more-chevron.is-expanded {
+  transform: translateY(0.1rem) rotate(225deg);
 }
 </style>

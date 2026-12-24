@@ -31,7 +31,7 @@
       "statusField": "status",
       "editableValues": ["Draft"],
       "sections": [
-        { "label": "基本信息", "columns": [["purchase_order_no", "supplier"], ["order_date", "delivery_date"], ["currency"], ["status"]] },
+        { "label": "基本信息", "fields": ["purchase_order_no", "supplier", "order_date", "delivery_date", "currency"], "moreFields": ["status"] },
         { "label": "采购明细", "fields": ["items"] }
       ]
     }

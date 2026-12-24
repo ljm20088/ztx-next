@@ -28,7 +28,7 @@ export interface RuntimeField {
 export interface RuntimeSection {
   label: string
   fields: string[]
-  columns?: string[][]
+  moreFields: string[]
 }
 
 /**
@@ -191,18 +191,17 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const pinnedColumns = fieldNames(list.pinnedColumns)
   const sections = rawSections.length
     ? rawSections.map(section => {
-        const columns = Array.isArray(section.columns)
-          ? section.columns.map(column => fieldNames(column)).filter(column => column.length > 0)
-          : undefined
-        const sectionFields = columns?.length ? columns.flat() : fieldNames(section.fields)
+        const sectionFields = fieldNames(section.fields)
+        const primaryFields = new Set(sectionFields)
+        const moreFields = [...new Set(fieldNames(section.moreFields))].filter(name => !primaryFields.has(name))
         return {
           label: typeof section.label === 'string' ? section.label : '基本信息',
           fields: sectionFields,
-          ...(columns?.length ? { columns } : {}),
+          moreFields,
         }
-      }).filter(section => section.fields.length > 0)
-    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name) }] : []
-  const formFields = sections.flatMap(section => section.fields)
+      }).filter(section => section.fields.length > 0 || section.moreFields.length > 0)
+    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name), moreFields: [] }] : []
+  const formFields = sections.flatMap(section => [...section.fields, ...section.moreFields])
   return {
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
