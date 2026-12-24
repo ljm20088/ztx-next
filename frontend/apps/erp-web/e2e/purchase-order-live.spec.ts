@@ -90,6 +90,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
   const documentForm = page.getByTestId('document-form')
   const formFooter = page.getByTestId('form-footer')
+  await expect(page.getByTestId('document-save')).toBeVisible()
+  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveCount(0)
   // Given 采购订单状态属于默认业务信息。
   // When 新建采购订单并查看默认表单。
   // Then 状态始终可见、只读，更多信息仍默认收起。
