@@ -52,8 +52,15 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
     fields: [
       { name: 'supplier', label: '供应商', type: 'Data' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
+      { name: 'status', label: '状态', type: 'Select', options: ['Draft', 'Open', 'Closed', 'Cancelled'] },
     ],
-    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date'] }] } },
+    views: {
+      form: {
+        sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }],
+        statusField: 'status',
+        editableValues: ['Draft'],
+      },
+    },
   }
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ valid: true, metadata, version: 1 }),
