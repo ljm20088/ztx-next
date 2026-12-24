@@ -14,6 +14,7 @@ export interface RuntimeField {
   readOnly?: boolean
   unique?: boolean
   target?: string
+  showIdentifier?: boolean
   dictionary?: string
   defaultValue?: unknown
   options?: string[]
@@ -104,6 +105,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     readOnly: value.readOnly === true,
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
+    showIdentifier: value.showIdentifier === true,
     dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],

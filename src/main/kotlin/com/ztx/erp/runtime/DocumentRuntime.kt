@@ -442,11 +442,15 @@ class DocumentRuntime(
             result.getJsonArray("items").forEach { value ->
                 val document = value as JsonObject
                 val id = document.getString("id") ?: return@forEach
-                options.add(
-                    JsonObject()
-                        .put("id", id)
-                        .put("label", document.getValue(displayField)?.toString() ?: id),
-                )
+                val option = JsonObject()
+                    .put("id", id)
+                    .put("label", document.getValue(displayField)?.toString() ?: id)
+                definition.identifierField?.let { identifierField ->
+                    document.getValue(identifierField)?.toString()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { option.put("description", it) }
+                }
+                options.add(option)
             }
             options
         }
@@ -462,9 +466,15 @@ class DocumentRuntime(
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
         return store.get(target, definition, parseId(id), context).map { document ->
             document?.let {
-                JsonObject()
+                val option = JsonObject()
                     .put("id", id)
                     .put("label", it.getValue(displayField)?.toString() ?: id)
+                definition.identifierField?.let { identifierField ->
+                    it.getValue(identifierField)?.toString()
+                        ?.takeIf { value -> value.isNotBlank() }
+                        ?.let { value -> option.put("description", value) }
+                }
+                option
             }
         }
     }

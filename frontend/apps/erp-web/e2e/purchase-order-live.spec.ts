@@ -72,9 +72,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // 项目矩阵会并行执行同一用例；使用 UUID 后缀避免不同视口共享数据库时发生编码冲突。
   const suffix = randomUUID().replaceAll('-', '')
   const supplierName = 'Live UI Supplier ' + suffix
+  const supplierCode = 'LUI-' + suffix
   const itemName = 'Live UI Item ' + suffix
   const supplierResponse = await request.post(api + '/api/v1/documents/supplier', {
-    data: { supplier_code: 'LUI-' + suffix, supplier_name: supplierName, status: 'Active' },
+    data: { supplier_code: supplierCode, supplier_name: supplierName, status: 'Active' },
   })
   expect(supplierResponse.ok()).toBeTruthy()
   const supplier = await supplierResponse.json() as { id: string }
@@ -89,9 +90,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
   const documentForm = page.getByTestId('document-form')
   const formFooter = page.getByTestId('form-footer')
-  // Given 只读状态字段被配置在更多信息中。
+  // Given 采购订单状态属于默认业务信息。
   // When 新建采购订单并查看默认表单。
-  // Then 更多信息默认收起，状态控件不可见且未丢失默认值。
+  // Then 状态始终可见、只读，更多信息仍默认收起。
   const statusControl = page.getByRole('combobox', { name: '状态' })
   const moreInfoToggle = page.getByTestId('form-more-toggle')
   const sectionHeader = page.getByTestId('form-section-header').first()
@@ -99,7 +100,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const basicInfoGrid = page.getByTestId('form-field-grid').first()
   await expect(basicInfoGrid).toHaveAttribute('data-max-columns', '4')
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(statusControl).toBeHidden()
+  await expect(statusControl).toBeVisible()
+  await expect(statusControl).toBeDisabled()
+  await expect(statusControl).toContainText('草稿')
   // Given 基本信息标题栏右侧展示更多信息入口。
   // When 测量按钮与标题栏边界。
   // Then 按钮应贴近标题栏右边缘，而不是占据网格新行。
@@ -119,11 +122,14 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     elements.map(element => element.getAttribute('data-field-name')),
   )
   expect(expandedFieldOrder).toEqual([
-    'purchase_order_no', 'supplier', 'order_date', 'delivery_date', 'currency', 'status',
+    'purchase_order_no', 'status', 'supplier', 'order_date', 'delivery_date',
+    'contact_person', 'purchaser', 'currency', 'payment_terms',
+    'trade_terms', 'destination', 'destination_port', 'carrier', 'supplier_order_no',
+    'purchase_group', 'applicant', 'exchange_rate', 'language', 'contract_date', 'remarks',
   ])
   await moreInfoToggle.click()
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(statusControl).toBeHidden()
+  await expect(statusControl).toBeVisible()
   // Given 基本信息采用自动网格布局。
   // When 检查宽屏与窄屏下的列数。
   // Then 宽屏最多显示四列，窄屏自动收缩为一列。
@@ -150,9 +156,28 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   await page.getByLabel('供应商', { exact: true }).fill(supplierName)
   await page.getByRole('option', { name: supplierName }).click()
+  await expect(page.getByTestId('linked-identifier-supplier')).toHaveText(supplierCode)
+  await page.getByLabel('联系人', { exact: true }).fill('采购联系人甲')
+  await page.getByLabel('采购员', { exact: true }).fill('采购员甲')
+  await page.getByLabel('付款条件', { exact: true }).fill('月结 30 天')
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-02')
   await page.getByLabel('币种').fill('USD')
   await page.getByRole('option', { name: 'USD' }).click()
+
+  // Given 非常用交易信息默认收起，When 展开并填写交易与人员补充信息，Then 字段应纳入同一网格并接受保存。
+  await moreInfoToggle.click()
+  await page.getByLabel('交易方式', { exact: true }).fill('FOB')
+  await page.getByLabel('目的地', { exact: true }).fill('上海')
+  await page.getByLabel('目的港', { exact: true }).fill('上海港')
+  await page.getByLabel('承运人', { exact: true }).fill('测试承运商')
+  await page.getByLabel('供应商订单号', { exact: true }).fill('SUP-SO-001')
+  await page.getByLabel('采购组', { exact: true }).fill('机械采购组')
+  await page.getByLabel('申请人', { exact: true }).fill('申请人甲')
+  await page.getByLabel('汇率', { exact: true }).fill('7.125')
+  await page.getByLabel('语言', { exact: true }).fill('中文')
+  await page.getByLabel('合同日期', { exact: true }).fill('2026-11-30')
+  await page.getByLabel('备注', { exact: true }).fill('测试采购订单备注')
+  await moreInfoToggle.click()
 
   await page.getByRole('button', { name: '添加明细' }).click()
   const itemCell = page.locator('[data-grid-cell="items-0-0"]')
@@ -255,12 +280,32 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Then API 数据恢复到表单，状态字段仍显示草稿且保持只读。
   await page.reload()
   await expect(page.getByLabel('供应商', { exact: true })).toHaveValue(supplierName)
+  await expect(page.getByTestId('linked-identifier-supplier')).toHaveText(supplierCode)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
+  await expect(page.getByLabel('联系人', { exact: true })).toHaveValue('采购联系人甲')
+  await expect(page.getByLabel('采购员', { exact: true })).toHaveValue('采购员甲')
+  await expect(page.getByLabel('付款条件', { exact: true })).toHaveValue('月结 30 天')
   const reloadedStatus = page.getByRole('combobox', { name: '状态' })
-  await expect(reloadedStatus).toBeHidden()
-  await page.getByTestId('form-more-toggle').click()
+  await expect(reloadedStatus).toBeVisible()
   await expect(reloadedStatus).toContainText('草稿')
   await expect(reloadedStatus).toBeDisabled()
+  await page.getByTestId('linked-identifier-supplier').click()
+  await expect(page).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id))
+  await expect(page.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
+  await page.goBack()
+  await expect(page.getByTestId('linked-identifier-supplier')).toHaveText(supplierCode)
+  await page.getByTestId('form-more-toggle').click()
+  await expect(page.getByLabel('交易方式', { exact: true })).toHaveValue('FOB')
+  await expect(page.getByLabel('目的地', { exact: true })).toHaveValue('上海')
+  await expect(page.getByLabel('目的港', { exact: true })).toHaveValue('上海港')
+  await expect(page.getByLabel('承运人', { exact: true })).toHaveValue('测试承运商')
+  await expect(page.getByLabel('供应商订单号', { exact: true })).toHaveValue('SUP-SO-001')
+  await expect(page.getByLabel('采购组', { exact: true })).toHaveValue('机械采购组')
+  await expect(page.getByLabel('申请人', { exact: true })).toHaveValue('申请人甲')
+  await expect(page.getByLabel('汇率', { exact: true })).toHaveValue('7.125')
+  await expect(page.getByLabel('语言', { exact: true })).toHaveValue('中文')
+  await expect(page.getByLabel('合同日期', { exact: true })).toHaveValue('2026-11-30')
+  await expect(page.getByLabel('备注', { exact: true })).toHaveValue('测试采购订单备注')
 
   // Given 列表中需要至少两页数据，When 准备独立供应商的订单，Then 分页查询可以覆盖第二页。
   for (let index = 0; index < 21; index++) {

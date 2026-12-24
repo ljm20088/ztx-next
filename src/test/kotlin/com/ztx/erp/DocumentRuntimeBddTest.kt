@@ -284,6 +284,39 @@ class DocumentRuntimeBddTest {
         assertEquals(2, store.createCalls)
     }
 
+    // 场景：供应商关联选择应同时提供名称和业务编号
+    @Test
+    fun `供应商关联选项应返回名称和供应商编号`() {
+        // Given：供应商档案同时具有名称和唯一业务编号。
+        val supplierId = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", supplierId.toString())
+                .put("supplier_code", "SUP-001")
+                .put("supplier_name", "测试供应商")
+                .put("status", "Active")
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：分别搜索供应商候选项并按 UUID 恢复已选项。
+        val searched = runtime.searchReferences("Supplier", "测试供应商", 20)
+            .toCompletionStage().toCompletableFuture().join().getJsonObject(0)
+        val selected = runtime.getReference("Supplier", supplierId.toString())
+            .toCompletionStage().toCompletableFuture().join()
+
+        // Then：两个入口都返回显示名称和业务编号，稳定关联键仍然是 UUID。
+        assertEquals(supplierId.toString(), searched.getString("id"))
+        assertEquals("测试供应商", searched.getString("label"))
+        assertEquals("SUP-001", searched.getString("description"))
+        assertEquals(supplierId.toString(), selected!!.getString("id"))
+        assertEquals("测试供应商", selected.getString("label"))
+        assertEquals("SUP-001", selected.getString("description"))
+    }
+
     // 场景：通用 Runtime 删除必须使用当前版本号，版本冲突时不得调用 Store
     @Test
     fun `通用 Runtime 删除应校验版本并执行租户范围删除`() {
@@ -870,6 +903,18 @@ class DocumentRuntimeBddTest {
             query: com.ztx.erp.runtime.DocumentListQuery,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject> {
+            if (doctype == "Supplier") {
+                val search = query.search.orEmpty()
+                val supplier = currentDocument?.takeIf { document ->
+                    search.isBlank() || listOf("supplier_name", "supplier_code").any { field ->
+                        document.getValue(field)?.toString()?.contains(search, ignoreCase = true) == true
+                    }
+                }
+                val items = JsonArray().apply { supplier?.let { add(it.copy()) } }
+                return Future.succeededFuture(
+                    JsonObject().put("items", items).put("total", items.size()).put("page", page).put("pageSize", pageSize),
+                )
+            }
             if (doctype != "Option Dictionary") return list(doctype, definition, page, pageSize, context)
             val code = query.filters?.getJsonArray("children")?.getJsonObject(0)?.getString("value")
             val selected = testDictionaries.keys.filter { code == null || it == code }

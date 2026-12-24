@@ -29,6 +29,7 @@ const numberRule = ref<NumberRule | null>(null)
 const document = reactive<DocumentData>({})
 const linkOptions = reactive<Record<string, ZLinkOption[]>>({})
 const linkLabels = reactive<Record<string, string>>({})
+const linkDescriptions = reactive<Record<string, string>>({})
 const linkLoading = reactive<Record<string, boolean>>({})
 const fieldErrors = reactive<Record<string, string>>({})
 const invalidDateFields = reactive<Record<string, boolean>>({})
@@ -42,7 +43,7 @@ let loadGeneration = 0
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
 const linkRequestGeneration: Record<string, number> = {}
-const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels }))
+const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels, linkDescriptions }))
 const isDirty = computed(() => savedSnapshot.value !== '' && (savedSnapshot.value !== currentSnapshot.value || Object.keys(invalidDateFields).length > 0))
 const doctype = computed(() => String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
@@ -181,15 +182,21 @@ function detailRows(field: RuntimeField): DocumentData[] {
   return Array.isArray(value) ? value as DocumentData[] : []
 }
 function snapshot() {
-  return JSON.stringify({ document, linkLabels })
+  return JSON.stringify({ document, linkLabels, linkDescriptions })
 }
 function restoreSnapshot() {
   if (!savedSnapshot.value) return
-  const saved = JSON.parse(savedSnapshot.value) as { document: DocumentData; linkLabels: Record<string, string> }
+  const saved = JSON.parse(savedSnapshot.value) as {
+    document: DocumentData
+    linkLabels: Record<string, string>
+    linkDescriptions: Record<string, string>
+  }
   Object.keys(document).forEach(key => { if (!(key in saved.document)) delete document[key] })
   Object.assign(document, saved.document)
   Object.keys(linkLabels).forEach(key => { if (!(key in saved.linkLabels)) delete linkLabels[key] })
   Object.assign(linkLabels, saved.linkLabels)
+  Object.keys(linkDescriptions).forEach(key => { if (!(key in saved.linkDescriptions)) delete linkDescriptions[key] })
+  Object.assign(linkDescriptions, saved.linkDescriptions)
 }
 async function protectFormNavigation(to: RouteLocationNormalized) {
   if (writePending.value) {
@@ -221,6 +228,7 @@ onBeforeRouteUpdate(protectFormNavigation)
 function initializeDefaults() {
   Object.keys(document).forEach(key => delete document[key])
   Object.keys(linkLabels).forEach(key => delete linkLabels[key])
+  Object.keys(linkDescriptions).forEach(key => delete linkDescriptions[key])
   Object.keys(linkOptions).forEach(key => delete linkOptions[key])
   Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
   Object.keys(invalidDateFields).forEach(key => delete invalidDateFields[key])
@@ -242,13 +250,12 @@ async function hydrateLinkLabels(identity: { generation: number; path: string; d
   const tasks: Promise<void>[] = []
   const add = (field: RuntimeField, value: unknown, key: string, display: unknown) => {
     if (field.type !== 'link' || typeof value !== 'string' || !value) return
-    if (typeof display === 'string' && display) {
-      linkLabels[key] = display
-      return
-    }
-    if (!field.target) return
+    if (typeof display === 'string' && display) linkLabels[key] = display
+    if (!field.target || (display && !field.showIdentifier)) return
     tasks.push(documentClient.getReference(field.target, value).then(option => {
-      if (isCurrent(identity) && option?.label) linkLabels[key] = option.label
+      if (!isCurrent(identity)) return
+      if (!linkLabels[key] && option?.label) linkLabels[key] = option.label
+      if (field.showIdentifier && option?.description) linkDescriptions[key] = option.description
     }).catch(() => undefined))
   }
   for (const field of definition.value?.fields ?? []) {
@@ -335,7 +342,10 @@ function clearFieldError(path: string) {
 }
 function setFieldValue(name: string, value: string) {
   document[name] = value
-  if (!value) delete linkLabels[name]
+  if (!value) {
+    delete linkLabels[name]
+    delete linkDescriptions[name]
+  }
   clearFieldError(name)
 }
 function setChildValue(tableName: string, rowIndex: number, name: string, value: string) {
@@ -348,6 +358,11 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
 }
 function setLinkLabel(key: string, option: ZLinkOption) {
   linkLabels[key] = option.label
+  if (option.description) linkDescriptions[key] = option.description
+  else delete linkDescriptions[key]
+}
+function openLinkedDocument(target: string, id: string) {
+  void router.push('/developer/documents/' + encodeURIComponent(target) + '/' + encodeURIComponent(id))
 }
 async function searchLink(target: string, key: string, query: string) {
   if (!target) return
@@ -612,12 +627,22 @@ onActivated(() => {
           <div class="contents" :data-field-name="item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
             :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
-            <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
-              :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
-              :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
-              :disabled="busy || item.field.readOnly || !editable" :invalid="!!fieldError(item.field.name)" :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
-              @update:model-value="setFieldValue(item.field.name, $event)"
-              @search="searchLink(item.field.target, item.field.name, $event)" @select="setLinkLabel(item.field.name, $event)" />
+            <div v-if="item.field.type === 'link' && item.field.target" class="flex min-w-0 items-center gap-2">
+              <ZLinkSelect :id="'doc-' + item.field.name" :required="item.field.required"
+                :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
+                :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
+                :disabled="busy || item.field.readOnly || !editable" :invalid="!!fieldError(item.field.name)" :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+                @update:model-value="setFieldValue(item.field.name, $event)"
+                @search="searchLink(item.field.target, item.field.name, $event)" @select="setLinkLabel(item.field.name, $event)" />
+              <button v-if="item.field.showIdentifier && document[item.field.name] && linkDescriptions[item.field.name]"
+                type="button" :data-testid="'linked-identifier-' + item.field.name"
+                class="shrink-0 whitespace-nowrap text-ztx-primary-strong hover:underline"
+                :title="'打开' + (item.field.target === 'Supplier' ? '供应商' : item.field.target) + '档案'"
+                :aria-label="'打开' + (item.field.target === 'Supplier' ? '供应商' : item.field.target) + '档案 ' + linkDescriptions[item.field.name]"
+                @click="openLinkedDocument(item.field.target, String(document[item.field.name]))">
+                {{ linkDescriptions[item.field.name] }}
+              </button>
+            </div>
             <ZSelect
               v-else-if="item.field.type === 'select'"
               :id="'doc-' + item.field.name"

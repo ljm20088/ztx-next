@@ -14,6 +14,7 @@ data class FieldDefinition(
     val readOnly: Boolean = false,
     val unique: Boolean = false,
     val defaultValue: Any? = null,
+    val showIdentifier: Boolean = false,
 )
 
 data class ChildDefinition(
@@ -293,6 +294,7 @@ class MetadataRegistry private constructor(
                     readOnly = field.getBoolean("readOnly") ?: false,
                     unique = field.getBoolean("unique") ?: false,
                     defaultValue = field.getValue("defaultValue"),
+                    showIdentifier = field.getBoolean("showIdentifier") ?: false,
                 )
             } ?: emptyList()
     }
@@ -440,6 +442,9 @@ class MetadataRegistry private constructor(
             }
             if (field.type == "Link" && field.target.isNullOrBlank()) {
                 throw MetadataException("Link 字段必须指定 target", "$location.${field.name}.target")
+            }
+            if (field.showIdentifier && field.type != "Link") {
+                throw MetadataException("showIdentifier 只能用于 Link 字段", "$location.${field.name}.showIdentifier")
             }
             if (field.type == "Select" && field.options.isEmpty() && field.dictionary.isNullOrBlank()) {
                 throw MetadataException("Select 字段必须提供 options", "$location.${field.name}.options")

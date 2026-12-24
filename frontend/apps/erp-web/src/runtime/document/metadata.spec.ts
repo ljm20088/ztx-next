@@ -17,7 +17,7 @@ describe('normalizeMetadata', () => {
       identifierField: 'purchase_order_no',
       fields: [
         { name: 'purchase_order_no', label: '采购订单号', type: 'Text', unique: true },
-        { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier' },
+        { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier', showIdentifier: true },
         { name: 'order_date', label: '采购日期', type: 'Date' },
         { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
         { name: 'grand_total', label: '合计', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'line_total', precision: 2 } },
@@ -55,6 +55,7 @@ describe('normalizeMetadata', () => {
     expect(result.form.statusField).toBe('document_state')
     expect(result.form.editableValues).toEqual(['Open'])
     expect(result.fields[1]?.target).toBe('Supplier')
+    expect(result.fields[1]?.showIdentifier).toBe(true)
     expect(result.fields.map(field => field.type)).toEqual(['input', 'link', 'date', 'table', 'money'])
     expect(result.fields[1]?.required).toBe(true)
     expect(result.fields[1]?.min).toBeUndefined()
