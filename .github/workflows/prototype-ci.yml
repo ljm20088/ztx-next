@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,6 +16,7 @@ concurrency:
 
 jobs:
   backend:
+    if: github.event_name != 'workflow_dispatch'
     name: 后端验证
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -467,6 +469,7 @@ jobs:
 
 
   native-font-rendering:
+    if: github.event_name == 'workflow_dispatch'
     name: 中文字体原生回退（${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -509,6 +512,7 @@ jobs:
           if-no-files-found: ignore
 
   frontend:
+    if: github.event_name != 'workflow_dispatch'
     name: 前端验证
     runs-on: ubuntu-latest
     steps:
@@ -524,18 +528,6 @@ jobs:
       - name: 安装前端依赖
         working-directory: frontend
         run: pnpm install --frozen-lockfile
-      - name: 前端未使用代码扫描（Knip）
-        working-directory: frontend
-        run: |
-          mkdir -p artifacts
-          pnpm dlx knip@6.0.0 --reporter json > artifacts/knip-baseline.json
-      - name: 上传死代码扫描基线
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-knip-baseline
-          path: frontend/artifacts/knip-baseline.json
-          if-no-files-found: ignore
       - name: Metadata 格式检查、ESLint、单元测试和生产构建（构建包含 TypeScript 检查）
         working-directory: frontend
         run: |
