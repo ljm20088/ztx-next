@@ -73,6 +73,13 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   const supplier = page.locator('#doc-supplier')
   await expect(supplier).toHaveValue('SUP-001')
+  await expect(supplier).toBeDisabled()
+
+  // When 用户点击通用编辑按钮。
+  await page.getByTestId('document-edit').click()
+
+  // Then Draft 单据进入编辑模式，供应商字段恢复可编辑。
+  await expect(supplier).toBeEnabled()
   await supplier.fill('SUP-EDITED')
 
   // When 用户切换到工作台，Then 不将切换误判为放弃修改，标签不显示未保存标记。

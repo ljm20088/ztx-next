@@ -424,7 +424,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/Supplier/')
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
   const workspaceTabs = page.getByRole('navigation', { name: '工作区标签' })
-  const supplierTab = workspaceTabs.getByRole('button', { name: /^供应商 · / })
+  const supplierTab = workspaceTabs.getByRole('button', { name: '供应商 · ' + supplierCode, exact: true })
   await expect(supplierTab).toBeVisible()
   expect(await supplierTab.innerText()).not.toContain('属性')
 
@@ -1224,7 +1224,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByTestId('document-save').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   const updated = await (await request.get(api + '/api/v1/documents/purchase_order/' + orderId)).json() as Record<string, unknown>
-  expect(updated.version).toBe(3)
+  expect(updated.version).toBe(originalVersion + 2)
   expect(updated.order_date).toBe('2026-12-05')
 
   // Given 列表仍保留快速搜索与已应用筛选，When 清除筛选，Then 只清空筛选条件而保留快速搜索。
