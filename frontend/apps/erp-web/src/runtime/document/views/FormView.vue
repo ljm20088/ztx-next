@@ -97,9 +97,6 @@ const formSections = computed<FormSection[]>(() => {
     }
   })
 })
-const hasSectionLayout = computed(() =>
-  formSections.value.length > 1 || formSections.value.some(section => section.moreFields.length > 0),
-)
 function moreFieldsExpanded(section: FormSection) {
   return expandedMoreSections[section.key] === true
 }
@@ -614,10 +611,6 @@ onActivated(() => {
 
 <template>
   <section data-testid="document-form" class="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 overflow-y-auto text-ztx-text">
-    <div v-if="!hasSectionLayout" class="flex items-center">
-      <h1 class="m-0 text-ztx-page-title font-semibold">{{ definition?.label || doctype }}</h1>
-    </div>
-
     <ZAlert v-if="error" :tone="conflict ? 'warning' : 'error'" role="alert">{{ error }}</ZAlert>
     <div v-if="conflict" class="flex justify-end">
       <ZButton variant="secondary" size="sm" :disabled="busy" @click="reloadLatest">重新加载最新版本</ZButton>

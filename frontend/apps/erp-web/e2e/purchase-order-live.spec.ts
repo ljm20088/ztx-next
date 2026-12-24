@@ -1525,12 +1525,10 @@ test('通用档案表单仅保留标题，不重复显示顶部编号和状态',
   // When 打开不使用 columns 分组的供应商通用表单。
   await page.goto('/developer/documents/supplier/' + supplier.id)
   const form = page.getByTestId('document-form')
-  const heading = form.getByRole('heading', { level: 1, name: '供应商' })
-  await expect(heading).toBeVisible()
-
-  // Then 标题容器只保留标题，编号和状态仍由表单字段及底部单据区承载。
-  const headingContainer = heading.locator('xpath=..')
-  await expect(headingContainer.locator(':scope > *')).toHaveCount(1)
+  // Then 表单不再额外重复显示 DocType 名称；统一使用基本信息分组标题和右侧编辑操作。
+  await expect(form.getByRole('heading', { level: 1 })).toHaveCount(0)
+  await expect(form.getByRole('heading', { level: 2, name: '基本信息' })).toBeVisible()
+  await expect(form.getByTestId('document-edit')).toBeVisible()
   await expect(form.getByRole('combobox', { name: '状态' })).toBeVisible()
   await expect(form.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
 })
