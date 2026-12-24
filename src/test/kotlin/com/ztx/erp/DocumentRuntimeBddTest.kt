@@ -474,16 +474,16 @@ class DocumentRuntimeBddTest {
                 .put("dictionary_code", "purchase_order_status")
                 .put("dictionary_name", "采购订单状态")
                 .put("items", JsonArray()
-                    .add(option(0, "Draft", "草稿（已调整）", "Disabled"))
-                    .add(option(1, "Submitted", "已提交"))
-                    .add(option(2, "Closed", "已关闭"))
-                    .add(option(3, "Cancelled", "已取消")),
+                    .add(option(0, "Draft", "未审核（已调整）", "Disabled"))
+                    .add(option(1, "Open", "打开"))
+                    .add(option(2, "Closed", "关闭"))
+                    .add(option(3, "Cancelled", "取消")),
                 ),
         ).toCompletionStage().toCompletableFuture().join()
 
         // Then：允许标签与使用状态维护，不允许修改字典编码或选项稳定值。
         assertEquals("purchase_order_status", updated?.getString("dictionary_code"))
-        assertEquals("草稿（已调整）", updated?.getJsonArray("items")?.getJsonObject(0)?.getString("label"))
+        assertEquals("未审核（已调整）", updated?.getJsonArray("items")?.getJsonObject(0)?.getString("label"))
         assertEquals("Disabled", updated?.getJsonArray("items")?.getJsonObject(0)?.getString("status"))
     }
 
