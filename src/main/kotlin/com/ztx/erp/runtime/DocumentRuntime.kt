@@ -269,10 +269,21 @@ class DocumentRuntime(
                     else -> {
                         val statusField = definition.statusField
                         val currentStatus = statusField?.let { current.getValue(it)?.toString() }
-                        if (statusField != null && (currentStatus == null || currentStatus !in definition.editableValues)) {
-                            return@compose Future.failedFuture<JsonObject?>(
-                                DocumentValidationException("当前状态不允许编辑", statusField, "DOCUMENT_NOT_EDITABLE"),
-                            )
+                        if (statusField != null) {
+                            if (currentStatus == null || currentStatus !in definition.editableValues) {
+                                return@compose Future.failedFuture<JsonObject?>(
+                                    DocumentValidationException("当前状态不允许编辑", statusField, "DOCUMENT_NOT_EDITABLE"),
+                                )
+                            }
+                            if (submittedData.containsKey(statusField) &&
+                                submittedData.getValue(statusField)?.toString() != currentStatus
+                            ) {
+                                return@compose Future.failedFuture<JsonObject?>(
+                                    DocumentValidationException("状态不能通过普通编辑直接变更", statusField, "READ_ONLY"),
+                                )
+                            }
+                            // 普通更新始终保留当前状态；状态流转由独立业务动作负责。
+                            data.put(statusField, currentStatus)
                         }
                         val numberField = rule?.numberField
                         if (numberField != null) {

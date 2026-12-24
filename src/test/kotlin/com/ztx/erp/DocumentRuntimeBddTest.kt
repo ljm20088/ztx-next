@@ -648,8 +648,23 @@ class DocumentRuntimeBddTest {
         assertEquals("DOCUMENT_NOT_EDITABLE", (locked.cause as DocumentValidationException).code)
         assertEquals(0, store.updateCalls)
 
-        // When：同一记录处于 Metadata 允许编辑的 Draft 状态时提交修改。
+        // Given 当前记录处于允许编辑的 Draft 状态。
         store.currentDocument = store.currentDocument!!.put("status", "Draft")
+
+        // When：普通更新尝试同时把状态直接改为 Open。
+        val transition = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "status_rule_test",
+                id.toString(),
+                JsonObject().put("version", 1L).put("subject", "不允许直接流转").put("status", "Open"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：状态字段只能由专用业务动作流转，普通更新不写入 Store。
+        assertEquals("READ_ONLY", (transition.cause as DocumentValidationException).code)
+        assertEquals(0, store.updateCalls)
+
+        // When：当前状态仍为 Draft，用户只修改普通业务字段并保留原状态。
         val updated = runtime.update(
             "status_rule_test",
             id.toString(),

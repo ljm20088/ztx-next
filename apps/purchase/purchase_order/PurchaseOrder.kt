@@ -14,10 +14,6 @@ import java.time.LocalDate
 
 
 open class PurchaseOrder : DocumentBehavior {
-    override fun beforeCreate(document: JsonObject, context: DocumentContext) {
-        document.put("status", "Draft")
-    }
-
     override fun validate(document: JsonObject, context: DocumentContext) {
         val items = document.getJsonArray("items") ?: return
         items.forEachIndexed { index, value ->
