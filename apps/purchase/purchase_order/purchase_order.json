@@ -4,28 +4,39 @@
   "label": "采购订单",
   "referenceTargets": ["Currency", "Unit"],
   "fields": [
-    {"name":"purchase_order_no","label":"采购订单编号","type":"Text","required":true,"unique":true},
-    {"name":"supplier","label":"供应商","type":"Link","required":true,"target":"Supplier","showIdentifier":true},
-    {"name":"order_date","label":"采购日期","type":"Date","required":true},
-    {"name":"delivery_date","label":"要求交货日期","type":"Date"},
-    {"name":"status","label":"状态","type":"Select","dictionary":"purchase_order_status","readOnly":true,"defaultValue":"Draft"},
-    {"name":"contact_person","label":"联系人","type":"Text"},
-    {"name":"purchaser","label":"采购员","type":"Text"},
-    {"name":"currency","label":"币种","type":"Link","required":true,"target":"Currency"},
-    {"name":"payment_terms","label":"付款条件","type":"Text"},
-    {"name":"trade_terms","label":"交易方式","type":"Text"},
-    {"name":"destination","label":"目的地","type":"Text"},
-    {"name":"destination_port","label":"目的港","type":"Text"},
-    {"name":"carrier","label":"承运人","type":"Text"},
-    {"name":"supplier_order_no","label":"供应商订单号","type":"Text"},
-    {"name":"purchase_group","label":"采购组","type":"Text"},
-    {"name":"applicant","label":"申请人","type":"Text"},
-    {"name":"exchange_rate","label":"汇率","type":"Decimal","precision":6},
-    {"name":"language","label":"语言","type":"Text"},
-    {"name":"contract_date","label":"合同日期","type":"Date"},
-    {"name":"remarks","label":"备注","type":"Text"},
-    {"name":"total_amount","label":"订单总金额","type":"Money","readOnly":true,"calculation":{"operation":"sum","table":"items","field":"amount","precision":2}},
-    {"name":"items","label":"采购明细","type":"Table","required":true,"target":"purchase_order_item"}
+    { "name": "purchase_order_no", "label": "采购订单编号", "type": "Text", "required": true, "unique": true },
+    { "name": "supplier", "label": "供应商", "type": "Link", "required": true, "target": "Supplier", "showIdentifier": true },
+    { "name": "order_date", "label": "采购日期", "type": "Date", "required": true },
+    { "name": "delivery_date", "label": "要求交货日期", "type": "Date" },
+    { "name": "status", "label": "状态", "type": "Select", "dictionary": "purchase_order_status", "readOnly": true, "defaultValue": "Draft" },
+    { "name": "contact_person", "label": "联系人", "type": "Text" },
+    { "name": "purchaser", "label": "采购员", "type": "Text" },
+    { "name": "currency", "label": "币种", "type": "Link", "required": true, "target": "Currency" },
+    { "name": "payment_terms", "label": "付款条件", "type": "Text" },
+    { "name": "trade_terms", "label": "交易方式", "type": "Text" },
+    { "name": "destination", "label": "目的地", "type": "Text" },
+    { "name": "destination_port", "label": "目的港", "type": "Text" },
+    { "name": "carrier", "label": "承运人", "type": "Text" },
+    { "name": "supplier_order_no", "label": "供应商订单号", "type": "Text" },
+    { "name": "purchase_group", "label": "采购组", "type": "Text" },
+    { "name": "applicant", "label": "申请人", "type": "Text" },
+    { "name": "exchange_rate", "label": "汇率", "type": "Decimal", "precision": 6 },
+    { "name": "language", "label": "语言", "type": "Text" },
+    { "name": "contract_date", "label": "合同日期", "type": "Date" },
+    { "name": "remarks", "label": "备注", "type": "Text" },
+    {
+      "name": "total_amount",
+      "label": "订单总金额",
+      "type": "Money",
+      "readOnly": true,
+      "calculation": {
+        "operation": "sum",
+        "table": "items",
+        "field": "amount",
+        "precision": 2
+      }
+    },
+    { "name": "items", "label": "采购明细", "type": "Table", "required": true, "target": "purchase_order_item" }
   ],
   "views": {
     "list": {
@@ -39,7 +50,33 @@
       "statusField": "status",
       "editableValues": ["Draft"],
       "sections": [
-        { "label": "基本信息", "fields": ["purchase_order_no", "status", "supplier", "order_date", "delivery_date", "contact_person", "purchaser", "currency", "payment_terms"], "moreFields": ["trade_terms", "destination", "destination_port", "carrier", "supplier_order_no", "purchase_group", "applicant", "exchange_rate", "language", "contract_date", "remarks"] },
+        {
+          "label": "基本信息",
+          "fields": [
+            "purchase_order_no",
+            "status",
+            "supplier",
+            "order_date",
+            "delivery_date",
+            "contact_person",
+            "purchaser",
+            "currency",
+            "payment_terms"
+          ],
+          "moreFields": [
+            "trade_terms",
+            "destination",
+            "destination_port",
+            "carrier",
+            "supplier_order_no",
+            "purchase_group",
+            "applicant",
+            "exchange_rate",
+            "language",
+            "contract_date",
+            "remarks"
+          ]
+        },
         { "label": "采购明细", "fields": ["items"] }
       ]
     }
