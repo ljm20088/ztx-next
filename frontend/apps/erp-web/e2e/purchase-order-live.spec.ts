@@ -103,6 +103,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(statusControl).toBeVisible()
   await expect(statusControl).toBeDisabled()
   await expect(statusControl).toContainText('草稿')
+  await expect(page.getByLabel('备注', { exact: true })).toBeVisible()
   // Given 基本信息标题栏右侧展示更多信息入口。
   // When 测量按钮与标题栏边界。
   // Then 按钮应贴近标题栏右边缘，而不是占据网格新行。
@@ -123,9 +124,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   )
   expect(expandedFieldOrder).toEqual([
     'purchase_order_no', 'status', 'supplier_code', 'supplier', 'order_date', 'delivery_date',
-    'contact_person', 'purchaser', 'currency', 'payment_terms',
+    'contact_person', 'purchaser', 'currency', 'payment_terms', 'remarks',
     'trade_terms', 'destination', 'destination_port', 'carrier', 'supplier_order_no',
-    'purchase_group', 'applicant', 'exchange_rate', 'language', 'contract_date', 'remarks',
+    'purchase_group', 'applicant', 'exchange_rate', 'language', 'contract_date',
   ])
   await moreInfoToggle.click()
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
@@ -190,6 +191,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('联系人', { exact: true }).fill('采购联系人甲')
   await page.getByLabel('采购员', { exact: true }).fill('采购员甲')
   await page.getByLabel('付款条件', { exact: true }).fill('月结 30 天')
+  await page.getByLabel('备注', { exact: true }).fill('测试采购订单备注')
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-02')
   await page.getByLabel('币种').fill('USD')
   await page.getByRole('option', { name: 'USD' }).click()
@@ -206,7 +208,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('汇率', { exact: true }).fill('7.125')
   await page.getByLabel('语言', { exact: true }).fill('中文')
   await page.getByLabel('合同日期', { exact: true }).fill('2026-11-30')
-  await page.getByLabel('备注', { exact: true }).fill('测试采购订单备注')
   await moreInfoToggle.click()
 
   await page.getByRole('button', { name: '添加明细' }).click()
@@ -323,7 +324,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id))
   await expect(page.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
   await page.goBack()
-  await expect(page.getByTestId('linked-identifier-supplier')).toHaveText(supplierCode)
+  await expect(page.getByTestId('linked-identifier-supplier')).toHaveValue(supplierCode)
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByLabel('交易方式', { exact: true })).toHaveValue('FOB')
   await expect(page.getByLabel('目的地', { exact: true })).toHaveValue('上海')

@@ -56,7 +56,8 @@
             "contact_person",
             "purchaser",
             "currency",
-            "payment_terms"
+            "payment_terms",
+            "remarks"
           ],
           "moreFields": [
             "trade_terms",
@@ -68,8 +69,7 @@
             "applicant",
             "exchange_rate",
             "language",
-            "contract_date",
-            "remarks"
+            "contract_date"
           ]
         },
         { "label": "采购明细", "fields": ["items"] }
