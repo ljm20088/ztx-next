@@ -642,7 +642,7 @@ onActivated(() => {
           </button>
         </div>
         <ZButton
-          v-if="sectionIndex === 0 && documentId && statusAllowsEditing"
+          v-if="sectionIndex === 0 && statusAllowsEditing"
           :data-testid="isEditing ? 'document-save' : 'document-edit'"
           size="sm"
           :disabled="busy || writePending || (isEditing && !isDirty)"
@@ -913,9 +913,6 @@ onActivated(() => {
           <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
         </span>
         <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
-      </div>
-      <div class="flex items-center gap-2">
-        <ZButton v-if="editable && !documentId" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
   </section>

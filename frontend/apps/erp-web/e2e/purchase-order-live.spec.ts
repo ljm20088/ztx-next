@@ -252,7 +252,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('option', { name: 'EA' }).click()
   await quantityCell.fill('0')
   await priceCell.fill('12.5')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await page.getByTestId('document-save').click()
   await expect(page.getByText('采购数量必须大于零').first()).toBeVisible()
   await expect(quantityCell).toHaveAttribute('aria-invalid', 'true')
   const quantityErrorId = await quantityCell.getAttribute('aria-describedby')
@@ -300,7 +300,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }
   await expect(page.getByRole('button', { name: '删除第 1 行' })).toBeVisible()
   await expect(detailSummaryValue).toHaveText('25.00')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await page.getByTestId('document-save').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page).toHaveURL(/\/developer\/documents\/purchase_order\/[0-9a-f-]+/)
   const orderUrl = page.url()

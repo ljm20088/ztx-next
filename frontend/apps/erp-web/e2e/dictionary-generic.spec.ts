@@ -141,7 +141,9 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
     request.url().includes('/api/v1/documents/option_dictionary') &&
     request.method() === 'POST',
   )
-  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await expect(page.getByTestId('document-save')).toBeVisible()
+  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveCount(0)
+  await page.getByTestId('document-save').click()
   const request = await createRequest
   const payload = request.postDataJSON() as { dictionary_code: string; items: Array<{ value: string; label: string; status: string }> }
   expect(payload.dictionary_code).toBe('purchase_order_status')

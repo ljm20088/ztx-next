@@ -155,7 +155,8 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(nativeValidation.requiredControls.length).toBeGreaterThan(0)
   expect(nativeValidation.requiredControls.every(control => control.required)).toBe(true)
   expect(nativeValidation.requiredControls.some(control => !control.valid)).toBe(true)
-  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveAttribute('type', 'button')
+  await expect(page.getByTestId('document-save')).toHaveAttribute('type', 'button')
+  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveCount(0)
   // Then 保存标准表单截图，供桌面视觉回归审查。
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-form-desktop.png', fullPage: true })
 
@@ -315,7 +316,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.keyboard.press('Escape')
   await expect(detailDateCalendar).toBeHidden()
 
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByTestId('document-save')).toBeVisible()
+  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveCount(0)
+  await page.getByTestId('document-save').click()
   await expect(page.getByTestId('document-edit')).toBeVisible()
   await page.getByTestId('document-edit').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
