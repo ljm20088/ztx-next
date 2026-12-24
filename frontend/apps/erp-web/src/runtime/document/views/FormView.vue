@@ -627,18 +627,28 @@ onActivated(() => {
 
     <div v-for="section in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <div data-testid="form-section-header" class="mb-3 flex items-center justify-between gap-3 border-b border-ztx-border pb-2">
-        <h2 class="m-0 text-ztx-section-title font-semibold">{{ section.label }}</h2>
-        <button
-          v-if="section.moreFields.length"
-          type="button"
-          data-testid="form-more-toggle"
-          class="form-more-toggle flex min-h-8 shrink-0 items-center gap-2 px-0 text-right text-ztx-caption text-ztx-muted hover:text-ztx-text"
-          :aria-expanded="moreFieldsExpanded(section)"
-          @click="toggleMoreFields(section)"
-        >
-          <span>{{ moreFieldsExpanded(section) ? '收起更多信息' : '更多信息' }}</span>
-          <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
-        </button>
+        <div class="flex min-w-0 items-center gap-2">
+          <h2 class="m-0 text-ztx-section-title font-semibold">{{ section.label }}</h2>
+          <button
+            v-if="section.moreFields.length"
+            type="button"
+            data-testid="form-more-toggle"
+            :aria-label="moreFieldsExpanded(section) ? '收起更多信息' : '展开更多信息'"
+            :title="moreFieldsExpanded(section) ? '收起更多信息' : '展开更多信息'"
+            class="form-more-toggle inline-flex size-7 shrink-0 items-center justify-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-text"
+            :aria-expanded="moreFieldsExpanded(section)"
+            @click="toggleMoreFields(section)"
+          >
+            <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
+          </button>
+        </div>
+        <ZButton
+          v-if="isPurchaseOrder && section.label === '基本信息' && documentId && statusAllowsEditing"
+          :data-testid="isEditing ? 'document-save' : 'document-edit'"
+          size="sm"
+          :disabled="busy || writePending || (isEditing && !isDirty)"
+          @click="isEditing ? save() : beginEditing()"
+        >{{ isEditing ? (busy ? '保存中…' : '保存') : '编辑' }}</ZButton>
       </div>
       <div data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
         <template v-for="item in section.layoutItems" :key="item.field.name + (item.isIdentifier ? ':identifier' : '')">
@@ -671,7 +681,7 @@ onActivated(() => {
               aria-label="供应商编号"
               data-testid="linked-identifier-supplier"
               title="打开供应商档案"
-              class="cursor-pointer"
+              class="cursor-pointer hover:underline underline-offset-2"
               @click="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
               @enter="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
             />
@@ -906,13 +916,7 @@ onActivated(() => {
         <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
       </div>
       <div class="flex items-center gap-2">
-        <ZButton
-          v-if="isPurchaseOrder && documentId && !isEditing && statusAllowsEditing"
-          data-testid="document-edit"
-          :disabled="busy || writePending"
-          @click="beginEditing"
-        >编辑</ZButton>
-        <ZButton v-if="editable" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
+        <ZButton v-if="editable && (!isPurchaseOrder || !documentId)" :disabled="busy || !isDirty" @click="save">{{ busy ? '保存中…' : '保存草稿' }}</ZButton>
       </div>
     </footer>
   </section>
