@@ -18,12 +18,6 @@ open class PurchaseOrder : DocumentBehavior {
         document.put("status", "Draft")
     }
 
-    override fun beforeUpdate(document: JsonObject, current: JsonObject, context: DocumentContext) {
-        if (current.getString("status") != "Draft") {
-            throw DocumentValidationException("只有草稿采购订单允许编辑", "status", "DOCUMENT_NOT_EDITABLE")
-        }
-    }
-
     override fun validate(document: JsonObject, context: DocumentContext) {
         val items = document.getJsonArray("items") ?: return
         items.forEachIndexed { index, value ->

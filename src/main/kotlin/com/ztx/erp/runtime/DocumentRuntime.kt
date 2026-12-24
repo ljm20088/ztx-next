@@ -267,6 +267,13 @@ class DocumentRuntime(
                             DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
                         )
                     else -> {
+                        val statusField = definition.statusField
+                        val currentStatus = statusField?.let { current.getValue(it)?.toString() }
+                        if (statusField != null && (currentStatus == null || currentStatus !in definition.editableValues)) {
+                            return@compose Future.failedFuture<JsonObject?>(
+                                DocumentValidationException("当前状态不允许编辑", statusField, "DOCUMENT_NOT_EDITABLE"),
+                            )
+                        }
                         val numberField = rule?.numberField
                         if (numberField != null) {
                             val currentNumber = current.getValue(numberField)

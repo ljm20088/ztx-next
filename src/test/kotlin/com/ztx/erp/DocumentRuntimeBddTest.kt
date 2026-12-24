@@ -608,6 +608,61 @@ class DocumentRuntimeBddTest {
         assertTrue(failure.message!!.contains("table"))
     }
 
+    // 场景：通用表单状态配置决定哪些已保存单据允许编辑
+    @Test
+    fun `通用 Runtime 只允许编辑处于指定状态的单据`() {
+        // Given：普通 DocType 通过 views.form 声明状态字段和唯一可编辑状态。
+        val metadata = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Status Rule Test")
+                .put("table", "test.status_rule_test")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "subject").put("type", "Text").put("required", true))
+                    .add(JsonObject().put("name", "status").put("type", "Select").put("required", true)
+                        .put("readOnly", true)
+                        .put("options", JsonArray().add("Draft").add("Open").add("Closed").add("Cancelled"))))
+                .put("views", JsonObject().put("form", JsonObject()
+                    .put("statusField", "status")
+                    .put("editableValues", JsonArray().add("Draft")))),
+        )
+        val id = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", id.toString())
+                .put("version", 1L)
+                .put("subject", "采购订单")
+                .put("status", "Open")
+        }
+        val runtime = DocumentRuntime(metadata, store)
+
+        // When：通过通用 API 修改处于“打开”状态的记录。
+        val locked = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "status_rule_test",
+                id.toString(),
+                JsonObject().put("version", 1L).put("subject", "不允许修改").put("status", "Open"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：后端按通用 Metadata 规则拒绝修改，且没有调用 Store。
+        assertEquals("DOCUMENT_NOT_EDITABLE", (locked.cause as DocumentValidationException).code)
+        assertEquals(0, store.updateCalls)
+
+        // When：同一记录处于 Metadata 允许编辑的 Draft 状态时提交修改。
+        store.currentDocument = store.currentDocument!!.put("status", "Draft")
+        val updated = runtime.update(
+            "status_rule_test",
+            id.toString(),
+            JsonObject().put("version", 1L).put("subject", "允许修改").put("status", "Draft"),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：允许保存，并由 Store 正常递增版本号。
+        assertEquals("允许修改", updated?.getString("subject"))
+        assertEquals("Draft", updated?.getString("status"))
+        assertEquals(2L, updated?.getLong("version"))
+        assertEquals(1, store.updateCalls)
+    }
+
     // 场景：通用 Runtime 不允许请求修改元数据声明的只读字段
     @Test
     fun `通用 Runtime 应拒绝写入只读字段`() {
@@ -780,6 +835,7 @@ class DocumentRuntimeBddTest {
 
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
+        var updateCalls = 0
         var numberRule: DocumentNumberRule? = null
         var numberAvailable = true
         var nextNumberValue = 0
@@ -870,6 +926,7 @@ class DocumentRuntimeBddTest {
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> {
+            updateCalls++
             if (doctype == "Option Dictionary") {
                 val dictionaryCode = testDictionaries.keys.firstOrNull { dictionaryId(it) == id }
                     ?: return Future.succeededFuture(null)
@@ -940,10 +997,10 @@ class DocumentRuntimeBddTest {
 
         private val testDictionaries = mapOf(
             "purchase_order_status" to listOf(
-                "Draft" to "草稿",
-                "Submitted" to "已提交",
-                "Closed" to "已关闭",
-                "Cancelled" to "已取消",
+                "Draft" to "未审核",
+                "Open" to "打开",
+                "Closed" to "关闭",
+                "Cancelled" to "取消",
             ),
             "work_order_status" to listOf(
                 "Planned" to "计划中",

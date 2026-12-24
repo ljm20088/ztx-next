@@ -44,6 +44,8 @@ data class DocumentDefinition(
     val defaultSearchField: String? = null,
     val defaultSortField: String = "modified_at",
     val defaultSortDirection: String = "desc",
+    val statusField: String? = null,
+    val editableValues: List<String> = emptyList(),
 ) {
     private val fieldsByName by lazy(LazyThreadSafetyMode.PUBLICATION) { fields.associateBy { it.name } }
     private val childrenByTarget by lazy(LazyThreadSafetyMode.PUBLICATION) { children.associateBy { it.targetName } }
@@ -223,6 +225,17 @@ class MetadataRegistry private constructor(
             val children = emptyList<ChildDefinition>()
             val views = json.getJsonObject("views")
             val list = views?.getJsonObject("list")
+            val form = views?.getJsonObject("form")
+            val statusField = form?.getValue("statusField")?.let { value ->
+                value as? String ?: throw MetadataException("状态字段必须是字符串字段名", "views.form.statusField")
+            }
+            val editableValues = when (val value = form?.getValue("editableValues")) {
+                is JsonArray -> value.mapIndexed { index, item ->
+                    item as? String ?: throw MetadataException("可编辑状态必须是字符串", "views.form.editableValues[$index]")
+                }
+                null -> emptyList()
+                else -> throw MetadataException("可编辑状态必须是数组", "views.form.editableValues")
+            }
             val listFields =
                 list?.getJsonArray("fields")?.mapIndexed { index, value ->
                     value as? String
@@ -271,6 +284,8 @@ class MetadataRegistry private constructor(
                 defaultSearchField = (searchConfig as? JsonObject)?.getString("defaultField"),
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
+                statusField = statusField,
+                editableValues = editableValues,
             )
         }
 
@@ -320,6 +335,21 @@ class MetadataRegistry private constructor(
                     ?: throw MetadataException("业务标识字段未定义", "identifierField")
                 if (field.type != "Text" || !field.unique) {
                     throw MetadataException("业务标识字段必须是唯一文本字段", "identifierField")
+                }
+            }
+            definition.statusField?.let { statusField ->
+                val field = definition.field(statusField)
+                    ?: throw MetadataException("状态字段未定义", "views.form.statusField")
+                if (field.type != "Select") {
+                    throw MetadataException("状态字段必须是 Select 类型", "views.form.statusField")
+                }
+                if (definition.editableValues.any { it.isBlank() } ||
+                    definition.editableValues.size != definition.editableValues.toSet().size
+                ) {
+                    throw MetadataException("可编辑状态不能包含空值或重复值", "views.form.editableValues")
+                }
+                if (field.dictionary.isNullOrBlank() && !field.options.containsAll(definition.editableValues)) {
+                    throw MetadataException("可编辑状态必须包含在状态字段选项中", "views.form.editableValues")
                 }
             }
             validateFields(definition.fields, "fields")
