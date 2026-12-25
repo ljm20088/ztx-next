@@ -111,9 +111,37 @@ function onBlur() {
   open.value = false
 }
 
-function activateReadonly(event: Event) {
-  if (props.readonly && !props.disabled) emit('activate', event)
+
+let readonlyPointerStart: { x: number; y: number } | null = null
+let readonlyPointerMoved = false
+
+function trackReadonlyPointerDown(event: PointerEvent) {
+  if (event.button !== 0 || !event.isPrimary) return
+  readonlyPointerStart = { x: event.clientX, y: event.clientY }
+  readonlyPointerMoved = false
 }
+
+function trackReadonlyPointerMove(event: PointerEvent) {
+  if (!readonlyPointerStart) return
+  if (Math.hypot(event.clientX - readonlyPointerStart.x, event.clientY - readonlyPointerStart.y) >= 4) {
+    readonlyPointerMoved = true
+  }
+}
+
+function activateReadonly(event: Event) {
+  if (!props.readonly || props.disabled) return
+  const selection = window.getSelection()
+  if (readonlyPointerMoved || (selection && !selection.isCollapsed)) {
+    event.preventDefault()
+    readonlyPointerStart = null
+    readonlyPointerMoved = false
+    return
+  }
+  readonlyPointerStart = null
+  readonlyPointerMoved = false
+  emit('activate', event)
+}
+
 function focusInputUnlessSelecting() {
   const selection = window.getSelection()
   if (!selection || selection.isCollapsed) inputElement.value?.focus()
@@ -173,7 +201,9 @@ function onKeydown(event: KeyboardEvent) {
       data-testid="link-select-readonly-link"
       draggable="false"
       class="link-select-readonly-link flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text cursor-text hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
-      @click="emit('activate', $event)"
+      @pointerdown.capture="trackReadonlyPointerDown"
+      @pointermove.capture="trackReadonlyPointerMove"
+      @click="activateReadonly"
       @dragstart.prevent
     >
       <span data-testid="link-select-readonly-text" class="link-select-readonly-text min-w-0 select-text cursor-text">{{ displayValue }}</span>
@@ -193,7 +223,7 @@ function onKeydown(event: KeyboardEvent) {
         :disabled="disabled"
         :readonly="readonly"
         :placeholder="placeholder"
-        class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100 read-only:cursor-pointer read-only:border-ztx-disabled-border read-only:bg-ztx-disabled-bg read-only:text-ztx-disabled-text"
+        class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100 read-only:cursor-text read-only:select-text read-only:border-ztx-disabled-border read-only:bg-ztx-disabled-bg read-only:text-ztx-disabled-text"
         :class="[
           invalid ? 'border-ztx-danger' : 'border-ztx-border-strong',
           (modelValue || query) && !disabled && !readonly ? 'pe-10' : '',

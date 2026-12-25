@@ -95,7 +95,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 采购订单状态属于默认业务信息。
   // When 新建采购订单并查看默认表单。
   // Then 状态始终可见、只读，更多信息仍默认收起。
-  const statusControl = page.getByRole('combobox', { name: '状态' })
+  const statusControl = page.getByRole('textbox', { name: '状态' })
   const moreInfoToggle = page.getByTestId('form-more-toggle')
   const sectionHeader = page.getByTestId('form-section-header').first()
   const originalViewport = page.viewportSize() ?? { width: 1280, height: 900 }
@@ -103,8 +103,25 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(basicInfoGrid).toHaveAttribute('data-max-columns', '4')
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
   await expect(statusControl).toBeVisible()
-  await expect(statusControl).toBeDisabled()
+  await expect(statusControl).toHaveAttribute('aria-readonly', 'true')
   await expect(statusControl).toContainText('未审核')
+  await expect(statusControl).toHaveCSS('cursor', 'text')
+  // Given 状态字段在查看状态下以只读文本呈现，When 用户拖动鼠标选择状态文字，Then 应得到完整文本选区。
+  const statusTextBounds = await statusControl.evaluate(element => {
+    const node = element.firstChild
+    if (!node || node.nodeType !== Node.TEXT_NODE) throw new Error('状态文本节点不存在')
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, node.textContent?.length ?? 0)
+    const rect = range.getBoundingClientRect()
+    return { left: rect.left + 1, right: rect.right - 1, y: rect.top + rect.height / 2 }
+  })
+  await page.mouse.move(statusTextBounds.left, statusTextBounds.y)
+  await page.mouse.down()
+  await page.mouse.move(statusTextBounds.right, statusTextBounds.y, { steps: 6 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('未审核')
+  await page.mouse.click(0, 0)
   await expect(page.getByLabel('备注', { exact: true })).toBeVisible()
   // Given 基本信息标题与展开图标并排显示。
   // When 测量标题和图标的位置。
@@ -118,7 +135,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await moreInfoToggle.click()
   await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'true')
   await expect(statusControl).toContainText('未审核')
-  await expect(statusControl).toBeDisabled()
+  await expect(statusControl).toHaveAttribute('aria-readonly', 'true')
   // Given 常用字段与更多字段位于同一个自动网格。
   // When 展开更多信息并读取字段排列顺序。
   // Then 更多字段紧接常用字段，不插入独立的整行分隔项。
@@ -304,6 +321,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 编辑态的供应商字段。
   // When 与普通基础输入控件比较尺寸。
   // Then 控件高度、边框、圆角、背景、内边距和字号保持一致。
+  await page.mouse.move(0, 0)
   const [supplierInputStyle, contactPersonStyle] = await Promise.all([
     supplierInput.evaluate(element => {
       const style = getComputedStyle(element)
@@ -455,12 +473,40 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.reload()
   await expect(supplierInput).toHaveAttribute('href', '/developer/documents/Supplier/' + supplier.id)
   await expect(supplierInput).toHaveText(supplierName)
+  await expect(page.getByLabel('采购日期', { exact: true })).toBeDisabled()
+  await expect(page.getByLabel('采购日期', { exact: true })).toHaveCSS('cursor', 'default')
   const editButton = page.getByTestId('document-edit')
   await expect(editButton).toBeVisible()
   await expect(editButton).toHaveText('编辑')
   await expect(page.getByTestId('form-section-header').getByText('更多信息')).toHaveCount(0)
   await expect(page.getByTestId('form-more-toggle')).toHaveAttribute('aria-label', '展开更多信息')
-  await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
+  await expect(page.getByLabel('联系人', { exact: true })).toHaveAttribute('readonly', '')
+  await expect(page.getByLabel('联系人', { exact: true })).not.toBeDisabled()
+  const contactReadOnly = page.getByLabel('联系人', { exact: true })
+  // Given 查看状态下普通文本输入仍是只读而非禁用，When 用户拖动鼠标选择联系人文字，Then 可稳定获得原生输入选区。
+  const contactDragBounds = await contactReadOnly.evaluate(element => {
+    const input = element as HTMLInputElement
+    const style = getComputedStyle(input)
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('无法测量只读文本宽度')
+    context.font = style.font
+    const textWidth = context.measureText(input.value).width
+    const rect = input.getBoundingClientRect()
+    const startX = rect.left + Number.parseFloat(style.paddingLeft) + 1
+    return { startX, endX: startX + textWidth - 1, y: rect.top + rect.height / 2 }
+  })
+  await page.mouse.move(contactDragBounds.startX, contactDragBounds.y)
+  await page.mouse.down()
+  await page.mouse.move(contactDragBounds.endX, contactDragBounds.y, { steps: 8 })
+  await page.mouse.up()
+  const contactSelection = await contactReadOnly.evaluate(element => {
+    const input = element as HTMLInputElement
+    return input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)
+  })
+  expect(contactSelection).toBe('采购联系人甲')
+  await expect(contactReadOnly).toHaveCSS('cursor', 'text')
+  await page.mouse.click(0, 0)
   // Given 已保存单据处于只读模式。
   // When 查看供应商字段。
   // Then 仅显示名称，且原生链接支持选中文本、下划线和新标签页打开。
@@ -468,6 +514,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await supplierInput.hover()
   await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
   await expect(supplierInput).toHaveAttribute('draggable', 'false')
+  await expect(supplierInput).toHaveCSS('cursor', 'text')
   const supplierText = supplierInput.getByTestId('link-select-readonly-text')
   const dragBounds = await supplierText.evaluate(element => {
     const textNode = element.firstChild
@@ -580,9 +627,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByTestId('document-save').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page.getByTestId('document-edit')).toBeVisible()
-  await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
+  await expect(page.getByLabel('联系人', { exact: true })).toHaveAttribute('readonly', '')
+  await expect(page.getByLabel('联系人', { exact: true })).not.toBeDisabled()
   await expect(page.getByLabel('备注', { exact: true })).toHaveValue('编辑模式保存的备注')
-  await expect(page.getByLabel('备注', { exact: true })).toBeDisabled()
+  await expect(page.getByLabel('备注', { exact: true })).toHaveAttribute('readonly', '')
+  await expect(page.getByLabel('备注', { exact: true })).not.toBeDisabled()
   await expect(page.getByTestId('document-cancel-edit')).toHaveCount(0)
 
 

@@ -59,6 +59,35 @@ describe('ZSelect', () => {
     wrapper.unmount()
   })
 
+
+  // 场景：查看状态下的选择字段应显示为可选中文本，而不是禁用的下拉按钮。
+  it('只读选择值支持鼠标选中与复制', () => {
+    // Given 一个具有当前选项值的只读选择器。
+    const wrapper = mount(ZSelect, {
+      props: {
+        name: 'status',
+        modelValue: 'Draft',
+        readonly: true,
+        ariaLabel: '单据状态',
+        options: [{ value: 'Draft', label: '未审核' }, { value: 'Open', label: '打开' }],
+      },
+      attrs: { 'data-testid': 'readonly-select-status' },
+    })
+
+    // When 用户查看只读选择值。
+    const value = wrapper.get('[data-testid="readonly-select-status"]')
+
+    // Then 显示本地化选项文字，不渲染禁用按钮，并允许选择文本。
+    expect(value.text()).toBe('未审核')
+    expect(value.attributes('role')).toBe('textbox')
+    expect(value.attributes('aria-readonly')).toBe('true')
+    expect(value.classes()).toContain('select-text')
+    expect(value.classes()).toContain('cursor-text')
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect((wrapper.get('select[name="status"]').element as HTMLSelectElement).value).toBe('Draft')
+    wrapper.unmount()
+  })
+
   // 场景：禁用选择器不得向所属表单提交该字段。
   it('禁用状态同步到触发器和原生表单字段', () => {
     // Given 一个已禁用的命名选择器。

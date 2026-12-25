@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   required?: boolean
   disabled?: boolean
+  readonly?: boolean
   invalid?: boolean
   ariaLabel?: string
   ariaDescribedby?: string
@@ -27,6 +28,7 @@ const props = withDefaults(defineProps<{
   placeholder: '请选择',
   required: false,
   disabled: false,
+  readonly: false,
   invalid: false,
 })
 defineOptions({ inheritAttrs: false })
@@ -181,6 +183,37 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
+  <template v-if="readonly">
+    <div
+      v-bind="$attrs"
+      :id="id"
+      role="textbox"
+      aria-readonly="true"
+      :aria-label="ariaLabel"
+      :aria-invalid="invalid || undefined"
+      :aria-describedby="ariaDescribedby || undefined"
+      :aria-required="required || undefined"
+      :title="selectedLabel"
+      class="flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-text"
+    >{{ selectedLabel }}</div>
+    <select
+      v-if="name"
+      class="ztx-select-form-value"
+      :name="name"
+      :value="model"
+      :required="required"
+      :disabled="disabled"
+      tabindex="-1"
+      aria-hidden="true"
+      @change="model = ($event.target as HTMLSelectElement).value"
+    >
+      <option v-if="!hasEmptyOption" value="" disabled>{{ placeholder }}</option>
+      <option v-for="option in options" :key="option.value" :value="option.value" :disabled="option.disabled">
+        {{ option.label }}
+      </option>
+    </select>
+  </template>
+  <template v-else>
   <SelectRoot v-model="selectModel" v-model:open="open" :disabled="disabled" :required="false" :loop="true">
     <SelectTrigger
       :ref="setTriggerElement"
@@ -242,6 +275,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       </SelectContent>
     </SelectPortal>
   </SelectRoot>
+  </template>
 </template>
 
 <style scoped>
