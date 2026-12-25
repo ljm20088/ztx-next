@@ -68,7 +68,7 @@ async function chooseZSelect(page: import('@playwright/test').Page, label: strin
   await page.getByRole('option', { name: option, exact: true }).click()
 }
 
-test('真实 API：浏览器创建、保存、重新打开并查询采购订单', async ({ page, request }) => {
+test('真实 API：浏览器创建、保存、重新打开并查询采购订单', async ({ page, request }, testInfo) => {
   // 项目矩阵会并行执行同一用例；使用 UUID 后缀避免不同视口共享数据库时发生编码冲突。
   const suffix = randomUUID().replaceAll('-', '')
   const supplierName = 'Live UI Supplier ' + suffix
@@ -144,17 +144,19 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const narrowGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(narrowGridColumns).toBe(1)
 
-  // Given 笔记本基准视口为 1440px，When 将可用宽度缩至 1280px，Then 表单仍可正常排列且页面本身不横向溢出。
-  await page.setViewportSize({ width: 1280, height: originalViewport.height })
-  const compactNotebookGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
-  expect(compactNotebookGridColumns).toBeGreaterThanOrEqual(2)
-  expect(compactNotebookGridColumns).toBeLessThanOrEqual(4)
-  const compactNotebookPageWidth = await page.evaluate(() => ({
-    viewport: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }))
-  expect(compactNotebookPageWidth.content).toBeLessThanOrEqual(compactNotebookPageWidth.viewport)
-  await expect(formFooter).toBeInViewport()
+  if (testInfo.project.name === 'notebook-13-chromium') {
+    // Given 笔记本基准视口为 1440px，When 将可用宽度缩至 1280px，Then 表单仍可正常排列且页面本身不横向溢出。
+    await page.setViewportSize({ width: 1280, height: originalViewport.height })
+    const compactNotebookGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+    expect(compactNotebookGridColumns).toBeGreaterThanOrEqual(2)
+    expect(compactNotebookGridColumns).toBeLessThanOrEqual(4)
+    const compactNotebookPageWidth = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }))
+    expect(compactNotebookPageWidth.content).toBeLessThanOrEqual(compactNotebookPageWidth.viewport)
+    await expect(formFooter).toBeInViewport()
+  }
 
   await page.setViewportSize(originalViewport)
   await expect(page.getByLabel('采购订单编号', { exact: true })).toBeVisible()
