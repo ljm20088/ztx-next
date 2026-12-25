@@ -23,7 +23,8 @@ describe('ZLinkSelect', () => {
     expect(wrapper.get('[data-testid="link-select-label"]').classes()).toContain('link-select-label')
     expect(composite.classes()).toContain('select-text')
     expect(composite.classes()).not.toContain('pointer-events-none')
-    expect(wrapper.get('input').classes()).toContain('opacity-0')
+    expect(wrapper.get('input').classes()).toContain('has-composite-display')
+    expect(wrapper.get('input').classes()).not.toContain('opacity-0')
 
     // When 用户聚焦关联字段开始编辑。
     await wrapper.get('input').trigger('focus')

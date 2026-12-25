@@ -112,8 +112,9 @@ function onBlur() {
 function activateReadonly(event: Event) {
   if (props.readonly && !props.disabled) emit('activate', event)
 }
-function focusInput() {
-  inputElement.value?.focus()
+function focusInputUnlessSelecting() {
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed) inputElement.value?.focus()
 }
 
 function choose(option: ZLinkOption) {
@@ -168,7 +169,7 @@ function onKeydown(event: KeyboardEvent) {
       :aria-invalid="invalid || undefined"
       :title="identifierValue ? identifierValue + '|' + displayValue : displayValue"
       data-testid="link-select-composite-display"
-      class="flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text hover:underline hover:underline-offset-2 focus-visible:underline focus-visible:underline-offset-2"
+      class="flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
       @click="emit('activate', $event)"
     >
       <span v-if="identifierValue" data-testid="link-select-identifier" class="link-select-identifier">{{ identifierValue }}</span><span v-if="identifierValue" class="shrink-0">|</span><span data-testid="link-select-label" class="link-select-label">{{ displayValue }}</span>
@@ -192,7 +193,7 @@ function onKeydown(event: KeyboardEvent) {
         :class="[
           invalid ? 'border-ztx-danger' : 'border-ztx-border-strong',
           (modelValue || query) && !disabled && !readonly ? 'pe-10' : '',
-          showIdentifierDisplay ? 'opacity-0' : '',
+          showIdentifierDisplay ? 'has-composite-display' : '',
         ]"
         @input="onInput"
         @focus="onFocus"
@@ -207,7 +208,7 @@ function onKeydown(event: KeyboardEvent) {
         class="pointer-events-auto absolute inset-y-0 left-0 z-[1] flex min-w-0 items-center overflow-hidden ps-2.5 text-ztx-body select-text cursor-text"
         :class="readonly ? 'right-0 pe-2.5 text-ztx-disabled-text' : 'right-10 text-ztx-text'"
         :title="identifierValue + '|' + displayValue"
-        @click="focusInput"
+        @click="focusInputUnlessSelecting"
       ><span data-testid="link-select-identifier" class="link-select-identifier">{{ identifierValue }}</span><span class="shrink-0">|</span><span data-testid="link-select-label" class="link-select-label">{{ displayValue }}</span></div>
       <ZClearButton
         v-if="!disabled && !readonly && (modelValue || query)"
@@ -252,6 +253,12 @@ function onKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.ztx-link-select-input.has-composite-display {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  caret-color: transparent;
+}
+
 .link-select-identifier {
   flex: 0 4 auto;
   min-width: 0;

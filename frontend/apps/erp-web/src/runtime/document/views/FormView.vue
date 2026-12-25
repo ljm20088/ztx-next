@@ -379,6 +379,7 @@ function navigateLinkedDocument(event: Event, target: string, id: string) {
   if (event instanceof MouseEvent) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
+    if (window.getSelection()?.isCollapsed === false) return
   }
   openLinkedDocument(target, id)
 }
@@ -909,11 +910,11 @@ onActivated(() => {
   display: grid;
   grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
   align-items: start;
-  column-gap: 0.5rem;
+  column-gap: 6px;
   row-gap: 0.75rem;
 }
 
-/* 标签区按最长业务标签收紧，保持同列输入框起点对齐，避免短标签占满 112px 后形成视觉空档。 */
+/* 标签宽度固定，列宽的额外空间全部留给输入控件。 */
 @media (min-width: 761px) {
   .form-field-grid :deep(.ztx-form-field__label) {
     width: 6rem;
@@ -924,25 +925,22 @@ onActivated(() => {
   }
 }
 
-/* 四列先把列间距从 16px 收到 8px，再减少列数；后续列数也遵循相同策略。 */
-@container (width < 71.5rem) {
+/* 每列至少 280px；浏览器变窄时先压缩输入控件，达到列宽下限后才减少列数。 */
+@container (width < 71.125rem) {
   .form-field-grid {
     grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
-    column-gap: 0.5rem;
   }
 }
 
-@container (width < 53.5rem) {
+@container (width < 53.25rem) {
   .form-field-grid {
     grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
-    column-gap: 0.5rem;
   }
 }
 
-@container (width < 35.5rem) {
+@container (width < 35.375rem) {
   .form-field-grid {
     grid-template-columns: minmax(0, 1fr);
-    column-gap: 0;
   }
 }
 
@@ -959,9 +957,4 @@ onActivated(() => {
   transform: translateY(0.1rem) rotate(225deg);
 }
 
-@media (max-width: 760px) {
-  .form-field-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 </style>
