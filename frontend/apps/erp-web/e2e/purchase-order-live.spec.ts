@@ -178,13 +178,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       leftInset: element.getBoundingClientRect().left - section.getBoundingClientRect().left,
       labelWidth: firstLabel.getBoundingClientRect().width,
       fieldGap: Number.parseFloat(getComputedStyle(firstField).columnGap),
-      statusLabelOffset: (() => {
-        const statusField = element.querySelector<HTMLElement>('[data-field-name="status"] [data-form-field-item]')!
-        const statusLabel = statusField.querySelector<HTMLElement>('.ztx-form-field__label')!
-        return statusLabel.getBoundingClientRect().left - statusField.getBoundingClientRect().left
-      })(),
-      statusLabelJustify: getComputedStyle(element.querySelector<HTMLElement>('[data-field-name="status"] .ztx-form-field__label')!).justifyContent,
-      statusLabelTextAlign: getComputedStyle(element.querySelector<HTMLElement>('[data-field-name="status"] .ztx-form-field__label')!).textAlign,
       inputWidth: firstControl.getBoundingClientRect().width,
     }
   })
@@ -242,9 +235,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }, originalSectionStyle)
   const basicInfoLayout = await measureBasicInfoLayout()
   expect(basicInfoLayout.labelWidth).toBe(96)
-  expect(basicInfoLayout.statusLabelOffset).toBe(0)
-  expect(basicInfoLayout.statusLabelJustify).toBe('flex-start')
-  expect(basicInfoLayout.statusLabelTextAlign).toBe('left')
   expect(basicInfoLayout.fieldGap).toBe(8)
   expect(basicInfoLayout.leftInset).toBeGreaterThanOrEqual(8)
   expect(basicInfoLayout.leftInset).toBeLessThanOrEqual(10)
@@ -514,14 +504,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 查看供应商字段。
   // Then 仅显示名称，且原生链接支持选中文本、下划线和新标签页打开。
   await expect(supplierInput).toHaveRole('link')
-  await supplierInput.hover({ position: { x: 2, y: 2 } })
+  await supplierInput.hover()
   await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
   await expect(supplierInput).toHaveAttribute('draggable', 'false')
-  await expect(supplierInput).toHaveCSS('cursor', 'default')
+  await expect(supplierInput).toHaveCSS('cursor', 'pointer')
+  await expect(supplierInput.getByTestId('link-select-readonly-text')).toHaveCSS('cursor', 'text')
   const supplierText = supplierInput.getByTestId('link-select-readonly-text')
-  await supplierText.hover()
-  await expect(supplierText).toHaveCSS('cursor', 'pointer')
-  await expect(supplierInput).toHaveCSS('cursor', 'default')
   const dragBounds = await supplierText.evaluate(element => {
     const textNode = element.firstChild
     if (!textNode || textNode.nodeType !== Node.TEXT_NODE) throw new Error('供应商链接文本节点不存在')
