@@ -550,11 +550,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 已保存单据处于只读模式。
   // When 查看供应商字段。
   // Then 只显示供应商名称，且原生链接支持选中文本、下划线和新标签页打开。
-  await expect(supplierInput).toHaveRole('link')
-  const supplierField = supplierInput.locator('xpath=..')
+  await expect(readonlySupplierLink).toHaveRole('link')
+  const supplierField = readonlySupplierLink.locator('xpath=..')
   await expect(supplierField).toHaveCSS('cursor', 'default')
   const supplierFieldBounds = await supplierField.boundingBox()
-  const supplierLinkBounds = await supplierInput.boundingBox()
+  const supplierLinkBounds = await readonlySupplierLink.boundingBox()
   expect(supplierFieldBounds).not.toBeNull()
   expect(supplierLinkBounds).not.toBeNull()
   expect(supplierFieldBounds!.width).toBeGreaterThan(supplierLinkBounds!.width)
@@ -569,8 +569,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   }, blankPoint)
   expect(blankHover.cursor).toBe('default')
   await expect(supplierField).toHaveCSS('cursor', 'default')
-  await expect(supplierInput).not.toHaveCSS('text-decoration-line', 'underline')
-  const supplierText = supplierInput.getByTestId('link-select-readonly-text')
+  await expect(readonlySupplierLink).not.toHaveCSS('text-decoration-line', 'underline')
+  const supplierText = readonlySupplierLink.getByTestId('link-select-readonly-text')
   const dragBounds = await supplierText.evaluate(element => {
     const textNode = element.firstChild
     if (!textNode || textNode.nodeType !== Node.TEXT_NODE) throw new Error('供应商链接文本节点不存在')
@@ -587,10 +587,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     return { cursor: target ? getComputedStyle(target).cursor : '', tagName: target?.tagName }
   }, { x: (dragBounds.left + dragBounds.right) / 2, y: dragBounds.y })
   expect(textHover.cursor).toBe('pointer')
-  await expect(supplierInput).toHaveCSS('cursor', 'pointer')
+  await expect(readonlySupplierLink).toHaveCSS('cursor', 'pointer')
   await expect(supplierText).toHaveCSS('cursor', 'pointer')
-  await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
-  await expect(supplierInput).toHaveAttribute('draggable', 'false')
+  await expect(readonlySupplierLink).toHaveCSS('text-decoration-line', 'underline')
+  await expect(readonlySupplierLink).toHaveAttribute('draggable', 'false')
   const orderPathBeforeSelection = new URL(page.url()).pathname
   // Given 供应商名称链接不可拖动，When 用户用鼠标从左向右拖选文字，Then 应产生文本选择而不是拖动链接或跳转。
   await page.mouse.move(dragBounds.left + 1, dragBounds.y)
@@ -601,12 +601,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(new URL(page.url()).pathname).toBe(orderPathBeforeSelection)
   await page.mouse.click(0, 0)
   // Given 供应商名称链接可选择文本，When 检查完整文本选择，Then 完整显示内容可被选中。
-  await supplierInput.selectText()
+  await readonlySupplierLink.selectText()
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(supplierName)
   if (testInfo.project.name === 'notebook-13-chromium') {
     await page.mouse.click(0, 0)
     const supplierTabPromise = page.context().waitForEvent('page')
-    await supplierInput.click({ button: 'middle' })
+    await readonlySupplierLink.click({ button: 'middle' })
     const supplierTab = await supplierTabPromise
     await supplierTab.waitForLoadState('domcontentloaded')
     await expect(supplierTab).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id + '$'))
@@ -617,9 +617,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Then 当前采购订单页不应发生导航。
   await page.mouse.click(0, 0)
   const orderFormPath = new URL(page.url()).pathname
-  await supplierInput.click({ button: 'right' })
+  await readonlySupplierLink.click({ button: 'right' })
   expect(new URL(page.url()).pathname).toBe(orderFormPath)
-  const supplierFieldDisplay = supplierInput.locator('xpath=..')
+  const supplierFieldDisplay = readonlySupplierLink.locator('xpath=..')
   const [supplierReadonlyStyle, contactReadonlyStyle] = await Promise.all([
     supplierFieldDisplay.evaluate(element => {
       const style = getComputedStyle(element)
@@ -660,12 +660,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(reloadedStatus).toContainText('未审核')
   await expect(reloadedStatus).toBeDisabled()
   await expect(reloadedStatus.locator('svg')).toHaveCount(0)
-  await supplierInput.click()
+  await readonlySupplierLink.click()
   await expect(page).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id))
   await expect(page.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
   await page.goBack()
-  await expect(supplierInput).toHaveRole('link')
-  await expect(supplierInput).toHaveText(supplierName)
+  await expect(readonlySupplierLink).toHaveRole('link')
+  await expect(readonlySupplierLink).toHaveText(supplierName)
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByLabel('交易方式', { exact: true })).toHaveValue('FOB')
   await expect(page.getByLabel('目的地', { exact: true })).toHaveValue('上海')
