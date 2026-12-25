@@ -365,6 +365,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Then 控件高度、边框、圆角、背景、内边距和字号保持一致。
   await page.mouse.move(0, 0)
   await supplierInput.evaluate(element => element.blur())
+  const contactPersonInput = page.getByLabel('联系人', { exact: true })
+  const expectedBorderColor = await contactPersonInput.evaluate(element => getComputedStyle(element).borderTopColor)
+  await expect.poll(() => supplierInput.evaluate(element => getComputedStyle(element).borderTopColor)).toBe(expectedBorderColor)
   const [supplierInputStyle, contactPersonStyle] = await Promise.all([
     supplierInput.evaluate(element => {
       const style = getComputedStyle(element)
@@ -378,7 +381,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
         fontSize: style.fontSize,
       }
     }),
-    page.getByLabel('联系人', { exact: true }).evaluate(element => {
+    contactPersonInput.evaluate(element => {
       const style = getComputedStyle(element)
       return {
         height: style.height,
@@ -514,7 +517,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 浏览器重新打开单据。
   // Then API 数据恢复到表单，状态字段仍显示未审核且保持只读。
   await page.reload()
-  const readonlySupplierLink = page.getByTestId('link-select-readonly-link')
+  const readonlySupplierLink = page.getByRole('link', { name: '供应商', exact: true })
   await expect(readonlySupplierLink).toHaveAttribute('href', '/developer/documents/Supplier/' + supplier.id)
   await expect(readonlySupplierLink).toHaveText(supplierName)
   await expect(page.getByLabel('采购日期', { exact: true })).toBeDisabled()
