@@ -471,7 +471,7 @@ watch(open, value => {
             :class="[
               'grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors ztx-focus-ring disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
               item.inCurrentMonth ? 'text-ztx-text' : 'text-ztx-muted',
-              item.date === modelValue ? 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong hover:bg-ztx-accent-soft' : 'hover:bg-ztx-surface-warm',
+              item.date === modelValue ? 'bg-ztx-primary/25 font-semibold text-ztx-primary-strong hover:bg-ztx-primary/30' : 'hover:bg-ztx-surface-warm',
               item.date === today && item.date !== modelValue ? 'ring-1 ring-inset ring-ztx-border-hover' : '',
             ]"
             @click="selectDate(item.date)"
