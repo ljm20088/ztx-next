@@ -98,6 +98,18 @@ function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
   return undefined
 }
 
+function normalizeLinkFilters(value: unknown): RuntimeField['filters'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const filters: NonNullable<RuntimeField['filters']> = {}
+  for (const [key, filter] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof filter === 'string') filters[key] = filter
+    else if (filter && typeof filter === 'object' && typeof (filter as Record<string, unknown>).field === 'string') {
+      filters[key] = { field: String((filter as Record<string, unknown>).field) }
+    }
+  }
+  return filters
+}
+
 function normalizeField(value: Record<string, unknown>, childFields?: unknown[]): RuntimeField {
   return {
     name: String(value.name ?? ''),
@@ -109,15 +121,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     target: typeof value.target === 'string' ? value.target : undefined,
     showIdentifier: value.showIdentifier === true,
     showOptionDescription: typeof value.showOptionDescription === 'boolean' ? value.showOptionDescription : undefined,
-    filters: value.filters && typeof value.filters === 'object' && !Array.isArray(value.filters)
-      ? Object.fromEntries(Object.entries(value.filters as Record<string, unknown>).flatMap(([key, filter]) => {
-          if (typeof filter === 'string') return [[key, filter]]
-          if (filter && typeof filter === 'object' && typeof (filter as Record<string, unknown>).field === 'string') {
-            return [[key, { field: String((filter as Record<string, unknown>).field) }]]
-          }
-          return []
-        }))
-      : undefined,
+    filters: normalizeLinkFilters(value.filters),
     dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
