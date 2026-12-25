@@ -945,6 +945,13 @@ onActivated(() => {
   }
 }
 
+/* 窄视口下应用壳层可能保留最小宽度；仍按视口切换为单列，避免窄屏挤成双列。 */
+@media (max-width: 760px) {
+  .form-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .form-more-chevron {
   width: 0.4rem;
   height: 0.4rem;

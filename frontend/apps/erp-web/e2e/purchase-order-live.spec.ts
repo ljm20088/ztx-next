@@ -467,6 +467,27 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(supplierInput).toHaveRole('link')
   await supplierInput.hover()
   await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
+  await expect(supplierInput).toHaveAttribute('draggable', 'false')
+  const supplierText = supplierInput.getByTestId('link-select-readonly-text')
+  const dragBounds = await supplierText.evaluate(element => {
+    const textNode = element.firstChild
+    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) throw new Error('供应商链接文本节点不存在')
+    const range = document.createRange()
+    range.setStart(textNode, 0)
+    range.setEnd(textNode, Math.min(6, textNode.textContent?.length ?? 0))
+    const rect = range.getBoundingClientRect()
+    return { left: rect.left, right: rect.right, y: rect.top + rect.height / 2 }
+  })
+  const orderPathBeforeSelection = new URL(page.url()).pathname
+  // Given 供应商名称链接不可拖动，When 用户用鼠标从左向右拖选文字，Then 应产生文本选择而不是拖动链接或跳转。
+  await page.mouse.move(dragBounds.left + 1, dragBounds.y)
+  await page.mouse.down()
+  await page.mouse.move(dragBounds.right - 1, dragBounds.y, { steps: 8 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(supplierName.slice(0, 6))
+  expect(new URL(page.url()).pathname).toBe(orderPathBeforeSelection)
+  await page.mouse.click(0, 0)
+  // Given 供应商名称链接可选择文本，When 检查完整文本选择，Then 完整显示内容可被选中。
   await supplierInput.selectText()
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(supplierName)
   if (testInfo.project.name === 'notebook-13-chromium') {
