@@ -49,6 +49,25 @@ describe('ZDatePicker', () => {
     wrapper.unmount()
   })
 
+  // 场景：用户输入只有一位月或日的日期后，离开输入框时自动补齐格式。
+  it('失焦时将简写日期补齐为标准 ISO 日期', async () => {
+    // Given 日期控件允许用户输入 2026-7-9 这样的简写日期。
+    const wrapper = mount(ZDatePicker, {
+      props: { modelValue: '', ariaLabel: '采购日期' },
+    })
+    const input = wrapper.get('input')
+
+    // When 用户输入日期并按 Tab 离开输入框。
+    await input.setValue('2026-7-9')
+    await input.trigger('blur')
+
+    // Then 输入框和业务模型均得到 YYYY-MM-DD 格式。
+    expect((input.element as HTMLInputElement).value).toBe('2026-07-09')
+    expect(wrapper.emitted('update:modelValue')).toContainEqual(['2026-07-09'])
+    expect(wrapper.get('input').attributes('aria-invalid')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   // 场景：非法日期与超出 min/max 的日期不能进入业务模型。
   it('拒绝无效日期和范围外日期', async () => {
     // Given 一个设置最小日期和最大日期的控件。
@@ -94,7 +113,12 @@ describe('ZDatePicker', () => {
     await wrapper.get('input').trigger('focus')
     await flushPromises()
     const leapDay = document.querySelector<HTMLButtonElement>('[data-date="2024-02-29"]')
+    const selectedDay = document.querySelector<HTMLButtonElement>('[data-date="2024-02-01"]')
     const previousMonth = document.querySelector<HTMLButtonElement>('button[aria-label="上个月"]')
+    expect(selectedDay?.getAttribute('aria-pressed')).toBe('true')
+    expect(selectedDay?.classList.contains('bg-ztx-accent-soft')).toBe(true)
+    expect(selectedDay?.classList.contains('bg-ztx-primary')).toBe(false)
+    expect(selectedDay?.classList.contains('text-ztx-on-primary')).toBe(false)
     expect(leapDay).not.toBeNull()
     expect(previousMonth?.classList.contains('ztx-focus-ring')).toBe(true)
     expect(leapDay?.classList.contains('ztx-focus-ring')).toBe(true)
@@ -115,6 +139,7 @@ describe('ZDatePicker', () => {
     const buttons = control.findAll('button')
     expect(buttons).toHaveLength(1)
     expect(buttons[0]!.attributes('aria-label')).toBe('清除日期')
+    expect(buttons[0]!.attributes('tabindex')).toBe('-1')
     expect(buttons[0]!.classes()).toContain('ztx-control-clear')
     expect(buttons[0]!.classes()).toContain('group-hover:opacity-100')
     expect(wrapper.get('input').classes()).toContain('pe-10')

@@ -307,6 +307,16 @@ function openCalendarFromKeyboard() {
 }
 
 function handleInputBlur() {
+  // Given 用户使用简写日期输入，When 离开日期输入框，Then 月、日补齐为两位后再校验和提交。
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(draft.value)
+  if (match) {
+    const normalized = `${match[1]}-${match[2]!.padStart(2, '0')}-${match[3]!.padStart(2, '0')}`
+    if (normalized !== draft.value) {
+      draft.value = normalized
+      updateDraft(normalized)
+      return
+    }
+  }
   validateDraft()
 }
 
@@ -382,7 +392,7 @@ watch(open, value => {
           @keydown.enter.prevent="commitDraft"
           @keydown.alt.down.prevent="openCalendarFromKeyboard"
         >
-        <ZClearButton v-if="clearable && draft && !disabled" label="清除日期" @click="clearDate" />
+        <ZClearButton v-if="clearable && draft && !disabled" label="清除日期" tabindex="-1" @click="clearDate" />
       </div>
     </PopoverAnchor>
     <PopoverPortal>
@@ -461,7 +471,7 @@ watch(open, value => {
             :class="[
               'grid min-h-10 min-w-10 place-items-center rounded-ztx-sm text-ztx-body tabular-nums transition-colors ztx-focus-ring disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100',
               item.inCurrentMonth ? 'text-ztx-text' : 'text-ztx-muted',
-              item.date === modelValue ? 'bg-ztx-primary font-semibold text-ztx-on-primary hover:bg-ztx-primary-hover' : 'hover:bg-ztx-surface-warm',
+              item.date === modelValue ? 'bg-ztx-accent-soft font-semibold text-ztx-primary-strong hover:bg-ztx-accent-soft' : 'hover:bg-ztx-surface-warm',
               item.date === today && item.date !== modelValue ? 'ring-1 ring-inset ring-ztx-border-hover' : '',
             ]"
             @click="selectDate(item.date)"

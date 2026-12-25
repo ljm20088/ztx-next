@@ -237,6 +237,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('button', { name: '打开采购日期日历' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-ztx-date-calendar]')).toHaveCount(0)
+  // Given 用户输入月、日为一位数的日期。
+  // When 按 Tab 离开日期输入框。
+  // Then 自动补齐为 YYYY-MM-DD，焦点跳过清除按钮。
+  await orderDateInput.fill('2026-7-9')
+  const orderDateClearButton = orderDateInput.locator('xpath=..').getByRole('button', { name: '清除日期' })
+  await expect(orderDateClearButton).toHaveAttribute('tabindex', '-1')
+  await orderDateInput.press('Tab')
+  await expect(orderDateInput).toHaveValue('2026-07-09')
+  await expect(orderDateClearButton).not.toBeFocused()
 
   await page.getByLabel('供应商编号', { exact: true }).fill(supplierCode)
   await page.getByRole('option', { name: supplierName }).click()
