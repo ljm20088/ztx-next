@@ -617,7 +617,7 @@ onActivated(() => {
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
 
-    <div v-for="(section, sectionIndex) in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface py-4 px-2">
+    <div v-for="(section, sectionIndex) in formSections" :key="section.label" class="form-field-section rounded-ztx-md border border-ztx-border bg-ztx-surface py-4 px-2">
       <div data-testid="form-section-header" class="mb-3 flex items-center justify-between gap-3 border-b border-ztx-border pb-2">
         <div class="flex min-w-0 items-center gap-2">
           <h2 class="m-0 text-ztx-section-title font-semibold">{{ section.label }}</h2>
@@ -912,12 +912,38 @@ onActivated(() => {
 </template>
 
 <style scoped>
+.form-field-section {
+  container-type: inline-size;
+}
+
 .form-field-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc((100% - 3.75rem) / 4)), 1fr));
+  grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
   align-items: start;
-  column-gap: 1.25rem;
+  column-gap: clamp(0.5rem, calc((100cqi - 70rem) / 3), 1.25rem);
   row-gap: 0.75rem;
+}
+
+/* 四列已压到 280px、间距也到 8px 后，再减少列数；新列数继续遵循同样的间距优先策略。 */
+@container (width < 71.5rem) {
+  .form-field-grid {
+    grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
+    column-gap: clamp(0.5rem, calc((100cqi - 52.5rem) / 2), 1.25rem);
+  }
+}
+
+@container (width < 53.5rem) {
+  .form-field-grid {
+    grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
+    column-gap: clamp(0.5rem, calc(100cqi - 35rem), 1.25rem);
+  }
+}
+
+@container (width < 35.5rem) {
+  .form-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+  }
 }
 
 .form-more-chevron {

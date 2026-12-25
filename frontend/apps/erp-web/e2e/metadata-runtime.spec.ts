@@ -145,20 +145,60 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
 
-  // Given 基本信息采用通用自动网格，When 检查分组内边距与列间距。
-  const basicInfoLayout = await page.getByTestId('form-field-grid').first().evaluate(grid => {
+  // Given 基本信息采用通用自动网格，When 检查分组内边距。
+  const basicInfoGrid = page.getByTestId('form-field-grid').first()
+  const basicInfoPadding = await basicInfoGrid.evaluate(grid => {
     const sectionStyle = getComputedStyle(grid.parentElement!)
-    const gridStyle = getComputedStyle(grid)
     return {
-      columnGap: gridStyle.columnGap,
       paddingLeft: sectionStyle.paddingLeft,
       paddingRight: sectionStyle.paddingRight,
     }
   })
-  // Then 列间距为 20px，左右内边距为 8px；通过容器留白和列间距调整，不单独缩窄输入框。
-  expect(basicInfoLayout.columnGap).toBe('20px')
-  expect(basicInfoLayout.paddingLeft).toBe('8px')
-  expect(basicInfoLayout.paddingRight).toBe('8px')
+  // Then 分组左右内边距保持 8px。
+  expect(basicInfoPadding.paddingLeft).toBe('8px')
+  expect(basicInfoPadding.paddingRight).toBe('8px')
+
+  // Given 浏览器可用宽度逐步缩小，When 四列仍能保持 280px 时，Then 先压缩列间距而不是输入框宽度。
+  const responsiveLayouts = await basicInfoGrid.evaluate(grid => {
+    const section = grid.parentElement as HTMLElement
+    const sectionStyle = getComputedStyle(section)
+    const horizontalExtras =
+      Number.parseFloat(sectionStyle.paddingLeft) +
+      Number.parseFloat(sectionStyle.paddingRight) +
+      Number.parseFloat(sectionStyle.borderLeftWidth) +
+      Number.parseFloat(sectionStyle.borderRightWidth)
+    const originalWidth = section.style.width
+    const originalBoxSizing = section.style.boxSizing
+    const measure = (gridWidth: number) => {
+      section.style.boxSizing = 'border-box'
+      section.style.width = (gridWidth + horizontalExtras) + 'px'
+      grid.getBoundingClientRect()
+      const gridStyle = getComputedStyle(grid)
+      const firstField = grid.querySelector<HTMLElement>('[data-form-field-item]')!
+      return {
+        columns: gridStyle.gridTemplateColumns.trim().split(/\s+/).length,
+        columnGap: Number.parseFloat(gridStyle.columnGap),
+        fieldWidth: firstField.getBoundingClientRect().width,
+      }
+    }
+    try {
+      return [measure(1180), measure(1160), measure(1144), measure(1143)]
+    } finally {
+      section.style.width = originalWidth
+      section.style.boxSizing = originalBoxSizing
+    }
+  })
+  // Then 列间距从 20px 收缩到 8px，四列字段宽度保持 280px；空间仍不足时才换为三列。
+  expect(responsiveLayouts[0].columns).toBe(4)
+  expect(responsiveLayouts[0].columnGap).toBeCloseTo(20, 1)
+  expect(responsiveLayouts[1].columns).toBe(4)
+  expect(responsiveLayouts[1].columnGap).toBeLessThan(responsiveLayouts[0].columnGap)
+  expect(responsiveLayouts[1].fieldWidth).toBeCloseTo(280, 1)
+  expect(responsiveLayouts[2].columns).toBe(4)
+  expect(responsiveLayouts[2].columnGap).toBeCloseTo(8, 1)
+  expect(responsiveLayouts[2].fieldWidth).toBeCloseTo(280, 1)
+  expect(responsiveLayouts[3].columns).toBe(3)
+  expect(responsiveLayouts[3].columnGap).toBeCloseTo(20, 1)
   // Given 新建表单的必填字段尚未填写。
   const nativeValidation = await page.getByTestId('document-form').evaluate(root => ({
     formCount: root.querySelectorAll('form').length,
