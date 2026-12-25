@@ -193,7 +193,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(narrowingFourColumnLayout.inputWidth).toBeLessThan(wideFourColumnLayout.inputWidth)
   // Given 四列的每列宽度达到 280px。
   // When 内容宽度为 1156px。
-  // Then 保留四列且相邻字段间距为 8px。
+  // Then 保留四列且相邻字段间距为 12px。
   await setSectionContentWidth(1156)
   const compactFourColumnLayout = await measureBasicInfoLayout()
   expect(compactFourColumnLayout.columns).toBe(4)

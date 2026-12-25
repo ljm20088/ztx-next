@@ -89,6 +89,28 @@ describe('ZSelect', () => {
     wrapper.unmount()
   })
 
+
+  // 场景：只读明细选择字段仍需把键盘事件交给数据网格导航。
+  it('只读选择值转发明细表键盘导航事件', async () => {
+    // Given 一个带网格定位的只读选择器。
+    const onKeydown = vi.fn()
+    const wrapper = mount(ZSelect, {
+      props: {
+        readonly: true,
+        ariaLabel: '明细状态',
+        options: [{ value: 'Draft', label: '未审核' }],
+      },
+      attrs: { 'data-grid-cell': 'items-0-2', onKeydown },
+    })
+
+    // When 用户在只读选择值上按 Enter。
+    await wrapper.get('[role="textbox"]').trigger('keydown', { key: 'Enter' })
+
+    // Then 事件仍传递到 FormView 的明细行导航处理器。
+    expect(onKeydown).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   // 场景：禁用选择器不得向所属表单提交该字段。
   it('禁用状态同步到触发器和原生表单字段', () => {
     // Given 一个已禁用的命名选择器。

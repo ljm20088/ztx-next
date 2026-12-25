@@ -195,6 +195,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       :aria-required="required || undefined"
       :title="selectedLabel"
       :tabindex="$attrs['data-grid-cell'] ? 0 : undefined"
+      @keydown="emit('keydown', $event)"
       class="ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
     >{{ selectedLabel }}</div>
     <select
