@@ -399,6 +399,11 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Given 已保存的采购订单，When 明细日期输入日历中不存在的日期并尝试保存。
   const versionBeforeInvalidChildDate = saved?.version
   await page.locator('tbody').getByLabel('要求到货日期', { exact: true }).fill('2026-02-30')
+  // When 日期输入框聚焦后打开日历，用户按 Escape 先关闭日历，再执行保存。
+  const childDateCalendar = page.getByRole('dialog', { name: '要求到货日期日历' })
+  await expect(childDateCalendar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(childDateCalendar).toBeHidden()
   await page.getByTestId('document-save').click()
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
   await expect(page.getByTestId('detail-table-scroll').getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
@@ -409,6 +414,11 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Given 已保存的采购订单，When 日期字段输入日历中不存在的日期并尝试保存。
   const versionBeforeInvalidDate = saved?.version
   await page.getByLabel('采购日期', { exact: true }).fill('2026-02-30')
+  // When 采购日期日历因输入框聚焦打开，用户按 Escape 先关闭日历，再执行保存。
+  const orderDateCalendar = page.getByRole('dialog', { name: '采购日期日历' })
+  await expect(orderDateCalendar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(orderDateCalendar).toBeHidden()
   await page.getByTestId('document-save').click()
   // Then 表单显示 ZTX 字段错误并阻止请求，服务端版本和值均不得被旧模型值覆盖。
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
@@ -633,7 +643,12 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(dateInputs.nth(0)).toHaveValue('2026-11-01')
   await expect(dateInputs.nth(1)).toHaveValue('2026-11-30')
 
-  // Then：第二次 Escape 才关闭父级筛选面板。
+  // Given 日期输入框聚焦后打开日历，When 用户按第一次 Escape，Then 先关闭日期日历。
+  await expect(dateCalendar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dateCalendar).toBeHidden()
+
+  // Then 再按 Escape 才关闭父级筛选面板。
   await page.keyboard.press('Escape')
   await expect(filterPanel).toBeHidden()
 
