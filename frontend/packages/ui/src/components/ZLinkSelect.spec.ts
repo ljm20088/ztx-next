@@ -58,7 +58,7 @@ describe('ZLinkSelect', () => {
     const text = link.get('[data-testid="link-select-readonly-text"]')
     expect(link.attributes('href')).toBe('/developer/documents/Supplier/supplier-1')
     expect(link.attributes('title')).toBe('SUP-001|杭州精密机械有限公司')
-    expect(link.text().replace(/\\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    expect(link.text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
     expect(link.get('[data-testid="link-select-readonly-identifier"]').text()).toBe('SUP-001')
     expect(link.attributes('draggable')).toBe('false')
     expect(link.classes()).toContain('hover:underline')
