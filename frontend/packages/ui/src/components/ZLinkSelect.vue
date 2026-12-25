@@ -201,7 +201,7 @@ function onKeydown(event: KeyboardEvent) {
           v-bind="$attrs"
           :href="href"
           :aria-invalid="invalid || undefined"
-          :title="displayValue"
+          :title="identifierValue ? identifierValue + '|' + displayValue : displayValue"
           data-testid="link-select-readonly-link"
           draggable="false"
           class="link-select-readonly-link inline-flex min-w-0 max-w-full items-center select-text cursor-pointer hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
@@ -211,7 +211,18 @@ function onKeydown(event: KeyboardEvent) {
           @click="activateReadonly"
           @dragstart.prevent
         >
-          <span data-testid="link-select-readonly-text" class="link-select-readonly-text min-w-0 select-text cursor-pointer">{{ displayValue }}</span>
+          <span class="inline-flex min-w-0 max-w-full items-center select-text">
+            <span
+              v-if="identifierValue"
+              data-testid="link-select-readonly-identifier"
+              class="link-select-identifier"
+            >{{ identifierValue }}</span>
+            <span v-if="identifierValue" aria-hidden="true" class="shrink-0">|</span>
+            <span
+              data-testid="link-select-readonly-text"
+              class="link-select-readonly-text link-select-label min-w-0 select-text cursor-pointer"
+            >{{ displayValue }}</span>
+          </span>
         </a>
       </div>
       <div
@@ -219,11 +230,17 @@ function onKeydown(event: KeyboardEvent) {
         v-bind="$attrs"
         role="textbox"
         aria-readonly="true"
-        :title="displayValue"
+        :title="identifierValue ? identifierValue + '|' + displayValue : displayValue"
         :tabindex="$attrs['data-grid-cell'] ? 0 : undefined"
         data-testid="link-select-readonly-value"
         class="ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
-      >{{ displayValue }}</div>
+      >
+        <span class="inline-flex w-full min-w-0 items-center select-text">
+          <span v-if="identifierValue" class="link-select-identifier">{{ identifierValue }}</span>
+          <span v-if="identifierValue" aria-hidden="true" class="shrink-0">|</span>
+          <span class="link-select-label">{{ displayValue }}</span>
+        </span>
+      </div>
     </template>
     <template v-else>
       <input
