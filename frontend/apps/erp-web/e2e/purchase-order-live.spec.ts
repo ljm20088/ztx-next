@@ -520,8 +520,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(supplierInput).toHaveCSS('cursor', 'default')
   const supplierText = supplierInput.getByTestId('link-select-readonly-text')
   await supplierText.hover()
-  await expect(supplierInput).toHaveCSS('cursor', 'pointer')
   await expect(supplierText).toHaveCSS('cursor', 'pointer')
+  await expect(supplierInput).toHaveCSS('cursor', 'default')
   const dragBounds = await supplierText.evaluate(element => {
     const textNode = element.firstChild
     if (!textNode || textNode.nodeType !== Node.TEXT_NODE) throw new Error('供应商链接文本节点不存在')
