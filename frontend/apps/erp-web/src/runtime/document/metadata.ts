@@ -16,7 +16,7 @@ export interface RuntimeField {
   target?: string
   showIdentifier?: boolean
   showOptionDescription?: boolean
-  dictionary: string
+  dictionary?: string
   defaultValue?: unknown
   options?: string[]
   childFields?: RuntimeField[]
