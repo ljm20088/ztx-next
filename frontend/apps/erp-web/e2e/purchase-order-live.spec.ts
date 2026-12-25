@@ -1127,9 +1127,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await chooseZSelect(page, '筛选操作符', 2, '等于')
   const advancedDateInput = page.getByLabel('筛选日期', { exact: true })
   await expect(advancedDateInput).toHaveAttribute('placeholder', '')
-  // Given 真实采购订单高级筛选中的日期字段，When 打开 ZDatePicker 日历，Then 日历应完整处于视口内且不被筛选弹层裁切。
-  const advancedDateCalendarTrigger = page.getByRole('button', { name: '打开筛选日期日历', exact: true })
-  await advancedDateCalendarTrigger.click()
+  // Given 真实采购订单高级筛选中的日期字段，When 日期输入框获得焦点，Then 日历自动打开且不显示独立日历按钮。
+  await advancedDateInput.focus()
+  await expect(page.getByRole('button', { name: '打开筛选日期日历', exact: true })).toHaveCount(0)
   const advancedDateCalendar = page.locator('[data-ztx-date-calendar]')
   await expect(advancedDateCalendar).toBeVisible()
   const advancedCalendarBounds = await advancedDateCalendar.boundingBox()
@@ -1143,7 +1143,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.keyboard.press('Escape')
   await expect(advancedDateCalendar).toBeHidden()
   await advancedDateInput.fill('2026-12-02')
-  // Given 高级筛选日期值已填写，Then 输入本身有足够文本空间，不被清除 / 日历按钮挤压。
+  // Given 高级筛选日期值已填写，Then 输入本身有足够文本空间，不被清除按钮挤压。
   const advancedDateInputBounds = await advancedDateInput.boundingBox()
   expect(advancedDateInputBounds).not.toBeNull()
   expect(advancedDateInputBounds!.width).toBeGreaterThanOrEqual(190)
