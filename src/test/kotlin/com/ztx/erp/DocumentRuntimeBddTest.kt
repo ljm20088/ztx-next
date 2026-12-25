@@ -354,7 +354,7 @@ class DocumentRuntimeBddTest {
                 .put("status", "Active")
                 .put("region", "华东")
         }
-        val runtime = DocumentRuntime(registry, store)
+        val runtime = DocumentRuntime(registry, store, testExternalReferences())
 
         // When：以相同区域搜索，再以不同区域和未填写区域搜索。
         val matching = runtime.searchReferences(
@@ -394,19 +394,12 @@ class DocumentRuntimeBddTest {
                     .put("required", true)
                     .put("filters", JsonObject().put("status", "Active").put("region", JsonObject().put("field", "region"))))
                 .add(JsonObject().put("name", "region").put("type", "Text")))
-        val runtime = DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder, supplier)), FakeDocumentStore().apply {
-            currentDocument = JsonObject()
-                .put("id", UUID.nameUUIDFromBytes("supplier-1".toByteArray()).toString())
-                .put("supplier_name", "华东供应商")
-                .put("status", "Active")
-                .put("region", "华东")
-        })
         val supplierId = UUID.nameUUIDFromBytes("supplier-1".toByteArray()).toString()
         val validStore = FakeDocumentStore().apply {
             currentDocument = JsonObject().put("id", supplierId).put("supplier_name", "华东供应商")
                 .put("status", "Active").put("region", "华东")
         }
-        val validRuntime = DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder.copy(), supplier.copy())), validStore)
+        val validRuntime = DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder.copy(), supplier.copy())), validStore, testExternalReferences())
 
         // When：使用匹配依赖值创建，再尝试伪造不匹配的区域值。
         validRuntime.create("purchase_order", JsonObject().put("supplier", supplierId).put("region", "华东"))
