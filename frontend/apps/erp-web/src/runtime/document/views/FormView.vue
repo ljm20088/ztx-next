@@ -192,7 +192,7 @@ function measureFormFieldLabelWidth(label: HTMLElement) {
 function updateFormFieldGridLabelWidths(grid: HTMLElement) {
   const columnCount = Math.max(
     1,
-    getComputedStyle(grid).gridTemplateColumns.split(/\\s+/).filter(Boolean).length,
+    getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
   )
   const maximumLabelWidths = Array<number>(columnCount).fill(0)
   const entries: Array<{ wrapper: HTMLElement; columnIndex: number }> = []

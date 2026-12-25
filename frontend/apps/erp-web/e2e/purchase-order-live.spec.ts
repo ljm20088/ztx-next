@@ -169,7 +169,6 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const section = element.parentElement!
     const gridStyle = getComputedStyle(element)
     const firstField = element.querySelector<HTMLElement>('[data-form-field-item]')!
-    const firstLabel = firstField.querySelector<HTMLElement>('.ztx-form-field__label')!
     const firstControl = firstField.querySelector<HTMLElement>('.ztx-form-readonly-value, input')!
     return {
       columns: gridStyle.gridTemplateColumns.split(' ').length,
@@ -207,8 +206,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await setSectionContentWidth(1180)
   const wideFourColumnLayout = await measureBasicInfoLayout()
   expect(wideFourColumnLayout.columns).toBe(4)
-  expect(wideFourColumnLayout.fields.slice(0, 4).map(field => field.fieldWidth))
-    .toEqual(expect.arrayContaining([expect.any(Number)]))
+  expect(wideFourColumnLayout.fields.slice(0, 4)).toHaveLength(4)
   expect(Math.max(...wideFourColumnLayout.fields.slice(0, 4).map(field => field.fieldWidth)) -
     Math.min(...wideFourColumnLayout.fields.slice(0, 4).map(field => field.fieldWidth))).toBeLessThanOrEqual(1)
   expect(wideFourColumnLayout.columnGap).toBe(12)
