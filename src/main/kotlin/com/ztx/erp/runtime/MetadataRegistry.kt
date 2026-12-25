@@ -3,6 +3,12 @@ package com.ztx.erp.runtime
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 
+data class LinkFilterDefinition(
+    val targetField: String,
+    val value: Any? = null,
+    val sourceField: String? = null,
+)
+
 data class FieldDefinition(
     val name: String,
     val label: String,
@@ -15,6 +21,7 @@ data class FieldDefinition(
     val unique: Boolean = false,
     val defaultValue: Any? = null,
     val showIdentifier: Boolean = false,
+    val filters: List<LinkFilterDefinition> = emptyList(),
 )
 
 data class ChildDefinition(
@@ -313,6 +320,22 @@ class MetadataRegistry private constructor(
                     unique = field.getBoolean("unique") ?: false,
                     defaultValue = field.getValue("defaultValue"),
                     showIdentifier = field.getBoolean("showIdentifier") ?: false,
+                    filters = field.getJsonObject("filters")?.fieldNames()?.map { targetField ->
+                        val value = field.getJsonObject("filters").getValue(targetField)
+                        if (value is JsonObject) {
+                            val sourceField = value.getString("field")
+                                ?: throw MetadataException("动态关联筛选必须声明 source field", "$location[$index].filters.$targetField.field")
+                            if (value.fieldNames() != setOf("field")) {
+                                throw MetadataException("动态关联筛选只允许 field 配置", "$location[$index].filters.$targetField")
+                            }
+                            LinkFilterDefinition(targetField = targetField, sourceField = sourceField)
+                        } else {
+                            if (value == null || value is JsonArray || value is Map<*, *>) {
+                                throw MetadataException("静态关联筛选值必须是非空标量", "$location[$index].filters.$targetField")
+                            }
+                            LinkFilterDefinition(targetField = targetField, value = value)
+                        }
+                    } ?: emptyList(),
                 )
             } ?: emptyList()
     }
@@ -451,6 +474,38 @@ class MetadataRegistry private constructor(
             if (field.target !in referenceTargets && field.target !in allDocTypes) {
                 throw MetadataException("未定义的关联目标：${field.target}", "$location.${field.name}.target")
             }
+            if (field.filters.isNotEmpty()) {
+                val target = definitions[field.target]
+                    ?: throw MetadataException("关联筛选暂只支持内部 DocType 目标", "$location.${field.name}.filters")
+                if (field.filters.map { it.targetField }.distinct().size != field.filters.size) {
+                    throw MetadataException("关联筛选目标字段不能重复", "$location.${field.name}.filters")
+                }
+                field.filters.forEach { filter ->
+                    val targetField = target.field(filter.targetField)
+                        ?: throw MetadataException("关联筛选引用了目标 DocType 未知字段：${filter.targetField}", "$location.${field.name}.filters.${filter.targetField}")
+                    if (targetField.type == "Table") {
+                        throw MetadataException("Table 字段不能用于关联筛选", "$location.${field.name}.filters.${filter.targetField}")
+                    }
+                    if (filter.sourceField != null) {
+                        val sourceField = fields.firstOrNull { it.name == filter.sourceField }
+                            ?: throw MetadataException("动态关联筛选引用了当前 DocType 未知字段：${filter.sourceField}", "$location.${field.name}.filters.${filter.targetField}.field")
+                        if (sourceField.type == "Table" || sourceField.type != targetField.type ||
+                            (sourceField.type == "Link" && sourceField.target != targetField.target)
+                        ) {
+                            throw MetadataException("动态关联筛选的源字段与目标字段类型必须兼容", "$location.${field.name}.filters.${filter.targetField}.field")
+                        }
+                    } else {
+                        val validValue = when (targetField.type) {
+                            "Text", "Select", "Date", "Link" -> filter.value is String
+                            "Money", "Quantity", "Decimal" -> filter.value is Number || filter.value is String
+                            else -> false
+                        }
+                        if (!validValue) {
+                            throw MetadataException("静态关联筛选值与目标字段类型不匹配", "$location.${field.name}.filters.${filter.targetField}")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -481,6 +536,9 @@ class MetadataRegistry private constructor(
             }
             if (field.showIdentifier && field.type != "Link") {
                 throw MetadataException("showIdentifier 只能用于 Link 字段", "$location.${field.name}.showIdentifier")
+            }
+            if (field.filters.isNotEmpty() && field.type != "Link") {
+                throw MetadataException("filters 只能用于 Link 字段", "$location.${field.name}.filters")
             }
             if (field.type == "Select" && field.options.isEmpty() && field.dictionary.isNullOrBlank()) {
                 throw MetadataException("Select 字段必须提供 options", "$location.${field.name}.options")
