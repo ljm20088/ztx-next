@@ -144,6 +144,21 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.getByText('© 2026 ZTX · 制造业低代码 ERP 平台')).toHaveCount(0)
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
+
+  // Given 基本信息采用通用自动网格，When 检查分组内边距与列间距。
+  const basicInfoLayout = await page.getByTestId('form-field-grid').first().evaluate(grid => {
+    const sectionStyle = getComputedStyle(grid.parentElement!)
+    const gridStyle = getComputedStyle(grid)
+    return {
+      columnGap: gridStyle.columnGap,
+      paddingLeft: sectionStyle.paddingLeft,
+      paddingRight: sectionStyle.paddingRight,
+    }
+  })
+  // Then 列间距为 20px，左右内边距为 8px；通过容器留白和列间距调整，不单独缩窄输入框。
+  expect(basicInfoLayout.columnGap).toBe('20px')
+  expect(basicInfoLayout.paddingLeft).toBe('8px')
+  expect(basicInfoLayout.paddingRight).toBe('8px')
   // Given 新建表单的必填字段尚未填写。
   const nativeValidation = await page.getByTestId('document-form').evaluate(root => ({
     formCount: root.querySelectorAll('form').length,
