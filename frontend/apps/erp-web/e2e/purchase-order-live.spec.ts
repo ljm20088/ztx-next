@@ -333,11 +333,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   const supplierInput = page.getByTestId('link-field-supplier')
   await supplierInput.fill(supplierCode)
-  await expect(page.getByRole('option', { name: supplierCode + '|' + supplierName, exact: true })).toBeVisible()
-  await page.getByRole('option', { name: supplierCode + '|' + supplierName, exact: true }).click()
-  // Given 供应商已关联，When 查看字段，Then 统一显示业务编号和名称。
+  await expect(page.getByRole('option', { name: supplierName, exact: true })).toBeVisible()
+  await page.getByRole('option', { name: supplierName, exact: true }).click()
+  // Given 供应商已关联，When 查看字段，Then 只显示供应商名称。
   await expect(supplierInput).toHaveValue(supplierName)
-  await expect(supplierInput.locator('xpath=..').getByTestId('link-select-composite-display')).toHaveText(supplierCode + '|' + supplierName)
   const supplierClearButton = supplierInput.locator('xpath=..').getByRole('button', { name: '清除关联' })
   await expect(supplierClearButton).toHaveClass(/ztx-control-clear/)
   if (testInfo.project.name === 'notebook-13-chromium') {
@@ -357,9 +356,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 再次输入编号搜索并选择。
   // Then 搜索仍可使用编号，选中后只显示名称。
   await supplierInput.fill(supplierCode)
-  await page.getByRole('option', { name: supplierCode + '|' + supplierName, exact: true }).click()
+  await page.getByRole('option', { name: supplierName, exact: true }).click()
   await expect(supplierInput).toHaveValue(supplierName)
-  await expect(supplierInput.locator('xpath=..').getByTestId('link-select-composite-display')).toHaveText(supplierCode + '|' + supplierName)
 
   // Given 编辑态的供应商字段。
   // When 与普通基础输入控件比较尺寸。
@@ -515,7 +513,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Then API 数据恢复到表单，状态字段仍显示未审核且保持只读。
   await page.reload()
   await expect(supplierInput).toHaveAttribute('href', '/developer/documents/Supplier/' + supplier.id)
-  await expect(supplierInput).toHaveText(supplierCode + '|' + supplierName)
+  await expect(supplierInput).toHaveText(supplierName)
   await expect(page.getByLabel('采购日期', { exact: true })).toBeDisabled()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveCSS('cursor', 'default')
   const editButton = page.getByTestId('document-edit')
@@ -545,7 +543,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.mouse.click(0, 0)
   // Given 已保存单据处于只读模式。
   // When 查看供应商字段。
-  // Then 编号和名称组合显示，且原生链接支持选中文本、下划线和新标签页打开。
+  // Then 只显示供应商名称，且原生链接支持选中文本、下划线和新标签页打开。
   await expect(supplierInput).toHaveRole('link')
   const supplierField = supplierInput.locator('xpath=..')
   await expect(supplierField).toHaveCSS('cursor', 'default')
@@ -598,7 +596,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.mouse.click(0, 0)
   // Given 供应商名称链接可选择文本，When 检查完整文本选择，Then 完整显示内容可被选中。
   await supplierInput.selectText()
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(supplierCode + '|' + supplierName)
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(supplierName)
   if (testInfo.project.name === 'notebook-13-chromium') {
     await page.mouse.click(0, 0)
     const supplierTabPromise = page.context().waitForEvent('page')
