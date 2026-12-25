@@ -782,6 +782,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const identifierLink = page.locator('td[data-column-id="purchase_order_no"] button').first()
   await expect(identifierLink).toBeVisible()
   const visibleOrderNumber = (await identifierLink.innerText()).trim()
+  const selectedOrderRow = page.locator('tbody tr').filter({ hasText: visibleOrderNumber })
   await expect(page.locator('td[data-column-id="order_date"] button')).toHaveCount(0)
   await identifierLink.click()
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/purchase_order/')
@@ -803,7 +804,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.locator('td[data-column-id="purchase_order_no"] button').first()).toBeVisible()
 
   // Then 相同业务记录仍保持勾选，分页摘要仍显示一条已选记录，而不是因重新请求同一页被清空。
-  await expect(page.getByRole('checkbox', { name: '选择第 1 行' })).toBeChecked()
+  await expect(selectedOrderRow.getByRole('checkbox')).toBeChecked()
   await expect(page.getByTestId('list-pagination')).toContainText('已选 1 条')
 
   // When 再次切到单据标签并切回列表，Then 选择状态仍然跟随记录 ID 稳定恢复。
@@ -815,7 +816,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   })
   await purchaseListTab.click()
   await secondListReloadAfterTabSwitch
-  await expect(page.getByRole('checkbox', { name: '选择第 1 行' })).toBeChecked()
+  await expect(selectedOrderRow.getByRole('checkbox')).toBeChecked()
   await expect(page.getByTestId('list-pagination')).toContainText('已选 1 条')
 
   const liveGridRegion = page.getByTestId('data-grid-scroll-region')
