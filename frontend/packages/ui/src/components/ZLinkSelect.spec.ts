@@ -36,8 +36,8 @@ describe('ZLinkSelect', () => {
     wrapper.unmount()
   })
 
-  // 场景：只读关联字段渲染为原生链接，支持文本选择、右键菜单与新标签页打开。
-  it('只读组合关联字段保留原生链接语义且不显示清除入口', async () => {
+  // 场景：只读关联字段渲染为可选中文字的原生链接。
+  it('只读关联字段支持选中文字且保留原生链接语义', async () => {
     // Given 一个指向供应商档案的只读关联字段。
     const wrapper = mount(ZLinkSelect, {
       props: {
@@ -55,9 +55,11 @@ describe('ZLinkSelect', () => {
 
     // Then 原生链接保留目标地址、下划线悬停样式及文本选择能力。
     expect(link.attributes('href')).toBe('/developer/documents/Supplier/supplier-1')
+    expect(link.attributes('draggable')).toBe('false')
     expect(link.classes()).toContain('hover:underline')
     expect(link.classes()).toContain('select-text')
-    expect(link.text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    expect(link.classes()).toContain('cursor-text')
+    expect(link.get('[data-testid="link-select-readonly-text"]').text()).toBe('杭州精密机械有限公司')
     expect(wrapper.find('input').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="清除关联"]').exists()).toBe(false)
     expect(wrapper.emitted('activate')).toHaveLength(1)

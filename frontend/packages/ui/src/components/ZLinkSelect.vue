@@ -169,12 +169,14 @@ function onKeydown(event: KeyboardEvent) {
       v-bind="$attrs"
       :href="href"
       :aria-invalid="invalid || undefined"
-      :title="identifierValue ? identifierValue + '|' + displayValue : displayValue"
+      :title="displayValue"
       data-testid="link-select-readonly-link"
-      class="flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
+      draggable="false"
+      class="link-select-readonly-link flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text cursor-text hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
       @click="emit('activate', $event)"
+      @dragstart.prevent
     >
-      <span v-if="identifierValue" data-testid="link-select-identifier" class="link-select-identifier">{{ identifierValue }}</span><span v-if="identifierValue" class="shrink-0">|</span><span data-testid="link-select-label" class="link-select-label">{{ displayValue }}</span>
+      <span data-testid="link-select-readonly-text" class="link-select-readonly-text min-w-0 select-text cursor-text">{{ displayValue }}</span>
     </a>
     <template v-else>
       <input
@@ -255,6 +257,18 @@ function onKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.link-select-readonly-link,
+.link-select-readonly-link * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+.link-select-readonly-text {
+  cursor: text;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
 .ztx-link-select-input.has-composite-display {
   color: transparent !important;
   -webkit-text-fill-color: transparent;
