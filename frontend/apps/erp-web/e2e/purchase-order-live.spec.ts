@@ -669,7 +669,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(reloadedStatus.locator('svg')).toHaveCount(0)
   await readonlySupplierLink.click()
   await expect(page).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id))
-  await expect(page.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
+  await expect(page.getByTestId('readonly-field-supplier_code')).toHaveText(supplierCode)
   await page.goBack()
   await expect(readonlySupplierLink).toHaveRole('link')
   await expect(readonlySupplierLink).toHaveText(supplierName)
