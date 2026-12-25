@@ -184,7 +184,7 @@ function measureFormFieldLabelWidth(label: HTMLElement) {
   measurement.style.whiteSpace = 'nowrap'
   measurement.style.visibility = 'hidden'
   measurement.style.pointerEvents = 'none'
-  document.body.append(measurement)
+  window.document.body.append(measurement)
   const width = measurement.getBoundingClientRect().width
   measurement.remove()
   return Math.ceil(width)

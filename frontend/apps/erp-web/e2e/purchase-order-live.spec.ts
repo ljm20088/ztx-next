@@ -183,7 +183,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
           wrapper.hasAttribute('data-field-name') &&
           getComputedStyle(wrapper).display !== 'none',
         )
-        .map((wrapper, index) => {
+        .map(wrapper => {
           const field = wrapper.querySelector<HTMLElement>('[data-form-field-item]')!
           const label = field.querySelector<HTMLElement>('.ztx-form-field__label')
           const control = field.querySelector<HTMLElement>('.ztx-form-readonly-value, input')
