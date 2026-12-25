@@ -336,7 +336,7 @@ class DocumentRuntimeBddTest {
                 .add(JsonObject().put("name", "status").put("type", "Select").put("options", JsonArray().add("Active").add("Disabled")))
                 .add(JsonObject().put("name", "region").put("type", "Text")))
         val purchaseOrder = JsonObject()
-            .put("doctype", "Purchase Order")
+            .put("doctype", "Filtered Purchase Order")
             .put("table", "test.purchase_order")
             .put("fields", JsonArray()
                 .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier")
@@ -354,18 +354,17 @@ class DocumentRuntimeBddTest {
                 .put("status", "Active")
                 .put("region", "华东")
         }
-        val runtime = runCatching { DocumentRuntime(registry, store, testExternalReferences()) }
-            .getOrElse { throw AssertionError("Link Filters Runtime 初始化失败：\\n" + it.stackTraceToString()) }
+        val runtime = DocumentRuntime(registry, store, testExternalReferences())
 
         // When：以相同区域搜索，再以不同区域和未填写区域搜索。
         val matching = runtime.searchReferences(
-            "Supplier", "", 20, "Purchase Order", "supplier", JsonObject().put("region", "华东"),
+            "Supplier", "", 20, "Filtered Purchase Order", "supplier", JsonObject().put("region", "华东"),
         ).toCompletionStage().toCompletableFuture().join()
         val mismatching = runtime.searchReferences(
-            "Supplier", "", 20, "Purchase Order", "supplier", JsonObject().put("region", "华南"),
+            "Supplier", "", 20, "Filtered Purchase Order", "supplier", JsonObject().put("region", "华南"),
         ).toCompletionStage().toCompletableFuture().join()
         val missingDependency = runtime.searchReferences(
-            "Supplier", "", 20, "Purchase Order", "supplier", JsonObject(),
+            "Supplier", "", 20, "Filtered Purchase Order", "supplier", JsonObject(),
         ).toCompletionStage().toCompletableFuture().join()
 
         // Then：只有同时满足状态和区域条件的供应商可以出现在候选项中，缺少依赖值时不放宽结果。
@@ -388,7 +387,7 @@ class DocumentRuntimeBddTest {
                 .add(JsonObject().put("name", "status").put("type", "Select").put("options", JsonArray().add("Active").add("Disabled")))
                 .add(JsonObject().put("name", "region").put("type", "Text")))
         val purchaseOrder = JsonObject()
-            .put("doctype", "Purchase Order")
+            .put("doctype", "Filtered Purchase Order")
             .put("table", "test.purchase_order")
             .put("fields", JsonArray()
                 .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier")
@@ -400,15 +399,13 @@ class DocumentRuntimeBddTest {
             currentDocument = JsonObject().put("id", supplierId).put("supplier_name", "华东供应商")
                 .put("status", "Active").put("region", "华东")
         }
-        val validRuntime = runCatching {
-            DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder.copy(), supplier.copy())), validStore, testExternalReferences())
-        }.getOrElse { throw AssertionError("Link Filters 保存测试 Runtime 初始化失败：\\n" + it.stackTraceToString()) }
+        val validRuntime = DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder.copy(), supplier.copy())), validStore, testExternalReferences())
 
         // When：使用匹配依赖值创建，再尝试伪造不匹配的区域值。
-        validRuntime.create("purchase_order", JsonObject().put("supplier", supplierId).put("region", "华东"))
+        validRuntime.create("filtered_purchase_order", JsonObject().put("supplier", supplierId).put("region", "华东"))
             .toCompletionStage().toCompletableFuture().join()
         val invalid = assertThrows(CompletionException::class.java) {
-            validRuntime.create("purchase_order", JsonObject().put("supplier", supplierId).put("region", "华南"))
+            validRuntime.create("filtered_purchase_order", JsonObject().put("supplier", supplierId).put("region", "华南"))
                 .toCompletionStage().toCompletableFuture().join()
         }
 
@@ -426,7 +423,7 @@ class DocumentRuntimeBddTest {
             .put("table", "test.supplier")
             .put("fields", JsonArray().add(JsonObject().put("name", "region").put("type", "Text")))
         val purchaseOrder = JsonObject()
-            .put("doctype", "Purchase Order")
+            .put("doctype", "Filtered Purchase Order")
             .put("table", "test.purchase_order")
             .put("fields", JsonArray()
                 .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier")
