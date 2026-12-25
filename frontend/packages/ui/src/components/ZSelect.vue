@@ -200,7 +200,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       ]"
     >
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
-      <ChevronDown v-if="!disabled" :size="14" class="shrink-0 text-ztx-muted" aria-hidden="true" />
+      <ChevronDown v-if="!disabled" :size="14" class="shrink-0 text-ztx-muted group-disabled:text-ztx-disabled-icon" aria-hidden="true" />
     </SelectTrigger>
     <select
       v-if="name"

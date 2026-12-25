@@ -187,11 +187,11 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const supplierClearButton = supplierCodeInput.locator('xpath=..').getByRole('button', { name: '清除关联' })
   await expect(supplierClearButton).toHaveClass(/ztx-control-clear/)
   if (testInfo.project.name === 'notebook-13-chromium') {
-    await page.getByLabel('联系人', { exact: true }).focus()
+    await page.mouse.move(0, 0)
     await expect(supplierClearButton).toHaveCSS('opacity', '0')
     await supplierCodeInput.hover()
     await expect(supplierClearButton).toHaveCSS('opacity', '1')
-    await page.getByLabel('联系人', { exact: true }).focus()
+    await page.mouse.move(0, 0)
     await expect(supplierClearButton).toHaveCSS('opacity', '0')
   }
   const supplierNameInput = page.getByTestId('linked-supplier-name')
@@ -394,8 +394,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByTestId('linked-identifier-supplier')).toHaveAttribute('role', 'combobox')
   await expect(page.getByLabel('供应商名称', { exact: true })).toHaveAttribute('readonly', '')
   // Given 用户重新进入编辑模式，When 检查字段清除入口，Then 有值的可编辑关联和日期字段显示统一清除操作。
-  await expect(page.getByRole('button', { name: '清除关联' })).toHaveCount(2)
-  await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(2)
+  await expect(basicInfoGrid.getByRole('button', { name: '清除关联' })).toHaveCount(2)
+  await expect(basicInfoGrid.getByRole('button', { name: '清除日期' })).toHaveCount(2)
   await page.getByLabel('备注', { exact: true }).fill('编辑模式保存的备注')
   await expect(page.getByTestId('linked-supplier-name')).toHaveAttribute('readonly', '')
   await expect(page.getByTestId('document-save')).toHaveText('保存')

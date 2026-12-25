@@ -50,6 +50,9 @@ defineSlots<{ shortcuts?: () => unknown }>()
 
 const open = ref(false)
 const focusCalendarOnOpen = ref(false)
+const returnFocusToInputOnClose = ref(false)
+const suppressNextFocusOpen = ref(false)
+const dateInputElement = ref<HTMLInputElement | null>(null)
 const selectingMonthYear = ref(false)
 const draft = ref(props.modelValue)
 const draftInvalid = ref(false)
@@ -152,6 +155,7 @@ function commitDraft() {
   if (!draftInvalid.value && draft.value) {
     emit('update:modelValue', draft.value)
     emit('valueChange', draft.value)
+    returnFocusToInputOnClose.value = true
     open.value = false
   }
   emit('enter')
@@ -166,6 +170,7 @@ function selectDate(value: string) {
   visibleMonth.value = value.slice(0, 7) + '-01'
   emit('update:modelValue', value)
   emit('valueChange', value)
+  returnFocusToInputOnClose.value = true
   open.value = false
 }
 
@@ -256,6 +261,41 @@ function clearDate() {
   open.value = false
 }
 
+function handleInputFocus() {
+  if (suppressNextFocusOpen.value) {
+    suppressNextFocusOpen.value = false
+    return
+  }
+  open.value = true
+}
+
+function handleOpenAutoFocus(event: Event) {
+  event.preventDefault()
+  void nextTick(() => {
+    if (focusCalendarOnOpen.value) {
+      focusCalendarOnOpen.value = false
+      focusActiveDate()
+      return
+    }
+    dateInputElement.value?.focus({ preventScroll: true })
+  })
+}
+
+function handleCloseAutoFocus(event: Event) {
+  if (!returnFocusToInputOnClose.value) return
+  event.preventDefault()
+  returnFocusToInputOnClose.value = false
+  suppressNextFocusOpen.value = true
+  void nextTick(() => {
+    dateInputElement.value?.focus({ preventScroll: true })
+    if (suppressNextFocusOpen.value) suppressNextFocusOpen.value = false
+  })
+}
+
+function handleEscapeKeyDown() {
+  returnFocusToInputOnClose.value = true
+}
+
 function openCalendarFromKeyboard() {
   if (props.disabled) return
   if (open.value) {
@@ -303,10 +343,6 @@ watch(open, value => {
     : clampDate(today.value)
   preferredDay.value = Number(activeDate.value.slice(8, 10))
   visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
-  if (focusCalendarOnOpen.value) {
-    focusCalendarOnOpen.value = false
-    focusActiveDate()
-  }
 })
 </script>
 
@@ -316,6 +352,7 @@ watch(open, value => {
       <div data-ztx-date-control class="ztx-date-control group relative flex w-full min-w-0 items-center">
         <input
           v-bind="$attrs"
+          ref="dateInputElement"
           :id="id"
           :name="name"
           type="text"
@@ -335,8 +372,8 @@ watch(open, value => {
           class="ztx-date-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
           :class="[effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong', clearable && draft && !disabled ? 'pe-10' : 'pe-2.5']"
           @input="handleInput"
-          @focus="open = true"
-          @click="open = true"
+          @focus="handleInputFocus"
+          @click="handleInputFocus"
           @change="validateDraft"
           @blur="handleInputBlur"
           @keydown.enter.prevent="commitDraft"
@@ -359,7 +396,9 @@ watch(open, value => {
         :fallback-axis-side-direction="'start'"
         :sticky="'always'"
         :position-strategy="'fixed'"
-        @open-auto-focus.prevent
+        @open-auto-focus="handleOpenAutoFocus"
+        @close-auto-focus="handleCloseAutoFocus"
+        @escape-key-down="handleEscapeKeyDown"
         @keydown="onCalendarKeydown"
         class="z-[var(--ztx-layer-popover)] w-[20.5rem] max-w-[calc(100vw-1rem)] max-h-[var(--reka-popover-content-available-height)] overflow-y-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
