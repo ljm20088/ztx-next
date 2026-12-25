@@ -322,6 +322,130 @@ class DocumentRuntimeBddTest {
         assertEquals("SUP-001", selected.getString("description"))
     }
 
+    // 场景：Link Metadata 静态与动态筛选必须共同限制关联候选项
+    @Test
+    fun `Link 搜索应同时应用静态和动态 Metadata 筛选`() {
+        // Given：采购订单供应商 Link 声明状态静态条件和区域动态条件。
+        val supplier = JsonObject()
+            .put("doctype", "Supplier")
+            .put("table", "test.supplier")
+            .put("displayField", "supplier_name")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier_code").put("type", "Text").put("unique", true))
+                .add(JsonObject().put("name", "supplier_name").put("type", "Text"))
+                .add(JsonObject().put("name", "status").put("type", "Select").put("options", JsonArray().add("Active").add("Disabled")))
+                .add(JsonObject().put("name", "region").put("type", "Text")))
+        val purchaseOrder = JsonObject()
+            .put("doctype", "Purchase Order")
+            .put("table", "test.purchase_order")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier")
+                    .put("filters", JsonObject()
+                        .put("status", "Active")
+                        .put("region", JsonObject().put("field", "region"))))
+                .add(JsonObject().put("name", "region").put("type", "Text")))
+        val registry = MetadataRegistry.fromAll(listOf(purchaseOrder, supplier))
+        val supplierId = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", supplierId.toString())
+                .put("supplier_code", "SUP-001")
+                .put("supplier_name", "华东供应商")
+                .put("status", "Active")
+                .put("region", "华东")
+        }
+        val runtime = DocumentRuntime(registry, store)
+
+        // When：以相同区域搜索，再以不同区域和未填写区域搜索。
+        val matching = runtime.searchReferences(
+            "Supplier", "", 20, "Purchase Order", "supplier", JsonObject().put("region", "华东"),
+        ).toCompletionStage().toCompletableFuture().join()
+        val mismatching = runtime.searchReferences(
+            "Supplier", "", 20, "Purchase Order", "supplier", JsonObject().put("region", "华南"),
+        ).toCompletionStage().toCompletableFuture().join()
+        val missingDependency = runtime.searchReferences(
+            "Supplier", "", 20, "Purchase Order", "supplier", JsonObject(),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：只有同时满足状态和区域条件的供应商可以出现在候选项中，缺少依赖值时不放宽结果。
+        assertEquals(1, matching.size())
+        assertEquals(supplierId.toString(), matching.getJsonObject(0).getString("id"))
+        assertEquals(0, mismatching.size())
+        assertEquals(0, missingDependency.size())
+    }
+
+    // 场景：保存单据时服务端必须重新校验 Link 的 Metadata 筛选条件
+    @Test
+    fun `保存单据时应拒绝不符合 Link 筛选条件的关联记录`() {
+        // Given：供应商记录满足 Active 和华东条件，采购订单 Link 配置相同筛选。
+        val supplier = JsonObject()
+            .put("doctype", "Supplier")
+            .put("table", "test.supplier")
+            .put("displayField", "supplier_name")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier_name").put("type", "Text"))
+                .add(JsonObject().put("name", "status").put("type", "Select").put("options", JsonArray().add("Active").add("Disabled")))
+                .add(JsonObject().put("name", "region").put("type", "Text")))
+        val purchaseOrder = JsonObject()
+            .put("doctype", "Purchase Order")
+            .put("table", "test.purchase_order")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier")
+                    .put("required", true)
+                    .put("filters", JsonObject().put("status", "Active").put("region", JsonObject().put("field", "region"))))
+                .add(JsonObject().put("name", "region").put("type", "Text")))
+        val runtime = DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder, supplier)), FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", UUID.nameUUIDFromBytes("supplier-1".toByteArray()).toString())
+                .put("supplier_name", "华东供应商")
+                .put("status", "Active")
+                .put("region", "华东")
+        })
+        val supplierId = UUID.nameUUIDFromBytes("supplier-1".toByteArray()).toString()
+        val validStore = FakeDocumentStore().apply {
+            currentDocument = JsonObject().put("id", supplierId).put("supplier_name", "华东供应商")
+                .put("status", "Active").put("region", "华东")
+        }
+        val validRuntime = DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder.copy(), supplier.copy())), validStore)
+
+        // When：使用匹配依赖值创建，再尝试伪造不匹配的区域值。
+        validRuntime.create("purchase_order", JsonObject().put("supplier", supplierId).put("region", "华东"))
+            .toCompletionStage().toCompletableFuture().join()
+        val invalid = assertThrows(CompletionException::class.java) {
+            validRuntime.create("purchase_order", JsonObject().put("supplier", supplierId).put("region", "华南"))
+                .toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：合法关联允许保存，伪造筛选上下文不能绕过服务端校验。
+        assertEquals(1, validStore.createCalls)
+        assertEquals("INVALID_REFERENCE_FILTER", (invalid.cause as DocumentValidationException).code)
+    }
+
+    // 场景：Link 筛选必须引用存在且类型兼容的源字段和目标字段
+    @Test
+    fun `Link 筛选引用未知字段或不兼容类型时应拒绝元数据`() {
+        // Given：目标字段为 Text，源字段为 Date，二者类型不兼容。
+        val supplier = JsonObject()
+            .put("doctype", "Supplier")
+            .put("table", "test.supplier")
+            .put("fields", JsonArray().add(JsonObject().put("name", "region").put("type", "Text")))
+        val purchaseOrder = JsonObject()
+            .put("doctype", "Purchase Order")
+            .put("table", "test.purchase_order")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier")
+                    .put("filters", JsonObject().put("region", JsonObject().put("field", "order_date"))))
+                .add(JsonObject().put("name", "order_date").put("type", "Date")))
+
+        // When：注册包含不兼容动态筛选的 Metadata。
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            MetadataRegistry.fromAll(listOf(purchaseOrder, supplier))
+        }
+
+        // Then：发布阶段拒绝不兼容配置，并指出 Link filters 的位置。
+        assertTrue(failure.message!!.contains("filters.region"))
+    }
+
     // 场景：通用 Runtime 删除必须使用当前版本号，版本冲突时不得调用 Store
     @Test
     fun `通用 Runtime 删除应校验版本并执行租户范围删除`() {
@@ -994,9 +1118,15 @@ class DocumentRuntimeBddTest {
             if (doctype == "Supplier") {
                 val search = query.search.orEmpty()
                 val supplier = currentDocument?.takeIf { document ->
-                    search.isBlank() || listOf("supplier_name", "supplier_code").any { field ->
+                    val matchesSearch = search.isBlank() || listOf("supplier_name", "supplier_code").any { field ->
                         document.getValue(field)?.toString()?.contains(search, ignoreCase = true) == true
                     }
+                    val conditions = query.filters?.getJsonArray("children") ?: JsonArray()
+                    val matchesFilters = conditions.all { raw ->
+                        val condition = raw as JsonObject
+                        document.getValue(condition.getString("field"))?.toString() == condition.getValue("value")?.toString()
+                    }
+                    matchesSearch && matchesFilters
                 }
                 val items = JsonArray().apply { supplier?.let { add(it.copy()) } }
                 return Future.succeededFuture(
