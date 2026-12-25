@@ -79,6 +79,8 @@ describe('ZSelect', () => {
     // Then 触发器不可操作，隐藏字段也不参与表单提交。
     expect(trigger.attributes('disabled')).toBeDefined()
     expect((formValue.element as HTMLSelectElement).disabled).toBe(true)
+    // Then 只读选择器不保留下拉箭头，避免暗示字段仍可展开。
+    expect(trigger.find('svg').exists()).toBe(false)
     wrapper.unmount()
   })
 

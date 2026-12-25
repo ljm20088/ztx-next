@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ZClearButton from './ZClearButton.vue'
 
 export type ZLinkOption = { id: string; label: string; description?: string }
 
@@ -128,7 +129,7 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="relative min-w-0">
+  <div class="group relative min-w-0">
     <input
       v-bind="$attrs"
       ref="inputElement"
@@ -143,21 +144,17 @@ function onKeydown(event: KeyboardEvent) {
       :disabled="disabled"
       :placeholder="placeholder"
       class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-      :class="invalid ? 'border-ztx-danger' : 'border-ztx-border-strong'"
+      :class="[invalid ? 'border-ztx-danger' : 'border-ztx-border-strong', (modelValue || query) && !disabled ? 'pe-10' : '']"
       @input="onInput"
       @focus="onFocus"
       @blur="open = false"
       @keydown="onKeydown"
     >
-    <button
-      v-if="modelValue || query"
-      type="button"
-      class="absolute right-2 top-1/2 inline-grid h-ztx-control-sm w-ztx-control-sm -translate-y-1/2 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-soft hover:text-ztx-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 active:bg-ztx-accent-soft disabled:text-ztx-disabled-icon disabled:opacity-100"
-      aria-label="清除关联"
-      :disabled="disabled"
-      @mousedown.prevent
+    <ZClearButton
+      v-if="!disabled && (modelValue || query)"
+      label="清除关联"
       @click="clear"
-    >×</button>
+    />
     <Teleport to="body">
     <div
       v-if="open"
@@ -189,3 +186,12 @@ function onKeydown(event: KeyboardEvent) {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+@media (pointer: coarse) {
+  .ztx-link-select-input {
+    min-height: 40px;
+    padding-inline-end: 3rem;
+  }
+}
+</style>

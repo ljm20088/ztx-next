@@ -172,10 +172,28 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('placeholder', '')
   await expect(page.getByLabel('币种', { exact: true })).toHaveAttribute('required', '')
+  // Given 新建采购订单处于编辑模式，When 日期输入框获得焦点，Then 直接弹出日历且不显示独立日历图标。
+  const orderDateInput = page.getByLabel('采购日期', { exact: true })
+  await orderDateInput.focus()
+  await expect(page.locator('[data-ztx-date-calendar]')).toBeVisible()
+  await expect(page.getByRole('button', { name: '打开采购日期日历' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-ztx-date-calendar]')).toHaveCount(0)
 
   await page.getByLabel('供应商编号', { exact: true }).fill(supplierCode)
   await page.getByRole('option', { name: supplierName }).click()
   const supplierCodeInput = page.getByTestId('linked-identifier-supplier')
+  // Given 供应商关联项已选中，When 鼠标悬停到供应商编号字段，Then 清除入口才显示；移开后重新隐藏。
+  const supplierClearButton = supplierCodeInput.locator('xpath=..').getByRole('button', { name: '清除关联' })
+  await expect(supplierClearButton).toHaveClass(/ztx-control-clear/)
+  if (testInfo.project.name === 'notebook-13-chromium') {
+    await page.getByLabel('联系人', { exact: true }).focus()
+    await expect(supplierClearButton).toHaveCSS('opacity', '0')
+    await supplierCodeInput.hover()
+    await expect(supplierClearButton).toHaveCSS('opacity', '1')
+    await page.getByLabel('联系人', { exact: true }).focus()
+    await expect(supplierClearButton).toHaveCSS('opacity', '0')
+  }
   const supplierNameInput = page.getByTestId('linked-supplier-name')
   await expect(supplierCodeInput).toHaveValue(supplierCode)
   await expect(supplierCodeInput).toHaveAttribute('role', 'combobox')
@@ -340,6 +358,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByTestId('form-more-toggle')).toHaveAttribute('aria-label', '展开更多信息')
   await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
+  // Given 已保存单据处于只读模式，When 查看日期和关联控件，Then 不显示清除或日历入口。
+  await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '清除关联' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '打开采购日期日历' })).toHaveCount(0)
   await expect(page.getByLabel('联系人', { exact: true })).toHaveValue('采购联系人甲')
   await expect(page.getByLabel('采购员', { exact: true })).toHaveValue('采购员甲')
   await expect(page.getByLabel('付款条件', { exact: true })).toHaveValue('月结 30 天')
@@ -347,6 +369,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(reloadedStatus).toBeVisible()
   await expect(reloadedStatus).toContainText('未审核')
   await expect(reloadedStatus).toBeDisabled()
+  await expect(reloadedStatus.locator('svg')).toHaveCount(0)
   await page.getByTestId('linked-identifier-supplier').click()
   await expect(page).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id))
   await expect(page.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
@@ -370,6 +393,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByLabel('联系人', { exact: true })).toBeEnabled()
   await expect(page.getByTestId('linked-identifier-supplier')).toHaveAttribute('role', 'combobox')
   await expect(page.getByLabel('供应商名称', { exact: true })).toHaveAttribute('readonly', '')
+  // Given 用户重新进入编辑模式，When 检查字段清除入口，Then 有值的可编辑关联和日期字段显示统一清除操作。
+  await expect(page.getByRole('button', { name: '清除关联' })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(2)
   await page.getByLabel('备注', { exact: true }).fill('编辑模式保存的备注')
   await expect(page.getByTestId('linked-supplier-name')).toHaveAttribute('readonly', '')
   await expect(page.getByTestId('document-save')).toHaveText('保存')

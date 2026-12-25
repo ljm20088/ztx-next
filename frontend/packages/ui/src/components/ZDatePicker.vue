@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import {
   PopoverAnchor,
   PopoverContent,
   PopoverPortal,
   PopoverRoot,
 } from 'reka-ui'
+import ZClearButton from './ZClearButton.vue'
 import {
   addIsoDateDays,
   getCalendarDates,
@@ -48,6 +49,7 @@ const emit = defineEmits<{
 defineSlots<{ shortcuts?: () => unknown }>()
 
 const open = ref(false)
+const focusCalendarOnOpen = ref(false)
 const selectingMonthYear = ref(false)
 const draft = ref(props.modelValue)
 const draftInvalid = ref(false)
@@ -254,6 +256,24 @@ function clearDate() {
   open.value = false
 }
 
+function openCalendarFromKeyboard() {
+  if (props.disabled) return
+  if (open.value) {
+    focusActiveDate()
+    return
+  }
+  focusCalendarOnOpen.value = true
+  open.value = true
+}
+
+function handleInputBlur(event: FocusEvent) {
+  validateDraft()
+  const target = event.relatedTarget
+  const calendar = document.querySelector('[data-ztx-date-calendar]')
+  if (target instanceof Node && calendar?.contains(target)) return
+  open.value = false
+}
+
 watch(() => props.modelValue, value => {
   draft.value = value
   draftInvalid.value = false
@@ -274,6 +294,7 @@ watch(() => [props.min, props.max], () => {
 watch(open, value => {
   if (!value) {
     selectingMonthYear.value = false
+    focusCalendarOnOpen.value = false
     return
   }
   today.value = getLocalTodayIsoDate()
@@ -282,14 +303,17 @@ watch(open, value => {
     : clampDate(today.value)
   preferredDay.value = Number(activeDate.value.slice(8, 10))
   visibleMonth.value = activeDate.value.slice(0, 7) + '-01'
-  focusActiveDate()
+  if (focusCalendarOnOpen.value) {
+    focusCalendarOnOpen.value = false
+    focusActiveDate()
+  }
 })
 </script>
 
 <template>
   <PopoverRoot v-model:open="open" :modal="false">
     <PopoverAnchor as-child>
-      <div data-ztx-date-control class="ztx-date-control relative flex w-full min-w-0 items-center">
+      <div data-ztx-date-control class="ztx-date-control group relative flex w-full min-w-0 items-center">
         <input
           v-bind="$attrs"
           :id="id"
@@ -304,38 +328,21 @@ watch(open, value => {
           :aria-label="ariaLabel"
           :aria-required="required || undefined"
           :aria-invalid="effectiveInvalid || undefined"
+          aria-haspopup="dialog"
+          :aria-expanded="open"
           :disabled="disabled"
           :data-ztx-date-input="true"
           class="ztx-date-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface ps-2.5 text-ztx-body tabular-nums text-ztx-text transition-[border-color,box-shadow] placeholder:text-ztx-muted disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-          :class="[effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong', clearable && draft ? 'pe-24' : 'pe-12']"
+          :class="[effectiveInvalid ? 'border-ztx-danger' : 'border-ztx-border-strong', clearable && draft && !disabled ? 'pe-10' : 'pe-2.5']"
           @input="handleInput"
+          @focus="open = true"
+          @click="open = true"
           @change="validateDraft"
-          @blur="validateDraft"
+          @blur="handleInputBlur"
           @keydown.enter.prevent="commitDraft"
-          @keydown.alt.down.prevent="open = true"
+          @keydown.alt.down.prevent="openCalendarFromKeyboard"
         >
-        <div class="pointer-events-none absolute inset-y-0 end-0 flex items-center gap-0.5 px-1">
-          <button
-            v-if="clearable && draft"
-            type="button"
-            aria-label="清除日期"
-            :disabled="disabled"
-            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-soft hover:text-ztx-danger ztx-focus-ring disabled:cursor-not-allowed disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
-            @click="clearDate"
-          >
-            <X :size="14" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            :aria-label="'打开' + ariaLabel + '日历'"
-            :aria-expanded="open"
-            :disabled="disabled"
-            class="ztx-date-action pointer-events-auto grid h-ztx-control w-10 shrink-0 place-items-center rounded-ztx-sm text-ztx-muted transition-colors hover:bg-ztx-surface-warm hover:text-ztx-primary ztx-focus-ring disabled:cursor-not-allowed disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-icon disabled:opacity-100"
-            @click="open = !open"
-          >
-            <CalendarDays :size="15" aria-hidden="true" />
-          </button>
-        </div>
+        <ZClearButton v-if="clearable && draft && !disabled" label="清除日期" @click="clearDate" />
       </div>
     </PopoverAnchor>
     <PopoverPortal>
@@ -352,6 +359,7 @@ watch(open, value => {
         :fallback-axis-side-direction="'start'"
         :sticky="'always'"
         :position-strategy="'fixed'"
+        @open-auto-focus.prevent
         @keydown="onCalendarKeydown"
         class="z-[var(--ztx-layer-popover)] w-[20.5rem] max-w-[calc(100vw-1rem)] max-h-[var(--reka-popover-content-available-height)] overflow-y-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
@@ -434,9 +442,9 @@ watch(open, value => {
 
 <style scoped>
 @media (pointer: coarse) {
-  .ztx-date-input,
-  .ztx-date-action {
+  .ztx-date-input {
     min-height: 40px;
+    padding-inline-end: 3rem;
   }
 }
 </style>

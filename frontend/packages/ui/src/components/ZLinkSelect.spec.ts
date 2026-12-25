@@ -20,7 +20,9 @@ describe('ZLinkSelect', () => {
     expect(wrapper.get('input').classes()).toContain('transition-[border-color,box-shadow]')
     await wrapper.get('input').trigger('focus')
     const clearButton = wrapper.get('button[aria-label="清除关联"]')
-    expect(clearButton.classes()).toContain('focus-visible:ring-2')
+    expect(clearButton.classes()).toContain('ztx-control-clear')
+    expect(clearButton.classes()).toContain('group-hover:opacity-100')
+    expect(clearButton.classes()).toContain('group-focus-within:opacity-100')
     const option = document.body.querySelector('[role="option"]')
     expect(option).not.toBeNull()
     expect(option?.classList.contains('focus-visible:outline-none')).toBe(true)
@@ -28,6 +30,34 @@ describe('ZLinkSelect', () => {
     option?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['supplier-1'])
     expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ label: '供应商甲' })
+  })
+
+  // 场景：只读关联字段不显示清除入口，编辑字段复用统一的悬停清除按钮。
+  it('禁用时隐藏清除按钮，启用时使用统一清除行为', async () => {
+    // Given 一个已有选中值的禁用关联字段。
+    const disabled = mount(ZLinkSelect, {
+      props: { modelValue: 'supplier-1', displayValue: '供应商甲', disabled: true },
+    })
+
+    // Then 只读态不渲染清除按钮。
+    expect(disabled.find('button[aria-label="清除关联"]').exists()).toBe(false)
+    disabled.unmount()
+
+    // Given 同一关联字段处于编辑状态。
+    const editable = mount(ZLinkSelect, {
+      props: { modelValue: 'supplier-1', displayValue: '供应商甲' },
+    })
+    const clearButton = editable.get('button[aria-label="清除关联"]')
+
+    // When 查看清除入口并点击清除。
+    expect(clearButton.classes()).toContain('ztx-control-clear')
+    expect(clearButton.classes()).toContain('group-hover:opacity-100')
+    await clearButton.trigger('click')
+
+    // Then 复用统一按钮样式并将关联值清空。
+    expect(editable.emitted('update:modelValue')).toContainEqual([''])
+    expect(editable.emitted('search')).toContainEqual([''])
+    editable.unmount()
   })
 
   // 场景：关联候选列表嵌套在筛选 Popover 中时，Escape 先关闭最内层列表。
