@@ -22,7 +22,7 @@ describe('ZLinkSelect', () => {
     const clearButton = wrapper.get('button[aria-label="清除关联"]')
     expect(clearButton.classes()).toContain('ztx-control-clear')
     expect(clearButton.classes()).toContain('group-hover:opacity-100')
-    expect(clearButton.classes()).toContain('group-focus-within:opacity-100')
+    expect(clearButton.classes()).toContain('focus-visible:opacity-100')
     const option = document.body.querySelector('[role="option"]')
     expect(option).not.toBeNull()
     expect(option?.classList.contains('focus-visible:outline-none')).toBe(true)

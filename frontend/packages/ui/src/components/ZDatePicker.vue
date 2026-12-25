@@ -306,12 +306,18 @@ function openCalendarFromKeyboard() {
   open.value = true
 }
 
-function handleInputBlur(event: FocusEvent) {
+function handleInputBlur() {
   validateDraft()
-  const target = event.relatedTarget
-  const calendar = document.querySelector('[data-ztx-date-calendar]')
-  if (target instanceof Node && calendar?.contains(target)) return
-  open.value = false
+  // Reka 打开非模态 Popover 时会先处理焦点守卫；延后两轮 Vue 更新，等自动聚焦完成后再判断实际焦点。
+  void nextTick(() => {
+    void nextTick(() => {
+      const activeElement = document.activeElement
+      const calendar = document.querySelector('[data-ztx-date-calendar]')
+      if (activeElement === dateInputElement.value) return
+      if (activeElement instanceof Node && calendar?.contains(activeElement)) return
+      open.value = false
+    })
+  })
 }
 
 watch(() => props.modelValue, value => {
