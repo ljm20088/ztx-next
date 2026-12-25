@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   identifierValue?: string
   readonly?: boolean
+  href?: string
 }>(), {
   modelValue: '',
   displayValue: '',
@@ -23,13 +24,14 @@ const props = withDefaults(defineProps<{
   invalid: false,
   placeholder: '搜索并选择',
   readonly: false,
+  href: '',
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   search: [query: string]
   select: [option: ZLinkOption]
-  activate: []
+  activate: [event: Event]
 }>()
 
 defineOptions({ inheritAttrs: false })
@@ -107,8 +109,11 @@ function onBlur() {
   open.value = false
 }
 
-function activateReadonly() {
-  if (props.readonly && !props.disabled) emit('activate')
+function activateReadonly(event: Event) {
+  if (props.readonly && !props.disabled) emit('activate', event)
+}
+function focusInput() {
+  inputElement.value?.focus()
 }
 
 function choose(option: ZLinkOption) {
@@ -131,7 +136,7 @@ function onKeydown(event: KeyboardEvent) {
   if (props.readonly) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      emit('activate')
+      emit('activate', event)
     }
     return
   }
@@ -156,45 +161,60 @@ function onKeydown(event: KeyboardEvent) {
 
 <template>
   <div class="group relative min-w-0">
-    <input
+    <a
+      v-if="readonly && href && modelValue"
       v-bind="$attrs"
-      ref="inputElement"
-      :value="query"
-      type="text"
-      :role="readonly ? 'link' : 'combobox'"
-      :aria-autocomplete="readonly ? undefined : 'list'"
-      :aria-expanded="readonly ? 'false' : open"
-      :aria-controls="readonly ? undefined : listId"
-      :aria-activedescendant="activeIndex >= 0 ? listId + '-' + activeIndex : undefined"
+      :href="href"
       :aria-invalid="invalid || undefined"
-      :disabled="disabled"
-      :readonly="readonly"
-      :placeholder="placeholder"
-      class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100 read-only:cursor-pointer read-only:border-ztx-disabled-border read-only:bg-ztx-disabled-bg read-only:text-ztx-disabled-text"
-      :class="[
-        invalid ? 'border-ztx-danger' : 'border-ztx-border-strong',
-        (modelValue || query) && !disabled && !readonly ? 'pe-10' : '',
-        showIdentifierDisplay ? 'text-transparent caret-transparent' : '',
-      ]"
-      @input="onInput"
-      @focus="onFocus"
-      @blur="onBlur"
-      @click="activateReadonly"
-      @keydown="onKeydown"
-    >
-    <div
-      v-if="showIdentifierDisplay"
+      :title="identifierValue ? identifierValue + '|' + displayValue : displayValue"
       data-testid="link-select-composite-display"
-      aria-hidden="true"
-      class="pointer-events-none absolute inset-y-0 left-0 z-[1] flex min-w-0 items-center overflow-hidden ps-2.5 text-ztx-body"
-      :class="readonly ? 'right-0 pe-2.5 text-ztx-disabled-text' : 'right-10 text-ztx-text'"
-      :title="identifierValue + '|' + displayValue"
-    ><span data-testid="link-select-identifier" class="link-select-identifier">{{ identifierValue }}</span><span class="shrink-0">|</span><span data-testid="link-select-label" class="link-select-label">{{ displayValue }}</span></div>
-    <ZClearButton
-      v-if="!disabled && !readonly && (modelValue || query)"
-      label="清除关联"
-      @click="clear"
-    />
+      class="flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text hover:underline hover:underline-offset-2 focus-visible:underline focus-visible:underline-offset-2"
+      @click="emit('activate', $event)"
+    >
+      <span v-if="identifierValue" data-testid="link-select-identifier" class="link-select-identifier">{{ identifierValue }}</span><span v-if="identifierValue" class="shrink-0">|</span><span data-testid="link-select-label" class="link-select-label">{{ displayValue }}</span>
+    </a>
+    <template v-else>
+      <input
+        v-bind="$attrs"
+        ref="inputElement"
+        :value="query"
+        type="text"
+        :role="readonly ? 'link' : 'combobox'"
+        :aria-autocomplete="readonly ? undefined : 'list'"
+        :aria-expanded="readonly ? 'false' : open"
+        :aria-controls="readonly ? undefined : listId"
+        :aria-activedescendant="activeIndex >= 0 ? listId + '-' + activeIndex : undefined"
+        :aria-invalid="invalid || undefined"
+        :disabled="disabled"
+        :readonly="readonly"
+        :placeholder="placeholder"
+        class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100 read-only:cursor-pointer read-only:border-ztx-disabled-border read-only:bg-ztx-disabled-bg read-only:text-ztx-disabled-text"
+        :class="[
+          invalid ? 'border-ztx-danger' : 'border-ztx-border-strong',
+          (modelValue || query) && !disabled && !readonly ? 'pe-10' : '',
+          showIdentifierDisplay ? 'opacity-0' : '',
+        ]"
+        @input="onInput"
+        @focus="onFocus"
+        @blur="onBlur"
+        @click="activateReadonly"
+        @keydown="onKeydown"
+      >
+      <div
+        v-if="showIdentifierDisplay"
+        data-testid="link-select-composite-display"
+        aria-hidden="true"
+        class="pointer-events-auto absolute inset-y-0 left-0 z-[1] flex min-w-0 items-center overflow-hidden ps-2.5 text-ztx-body select-text cursor-text"
+        :class="readonly ? 'right-0 pe-2.5 text-ztx-disabled-text' : 'right-10 text-ztx-text'"
+        :title="identifierValue + '|' + displayValue"
+        @click="focusInput"
+      ><span data-testid="link-select-identifier" class="link-select-identifier">{{ identifierValue }}</span><span class="shrink-0">|</span><span data-testid="link-select-label" class="link-select-label">{{ displayValue }}</span></div>
+      <ZClearButton
+        v-if="!disabled && !readonly && (modelValue || query)"
+        label="清除关联"
+        @click="clear"
+      />
+    </template>
     <Teleport to="body">
     <div
       v-if="open"

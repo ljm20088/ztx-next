@@ -21,6 +21,9 @@ describe('ZLinkSelect', () => {
     expect(composite.text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
     expect(wrapper.get('[data-testid="link-select-identifier"]').classes()).toContain('link-select-identifier')
     expect(wrapper.get('[data-testid="link-select-label"]').classes()).toContain('link-select-label')
+    expect(composite.classes()).toContain('select-text')
+    expect(composite.classes()).not.toContain('pointer-events-none')
+    expect(wrapper.get('input').classes()).toContain('opacity-0')
 
     // When 用户聚焦关联字段开始编辑。
     await wrapper.get('input').trigger('focus')
@@ -32,34 +35,31 @@ describe('ZLinkSelect', () => {
     wrapper.unmount()
   })
 
-  // 场景：只读关联字段仍显示组合文本，并支持点击或回车打开关联档案。
-  it('只读组合关联字段可打开关联档案且不显示清除入口', async () => {
-    // Given 一个只读供应商关联字段。
+  // 场景：只读关联字段渲染为原生链接，支持文本选择、右键菜单与新标签页打开。
+  it('只读组合关联字段保留原生链接语义且不显示清除入口', async () => {
+    // Given 一个指向供应商档案的只读关联字段。
     const wrapper = mount(ZLinkSelect, {
       props: {
         modelValue: 'supplier-1',
         displayValue: '杭州精密机械有限公司',
         identifierValue: 'SUP-001',
         readonly: true,
+        href: '/developer/documents/Supplier/supplier-1',
       },
     })
-    const input = wrapper.get('input')
+    const link = wrapper.get('a')
 
-    // When 用户点击关联字段。
-    await input.trigger('click')
+    // When 用户点击供应商链接。
+    await link.trigger('click')
 
-    // Then 保持组合显示且发出打开关联档案事件。
-    expect(input.attributes('readonly')).toBeDefined()
-    expect(input.attributes('role')).toBe('link')
-    expect(wrapper.get('[data-testid="link-select-composite-display"]').text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    // Then 原生链接保留目标地址、下划线悬停样式及文本选择能力。
+    expect(link.attributes('href')).toBe('/developer/documents/Supplier/supplier-1')
+    expect(link.classes()).toContain('hover:underline')
+    expect(link.classes()).toContain('select-text')
+    expect(link.text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    expect(wrapper.find('input').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="清除关联"]').exists()).toBe(false)
     expect(wrapper.emitted('activate')).toHaveLength(1)
-
-    // When 用户使用键盘回车激活关联字段。
-    await input.trigger('keydown', { key: 'Enter' })
-
-    // Then 同样触发档案打开事件。
-    expect(wrapper.emitted('activate')).toHaveLength(2)
     wrapper.unmount()
   })
 

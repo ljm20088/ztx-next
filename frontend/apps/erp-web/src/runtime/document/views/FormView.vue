@@ -367,9 +367,20 @@ function setLinkLabel(key: string, option: ZLinkOption) {
   if (option.description) linkDescriptions[key] = option.description
   else delete linkDescriptions[key]
 }
+function linkedDocumentHref(target: string, id: string) {
+  if (!target || !id) return undefined
+  return '/developer/documents/' + encodeURIComponent(target) + '/' + encodeURIComponent(id)
+}
 function openLinkedDocument(target: string, id: string) {
   if (!target || !id) return
-  void router.push('/developer/documents/' + encodeURIComponent(target) + '/' + encodeURIComponent(id))
+  void router.push(linkedDocumentHref(target, id)!)
+}
+function navigateLinkedDocument(event: Event, target: string, id: string) {
+  if (event instanceof MouseEvent) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+  }
+  openLinkedDocument(target, id)
 }
 async function searchLink(target: string, key: string, query: string) {
   if (!target) return
@@ -659,6 +670,7 @@ onActivated(() => {
               :model-value="String(document[item.field.name] ?? '')"
               :display-value="linkDisplay(item.field)"
               :identifier-value="linkIdentifierDisplay(item.field)"
+              :href="linkedDocumentHref(item.field.target, String(document[item.field.name] ?? ''))"
               :options="linkOptions[item.field.name] ?? []"
               :loading="linkLoading[item.field.name]"
               :readonly="item.field.showIdentifier && (!editable || item.field.readOnly)"
@@ -670,7 +682,7 @@ onActivated(() => {
               @update:model-value="setFieldValue(item.field.name, $event)"
               @search="searchLink(item.field.target, item.field.name, $event)"
               @select="setLinkLabel(item.field.name, $event)"
-              @activate="openLinkedDocument(item.field.target ?? '', String(document[item.field.name] ?? ''))"
+              @activate="navigateLinkedDocument($event, item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
             <ZSelect
               v-else-if="item.field.type === 'select'"
