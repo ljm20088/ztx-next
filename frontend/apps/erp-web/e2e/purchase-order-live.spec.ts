@@ -173,6 +173,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const firstControl = firstField.querySelector<HTMLElement>('.ztx-form-readonly-value, input')!
     return {
       columns: gridStyle.gridTemplateColumns.split(' ').length,
+      justifyContent: gridStyle.justifyContent,
+      gridContentWidth: gridStyle.gridTemplateColumns.split(' ').reduce((total, track) => total + Number.parseFloat(track), 0) +
+        Number.parseFloat(gridStyle.columnGap) * (gridStyle.gridTemplateColumns.split(' ').length - 1),
       trackWidth: firstField.getBoundingClientRect().width,
       columnGap: Number.parseFloat(gridStyle.columnGap),
       leftInset: element.getBoundingClientRect().left - section.getBoundingClientRect().left,
@@ -181,9 +184,15 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       inputWidth: firstControl.getBoundingClientRect().width,
     }
   })
+  await setSectionContentWidth(2000)
+  const contentSizedFourColumnLayout = await measureBasicInfoLayout()
+  expect(contentSizedFourColumnLayout.columns).toBe(4)
+  expect(contentSizedFourColumnLayout.justifyContent).toBe('start')
+  expect(contentSizedFourColumnLayout.gridContentWidth).toBeLessThan(2000)
   await setSectionContentWidth(1180)
   const wideFourColumnLayout = await measureBasicInfoLayout()
   expect(wideFourColumnLayout.columns).toBe(4)
+  expect(wideFourColumnLayout.justifyContent).toBe('start')
   expect(wideFourColumnLayout.columnGap).toBe(12)
   await setSectionContentWidth(1168)
   const narrowingFourColumnLayout = await measureBasicInfoLayout()

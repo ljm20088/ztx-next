@@ -946,7 +946,8 @@ onActivated(() => {
 
 .form-field-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
+  grid-template-columns: repeat(4, minmax(17.5rem, auto));
+  justify-content: start;
   align-items: start;
   column-gap: 12px;
   row-gap: 0.75rem;
@@ -963,16 +964,16 @@ onActivated(() => {
   }
 }
 
-/* 每列至少 280px；浏览器变窄时先压缩输入控件，达到列宽下限后才减少列数。 */
+/* 每列至少 280px；按字段内容宽度排布，整体左对齐，不把列拉伸填满整行。 */
 @container (width < 72.25rem) {
   .form-field-grid {
-    grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
+    grid-template-columns: repeat(3, minmax(17.5rem, auto));
   }
 }
 
 @container (width < 54rem) {
   .form-field-grid {
-    grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
+    grid-template-columns: repeat(2, minmax(17.5rem, auto));
   }
 }
 
