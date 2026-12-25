@@ -137,6 +137,26 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 基本信息采用自动网格布局。
   // When 检查宽屏与窄屏下的列数。
   // Then 宽屏最多显示四列，窄屏自动收缩为一列。
+  // Given 基本信息网格在笔记本基准宽度下显示多列。
+  // When 检查网格列间距和首列相对卡片的位置。
+  // Then 优先压缩列间空白，首列左侧留白保持紧凑，不通过缩窄输入框实现。
+  const basicInfoLayout = await basicInfoGrid.evaluate(element => {
+    const sectionCard = element.parentElement!
+    const gridStyle = getComputedStyle(element)
+    const firstField = element.querySelector<HTMLElement>('[data-form-field-item]')!
+    const secondField = [...element.querySelectorAll<HTMLElement>('[data-form-field-item]')][1]
+    const firstBounds = firstField.getBoundingClientRect()
+    const secondBounds = secondField.getBoundingClientRect()
+    return {
+      columnGap: Number.parseFloat(gridStyle.columnGap),
+      leftInset: element.getBoundingClientRect().left - sectionCard.getBoundingClientRect().left,
+      measuredColumnGap: secondBounds.left - firstBounds.right,
+    }
+  })
+  expect(basicInfoLayout.columnGap).toBe(16)
+  expect(Math.abs(basicInfoLayout.measuredColumnGap - 16)).toBeLessThan(1)
+  expect(basicInfoLayout.leftInset).toBeGreaterThanOrEqual(12)
+  expect(basicInfoLayout.leftInset).toBeLessThanOrEqual(14)
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
   const wideGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(wideGridColumns).toBe(4)

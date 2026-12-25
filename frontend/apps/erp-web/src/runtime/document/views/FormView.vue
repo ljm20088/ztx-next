@@ -617,7 +617,7 @@ onActivated(() => {
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
 
-    <div v-for="(section, sectionIndex) in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
+    <div v-for="(section, sectionIndex) in formSections" :key="section.label" class="rounded-ztx-md border border-ztx-border bg-ztx-surface py-4 pl-3 pr-4">
       <div data-testid="form-section-header" class="mb-3 flex items-center justify-between gap-3 border-b border-ztx-border pb-2">
         <div class="flex min-w-0 items-center gap-2">
           <h2 class="m-0 text-ztx-section-title font-semibold">{{ section.label }}</h2>
@@ -914,9 +914,9 @@ onActivated(() => {
 <style scoped>
 .form-field-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc((100% - 3.75rem) / 4)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc((100% - 3rem) / 4)), 1fr));
   align-items: start;
-  column-gap: 1.25rem;
+  column-gap: 1rem;
   row-gap: 0.75rem;
 }
 
