@@ -921,7 +921,7 @@ onActivated(() => {
   display: grid;
   grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
   align-items: start;
-  column-gap: clamp(0.5rem, calc((100cqi - 70rem) / 3), 1rem);
+  column-gap: 0.5rem;
   row-gap: 0.75rem;
 }
 
@@ -940,14 +940,14 @@ onActivated(() => {
 @container (width < 71.5rem) {
   .form-field-grid {
     grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
-    column-gap: clamp(0.5rem, calc((100cqi - 52.5rem) / 2), 1rem);
+    column-gap: 0.5rem;
   }
 }
 
 @container (width < 53.5rem) {
   .form-field-grid {
     grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
-    column-gap: clamp(0.5rem, calc(100cqi - 35rem), 1rem);
+    column-gap: 0.5rem;
   }
 }
 

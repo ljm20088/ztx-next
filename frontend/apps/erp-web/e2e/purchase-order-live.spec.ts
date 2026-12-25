@@ -140,9 +140,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 基本信息网格在笔记本基准宽度下显示多列。
   // When 检查网格列间距和首列相对卡片的位置。
   // Then 优先压缩列间空白，首列左侧留白保持紧凑，不通过缩窄输入框实现。
-  // Given 基本信息卡片容器可用宽度充足。
-  // When 将容器宽度从 1168px 缩至 1144px。
-  // Then 四列间距先从 16px 收缩到 8px，输入框宽度保持不变。
+  // Given 基本信息采用固定列间距。
+  // When 在四列布局下逐步缩小卡片内容宽度。
+  // Then 列间距始终保持 8px，列宽到达 280px 后才减少列数。
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
   const sectionCard = basicInfoGrid.locator('xpath=..')
   const originalSectionStyle = await sectionCard.getAttribute('style')
@@ -162,6 +162,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const firstInput = firstField.querySelector<HTMLInputElement>('input')!
     return {
       columns: gridStyle.gridTemplateColumns.split(' ').length,
+      trackWidth: firstField.getBoundingClientRect().width,
       columnGap: Number.parseFloat(gridStyle.columnGap),
       leftInset: element.getBoundingClientRect().left - section.getBoundingClientRect().left,
       labelWidth: firstLabel.getBoundingClientRect().width,
@@ -172,19 +173,19 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await setSectionContentWidth(1168)
   const wideFourColumnLayout = await measureBasicInfoLayout()
   expect(wideFourColumnLayout.columns).toBe(4)
-  expect(wideFourColumnLayout.columnGap).toBeCloseTo(16, 0)
+  expect(wideFourColumnLayout.columnGap).toBe(8)
   await setSectionContentWidth(1144)
   const compactFourColumnLayout = await measureBasicInfoLayout()
   expect(compactFourColumnLayout.columns).toBe(4)
-  expect(compactFourColumnLayout.columnGap).toBeCloseTo(8, 0)
-  expect(Math.abs(compactFourColumnLayout.inputWidth - wideFourColumnLayout.inputWidth)).toBeLessThan(1)
-  // Given 四列已达到 8px 最小间距。
-  // When 容器再缩小 1px。
-  // Then 才切换为三列，而不是继续挤压输入框。
+  expect(compactFourColumnLayout.columnGap).toBe(8)
+  expect(compactFourColumnLayout.trackWidth).toBeCloseTo(280, 0)
+  // Given 四列最小宽度及固定间距刚好放入卡片。
+  // When 卡片再缩小 1px。
+  // Then 切换为三列，列间距仍保持 8px。
   await setSectionContentWidth(1143)
   const threeColumnLayout = await measureBasicInfoLayout()
   expect(threeColumnLayout.columns).toBe(3)
-  expect(threeColumnLayout.columnGap).toBeCloseTo(16, 0)
+  expect(threeColumnLayout.columnGap).toBe(8)
   await sectionCard.evaluate((element, style) => {
     if (style === null) element.removeAttribute('style')
     else element.setAttribute('style', style)
@@ -1463,6 +1464,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await noSearchResults
   await expect(page.getByRole('status').filter({ hasText: '未找到匹配记录' })).toBeVisible()
   await expect(page.getByRole('button', { name: '清除搜索条件' })).toBeVisible()
+  // Given 日期输入框聚焦后打开日历浮层。
+  // When 用户先按 Escape 关闭日历。
+  // Then 点击清除搜索条件时不再被日期浮层拦截。
+  const purchaseDateCalendar = page.locator('[data-ztx-date-calendar]')
+  await expect(purchaseDateCalendar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(purchaseDateCalendar).toBeHidden()
   await page.getByRole('button', { name: '清除搜索条件' }).click()
   await expect(page.locator('td[data-column-id="status"] .ztx-badge').first()).toBeVisible()
 

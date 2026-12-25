@@ -158,7 +158,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(basicInfoPadding.paddingLeft).toBe('8px')
   expect(basicInfoPadding.paddingRight).toBe('8px')
 
-  // Given 浏览器可用宽度逐步缩小，When 四列仍能保持 280px 时，Then 先压缩列间距而不是输入框宽度。
+  // Given 浏览器可用宽度逐步缩小，When 基本信息采用固定 8px 列间距，Then 列宽到达 280px 后才减少列数。
   const responsiveLayouts = await basicInfoGrid.evaluate(grid => {
     const section = grid.parentElement as HTMLElement
     const sectionStyle = getComputedStyle(section)
@@ -188,17 +188,14 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       section.style.boxSizing = originalBoxSizing
     }
   })
-  // Then 列间距从 20px 收缩到 8px，四列字段宽度保持 280px；空间仍不足时才换为三列。
+  // Then 多列间距始终为 8px，四列宽度保持至少 280px；不足时切换为三列。
+  expect(responsiveLayouts.every(layout => layout.columnGap === 8)).toBe(true)
   expect(responsiveLayouts[0].columns).toBe(4)
-  expect(responsiveLayouts[0].columnGap).toBeCloseTo(20, 1)
   expect(responsiveLayouts[1].columns).toBe(4)
-  expect(responsiveLayouts[1].columnGap).toBeLessThan(responsiveLayouts[0].columnGap)
-  expect(responsiveLayouts[1].fieldWidth).toBeCloseTo(280, 1)
   expect(responsiveLayouts[2].columns).toBe(4)
-  expect(responsiveLayouts[2].columnGap).toBeCloseTo(8, 1)
-  expect(responsiveLayouts[2].fieldWidth).toBeCloseTo(280, 1)
+  expect(responsiveLayouts[2].fieldWidth).toBeCloseTo(280, 0)
   expect(responsiveLayouts[3].columns).toBe(3)
-  expect(responsiveLayouts[3].columnGap).toBeCloseTo(20, 1)
+  expect(responsiveLayouts[3].fieldWidth).toBeGreaterThan(responsiveLayouts[2].fieldWidth)
   // Given 新建表单的必填字段尚未填写。
   const nativeValidation = await page.getByTestId('document-form').evaluate(root => ({
     formCount: root.querySelectorAll('form').length,
