@@ -188,15 +188,16 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
           const label = field.querySelector<HTMLElement>('.ztx-form-field__label')
           const control = field.querySelector<HTMLElement>('.ztx-form-readonly-value, input')
           if (!label || !control) return null
+          const fieldBounds = field.getBoundingClientRect()
           const labelBounds = label.getBoundingClientRect()
           const controlBounds = control.getBoundingClientRect()
           return {
             name: wrapper.getAttribute('data-field-name'),
-            columnIndex: index % gridStyle.gridTemplateColumns.split(' ').length,
+            columnLeft: Math.round(fieldBounds.left),
             labelWidth: labelBounds.width,
             labelRight: labelBounds.right,
             inputLeft: controlBounds.left,
-            fieldWidth: field.getBoundingClientRect().width,
+            fieldWidth: fieldBounds.width,
             textAlign: getComputedStyle(label).textAlign,
           }
         })
@@ -263,9 +264,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const fields = (await measureBasicInfoLayout()).fields
     const columns = new Map<number, typeof fields>()
     for (const field of fields) {
-      const column = columns.get(field.columnIndex) ?? []
+      const column = columns.get(field.columnLeft) ?? []
       column.push(field)
-      columns.set(field.columnIndex, column)
+      columns.set(field.columnLeft, column)
     }
     return [...columns.values()].filter(column => column.length > 1).every(column => {
       const labelWidths = column.map(field => field.labelWidth)

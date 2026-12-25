@@ -100,6 +100,7 @@ function moreFieldsExpanded(section: FormSection) {
 }
 function toggleMoreFields(section: FormSection) {
   expandedMoreSections[section.key] = !moreFieldsExpanded(section)
+  void nextTick(refreshFormFieldGridLabelWidths)
 }
 const calculatedDocumentFields = computed(() =>
   (definition.value?.fields ?? []).filter(field => field.calculation?.operation === 'sum'),
@@ -190,13 +191,8 @@ function measureFormFieldLabelWidth(label: HTMLElement) {
 }
 
 function updateFormFieldGridLabelWidths(grid: HTMLElement) {
-  const columnCount = Math.max(
-    1,
-    getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
-  )
-  const maximumLabelWidths = Array<number>(columnCount).fill(0)
-  const entries: Array<{ wrapper: HTMLElement; columnIndex: number }> = []
-  let columnIndex = 0
+  const maximumLabelWidths = new Map<number, number>()
+  const entries: Array<{ wrapper: HTMLElement; columnLeft: number }> = []
 
   for (const wrapper of Array.from(grid.children)) {
     if (!(wrapper instanceof HTMLElement) || !wrapper.hasAttribute('data-field-name')) continue
@@ -206,22 +202,21 @@ function updateFormFieldGridLabelWidths(grid: HTMLElement) {
     if (!field) continue
     if (field.classList.contains('col-span-full')) {
       wrapper.style.removeProperty('--form-field-label-width')
-      columnIndex = 0
       continue
     }
 
     const label = field.querySelector<HTMLElement>('.ztx-form-field__label')
     if (!label) continue
-    entries.push({ wrapper, columnIndex })
-    maximumLabelWidths[columnIndex] = Math.max(
-      maximumLabelWidths[columnIndex] ?? 0,
-      measureFormFieldLabelWidth(label),
+    const columnLeft = Math.round(field.getBoundingClientRect().left)
+    entries.push({ wrapper, columnLeft })
+    maximumLabelWidths.set(
+      columnLeft,
+      Math.max(maximumLabelWidths.get(columnLeft) ?? 0, measureFormFieldLabelWidth(label)),
     )
-    columnIndex = (columnIndex + 1) % columnCount
   }
 
   for (const entry of entries) {
-    const width = maximumLabelWidths[entry.columnIndex]
+    const width = maximumLabelWidths.get(entry.columnLeft) ?? 0
     const value = width + 'px'
     if (entry.wrapper.style.getPropertyValue('--form-field-label-width') !== value) {
       entry.wrapper.style.setProperty('--form-field-label-width', value)
@@ -1058,6 +1053,8 @@ onActivated(() => {
 @media (min-width: 761px) {
   .form-field-grid :deep(.ztx-form-field__label) {
     width: var(--form-field-label-width, max-content);
+    justify-content: flex-end;
+    text-align: right;
   }
 
   .form-field-grid :deep(.ztx-form-field) {
