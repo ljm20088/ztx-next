@@ -153,10 +153,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       measuredColumnGap: secondBounds.left - firstBounds.right,
     }
   })
-  expect(basicInfoLayout.columnGap).toBe(16)
-  expect(Math.abs(basicInfoLayout.measuredColumnGap - 16)).toBeLessThan(1)
-  expect(basicInfoLayout.leftInset).toBeGreaterThanOrEqual(12)
-  expect(basicInfoLayout.leftInset).toBeLessThanOrEqual(14)
+  expect(basicInfoLayout.columnGap).toBe(20)
+  expect(Math.abs(basicInfoLayout.measuredColumnGap - 20)).toBeLessThan(1)
+  expect(basicInfoLayout.leftInset).toBeGreaterThanOrEqual(8)
+  expect(basicInfoLayout.leftInset).toBeLessThanOrEqual(10)
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
   const wideGridColumns = await basicInfoGrid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(wideGridColumns).toBe(4)
