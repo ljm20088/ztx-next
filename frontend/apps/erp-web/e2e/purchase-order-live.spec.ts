@@ -545,11 +545,24 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 查看供应商字段。
   // Then 仅显示名称，且原生链接支持选中文本、下划线和新标签页打开。
   await expect(supplierInput).toHaveRole('link')
+  const supplierField = supplierInput.locator('xpath=..')
+  await expect(supplierField).toHaveCSS('cursor', 'default')
+  const supplierFieldBounds = await supplierField.boundingBox()
+  const supplierLinkBounds = await supplierInput.boundingBox()
+  expect(supplierFieldBounds).not.toBeNull()
+  expect(supplierLinkBounds).not.toBeNull()
+  expect(supplierFieldBounds!.width).toBeGreaterThan(supplierLinkBounds!.width)
+  await page.mouse.move(
+    supplierFieldBounds!.x + supplierFieldBounds!.width - 6,
+    supplierFieldBounds!.y + supplierFieldBounds!.height / 2,
+  )
+  await expect(supplierField).toHaveCSS('cursor', 'default')
+  await expect(supplierInput).not.toHaveCSS('text-decoration-line', 'underline')
   await supplierInput.hover()
   await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
   await expect(supplierInput).toHaveAttribute('draggable', 'false')
   await expect(supplierInput).toHaveCSS('cursor', 'pointer')
-  await expect(supplierInput.getByTestId('link-select-readonly-text')).toHaveCSS('cursor', 'text')
+  await expect(supplierInput.getByTestId('link-select-readonly-text')).toHaveCSS('cursor', 'pointer')
   const supplierText = supplierInput.getByTestId('link-select-readonly-text')
   const dragBounds = await supplierText.evaluate(element => {
     const textNode = element.firstChild
@@ -588,8 +601,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const orderFormPath = new URL(page.url()).pathname
   await supplierInput.click({ button: 'right' })
   expect(new URL(page.url()).pathname).toBe(orderFormPath)
+  const supplierFieldDisplay = supplierInput.locator('xpath=..')
   const [supplierReadonlyStyle, contactReadonlyStyle] = await Promise.all([
-    supplierInput.evaluate(element => {
+    supplierFieldDisplay.evaluate(element => {
       const style = getComputedStyle(element)
       return {
         height: style.height,

@@ -193,23 +193,27 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <div class="group relative min-w-0">
     <template v-if="readonly">
-      <a
+      <div
         v-if="!disabled && href && modelValue"
-        v-bind="$attrs"
-        :href="href"
-        :aria-invalid="invalid || undefined"
-        :title="displayValue"
-        data-testid="link-select-readonly-link"
-        draggable="false"
-        class="link-select-readonly-link ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text cursor-pointer hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
-        @pointerdown.capture="trackReadonlyPointerDown"
-        @pointermove.capture="trackReadonlyPointerMove"
-        @pointercancel="readonlyPointerStart = null; readonlyPointerMoved = false"
-        @click="activateReadonly"
-        @dragstart.prevent
+        class="ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text cursor-default"
       >
-        <span data-testid="link-select-readonly-text" class="link-select-readonly-text min-w-0 select-text cursor-text">{{ displayValue }}</span>
-      </a>
+        <a
+          v-bind="$attrs"
+          :href="href"
+          :aria-invalid="invalid || undefined"
+          :title="displayValue"
+          data-testid="link-select-readonly-link"
+          draggable="false"
+          class="link-select-readonly-link inline-flex min-w-0 max-w-full items-center select-text cursor-pointer hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
+          @pointerdown.capture="trackReadonlyPointerDown"
+          @pointermove.capture="trackReadonlyPointerMove"
+          @pointercancel="readonlyPointerStart = null; readonlyPointerMoved = false"
+          @click="activateReadonly"
+          @dragstart.prevent
+        >
+          <span data-testid="link-select-readonly-text" class="link-select-readonly-text min-w-0 select-text cursor-pointer">{{ displayValue }}</span>
+        </a>
+      </div>
       <div
         v-else
         v-bind="$attrs"

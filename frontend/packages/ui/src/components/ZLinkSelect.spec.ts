@@ -53,13 +53,18 @@ describe('ZLinkSelect', () => {
     // When 用户点击供应商链接。
     await link.trigger('click')
 
-    // Then 原生链接保留目标地址、下划线悬停样式及文本选择能力。
+    // Then 只有文字是原生链接，外层只读显示区保持普通光标。
+    const display = wrapper.get('.ztx-form-readonly-value')
+    const text = link.get('[data-testid="link-select-readonly-text"]')
     expect(link.attributes('href')).toBe('/developer/documents/Supplier/supplier-1')
     expect(link.attributes('draggable')).toBe('false')
     expect(link.classes()).toContain('hover:underline')
     expect(link.classes()).toContain('select-text')
     expect(link.classes()).toContain('cursor-pointer')
-    expect(link.get('[data-testid="link-select-readonly-text"]').classes()).toContain('cursor-text')
+    expect(text.classes()).toContain('cursor-pointer')
+    expect(display.classes()).toContain('cursor-default')
+    expect(display.element.tagName).toBe('DIV')
+    expect(link.element.parentElement).toBe(display.element)
     expect(link.get('[data-testid="link-select-readonly-text"]').text()).toBe('杭州精密机械有限公司')
     expect(wrapper.find('input').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="清除关联"]').exists()).toBe(false)
