@@ -308,16 +308,13 @@ function openCalendarFromKeyboard() {
 
 function handleInputBlur() {
   validateDraft()
-  // Reka 打开非模态 Popover 时会先处理焦点守卫；延后两轮 Vue 更新，等自动聚焦完成后再判断实际焦点。
-  void nextTick(() => {
-    void nextTick(() => {
-      const activeElement = document.activeElement
-      const calendar = document.querySelector('[data-ztx-date-calendar]')
-      if (activeElement === dateInputElement.value) return
-      if (activeElement instanceof Node && calendar?.contains(activeElement)) return
-      open.value = false
-    })
-  })
+}
+
+function handlePopoverFocusOutside(event: CustomEvent<{ originalEvent: FocusEvent }>) {
+  // 输入框是 Popover 的锚点；焦点回到输入框时不应关闭日历，焦点移到其他字段时仍由 Reka 正常关闭。
+  if (event.detail.originalEvent.target === dateInputElement.value) {
+    event.preventDefault()
+  }
 }
 
 watch(() => props.modelValue, value => {
@@ -405,6 +402,7 @@ watch(open, value => {
         @open-auto-focus="handleOpenAutoFocus"
         @close-auto-focus="handleCloseAutoFocus"
         @escape-key-down="handleEscapeKeyDown"
+        @focus-outside="handlePopoverFocusOutside"
         @keydown="onCalendarKeydown"
         class="z-[var(--ztx-layer-popover)] w-[20.5rem] max-w-[calc(100vw-1rem)] max-h-[var(--reka-popover-content-available-height)] overflow-y-auto rounded-ztx-md border border-ztx-border bg-ztx-surface p-3 text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
