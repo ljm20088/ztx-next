@@ -552,17 +552,18 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(supplierFieldBounds).not.toBeNull()
   expect(supplierLinkBounds).not.toBeNull()
   expect(supplierFieldBounds!.width).toBeGreaterThan(supplierLinkBounds!.width)
-  await page.mouse.move(
-    supplierFieldBounds!.x + supplierFieldBounds!.width - 6,
-    supplierFieldBounds!.y + supplierFieldBounds!.height / 2,
-  )
+  const blankPoint = {
+    x: supplierFieldBounds!.x + supplierFieldBounds!.width - 6,
+    y: supplierFieldBounds!.y + supplierFieldBounds!.height / 2,
+  }
+  await page.mouse.move(blankPoint.x, blankPoint.y)
+  const blankHover = await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y)
+    return { cursor: target ? getComputedStyle(target).cursor : '', tagName: target?.tagName }
+  }, blankPoint)
+  expect(blankHover.cursor).toBe('default')
   await expect(supplierField).toHaveCSS('cursor', 'default')
   await expect(supplierInput).not.toHaveCSS('text-decoration-line', 'underline')
-  await supplierInput.hover()
-  await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
-  await expect(supplierInput).toHaveAttribute('draggable', 'false')
-  await expect(supplierInput).toHaveCSS('cursor', 'pointer')
-  await expect(supplierInput.getByTestId('link-select-readonly-text')).toHaveCSS('cursor', 'pointer')
   const supplierText = supplierInput.getByTestId('link-select-readonly-text')
   const dragBounds = await supplierText.evaluate(element => {
     const textNode = element.firstChild
@@ -573,6 +574,17 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const rect = range.getBoundingClientRect()
     return { left: rect.left, right: rect.right, y: rect.top + rect.height / 2 }
   })
+  // Given 鼠标位于供应商文字上，When 读取实际命中元素的计算样式，Then 文字和链接区域显示手掌光标。
+  await page.mouse.move((dragBounds.left + dragBounds.right) / 2, dragBounds.y)
+  const textHover = await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y)
+    return { cursor: target ? getComputedStyle(target).cursor : '', tagName: target?.tagName }
+  }, { x: (dragBounds.left + dragBounds.right) / 2, y: dragBounds.y })
+  expect(textHover.cursor).toBe('pointer')
+  await expect(supplierInput).toHaveCSS('cursor', 'pointer')
+  await expect(supplierText).toHaveCSS('cursor', 'pointer')
+  await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
+  await expect(supplierInput).toHaveAttribute('draggable', 'false')
   const orderPathBeforeSelection = new URL(page.url()).pathname
   // Given 供应商名称链接不可拖动，When 用户用鼠标从左向右拖选文字，Then 应产生文本选择而不是拖动链接或跳转。
   await page.mouse.move(dragBounds.left + 1, dragBounds.y)

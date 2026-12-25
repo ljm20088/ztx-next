@@ -306,12 +306,7 @@ function onKeydown(event: KeyboardEvent) {
 <style scoped>
 .link-select-readonly-link,
 .link-select-readonly-link * {
-  user-select: text !important;
-  -webkit-user-select: text !important;
-}
-
-.link-select-readonly-text {
-  cursor: text;
+  cursor: pointer !important;
   user-select: text !important;
   -webkit-user-select: text !important;
 }
