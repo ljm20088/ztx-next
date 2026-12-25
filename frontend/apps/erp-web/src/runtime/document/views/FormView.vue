@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError, requestJson } from '../../../shared/api'
@@ -168,11 +168,113 @@ function detailTableRegionLabel(field: RuntimeField) {
   return label + '明细表格' + (detailTableScrollStates[field.name]?.hasOverflow ? '，可横向滚动查看全部字段' : '')
 }
 
+const formFieldGridElements = new Map<string, HTMLElement>()
+const formFieldGridResizeObservers = new Map<string, ResizeObserver>()
+const formFieldGridRefCallbacks = new Map<string, (element: unknown) => void>()
+
+function measureFormFieldLabelWidth(label: HTMLElement) {
+  const measurement = label.cloneNode(true) as HTMLElement
+  measurement.style.position = 'fixed'
+  measurement.style.left = '-10000px'
+  measurement.style.top = '0'
+  measurement.style.width = 'max-content'
+  measurement.style.maxWidth = 'none'
+  measurement.style.flex = 'none'
+  measurement.style.whiteSpace = 'nowrap'
+  measurement.style.visibility = 'hidden'
+  measurement.style.pointerEvents = 'none'
+  document.body.append(measurement)
+  const width = measurement.getBoundingClientRect().width
+  measurement.remove()
+  return Math.ceil(width)
+}
+
+function updateFormFieldGridLabelWidths(grid: HTMLElement) {
+  const columnCount = Math.max(
+    1,
+    getComputedStyle(grid).gridTemplateColumns.split(/\\s+/).filter(Boolean).length,
+  )
+  const maximumLabelWidths = Array<number>(columnCount).fill(0)
+  const entries: Array<{ wrapper: HTMLElement; columnIndex: number }> = []
+  let columnIndex = 0
+
+  for (const wrapper of Array.from(grid.children)) {
+    if (!(wrapper instanceof HTMLElement) || !wrapper.hasAttribute('data-field-name')) continue
+    if (getComputedStyle(wrapper).display === 'none') continue
+
+    const field = wrapper.querySelector<HTMLElement>('[data-form-field-item]')
+    if (!field) continue
+    if (field.classList.contains('col-span-full')) {
+      wrapper.style.removeProperty('--form-field-label-width')
+      columnIndex = 0
+      continue
+    }
+
+    const label = field.querySelector<HTMLElement>('.ztx-form-field__label')
+    if (!label) continue
+    entries.push({ wrapper, columnIndex })
+    maximumLabelWidths[columnIndex] = Math.max(
+      maximumLabelWidths[columnIndex] ?? 0,
+      measureFormFieldLabelWidth(label),
+    )
+    columnIndex = (columnIndex + 1) % columnCount
+  }
+
+  for (const entry of entries) {
+    const width = maximumLabelWidths[entry.columnIndex]
+    const value = width + 'px'
+    if (entry.wrapper.style.getPropertyValue('--form-field-label-width') !== value) {
+      entry.wrapper.style.setProperty('--form-field-label-width', value)
+    }
+  }
+}
+
+function setFormFieldGridElement(sectionKey: string, element: HTMLElement | null) {
+  const previous = formFieldGridElements.get(sectionKey)
+  if (previous === element) return
+  formFieldGridResizeObservers.get(sectionKey)?.disconnect()
+  formFieldGridResizeObservers.delete(sectionKey)
+  if (!element) {
+    formFieldGridElements.delete(sectionKey)
+    return
+  }
+  formFieldGridElements.set(sectionKey, element)
+  updateFormFieldGridLabelWidths(element)
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(() => updateFormFieldGridLabelWidths(element))
+    observer.observe(element)
+    formFieldGridResizeObservers.set(sectionKey, observer)
+  }
+}
+
+function formFieldGridRef(sectionKey: string) {
+  let callback = formFieldGridRefCallbacks.get(sectionKey)
+  if (!callback) {
+    callback = element => setFormFieldGridElement(
+      sectionKey,
+      element instanceof HTMLElement ? element : null,
+    )
+    formFieldGridRefCallbacks.set(sectionKey, callback)
+  }
+  return callback
+}
+
+function refreshFormFieldGridLabelWidths() {
+  for (const grid of formFieldGridElements.values()) updateFormFieldGridLabelWidths(grid)
+}
+
+onMounted(() => window.addEventListener('resize', refreshFormFieldGridLabelWidths))
+
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', refreshFormFieldGridLabelWidths)
   for (const observer of detailTableResizeObservers.values()) observer.disconnect()
+  for (const observer of formFieldGridResizeObservers.values()) observer.disconnect()
   detailTableResizeObservers.clear()
   detailTableScrollElements.clear()
   detailTableRefCallbacks.clear()
+  formFieldGridResizeObservers.clear()
+  formFieldGridElements.clear()
+  formFieldGridRefCallbacks.clear()
 })
 watch(isDirty, dirty => workspace.setDirty(tabPath, dirty), { immediate: true })
 
@@ -665,7 +767,7 @@ onActivated(() => {
           @click="isEditing ? save() : beginEditing()"
         >{{ isEditing ? (busy ? '保存中…' : '保存') : '编辑' }}</ZButton>
       </div>
-      <div data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
+      <div :ref="formFieldGridRef(section.key)" data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
         <template v-for="item in section.layoutItems" :key="item.field.name">
           <div class="contents" :data-field-name="item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
           <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
@@ -946,17 +1048,16 @@ onActivated(() => {
 
 .form-field-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(17.5rem, auto));
-  justify-content: start;
+  grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
   align-items: start;
   column-gap: 12px;
   row-gap: 0.75rem;
 }
 
-/* 标签宽度固定，列宽的额外空间全部留给输入控件。 */
+/* 同一列共用最宽标签的实际宽度，输入控件在列内保持上下对齐。 */
 @media (min-width: 761px) {
   .form-field-grid :deep(.ztx-form-field__label) {
-    width: 6rem;
+    width: var(--form-field-label-width, max-content);
   }
 
   .form-field-grid :deep(.ztx-form-field) {
@@ -964,16 +1065,16 @@ onActivated(() => {
   }
 }
 
-/* 每列至少 280px；按字段内容宽度排布，整体左对齐，不把列拉伸填满整行。 */
+/* 每列至少 280px；四列等宽，宽度不足时依次切换为三列、两列和单列。 */
 @container (width < 72.25rem) {
   .form-field-grid {
-    grid-template-columns: repeat(3, minmax(17.5rem, auto));
+    grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
   }
 }
 
 @container (width < 54rem) {
   .form-field-grid {
-    grid-template-columns: repeat(2, minmax(17.5rem, auto));
+    grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
   }
 }
 

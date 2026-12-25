@@ -173,26 +173,44 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const firstControl = firstField.querySelector<HTMLElement>('.ztx-form-readonly-value, input')!
     return {
       columns: gridStyle.gridTemplateColumns.split(' ').length,
-      justifyContent: gridStyle.justifyContent,
-      gridContentWidth: gridStyle.gridTemplateColumns.split(' ').reduce((total, track) => total + Number.parseFloat(track), 0) +
-        Number.parseFloat(gridStyle.columnGap) * (gridStyle.gridTemplateColumns.split(' ').length - 1),
       trackWidth: firstField.getBoundingClientRect().width,
       columnGap: Number.parseFloat(gridStyle.columnGap),
       leftInset: element.getBoundingClientRect().left - section.getBoundingClientRect().left,
-      labelWidth: firstLabel.getBoundingClientRect().width,
       fieldGap: Number.parseFloat(getComputedStyle(firstField).columnGap),
       inputWidth: firstControl.getBoundingClientRect().width,
+      fields: [...element.children]
+        .filter((wrapper): wrapper is HTMLElement =>
+          wrapper instanceof HTMLElement &&
+          wrapper.hasAttribute('data-field-name') &&
+          getComputedStyle(wrapper).display !== 'none',
+        )
+        .map((wrapper, index) => {
+          const field = wrapper.querySelector<HTMLElement>('[data-form-field-item]')!
+          const label = field.querySelector<HTMLElement>('.ztx-form-field__label')
+          const control = field.querySelector<HTMLElement>('.ztx-form-readonly-value, input')
+          if (!label || !control) return null
+          const labelBounds = label.getBoundingClientRect()
+          const controlBounds = control.getBoundingClientRect()
+          return {
+            name: wrapper.getAttribute('data-field-name'),
+            columnIndex: index % gridStyle.gridTemplateColumns.split(' ').length,
+            labelWidth: labelBounds.width,
+            labelRight: labelBounds.right,
+            inputLeft: controlBounds.left,
+            fieldWidth: field.getBoundingClientRect().width,
+            textAlign: getComputedStyle(label).textAlign,
+          }
+        })
+        .filter((field): field is NonNullable<typeof field> => field !== null),
     }
   })
-  await setSectionContentWidth(2000)
-  const contentSizedFourColumnLayout = await measureBasicInfoLayout()
-  expect(contentSizedFourColumnLayout.columns).toBe(4)
-  expect(contentSizedFourColumnLayout.justifyContent).toBe('start')
-  expect(contentSizedFourColumnLayout.gridContentWidth).toBeLessThan(2000)
   await setSectionContentWidth(1180)
   const wideFourColumnLayout = await measureBasicInfoLayout()
   expect(wideFourColumnLayout.columns).toBe(4)
-  expect(wideFourColumnLayout.justifyContent).toBe('start')
+  expect(wideFourColumnLayout.fields.slice(0, 4).map(field => field.fieldWidth))
+    .toEqual(expect.arrayContaining([expect.any(Number)]))
+  expect(Math.max(...wideFourColumnLayout.fields.slice(0, 4).map(field => field.fieldWidth)) -
+    Math.min(...wideFourColumnLayout.fields.slice(0, 4).map(field => field.fieldWidth))).toBeLessThanOrEqual(1)
   expect(wideFourColumnLayout.columnGap).toBe(12)
   await setSectionContentWidth(1168)
   const narrowingFourColumnLayout = await measureBasicInfoLayout()
@@ -243,7 +261,22 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     else element.setAttribute('style', style)
   }, originalSectionStyle)
   const basicInfoLayout = await measureBasicInfoLayout()
-  expect(basicInfoLayout.labelWidth).toBe(96)
+  await expect.poll(async () => {
+    const fields = (await measureBasicInfoLayout()).fields
+    const columns = new Map<number, typeof fields>()
+    for (const field of fields) {
+      const column = columns.get(field.columnIndex) ?? []
+      column.push(field)
+      columns.set(field.columnIndex, column)
+    }
+    return [...columns.values()].filter(column => column.length > 1).every(column => {
+      const labelWidths = column.map(field => field.labelWidth)
+      const inputLefts = column.map(field => field.inputLeft)
+      return Math.max(...labelWidths) - Math.min(...labelWidths) <= 1 &&
+        Math.max(...inputLefts) - Math.min(...inputLefts) <= 1 &&
+        column.every(field => field.textAlign === 'right' && Math.abs(field.inputLeft - field.labelRight - 8) <= 1)
+    })
+  }).toBe(true)
   expect(basicInfoLayout.fieldGap).toBe(8)
   expect(basicInfoLayout.leftInset).toBeGreaterThanOrEqual(8)
   expect(basicInfoLayout.leftInset).toBeLessThanOrEqual(10)
