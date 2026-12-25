@@ -589,6 +589,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(textHover.cursor).toBe('pointer')
   await expect(readonlySupplierLink).toHaveCSS('cursor', 'pointer')
   await expect(supplierText).toHaveCSS('cursor', 'pointer')
+  await readonlySupplierLink.hover()
   await expect(readonlySupplierLink).toHaveCSS('text-decoration-line', 'underline')
   await expect(readonlySupplierLink).toHaveAttribute('draggable', 'false')
   const orderPathBeforeSelection = new URL(page.url()).pathname
@@ -633,7 +634,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
         fontSize: style.fontSize,
       }
     }),
-    page.getByLabel('联系人', { exact: true }).evaluate(element => {
+    contactReadOnly.evaluate(element => {
       const style = getComputedStyle(element)
       return {
         height: style.height,
@@ -652,7 +653,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '清除关联' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '打开采购日期日历' })).toHaveCount(0)
-  await expect(page.getByLabel('联系人', { exact: true })).toHaveValue('采购联系人甲')
+  await expect(contactReadOnly).toHaveText('采购联系人甲')
   await expect(page.getByLabel('采购员', { exact: true })).toHaveValue('采购员甲')
   await expect(page.getByLabel('付款条件', { exact: true })).toHaveValue('月结 30 天')
   const reloadedStatus = page.getByRole('combobox', { name: '状态' })
