@@ -5,7 +5,7 @@
   "referenceTargets": ["Currency", "Unit"],
   "fields": [
     { "name": "purchase_order_no", "label": "采购订单编号", "type": "Text", "required": true, "unique": true },
-    { "name": "supplier", "label": "供应商", "type": "Link", "required": true, "target": "Supplier", "showIdentifier": true, "showOptionDescription": false },
+    { "name": "supplier", "label": "供应商", "type": "Link", "required": true, "target": "Supplier", "showIdentifier": true },
     { "name": "order_date", "label": "采购日期", "type": "Date", "required": true },
     { "name": "delivery_date", "label": "要求交货日期", "type": "Date" },
     { "name": "status", "label": "状态", "type": "Select", "dictionary": "purchase_order_status", "defaultValue": "Draft" },
