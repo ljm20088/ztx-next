@@ -117,7 +117,6 @@ describe('ZDatePicker', () => {
     const previousMonth = document.querySelector<HTMLButtonElement>('button[aria-label="上个月"]')
     expect(selectedDay?.getAttribute('aria-pressed')).toBe('true')
     expect(selectedDay?.classList.contains('bg-ztx-primary/25')).toBe(true)
-    expect(selectedDay?.classList.contains('bg-ztx-primary/25')).toBe(true)
     expect(selectedDay?.classList.contains('bg-ztx-primary')).toBe(false)
     expect(selectedDay?.classList.contains('text-ztx-on-primary')).toBe(false)
     expect(leapDay).not.toBeNull()
