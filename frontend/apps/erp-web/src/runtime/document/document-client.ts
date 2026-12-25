@@ -3,6 +3,11 @@ import type { FilterGroup } from './filter-query'
 
 export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number }
 export type LinkOption = { id: string; label: string; description?: string }
+export type LinkSearchContext = {
+  sourceDoctype: string
+  sourceField: string
+  sourceValues: Record<string, unknown>
+}
 type DocumentListQuery = {
   page: number
   pageSize: number
@@ -73,8 +78,14 @@ export class DocumentClient {
     })
   }
 
-  searchReferences(target: string, query: string, limit = 20): Promise<{ items: LinkOption[] }> {
-    const params = queryString({ q: query, limit })
+  searchReferences(target: string, query: string, limit = 20, context?: LinkSearchContext): Promise<{ items: LinkOption[] }> {
+    const params = queryString({
+      q: query,
+      limit,
+      sourceDoctype: context?.sourceDoctype,
+      sourceField: context?.sourceField,
+      sourceValues: context ? JSON.stringify(context.sourceValues) : undefined,
+    })
     return requestJson('/api/v1/references/' + encodeURIComponent(target) + '?' + params)
   }
 

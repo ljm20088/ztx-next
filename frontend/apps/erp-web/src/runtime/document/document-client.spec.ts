@@ -51,8 +51,16 @@ describe('DocumentClient', () => {
     await client.create('Purchase Order', { supplier: 'supplier-1' })
     await client.get('Purchase Order', 'doc-1')
     await client.update('Purchase Order', 'doc-1', { version: 1, supplier: 'supplier-1' })
-    const options = await client.searchReferences('Supplier', '供应商')
+    const options = await client.searchReferences('Supplier', '供应商', 20, {
+      sourceDoctype: 'Purchase Order',
+      sourceField: 'supplier',
+      sourceValues: { region: '华东' },
+    })
     expect(options.items[0]?.label).toBe('供应商甲')
+    const referenceUrl = String(fetchMock.mock.calls[3]?.[0])
+    expect(referenceUrl).toContain('sourceDoctype=Purchase+Order')
+    expect(referenceUrl).toContain('sourceField=supplier')
+    expect(decodeURIComponent(referenceUrl)).toContain('"region":"华东"')
     expect(fetchMock.mock.calls.map(call => (call[1] as RequestInit | undefined)?.method ?? 'GET'))
       .toEqual(['POST', 'GET', 'PUT', 'GET'])
   })

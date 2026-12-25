@@ -480,13 +480,30 @@ function navigateLinkedDocument(event: Event, target: string, id: string) {
   }
   openLinkedDocument(target, id)
 }
-async function searchLink(target: string, key: string, query: string) {
+function linkSearchContext(field: RuntimeField, sourceField: string, source: DocumentData) {
+  const dependencies = [...new Set(Object.values(field.filters ?? {})
+    .flatMap(filter => typeof filter === 'object' && filter !== null && 'field' in filter ? [filter.field] : []))]
+  if (!dependencies.length) return undefined
+  return {
+    sourceDoctype: definition.value?.doctype ?? '',
+    sourceField,
+    sourceValues: Object.fromEntries(dependencies.map(name => [name, source[name] ?? null])),
+  }
+}
+async function searchLink(
+  target: string,
+  key: string,
+  query: string,
+  field: RuntimeField,
+  sourceField: string,
+  source: DocumentData,
+) {
   if (!target) return
   const generation = (linkRequestGeneration[key] ?? 0) + 1
   linkRequestGeneration[key] = generation
   linkLoading[key] = true
   try {
-    const result = await documentClient.searchReferences(target, query)
+    const result = await documentClient.searchReferences(target, query, 20, linkSearchContext(field, sourceField, source))
     if (linkRequestGeneration[key] === generation) linkOptions[key] = result.items
   } catch (cause) {
     if (linkRequestGeneration[key] === generation) error.value = formatApiError(cause)
@@ -785,7 +802,7 @@ onActivated(() => {
               :data-testid="'link-field-' + item.field.name"
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
               @update:model-value="setFieldValue(item.field.name, $event)"
-              @search="searchLink(item.field.target, item.field.name, $event)"
+              @search="searchLink(item.field.target, item.field.name, $event, item.field, item.field.name, document)"
               @select="setLinkLabel(item.field.name, $event)"
               @activate="navigateLinkedDocument($event, item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
@@ -903,7 +920,7 @@ onActivated(() => {
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
-                        @search="searchLink(child.target, childLinkKey(item.field.name, Number(rowIndex), child.name), $event)"
+                        @search="searchLink(child.target, childLinkKey(item.field.name, Number(rowIndex), child.name), $event, child, item.field.name + '.' + child.name, row)"
                         @select="setLinkLabel(childLinkKey(item.field.name, Number(rowIndex), child.name), $event)"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect

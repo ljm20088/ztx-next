@@ -16,6 +16,7 @@ export interface RuntimeField {
   target?: string
   showIdentifier?: boolean
   showOptionDescription?: boolean
+  filters?: Record<string, string | { field: string }>
   dictionary?: string
   defaultValue?: unknown
   options?: string[]
@@ -108,6 +109,15 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     target: typeof value.target === 'string' ? value.target : undefined,
     showIdentifier: value.showIdentifier === true,
     showOptionDescription: typeof value.showOptionDescription === 'boolean' ? value.showOptionDescription : undefined,
+    filters: value.filters && typeof value.filters === 'object' && !Array.isArray(value.filters)
+      ? Object.fromEntries(Object.entries(value.filters as Record<string, unknown>).flatMap(([key, filter]) => {
+          if (typeof filter === 'string') return [[key, filter]]
+          if (filter && typeof filter === 'object' && typeof (filter as Record<string, unknown>).field === 'string') {
+            return [[key, { field: String((filter as Record<string, unknown>).field) }]]
+          }
+          return []
+        }))
+      : undefined,
     dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
