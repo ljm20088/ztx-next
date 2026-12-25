@@ -956,6 +956,8 @@ onActivated(() => {
 @media (min-width: 761px) {
   .form-field-grid :deep(.ztx-form-field__label) {
     width: 6rem;
+    justify-content: flex-start;
+    text-align: left;
   }
 
   .form-field-grid :deep(.ztx-form-field) {
