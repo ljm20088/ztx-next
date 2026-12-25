@@ -18,6 +18,8 @@ test.beforeEach(async ({ page }) => {
 })
 
 async function captureBaseline(page: import('@playwright/test').Page, testInfo: import('@playwright/test').TestInfo, snapshotName: string) {
+  // Given 桌面 E2E 已采用 1440 × 900 笔记本视口，When 执行既有视觉基准，Then 固定回原截图视口，避免无关的基准图变化。
+  if (testInfo.project.name === 'chromium') await page.setViewportSize({ width: 1280, height: 720 })
   const baselinePath = testInfo.snapshotPath(snapshotName)
   test.skip(!baselineEnabled && !existsSync(baselinePath), '尚无经用户确认的视觉基准；设置 ZTX_UPDATE_VISUAL_BASELINES=1 后可生成')
   await expect(page).toHaveScreenshot(snapshotName, {
