@@ -205,12 +205,13 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
 
   // Given 日期、按钮等控件处于禁用状态，页面包含可选中文本和可滚动区域。
   const dateInput = page.getByRole('textbox', { name: '禁用日期' })
+  const disabledDateControl = page.locator('[data-ztx-date-control]').filter({ has: dateInput })
   const primaryButton = page.getByRole('button', { name: '禁用主按钮' })
   const iconButton = page.getByRole('button', { name: '禁用图标按钮' })
   await expect(dateInput).toBeDisabled()
-  // Then 只读 / 禁用日期控件不显示独立日历按钮或清除按钮。
-  await expect(page.getByRole('button', { name: '打开禁用日期日历' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(0)
+  // Then 只读 / 禁用日期控件本身不显示独立日历按钮或清除按钮。
+  await expect(disabledDateControl.getByRole('button', { name: /^打开.*日历$/ })).toHaveCount(0)
+  await expect(disabledDateControl.getByRole('button', { name: '清除日期' })).toHaveCount(0)
   await expect(primaryButton).toBeDisabled()
   await expect(iconButton).toBeDisabled()
 

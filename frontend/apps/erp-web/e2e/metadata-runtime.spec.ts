@@ -557,8 +557,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(filterPanel.getByRole('combobox', { name: '日期快捷范围' })).toHaveCount(0)
   await expect(filterPanel.getByRole('button', { name: '自定义区间' })).toHaveCount(0)
 
-  // When 打开日历并选择本周快捷范围，Then 生成两个可独立编辑的普通日期条件。
-  await filterPanel.getByRole('button', { name: '打开筛选日期日历' }).last().click()
+  // When 最后一个筛选日期输入框获得焦点，Then 日历自动打开并可选择本周快捷范围。
+  const filterDateInput = filterPanel.getByRole('textbox', { name: '筛选日期' }).last()
+  await filterDateInput.focus()
   const dateCalendar = page.getByRole('dialog', { name: '筛选日期日历' })
   await expect(dateCalendar).toBeVisible()
   const weeklyPreset = dateCalendar.getByRole('button', { name: '快捷范围：本周' })
