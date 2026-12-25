@@ -140,21 +140,58 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 基本信息网格在笔记本基准宽度下显示多列。
   // When 检查网格列间距和首列相对卡片的位置。
   // Then 优先压缩列间空白，首列左侧留白保持紧凑，不通过缩窄输入框实现。
-  const basicInfoLayout = await basicInfoGrid.evaluate(element => {
-    const sectionCard = element.parentElement!
+  // Given 基本信息卡片容器可用宽度充足。
+  // When 将容器宽度从 1168px 缩至 1144px。
+  // Then 四列间距先从 16px 收缩到 8px，输入框宽度保持不变。
+  await page.setViewportSize({ width: 2560, height: originalViewport.height })
+  const sectionCard = basicInfoGrid.locator('xpath=..')
+  const originalSectionStyle = await sectionCard.getAttribute('style')
+  const setSectionContentWidth = (contentWidth: number) => sectionCard.evaluate((element, width) => {
+    const style = getComputedStyle(element)
+    const horizontalChrome = Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight) +
+      Number.parseFloat(style.borderLeftWidth) +
+      Number.parseFloat(style.borderRightWidth)
+    ;(element as HTMLElement).style.width = (width + horizontalChrome) + 'px'
+  }, contentWidth)
+  const measureBasicInfoLayout = () => basicInfoGrid.evaluate(element => {
+    const section = element.parentElement!
     const gridStyle = getComputedStyle(element)
     const firstField = element.querySelector<HTMLElement>('[data-form-field-item]')!
-    const secondField = [...element.querySelectorAll<HTMLElement>('[data-form-field-item]')][1]
-    const firstBounds = firstField.getBoundingClientRect()
-    const secondBounds = secondField.getBoundingClientRect()
+    const firstLabel = firstField.querySelector<HTMLElement>('.ztx-form-field__label')!
+    const firstInput = firstField.querySelector<HTMLInputElement>('input')!
     return {
+      columns: gridStyle.gridTemplateColumns.split(' ').length,
       columnGap: Number.parseFloat(gridStyle.columnGap),
-      leftInset: element.getBoundingClientRect().left - sectionCard.getBoundingClientRect().left,
-      measuredColumnGap: secondBounds.left - firstBounds.right,
+      leftInset: element.getBoundingClientRect().left - section.getBoundingClientRect().left,
+      labelWidth: firstLabel.getBoundingClientRect().width,
+      fieldGap: Number.parseFloat(getComputedStyle(firstField).columnGap),
+      inputWidth: firstInput.getBoundingClientRect().width,
     }
   })
-  expect(basicInfoLayout.columnGap).toBe(20)
-  expect(Math.abs(basicInfoLayout.measuredColumnGap - 20)).toBeLessThan(1)
+  await setSectionContentWidth(1168)
+  const wideFourColumnLayout = await measureBasicInfoLayout()
+  expect(wideFourColumnLayout.columns).toBe(4)
+  expect(wideFourColumnLayout.columnGap).toBeCloseTo(16, 0)
+  await setSectionContentWidth(1144)
+  const compactFourColumnLayout = await measureBasicInfoLayout()
+  expect(compactFourColumnLayout.columns).toBe(4)
+  expect(compactFourColumnLayout.columnGap).toBeCloseTo(8, 0)
+  expect(Math.abs(compactFourColumnLayout.inputWidth - wideFourColumnLayout.inputWidth)).toBeLessThan(1)
+  // Given 四列已达到 8px 最小间距。
+  // When 容器再缩小 1px。
+  // Then 才切换为三列，而不是继续挤压输入框。
+  await setSectionContentWidth(1143)
+  const threeColumnLayout = await measureBasicInfoLayout()
+  expect(threeColumnLayout.columns).toBe(3)
+  expect(threeColumnLayout.columnGap).toBeCloseTo(16, 0)
+  await sectionCard.evaluate((element, style) => {
+    if (style === null) element.removeAttribute('style')
+    else element.setAttribute('style', style)
+  }, originalSectionStyle)
+  const basicInfoLayout = await measureBasicInfoLayout()
+  expect(basicInfoLayout.labelWidth).toBe(96)
+  expect(basicInfoLayout.fieldGap).toBe(8)
   expect(basicInfoLayout.leftInset).toBeGreaterThanOrEqual(8)
   expect(basicInfoLayout.leftInset).toBeLessThanOrEqual(10)
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
@@ -220,7 +257,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(supplierNameInput).toHaveValue(supplierName)
   await expect(supplierNameInput).toHaveAttribute('readonly', '')
   // Given 供应商名称只读输入框与普通文本字段均使用 ZInput，When 比较实际渲染样式，Then 控件尺寸、边框、背景和字号保持一致。
-  const [supplierCodeStyle, contactPersonStyle] = await Promise.all([
+  const [supplierNameStyle, contactPersonStyle] = await Promise.all([
     supplierNameInput.evaluate(element => {
       const style = getComputedStyle(element)
       return {
@@ -246,7 +283,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       }
     }),
   ])
-  expect(supplierCodeStyle).toEqual(contactPersonStyle)
+  expect(supplierNameStyle).toEqual(contactPersonStyle)
   await page.getByLabel('联系人', { exact: true }).fill('采购联系人甲')
   await page.getByLabel('采购员', { exact: true }).fill('采购员甲')
   await page.getByLabel('付款条件', { exact: true }).fill('月结 30 天')
@@ -377,6 +414,38 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByTestId('form-section-header').getByText('更多信息')).toHaveCount(0)
   await expect(page.getByTestId('form-more-toggle')).toHaveAttribute('aria-label', '展开更多信息')
   await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
+  // Given 已保存单据处于只读模式。
+  // When 查看供应商名称与普通文本字段。
+  // Then 两者均为禁用只读状态，基础尺寸、边框和背景一致。
+  await expect(supplierNameInput).toHaveAttribute('readonly', '')
+  await expect(supplierNameInput).toBeDisabled()
+  const [supplierNameReadonlyStyle, contactReadonlyStyle] = await Promise.all([
+    supplierNameInput.evaluate(element => {
+      const style = getComputedStyle(element)
+      return {
+        height: style.height,
+        borderWidth: style.borderTopWidth,
+        borderColor: style.borderTopColor,
+        borderRadius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        paddingLeft: style.paddingLeft,
+        fontSize: style.fontSize,
+      }
+    }),
+    page.getByLabel('联系人', { exact: true }).evaluate(element => {
+      const style = getComputedStyle(element)
+      return {
+        height: style.height,
+        borderWidth: style.borderTopWidth,
+        borderColor: style.borderTopColor,
+        borderRadius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        paddingLeft: style.paddingLeft,
+        fontSize: style.fontSize,
+      }
+    }),
+  ])
+  expect(supplierNameReadonlyStyle).toEqual(contactReadonlyStyle)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   // Given 已保存单据处于只读模式，When 查看日期和关联控件，Then 不显示清除或日历入口。
   await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(0)

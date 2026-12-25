@@ -683,6 +683,7 @@ onActivated(() => {
               id="doc-supplier-name"
               :model-value="linkDisplay(item.field)"
               readonly
+              :disabled="busy || !editable"
               aria-label="供应商名称"
               data-testid="linked-supplier-name"
             />
@@ -920,22 +921,33 @@ onActivated(() => {
   display: grid;
   grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
   align-items: start;
-  column-gap: clamp(0.5rem, calc((100cqi - 70rem) / 3), 1.25rem);
+  column-gap: clamp(0.5rem, calc((100cqi - 70rem) / 3), 1rem);
   row-gap: 0.75rem;
 }
 
-/* 四列已压到 280px、间距也到 8px 后，再减少列数；新列数继续遵循同样的间距优先策略。 */
+/* 标签区按最长业务标签收紧，保持同列输入框起点对齐，避免短标签占满 112px 后形成视觉空档。 */
+@media (min-width: 761px) {
+  .form-field-grid :deep(.ztx-form-field__label) {
+    width: 6rem;
+  }
+
+  .form-field-grid :deep(.ztx-form-field) {
+    column-gap: 0.5rem;
+  }
+}
+
+/* 四列先把列间距从 16px 收到 8px，再减少列数；后续列数也遵循相同策略。 */
 @container (width < 71.5rem) {
   .form-field-grid {
     grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
-    column-gap: clamp(0.5rem, calc((100cqi - 52.5rem) / 2), 1.25rem);
+    column-gap: clamp(0.5rem, calc((100cqi - 52.5rem) / 2), 1rem);
   }
 }
 
 @container (width < 53.5rem) {
   .form-field-grid {
     grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
-    column-gap: clamp(0.5rem, calc(100cqi - 35rem), 1.25rem);
+    column-gap: clamp(0.5rem, calc(100cqi - 35rem), 1rem);
   }
 }
 
