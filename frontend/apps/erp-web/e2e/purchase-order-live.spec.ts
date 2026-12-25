@@ -136,7 +136,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(statusControl).toBeVisible()
   // Given 基本信息网格最多使用四列。
   // When 浏览器宽度逐步缩小时。
-  // Then 相邻字段列间距固定 6px，先压缩输入框，列宽到达 280px 后才减少列数。
+  // Then 相邻字段列间距固定 8px，先压缩输入框，列宽到达 280px 后才减少列数。
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
   const sectionCard = basicInfoGrid.locator('xpath=..')
   const originalSectionStyle = await sectionCard.getAttribute('style')
@@ -167,51 +167,51 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await setSectionContentWidth(1168)
   const wideFourColumnLayout = await measureBasicInfoLayout()
   expect(wideFourColumnLayout.columns).toBe(4)
-  expect(wideFourColumnLayout.columnGap).toBe(6)
-  await setSectionContentWidth(1144)
+  expect(wideFourColumnLayout.columnGap).toBe(8)
+  await setSectionContentWidth(1152)
   const narrowingFourColumnLayout = await measureBasicInfoLayout()
   expect(narrowingFourColumnLayout.columns).toBe(4)
-  expect(narrowingFourColumnLayout.columnGap).toBe(6)
+  expect(narrowingFourColumnLayout.columnGap).toBe(8)
   expect(narrowingFourColumnLayout.trackWidth).toBeLessThan(wideFourColumnLayout.trackWidth)
   expect(narrowingFourColumnLayout.inputWidth).toBeLessThan(wideFourColumnLayout.inputWidth)
   // Given 四列的每列宽度达到 280px。
-  // When 内容宽度为 1138px。
-  // Then 保留四列且相邻字段间距为 6px。
-  await setSectionContentWidth(1138)
+  // When 内容宽度为 1144px。
+  // Then 保留四列且相邻字段间距为 8px。
+  await setSectionContentWidth(1144)
   const compactFourColumnLayout = await measureBasicInfoLayout()
   expect(compactFourColumnLayout.columns).toBe(4)
-  expect(compactFourColumnLayout.columnGap).toBe(6)
+  expect(compactFourColumnLayout.columnGap).toBe(8)
   expect(compactFourColumnLayout.trackWidth).toBeCloseTo(280, 0)
   expect(compactFourColumnLayout.inputWidth).toBeLessThan(narrowingFourColumnLayout.inputWidth)
   // Given 四列已达到每列 280px 的下限。
   // When 内容宽度再减少 1px。
   // Then 自动变为三列。
-  await setSectionContentWidth(1137)
+  await setSectionContentWidth(1143)
   const threeColumnLayout = await measureBasicInfoLayout()
   expect(threeColumnLayout.columns).toBe(3)
-  expect(threeColumnLayout.columnGap).toBe(6)
+  expect(threeColumnLayout.columnGap).toBe(8)
   // Given 三列的每列宽度达到 280px。
-  // When 内容宽度从 852px 减少到 851px。
+  // When 内容宽度从 856px 减少到 855px。
   // Then 自动变为两列。
-  await setSectionContentWidth(852)
+  await setSectionContentWidth(856)
   const compactThreeColumnLayout = await measureBasicInfoLayout()
   expect(compactThreeColumnLayout.columns).toBe(3)
   expect(compactThreeColumnLayout.trackWidth).toBeCloseTo(280, 0)
-  await setSectionContentWidth(851)
+  await setSectionContentWidth(855)
   const twoColumnLayout = await measureBasicInfoLayout()
   expect(twoColumnLayout.columns).toBe(2)
-  expect(twoColumnLayout.columnGap).toBe(6)
+  expect(twoColumnLayout.columnGap).toBe(8)
   // Given 两列的每列宽度达到 280px。
-  // When 内容宽度从 566px 减少到 565px。
+  // When 内容宽度从 568px 减少到 567px。
   // Then 自动变为单列。
-  await setSectionContentWidth(566)
+  await setSectionContentWidth(568)
   const compactTwoColumnLayout = await measureBasicInfoLayout()
   expect(compactTwoColumnLayout.columns).toBe(2)
   expect(compactTwoColumnLayout.trackWidth).toBeCloseTo(280, 0)
-  await setSectionContentWidth(565)
+  await setSectionContentWidth(567)
   const oneColumnLayout = await measureBasicInfoLayout()
   expect(oneColumnLayout.columns).toBe(1)
-  expect(oneColumnLayout.columnGap).toBe(6)
+  expect(oneColumnLayout.columnGap).toBe(8)
   await sectionCard.evaluate((element, style) => {
     if (style === null) element.removeAttribute('style')
     else element.setAttribute('style', style)
