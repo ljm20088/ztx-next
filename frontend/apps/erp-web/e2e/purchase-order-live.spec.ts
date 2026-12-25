@@ -350,6 +350,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 供应商已关联。
   // When 清除供应商。
   // Then 关联值和显示名称同时清空。
+  await supplierInput.hover()
   await supplierClearButton.click()
   await expect(supplierInput).toHaveValue('')
   // Given 供应商关联为空。
@@ -363,6 +364,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 与普通基础输入控件比较尺寸。
   // Then 控件高度、边框、圆角、背景、内边距和字号保持一致。
   await page.mouse.move(0, 0)
+  await supplierInput.evaluate(element => element.blur())
   const [supplierInputStyle, contactPersonStyle] = await Promise.all([
     supplierInput.evaluate(element => {
       const style = getComputedStyle(element)
@@ -512,8 +514,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 浏览器重新打开单据。
   // Then API 数据恢复到表单，状态字段仍显示未审核且保持只读。
   await page.reload()
-  await expect(supplierInput).toHaveAttribute('href', '/developer/documents/Supplier/' + supplier.id)
-  await expect(supplierInput).toHaveText(supplierName)
+  const readonlySupplierLink = page.getByTestId('link-select-readonly-link')
+  await expect(readonlySupplierLink).toHaveAttribute('href', '/developer/documents/Supplier/' + supplier.id)
+  await expect(readonlySupplierLink).toHaveText(supplierName)
   await expect(page.getByLabel('采购日期', { exact: true })).toBeDisabled()
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveCSS('cursor', 'default')
   const editButton = page.getByTestId('document-edit')
@@ -1870,5 +1873,11 @@ test('通用档案表单仅保留标题，不重复显示顶部编号和状态',
   await expect(statusField).toBeVisible()
   await expect(statusField).toHaveAttribute('role', 'textbox')
   await expect(statusField).toHaveAttribute('aria-readonly', 'true')
-  await expect(form.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
+  // Given 已保存的供应商档案处于只读状态。
+  // When 查看供应商编码字段。
+  // Then 编码以只读文本呈现，并保留原业务值。
+  const supplierCodeDisplay = form.getByTestId('readonly-field-supplier_code')
+  await expect(supplierCodeDisplay).toBeVisible()
+  await expect(supplierCodeDisplay).toHaveAttribute('aria-readonly', 'true')
+  await expect(supplierCodeDisplay).toHaveText(supplierCode)
 })
