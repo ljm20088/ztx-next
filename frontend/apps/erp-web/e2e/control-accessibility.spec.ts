@@ -205,11 +205,12 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
 
   // Given 日期、按钮等控件处于禁用状态，页面包含可选中文本和可滚动区域。
   const dateInput = page.getByRole('textbox', { name: '禁用日期' })
-  const dateTrigger = page.getByRole('button', { name: '打开禁用日期日历' })
   const primaryButton = page.getByRole('button', { name: '禁用主按钮' })
   const iconButton = page.getByRole('button', { name: '禁用图标按钮' })
   await expect(dateInput).toBeDisabled()
-  await expect(dateTrigger).toBeDisabled()
+  // Then 只读 / 禁用日期控件不显示独立日历按钮或清除按钮。
+  await expect(page.getByRole('button', { name: '打开禁用日期日历' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(0)
   await expect(primaryButton).toBeDisabled()
   await expect(iconButton).toBeDisabled()
 
@@ -224,7 +225,6 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
     const scroll = document.querySelector<HTMLElement>('[data-testid="theme-scroll-region"]')!
     return {
       date: read('input[aria-label="禁用日期"]'),
-      dateTrigger: read('[aria-label="打开禁用日期日历"]'),
       primary: read('button[aria-label="禁用主按钮"]'),
       icon: read('button[aria-label="禁用图标按钮"]'),
       selection: { color: selection.color, background: selection.backgroundColor },
@@ -236,15 +236,13 @@ test('日期、按钮及浏览器细节使用统一禁用与主题 Token', async
     }
   })
 
-  // Then 日期与主按钮采用统一 disabled 色彩，图标按钮采用统一禁用图标色，整体不透明。
-  for (const control of [styles.date, styles.dateTrigger, styles.primary]) {
+  // Then 日期输入框与主按钮采用统一 disabled 色彩，图标按钮采用统一禁用图标色，整体不透明。
+  for (const control of [styles.date, styles.primary]) {
     expect(control.opacity).toBe('1')
     expect(control.background).toBe('rgb(240, 235, 227)')
     expect(control.color).toBe('rgb(113, 104, 95)')
   }
   expect(styles.date.border).toBe('rgb(229, 221, 211)')
-  // 日历图标已嵌入输入框尾部，不再绘制独立边框；外层输入框统一承担边框。
-  expect(styles.dateTrigger.borderWidth).toBe('0px')
   expect(styles.icon.opacity).toBe('1')
   expect(styles.icon.color).toBe('rgb(113, 104, 95)')
 
@@ -373,25 +371,32 @@ test('ZDatePicker 在真实浏览器中支持日历键盘选择并保持弹层�
   await page.goto('/__test/controls')
 
   // Given 一个已定位到有效日期的主题化日期选择器。
-  const trigger = page.getByRole('button', { name: '打开键盘日期日历' })
   const calendar = page.locator('[data-ztx-date-calendar]')
   const dateInput = page.locator('input[aria-label="键盘日期"]')
   await expect(dateInput).toHaveAttribute('maxlength', '10')
   const dateControl = page.locator('[data-ztx-date-control]').filter({ has: dateInput })
   const clearTrigger = dateControl.getByRole('button', { name: '清除日期' })
-  await expect(dateControl.getByRole('button', { name: '打开键盘日期日历' })).toBeVisible()
-  await expect(clearTrigger).toBeVisible()
+  await expect(dateControl.getByRole('button', { name: /^打开.*日历$/ })).toHaveCount(0)
   const coarsePointer = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
   if (coarsePointer) {
-    for (const action of [trigger, clearTrigger]) {
-      const actionBounds = await action.boundingBox()
-      expect(actionBounds).not.toBeNull()
-      expect(actionBounds!.width).toBeGreaterThanOrEqual(40)
-      expect(actionBounds!.height).toBeGreaterThanOrEqual(40)
-    }
+    await expect(clearTrigger).toBeVisible()
+    const clearBounds = await clearTrigger.boundingBox()
+    expect(clearBounds).not.toBeNull()
+    expect(clearBounds!.width).toBeGreaterThanOrEqual(40)
+    expect(clearBounds!.height).toBeGreaterThanOrEqual(40)
+  } else {
+    // Given 桌面输入框存在已填日期，When 鼠标悬停，Then 清除操作出现；移开后隐藏。
+    await dateInput.hover()
+    await expect(clearTrigger).toHaveCSS('opacity', '1')
+    await page.mouse.move(0, 0)
+    await expect(clearTrigger).toHaveCSS('opacity', '0')
   }
-  await trigger.click()
+
+  // When 日期输入框获得焦点，Then 日历自动打开，不需要单独日历图标。
+  await dateInput.focus()
   await expect(calendar).toBeVisible()
+  // When 按 Alt + ↓，Then 焦点进入日期网格，后续方向键和 Enter 可完成日期选择。
+  await dateInput.press('Alt+ArrowDown')
   // Then 每个日期格和星期标题都达到 40px 触控目标口径。
   const dateCellBounds = await calendar.locator('[data-ztx-date-grid] button[data-date]').first().boundingBox()
   const weekdayBounds = await calendar.locator('[data-ztx-date-grid] span').first().boundingBox()

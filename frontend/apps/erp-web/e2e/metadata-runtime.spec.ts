@@ -290,8 +290,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     await expect.poll(() => detailScroll.evaluate(element => element.scrollWidth > element.clientWidth + 1)).toBe(hasDetailOverflow)
   }
 
-  // Given FormView 主表日期字段已填写，When 打开真实日期日历，Then 日历浮层完整位于当前视口内且高于表单内容。
-  await page.getByRole('button', { name: '打开采购日期日历', exact: true }).click()
+  // Given FormView 主表日期字段已填写，When 日期输入框获得焦点，Then 日历自动打开且不显示独立日历按钮。
+  const mainOrderDateInput = page.getByLabel('采购日期', { exact: true })
+  await mainOrderDateInput.focus()
+  await expect(page.getByRole('button', { name: '打开采购日期日历', exact: true })).toHaveCount(0)
   const formDateCalendar = page.locator('[data-ztx-date-calendar]')
   await expect(formDateCalendar).toBeVisible()
   const formCalendarBounds = await formDateCalendar.boundingBox()
@@ -304,8 +306,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.keyboard.press('Escape')
   await expect(formDateCalendar).toBeHidden()
 
-  // Given 明细表日期字段已填写，When 打开该行的日期日历，Then Teleport 浮层不被明细表滚动容器裁切。
-  await page.locator('tbody').getByRole('button', { name: '打开要求到货日期日历', exact: true }).click()
+  // Given 明细表日期字段已填写，When 该行日期输入框获得焦点，Then Teleport 日历弹层打开且不被明细表滚动容器裁切。
+  const detailOrderDateInput = page.locator('tbody input[aria-label="要求到货日期"]').first()
+  await detailOrderDateInput.focus()
+  await expect(page.locator('tbody').getByRole('button', { name: '打开要求到货日期日历', exact: true })).toHaveCount(0)
   const detailDateCalendar = page.locator('[data-ztx-date-calendar]')
   await expect(detailDateCalendar).toBeVisible()
   const detailCalendarBounds = await detailDateCalendar.boundingBox()
