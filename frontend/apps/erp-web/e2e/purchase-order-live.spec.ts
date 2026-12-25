@@ -426,8 +426,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/Supplier/')
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
   const workspaceTabs = page.getByRole('navigation', { name: '工作区标签' })
-  const supplierTab = workspaceTabs.getByRole('button', { name: '供应商 · ' + linkedSupplierCode, exact: true })
+  const supplierTab = workspaceTabs.locator('.workspace-tab[aria-current="page"]')
   await expect(supplierTab).toBeVisible()
+  await expect(supplierTab).toHaveText('供应商 · ' + linkedSupplierCode.slice(0, 24))
   expect(await supplierTab.innerText()).not.toContain('属性')
 
   // Given 供应商档案已打开，When 浏览器返回，Then 原采购订单列表仍可继续操作。

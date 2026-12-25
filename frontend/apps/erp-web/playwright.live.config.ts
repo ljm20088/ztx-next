@@ -16,6 +16,11 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     {
+      // 13 寸笔记本参考视口：1280 × 800 CSS 像素，按常见 16:10 可用布局空间验收。
+      name: 'notebook-13-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, hasTouch: false, isMobile: false },
+    },
+    {
       // Pad 竖屏：桌面浏览器视口 + 触控能力，不启用手机 isMobile 布局。
       name: 'pad-touch-chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true, isMobile: false },

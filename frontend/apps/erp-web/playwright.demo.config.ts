@@ -17,6 +17,11 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     {
+      // 13 寸笔记本参考视口：1280 × 800 CSS 像素，覆盖紧凑桌面布局。
+      name: 'notebook-13-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, hasTouch: false, isMobile: false },
+    },
+    {
       name: 'pad-landscape-chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: false },
     },
