@@ -48,7 +48,18 @@ fun registerDocumentRoutes(
             } else {
                 val search = context.queryParam("q").firstOrNull().orEmpty()
                 val limit = context.queryParam("limit").firstOrNull()?.toIntOrNull() ?: 20
-                documentRuntime.searchReferences(target, search, limit, requestContext)
+                val sourceDoctype = context.queryParam("sourceDoctype").firstOrNull()
+                val sourceField = context.queryParam("sourceField").firstOrNull()
+                val sourceValues = context.queryParam("sourceValues").firstOrNull()?.let(::JsonObject) ?: JsonObject()
+                documentRuntime.searchReferences(
+                    target,
+                    search,
+                    limit,
+                    sourceDoctype,
+                    sourceField,
+                    sourceValues,
+                    requestContext,
+                )
                     .onSuccess { context.json(JsonObject().put("items", it)) }
                     .onFailure { writeFailure(context, it) }
             }
