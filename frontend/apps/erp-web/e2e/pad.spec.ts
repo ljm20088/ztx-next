@@ -72,8 +72,9 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
   }))
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   const supplier = page.locator('#doc-supplier')
-  await expect(supplier).toHaveValue('SUP-001')
-  await expect(supplier).toBeDisabled()
+  await expect(supplier).toHaveText('SUP-001')
+  await expect(supplier).toHaveAttribute('aria-readonly', 'true')
+  await expect(supplier).not.toBeDisabled()
 
   // When 用户点击通用编辑按钮。
   await page.getByTestId('document-edit').click()

@@ -856,10 +856,11 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
   await expectCurrentNavigation(page, '采购管理', '日常业务')
-  const statusSelect = page.getByRole('combobox', { name: '状态', exact: true })
+  const statusSelect = page.getByRole('textbox', { name: '状态', exact: true })
   await expect(statusSelect).toContainText('未审核')
   await expect(statusSelect).toHaveAttribute('id', 'doc-status')
-  await expect(statusSelect).toBeDisabled()
+  await expect(statusSelect).toHaveAttribute('aria-readonly', 'true')
+  await expect(statusSelect).not.toBeDisabled()
   const statusFormValue = page.locator('select[name="status"]')
   await expect(statusFormValue).toHaveValue('Draft')
   await expect(statusFormValue).toBeDisabled()
@@ -997,12 +998,14 @@ test('通用表单只允许 Metadata 指定的状态进入编辑模式', async (
   // When 打开 Open 状态记录。
   await page.goto(`/developer/documents/status_test/${documentId}`)
   const form = page.getByTestId('document-form')
-  await expect(form.getByRole('combobox', { name: '状态', exact: true })).toContainText('打开')
-  await expect(form.getByRole('combobox', { name: '状态', exact: true })).toBeDisabled()
+  const statusValue = form.getByRole('textbox', { name: '状态', exact: true })
+  await expect(statusValue).toContainText('打开')
+  await expect(statusValue).toHaveAttribute('aria-readonly', 'true')
 
-  // Then 通用 FormView 不显示编辑入口，业务字段保持只读。
+  // Then 通用 FormView 不显示编辑入口，业务字段保持静态只读并可复制。
   await expect(form.getByTestId('document-edit')).toHaveCount(0)
-  await expect(form.locator('#doc-subject')).toBeDisabled()
+  await expect(form.locator('#doc-subject')).toHaveAttribute('aria-readonly', 'true')
+  await expect(form.locator('#doc-subject')).toContainText('状态不可编辑测试')
 })
 
 

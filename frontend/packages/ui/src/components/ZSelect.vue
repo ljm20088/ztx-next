@@ -194,7 +194,8 @@ function handleContentKeydown(event: KeyboardEvent) {
       :aria-describedby="ariaDescribedby || undefined"
       :aria-required="required || undefined"
       :title="selectedLabel"
-      class="flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-text"
+      :tabindex="$attrs['data-grid-cell'] ? 0 : undefined"
+      class="ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
     >{{ selectedLabel }}</div>
     <select
       v-if="name"
@@ -202,7 +203,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       :name="name"
       :value="model"
       :required="required"
-      :disabled="disabled"
+      :disabled="disabled || readonly"
       tabindex="-1"
       aria-hidden="true"
       @change="model = ($event.target as HTMLSelectElement).value"

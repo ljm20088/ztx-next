@@ -82,9 +82,10 @@ describe('ZSelect', () => {
     expect(value.attributes('role')).toBe('textbox')
     expect(value.attributes('aria-readonly')).toBe('true')
     expect(value.classes()).toContain('select-text')
-    expect(value.classes()).toContain('cursor-text')
+    expect(value.classes()).toContain('cursor-default')
     expect(wrapper.find('button').exists()).toBe(false)
     expect((wrapper.get('select[name="status"]').element as HTMLSelectElement).value).toBe('Draft')
+    expect((wrapper.get('select[name="status"]').element as HTMLSelectElement).disabled).toBe(true)
     wrapper.unmount()
   })
 

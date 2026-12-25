@@ -158,7 +158,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(basicInfoPadding.paddingLeft).toBe('8px')
   expect(basicInfoPadding.paddingRight).toBe('8px')
 
-  // Given 浏览器可用宽度逐步缩小，When 基本信息采用固定 8px 列间距，Then 列宽到达 280px 后才减少列数。
+  // Given 浏览器可用宽度逐步缩小，When 基本信息采用固定 12px 列间距，Then 列宽到达 280px 后才减少列数。
   const responsiveLayouts = await basicInfoGrid.evaluate(grid => {
     const section = grid.parentElement as HTMLElement
     const sectionStyle = getComputedStyle(section)
@@ -182,14 +182,14 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
       }
     }
     try {
-      return [measure(1180), measure(1160), measure(1144), measure(1143)]
+      return [measure(1180), measure(1168), measure(1156), measure(1155)]
     } finally {
       section.style.width = originalWidth
       section.style.boxSizing = originalBoxSizing
     }
   })
-  // Then 多列间距始终为 8px，四列宽度保持至少 280px；不足时切换为三列。
-  expect(responsiveLayouts.every(layout => layout.columnGap === 8)).toBe(true)
+  // Then 多列间距始终为 12px，四列宽度保持至少 280px；不足时切换为三列。
+  expect(responsiveLayouts.every(layout => layout.columnGap === 12)).toBe(true)
   expect(responsiveLayouts[0].columns).toBe(4)
   expect(responsiveLayouts[1].columns).toBe(4)
   expect(responsiveLayouts[2].columns).toBe(4)

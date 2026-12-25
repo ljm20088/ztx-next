@@ -192,22 +192,35 @@ function onKeydown(event: KeyboardEvent) {
 
 <template>
   <div class="group relative min-w-0">
-    <a
-      v-if="readonly && !disabled && href && modelValue"
-      v-bind="$attrs"
-      :href="href"
-      :aria-invalid="invalid || undefined"
-      :title="displayValue"
-      data-testid="link-select-readonly-link"
-      draggable="false"
-      class="link-select-readonly-link flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text cursor-text hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
-      @pointerdown.capture="trackReadonlyPointerDown"
-      @pointermove.capture="trackReadonlyPointerMove"
-      @click="activateReadonly"
-      @dragstart.prevent
-    >
-      <span data-testid="link-select-readonly-text" class="link-select-readonly-text min-w-0 select-text cursor-text">{{ displayValue }}</span>
-    </a>
+    <template v-if="readonly">
+      <a
+        v-if="!disabled && href && modelValue"
+        v-bind="$attrs"
+        :href="href"
+        :aria-invalid="invalid || undefined"
+        :title="displayValue"
+        data-testid="link-select-readonly-link"
+        draggable="false"
+        class="link-select-readonly-link ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text cursor-pointer hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
+        @pointerdown.capture="trackReadonlyPointerDown"
+        @pointermove.capture="trackReadonlyPointerMove"
+        @pointercancel="readonlyPointerStart = null; readonlyPointerMoved = false"
+        @click="activateReadonly"
+        @dragstart.prevent
+      >
+        <span data-testid="link-select-readonly-text" class="link-select-readonly-text min-w-0 select-text cursor-text">{{ displayValue }}</span>
+      </a>
+      <div
+        v-else
+        v-bind="$attrs"
+        role="textbox"
+        aria-readonly="true"
+        :title="displayValue"
+        :tabindex="$attrs['data-grid-cell'] ? 0 : undefined"
+        data-testid="link-select-readonly-value"
+        class="ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
+      >{{ displayValue }}</div>
+    </template>
     <template v-else>
       <input
         v-bind="$attrs"

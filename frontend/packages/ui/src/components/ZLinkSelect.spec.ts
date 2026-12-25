@@ -58,11 +58,34 @@ describe('ZLinkSelect', () => {
     expect(link.attributes('draggable')).toBe('false')
     expect(link.classes()).toContain('hover:underline')
     expect(link.classes()).toContain('select-text')
-    expect(link.classes()).toContain('cursor-text')
+    expect(link.classes()).toContain('cursor-pointer')
+    expect(link.get('[data-testid="link-select-readonly-text"]').classes()).toContain('cursor-text')
     expect(link.get('[data-testid="link-select-readonly-text"]').text()).toBe('杭州精密机械有限公司')
     expect(wrapper.find('input').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="清除关联"]').exists()).toBe(false)
     expect(wrapper.emitted('activate')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  
+  // 场景：只读且没有可跳转目标的关联字段仍以静态文字呈现。
+  it('只读关联字段无目标时显示可复制文本而不渲染输入框', () => {
+    // Given 一个没有可跳转目标的只读关联值。
+    const wrapper = mount(ZLinkSelect, {
+      props: { modelValue: 'supplier-1', displayValue: '供应商甲', readonly: true },
+      attrs: { 'aria-label': '供应商' },
+    })
+
+    // When 查看关联字段。
+    const value = wrapper.get('[data-testid="link-select-readonly-value"]')
+
+    // Then 显示普通只读文字，不保留输入框或禁用图标语义。
+    expect(value.text()).toBe('供应商甲')
+    expect(value.attributes('role')).toBe('textbox')
+    expect(value.attributes('aria-readonly')).toBe('true')
+    expect(value.classes()).toContain('select-text')
+    expect(value.classes()).toContain('cursor-default')
+    expect(wrapper.find('input').exists()).toBe(false)
     wrapper.unmount()
   })
 

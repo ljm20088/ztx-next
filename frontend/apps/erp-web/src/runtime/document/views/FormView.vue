@@ -611,6 +611,12 @@ function detailFieldValue(row: DocumentData, field: RuntimeField) {
 function fieldValue(field: RuntimeField) {
   return calculatedFieldValue(field, document, undefined, definition.value?.fields ?? [])
 }
+function readOnlyFieldDisplay(field: RuntimeField, value: unknown) {
+  const text = String(value ?? '')
+  if (!text || !['money', 'quantity', 'decimal'].includes(field.type)) return text
+  const [integer, fraction] = text.split('.')
+  return integer!.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction === undefined ? '' : '.' + fraction)
+}
 function summaryField(table: RuntimeField) {
   return calculatedDocumentFields.value.find(field => field.calculation?.table === table.name)
 }
@@ -714,6 +720,18 @@ onActivated(() => {
               @update:model-value="setFieldValue(item.field.name, $event)"
               @validation-change="setDateValidation(item.field.name, $event)"
             />
+            <div
+              v-else-if="!editable || item.field.readOnly"
+              :id="'doc-' + item.field.name"
+              role="textbox"
+              aria-readonly="true"
+              :aria-label="item.field.label || item.field.name"
+              :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
+              :title="readOnlyFieldDisplay(item.field, fieldValue(item.field))"
+              :data-testid="'readonly-field-' + item.field.name"
+              class="ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
+              :class="{ 'justify-end text-right tabular-nums': ['money', 'quantity', 'decimal'].includes(item.field.type) }"
+            >{{ readOnlyFieldDisplay(item.field, fieldValue(item.field)) }}</div>
             <ZInputNumber
               v-else-if="['money', 'quantity', 'decimal'].includes(item.field.type)"
               :id="'doc-' + item.field.name"
@@ -821,6 +839,20 @@ onActivated(() => {
                         @validation-change="setDateValidation(item.field.name + '[' + rowIndex + '].' + child.name, $event)"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
                       />
+                      <div
+                        v-else-if="!editable || child.readOnly || item.field.readOnly"
+                        :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
+                        :data-testid="'readonly-cell-' + item.field.name + '-' + rowIndex + '-' + child.name"
+                        role="textbox"
+                        aria-readonly="true"
+                        :aria-label="child.label || child.name"
+                        :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
+                        :title="readOnlyFieldDisplay(child, detailFieldValue(row, child))"
+                        tabindex="0"
+                        class="ztx-form-readonly-value flex h-ztx-control min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
+                        :class="{ 'justify-end text-right tabular-nums': ['money', 'quantity', 'decimal'].includes(child.type) }"
+                        @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
+                      >{{ readOnlyFieldDisplay(child, detailFieldValue(row, child)) }}</div>
                       <ZInputNumber
                         v-else-if="['money', 'quantity', 'decimal'].includes(child.type)"
                         :required="child.required"
@@ -916,7 +948,7 @@ onActivated(() => {
   display: grid;
   grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
   align-items: start;
-  column-gap: 8px;
+  column-gap: 12px;
   row-gap: 0.75rem;
 }
 
@@ -932,19 +964,19 @@ onActivated(() => {
 }
 
 /* 每列至少 280px；浏览器变窄时先压缩输入控件，达到列宽下限后才减少列数。 */
-@container (width < 71.5rem) {
+@container (width < 72.25rem) {
   .form-field-grid {
     grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
   }
 }
 
-@container (width < 53.5rem) {
+@container (width < 54rem) {
   .form-field-grid {
     grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
   }
 }
 
-@container (width < 35.5rem) {
+@container (width < 35.75rem) {
   .form-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }

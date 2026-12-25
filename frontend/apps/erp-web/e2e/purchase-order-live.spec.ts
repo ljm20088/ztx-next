@@ -105,7 +105,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(statusControl).toBeVisible()
   await expect(statusControl).toHaveAttribute('aria-readonly', 'true')
   await expect(statusControl).toContainText('未审核')
-  await expect(statusControl).toHaveCSS('cursor', 'text')
+  await expect(statusControl).toHaveCSS('cursor', 'default')
   // Given 状态字段在查看状态下以只读文本呈现，When 用户拖动鼠标选择状态文字，Then 应得到完整文本选区。
   const statusTextBounds = await statusControl.evaluate(element => {
     const node = element.firstChild
@@ -153,7 +153,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(statusControl).toBeVisible()
   // Given 基本信息网格最多使用四列。
   // When 浏览器宽度逐步缩小时。
-  // Then 相邻字段列间距固定 8px，先压缩输入框，列宽到达 280px 后才减少列数。
+  // Then 相邻字段列间距固定 12px，先压缩输入框，列宽到达 280px 后才减少列数。
   await page.setViewportSize({ width: 2560, height: originalViewport.height })
   const sectionCard = basicInfoGrid.locator('xpath=..')
   const originalSectionStyle = await sectionCard.getAttribute('style')
@@ -170,7 +170,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     const gridStyle = getComputedStyle(element)
     const firstField = element.querySelector<HTMLElement>('[data-form-field-item]')!
     const firstLabel = firstField.querySelector<HTMLElement>('.ztx-form-field__label')!
-    const firstInput = firstField.querySelector<HTMLInputElement>('input')!
+    const firstControl = firstField.querySelector<HTMLElement>('.ztx-form-readonly-value, input')!
     return {
       columns: gridStyle.gridTemplateColumns.split(' ').length,
       trackWidth: firstField.getBoundingClientRect().width,
@@ -178,57 +178,57 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       leftInset: element.getBoundingClientRect().left - section.getBoundingClientRect().left,
       labelWidth: firstLabel.getBoundingClientRect().width,
       fieldGap: Number.parseFloat(getComputedStyle(firstField).columnGap),
-      inputWidth: firstInput.getBoundingClientRect().width,
+      inputWidth: firstControl.getBoundingClientRect().width,
     }
   })
-  await setSectionContentWidth(1168)
+  await setSectionContentWidth(1180)
   const wideFourColumnLayout = await measureBasicInfoLayout()
   expect(wideFourColumnLayout.columns).toBe(4)
-  expect(wideFourColumnLayout.columnGap).toBe(8)
-  await setSectionContentWidth(1152)
+  expect(wideFourColumnLayout.columnGap).toBe(12)
+  await setSectionContentWidth(1168)
   const narrowingFourColumnLayout = await measureBasicInfoLayout()
   expect(narrowingFourColumnLayout.columns).toBe(4)
-  expect(narrowingFourColumnLayout.columnGap).toBe(8)
+  expect(narrowingFourColumnLayout.columnGap).toBe(12)
   expect(narrowingFourColumnLayout.trackWidth).toBeLessThan(wideFourColumnLayout.trackWidth)
   expect(narrowingFourColumnLayout.inputWidth).toBeLessThan(wideFourColumnLayout.inputWidth)
   // Given 四列的每列宽度达到 280px。
-  // When 内容宽度为 1144px。
+  // When 内容宽度为 1156px。
   // Then 保留四列且相邻字段间距为 8px。
-  await setSectionContentWidth(1144)
+  await setSectionContentWidth(1156)
   const compactFourColumnLayout = await measureBasicInfoLayout()
   expect(compactFourColumnLayout.columns).toBe(4)
-  expect(compactFourColumnLayout.columnGap).toBe(8)
+  expect(compactFourColumnLayout.columnGap).toBe(12)
   expect(compactFourColumnLayout.trackWidth).toBeCloseTo(280, 0)
   expect(compactFourColumnLayout.inputWidth).toBeLessThan(narrowingFourColumnLayout.inputWidth)
   // Given 四列已达到每列 280px 的下限。
   // When 内容宽度再减少 1px。
   // Then 自动变为三列。
-  await setSectionContentWidth(1143)
+  await setSectionContentWidth(1155)
   const threeColumnLayout = await measureBasicInfoLayout()
   expect(threeColumnLayout.columns).toBe(3)
-  expect(threeColumnLayout.columnGap).toBe(8)
+  expect(threeColumnLayout.columnGap).toBe(12)
   // Given 三列的每列宽度达到 280px。
-  // When 内容宽度从 856px 减少到 855px。
+  // When 内容宽度从 864px 减少到 863px。
   // Then 自动变为两列。
-  await setSectionContentWidth(856)
+  await setSectionContentWidth(864)
   const compactThreeColumnLayout = await measureBasicInfoLayout()
   expect(compactThreeColumnLayout.columns).toBe(3)
   expect(compactThreeColumnLayout.trackWidth).toBeCloseTo(280, 0)
-  await setSectionContentWidth(855)
+  await setSectionContentWidth(863)
   const twoColumnLayout = await measureBasicInfoLayout()
   expect(twoColumnLayout.columns).toBe(2)
-  expect(twoColumnLayout.columnGap).toBe(8)
+  expect(twoColumnLayout.columnGap).toBe(12)
   // Given 两列的每列宽度达到 280px。
-  // When 内容宽度从 568px 减少到 567px。
+  // When 内容宽度从 572px 减少到 571px。
   // Then 自动变为单列。
-  await setSectionContentWidth(568)
+  await setSectionContentWidth(572)
   const compactTwoColumnLayout = await measureBasicInfoLayout()
   expect(compactTwoColumnLayout.columns).toBe(2)
   expect(compactTwoColumnLayout.trackWidth).toBeCloseTo(280, 0)
-  await setSectionContentWidth(567)
+  await setSectionContentWidth(571)
   const oneColumnLayout = await measureBasicInfoLayout()
   expect(oneColumnLayout.columns).toBe(1)
-  expect(oneColumnLayout.columnGap).toBe(8)
+  expect(oneColumnLayout.columnGap).toBe(12)
   await sectionCard.evaluate((element, style) => {
     if (style === null) element.removeAttribute('style')
     else element.setAttribute('style', style)
@@ -480,32 +480,25 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(editButton).toHaveText('编辑')
   await expect(page.getByTestId('form-section-header').getByText('更多信息')).toHaveCount(0)
   await expect(page.getByTestId('form-more-toggle')).toHaveAttribute('aria-label', '展开更多信息')
-  await expect(page.getByLabel('联系人', { exact: true })).toHaveAttribute('readonly', '')
-  await expect(page.getByLabel('联系人', { exact: true })).not.toBeDisabled()
-  const contactReadOnly = page.getByLabel('联系人', { exact: true })
-  // Given 查看状态下普通文本输入仍是只读而非禁用，When 用户拖动鼠标选择联系人文字，Then 可稳定获得原生输入选区。
+  const contactReadOnly = page.getByTestId('readonly-field-contact_person')
+  await expect(contactReadOnly).toHaveText('采购联系人甲')
+  await expect(contactReadOnly).toHaveAttribute('aria-readonly', 'true')
+  // Given 查看状态下普通字段以静态文字呈现，When 用户拖动鼠标选择联系人，Then 可稳定获得完整文本选区。
   const contactDragBounds = await contactReadOnly.evaluate(element => {
-    const input = element as HTMLInputElement
-    const style = getComputedStyle(input)
-    const canvas = document.createElement('canvas')
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('无法测量只读文本宽度')
-    context.font = style.font
-    const textWidth = context.measureText(input.value).width
-    const rect = input.getBoundingClientRect()
-    const startX = rect.left + Number.parseFloat(style.paddingLeft) + 1
-    return { startX, endX: startX + textWidth - 1, y: rect.top + rect.height / 2 }
+    const node = element.firstChild
+    if (!node || node.nodeType !== Node.TEXT_NODE) throw new Error('联系人文本节点不存在')
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, node.textContent?.length ?? 0)
+    const rect = range.getBoundingClientRect()
+    return { left: rect.left + 1, right: rect.right - 1, y: rect.top + rect.height / 2 }
   })
-  await page.mouse.move(contactDragBounds.startX, contactDragBounds.y)
+  await page.mouse.move(contactDragBounds.left, contactDragBounds.y)
   await page.mouse.down()
-  await page.mouse.move(contactDragBounds.endX, contactDragBounds.y, { steps: 8 })
+  await page.mouse.move(contactDragBounds.right, contactDragBounds.y, { steps: 8 })
   await page.mouse.up()
-  const contactSelection = await contactReadOnly.evaluate(element => {
-    const input = element as HTMLInputElement
-    return input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)
-  })
-  expect(contactSelection).toBe('采购联系人甲')
-  await expect(contactReadOnly).toHaveCSS('cursor', 'text')
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('采购联系人甲')
+  await expect(contactReadOnly).toHaveCSS('cursor', 'default')
   await page.mouse.click(0, 0)
   // Given 已保存单据处于只读模式。
   // When 查看供应商字段。
@@ -514,7 +507,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await supplierInput.hover()
   await expect(supplierInput).toHaveCSS('text-decoration-line', 'underline')
   await expect(supplierInput).toHaveAttribute('draggable', 'false')
-  await expect(supplierInput).toHaveCSS('cursor', 'text')
+  await expect(supplierInput).toHaveCSS('cursor', 'pointer')
+  await expect(supplierInput.getByTestId('link-select-readonly-text')).toHaveCSS('cursor', 'text')
   const supplierText = supplierInput.getByTestId('link-select-readonly-text')
   const dragBounds = await supplierText.evaluate(element => {
     const textNode = element.firstChild
@@ -627,11 +621,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByTestId('document-save').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   await expect(page.getByTestId('document-edit')).toBeVisible()
-  await expect(page.getByLabel('联系人', { exact: true })).toHaveAttribute('readonly', '')
-  await expect(page.getByLabel('联系人', { exact: true })).not.toBeDisabled()
-  await expect(page.getByLabel('备注', { exact: true })).toHaveValue('编辑模式保存的备注')
-  await expect(page.getByLabel('备注', { exact: true })).toHaveAttribute('readonly', '')
-  await expect(page.getByLabel('备注', { exact: true })).not.toBeDisabled()
+  await expect(page.getByTestId('readonly-field-contact_person')).toHaveText('采购联系人甲')
+  await expect(page.getByTestId('readonly-field-remarks')).toHaveText('编辑模式保存的备注')
   await expect(page.getByTestId('document-cancel-edit')).toHaveCount(0)
 
 
