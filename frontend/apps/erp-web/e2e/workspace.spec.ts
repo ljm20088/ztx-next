@@ -826,7 +826,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     label: '元数据单据',
     version: 1,
     fields: [
-      { name: 'supplier', label: '供应商', type: 'Link' },
+      { name: 'supplier', label: '供应商', type: 'Link', target: 'Supplier' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
       { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status' },
     ],
@@ -844,6 +844,15 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     contentType: 'application/json',
     body: JSON.stringify({ valid: true, metadata, version: 1 }),
   }))
+  await page.route('**/api/v1/references/Supplier**', route => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get('id') !== 'SUP-001') return route.continue()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'SUP-001', label: 'SUP-001' }),
+    })
+  })
   let documentFetches = 0
   await page.route(`**/api/v1/documents/purchase_order/${documentId}`, route => {
     documentFetches++
@@ -854,7 +863,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     })
   })
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
-  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
+  await expect(page.locator('#doc-supplier')).toHaveText('SUP-001')
   await expectCurrentNavigation(page, '采购管理', '日常业务')
   const statusSelect = page.getByRole('textbox', { name: '状态', exact: true })
   await expect(statusSelect).toContainText('未审核')
@@ -953,7 +962,7 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   // When 用户通过浏览器历史重新打开刚才明确放弃的单据，Then 表单必须重新读取服务端原值。
   await page.goBack()
   await expect(page).toHaveURL(`/developer/documents/purchase_order/${documentId}`)
-  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
+  await expect(page.locator('#doc-supplier')).toHaveText('SUP-001')
   expect(documentFetches).toBe(2)
   await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
 })
