@@ -589,8 +589,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(textHover.cursor).toBe('pointer')
   await expect(readonlySupplierLink).toHaveCSS('cursor', 'pointer')
   await expect(supplierText).toHaveCSS('cursor', 'pointer')
-  await readonlySupplierLink.hover()
-  await expect(readonlySupplierLink).toHaveCSS('text-decoration-line', 'underline')
+  if (testInfo.project.name === 'notebook-13-chromium') {
+    await readonlySupplierLink.hover()
+    await expect(readonlySupplierLink).toHaveCSS('text-decoration-line', 'underline')
+  } else {
+    // Given Pad 使用触控指针，When 不存在 hover 状态，Then 不强制显示桌面悬停下划线。
+    await expect(readonlySupplierLink).not.toHaveCSS('text-decoration-line', 'underline')
+  }
   await expect(readonlySupplierLink).toHaveAttribute('draggable', 'false')
   const orderPathBeforeSelection = new URL(page.url()).pathname
   // Given 供应商名称链接不可拖动，When 用户用鼠标从左向右拖选文字，Then 应产生文本选择而不是拖动链接或跳转。
@@ -654,7 +659,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByRole('button', { name: '清除关联' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '打开采购日期日历' })).toHaveCount(0)
   await expect(contactReadOnly).toHaveText('采购联系人甲')
-  await expect(page.getByLabel('采购员', { exact: true })).toHaveValue('采购员甲')
+  await expect(page.getByTestId('readonly-field-purchaser')).toHaveText('采购员甲')
   await expect(page.getByLabel('付款条件', { exact: true })).toHaveValue('月结 30 天')
   const reloadedStatus = page.getByRole('combobox', { name: '状态' })
   await expect(reloadedStatus).toBeVisible()
