@@ -141,6 +141,37 @@ describe('ZDataGrid', () => {
     expect(wrapper.text()).toContain('第 1 / 2 页')
   })
 
+  // 场景：工作区标签重新激活后，已选记录即使暂时不在当前页也应保留。
+  it('在重新加载的当前页之外保留已选记录', async () => {
+    // Given：列表当前页有两条记录，用户已选择第一条。
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ id: 'row-1', name: 'PO-1' }, { id: 'row-2', name: 'PO-2' }],
+        columns: [{ accessorKey: 'name', header: '订单号' }],
+        preserveSelectionOnDataChange: true,
+      },
+    })
+    await wrapper.find('tbody input[type="checkbox"]').setValue(true)
+    expect(wrapper.emitted('selection-change')?.at(-1)).toEqual([1])
+
+    // When：标签切回后服务端排序使已选记录暂时离开当前页。
+    await wrapper.setProps({ data: [{ id: 'row-3', name: 'PO-3' }] })
+    await flushPromises()
+
+    // Then：已选数量与记录对象仍保留，且不会被当前页数据覆盖。
+    expect(wrapper.emitted('selection-change')?.at(-1)).toEqual([1])
+    expect(wrapper.emitted('selection-rows')?.at(-1)).toEqual([[{ id: 'row-1', name: 'PO-1' }]])
+
+    // When：已选记录重新出现在当前页。
+    await wrapper.setProps({ data: [{ id: 'row-1', name: 'PO-1 更新' }] })
+    await flushPromises()
+
+    // Then：复选框恢复勾选，缓存对象同步为最新记录。
+    expect(wrapper.find('tbody input[type="checkbox"]').element).toHaveProperty('checked', true)
+    expect(wrapper.emitted('selection-rows')?.at(-1)).toEqual([[{ id: 'row-1', name: 'PO-1 更新' }]])
+    wrapper.unmount()
+  })
+
   // 场景：服务端排序模式只发出排序意图，不在当前页本地重排数据。
   it('服务端排序模式将表头排序交给父级处理', async () => {
     // Given 数据表格启用手动排序
