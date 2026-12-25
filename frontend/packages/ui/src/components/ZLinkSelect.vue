@@ -12,6 +12,8 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   invalid?: boolean
   placeholder?: string
+  identifierValue?: string
+  readonly?: boolean
 }>(), {
   modelValue: '',
   displayValue: '',
@@ -20,12 +22,14 @@ const props = withDefaults(defineProps<{
   disabled: false,
   invalid: false,
   placeholder: '搜索并选择',
+  readonly: false,
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   search: [query: string]
   select: [option: ZLinkOption]
+  activate: []
 }>()
 
 defineOptions({ inheritAttrs: false })
@@ -44,6 +48,10 @@ watch(() => props.modelValue, value => {
 })
 
 const activeOption = computed(() => props.options[activeIndex.value])
+const focused = ref(false)
+const showIdentifierDisplay = computed(() =>
+  !!props.modelValue && !!props.identifierValue && (props.readonly || !focused.value),
+)
 function updatePopoverPosition() {
   const input = inputElement.value
   if (!input || !open.value) return
@@ -88,9 +96,19 @@ function onInput(event: Event) {
 }
 
 function onFocus() {
-  if (props.disabled) return
+  focused.value = true
+  if (props.disabled || props.readonly) return
   open.value = true
   emit('search', query.value)
+}
+
+function onBlur() {
+  focused.value = false
+  open.value = false
+}
+
+function activateReadonly() {
+  if (props.readonly && !props.disabled) emit('activate')
 }
 
 function choose(option: ZLinkOption) {
@@ -99,6 +117,7 @@ function choose(option: ZLinkOption) {
   activeIndex.value = -1
   emit('update:modelValue', option.id)
   emit('select', option)
+  inputElement.value?.blur()
 }
 
 function clear() {
@@ -109,6 +128,13 @@ function clear() {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (props.readonly) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      emit('activate')
+    }
+    return
+  }
   if (event.key === 'ArrowDown' && open.value) {
     event.preventDefault()
     activeIndex.value = Math.min(activeIndex.value + 1, props.options.length - 1)
@@ -135,23 +161,37 @@ function onKeydown(event: KeyboardEvent) {
       ref="inputElement"
       :value="query"
       type="text"
-      role="combobox"
-      aria-autocomplete="list"
-      :aria-expanded="open"
-      :aria-controls="listId"
+      :role="readonly ? 'link' : 'combobox'"
+      :aria-autocomplete="readonly ? undefined : 'list'"
+      :aria-expanded="readonly ? 'false' : open"
+      :aria-controls="readonly ? undefined : listId"
       :aria-activedescendant="activeIndex >= 0 ? listId + '-' + activeIndex : undefined"
       :aria-invalid="invalid || undefined"
       :disabled="disabled"
+      :readonly="readonly"
       :placeholder="placeholder"
-      class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100"
-      :class="[invalid ? 'border-ztx-danger' : 'border-ztx-border-strong', (modelValue || query) && !disabled ? 'pe-10' : '']"
+      class="ztx-link-select-input ztx-control-focus h-ztx-control w-full min-w-0 rounded-ztx-sm border bg-ztx-surface px-2.5 text-ztx-body text-ztx-text transition-[border-color,box-shadow] disabled:border-ztx-disabled-border disabled:bg-ztx-disabled-bg disabled:text-ztx-disabled-text disabled:opacity-100 read-only:cursor-pointer read-only:border-ztx-disabled-border read-only:bg-ztx-disabled-bg read-only:text-ztx-disabled-text"
+      :class="[
+        invalid ? 'border-ztx-danger' : 'border-ztx-border-strong',
+        (modelValue || query) && !disabled && !readonly ? 'pe-10' : '',
+        showIdentifierDisplay ? 'text-transparent caret-transparent' : '',
+      ]"
       @input="onInput"
       @focus="onFocus"
-      @blur="open = false"
+      @blur="onBlur"
+      @click="activateReadonly"
       @keydown="onKeydown"
     >
+    <div
+      v-if="showIdentifierDisplay"
+      data-testid="link-select-composite-display"
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 left-0 z-[1] flex min-w-0 items-center overflow-hidden ps-2.5 text-ztx-body"
+      :class="readonly ? 'right-0 pe-2.5 text-ztx-disabled-text' : 'right-10 text-ztx-text'"
+      :title="identifierValue + '|' + displayValue"
+    ><span data-testid="link-select-identifier" class="link-select-identifier">{{ identifierValue }}</span><span class="shrink-0">|</span><span data-testid="link-select-label" class="link-select-label">{{ displayValue }}</span></div>
     <ZClearButton
-      v-if="!disabled && (modelValue || query)"
+      v-if="!disabled && !readonly && (modelValue || query)"
       label="清除关联"
       @click="clear"
     />
@@ -176,11 +216,15 @@ function onKeydown(event: KeyboardEvent) {
         :class="{ 'bg-ztx-surface-warm': index === activeIndex }"
         role="option"
         :aria-selected="index === activeIndex"
+        :aria-label="identifierValue !== undefined && option.description ? option.description + '|' + option.label : undefined"
         @mousedown.prevent
         @click="choose(option)"
       >
-        <span class="text-ztx-body text-ztx-text">{{ option.label }}</span>
-        <span v-if="option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
+        <span v-if="identifierValue !== undefined && option.description" class="flex min-w-0 items-center text-ztx-body"><span class="max-w-[40%] shrink-0 truncate text-ztx-muted">{{ option.description }}</span><span class="shrink-0">|</span><span class="min-w-0 flex-1 truncate ps-0.5 text-ztx-text">{{ option.label }}</span></span>
+        <template v-else>
+          <span class="text-ztx-body text-ztx-text">{{ option.label }}</span>
+          <span v-if="option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
+        </template>
       </button>
     </div>
     </Teleport>
@@ -188,6 +232,23 @@ function onKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.link-select-identifier {
+  flex: 0 4 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-select-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (pointer: coarse) {
   .ztx-link-select-input {
     min-height: 40px;

@@ -11,7 +11,7 @@ import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDic
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
-type FormLayoutItem = { field: RuntimeField; isMore?: boolean; isIdentifier?: boolean; isLinkedName?: boolean }
+type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
 type FormSection = {
   key: string
   label: string
@@ -83,9 +83,7 @@ const formSections = computed<FormSection[]>(() => {
     const fields = resolveFields(section.fields)
     const moreFields = resolveFields(section.moreFields)
     const layoutItems: FormLayoutItem[] = [
-      ...fields.flatMap(field => field.showIdentifier
-        ? [{ field, isIdentifier: true }, { field, isLinkedName: true }]
-        : [{ field }]),
+      ...fields.map(field => ({ field })),
       ...moreFields.map(field => ({ field, isMore: true })),
     ]
     return {
@@ -347,6 +345,7 @@ function setFieldValue(name: string, value: string) {
   if (!value) {
     delete linkLabels[name]
     delete linkDescriptions[name]
+    delete document[name + '_display']
   }
   clearFieldError(name)
 }
@@ -355,7 +354,12 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
   if (!Array.isArray(rows)) return
   const row = rows[rowIndex] as DocumentData
   row[name] = value
-  if (!value) delete linkLabels[childLinkKey(tableName, rowIndex, name)]
+  if (!value) {
+    const key = childLinkKey(tableName, rowIndex, name)
+    delete linkLabels[key]
+    delete linkDescriptions[key]
+    delete row[name + '_display']
+  }
   clearFieldError(tableName + '[' + rowIndex + '].' + name)
 }
 function setLinkLabel(key: string, option: ZLinkOption) {
@@ -364,6 +368,7 @@ function setLinkLabel(key: string, option: ZLinkOption) {
   else delete linkDescriptions[key]
 }
 function openLinkedDocument(target: string, id: string) {
+  if (!target || !id) return
   void router.push('/developer/documents/' + encodeURIComponent(target) + '/' + encodeURIComponent(id))
 }
 async function searchLink(target: string, key: string, query: string) {
@@ -580,7 +585,7 @@ function linkDisplay(field: RuntimeField) {
   return linkLabels[field.name] || String(document[field.name + '_display'] ?? '')
 }
 function linkIdentifierDisplay(field: RuntimeField) {
-  return field.showIdentifier ? linkDescriptions[field.name] || '' : linkDisplay(field)
+  return field.showIdentifier ? linkDescriptions[field.name] || '' : undefined
 }
 function childLinkKey(tableName: string, rowIndex: number, childName: string) {
   return tableName + '.' + rowIndex + '.' + childName
@@ -643,59 +648,30 @@ onActivated(() => {
         >{{ isEditing ? (busy ? '保存中…' : '保存') : '编辑' }}</ZButton>
       </div>
       <div data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
-        <template v-for="item in section.layoutItems" :key="item.field.name + (item.isIdentifier ? ':identifier' : '')">
-          <div class="contents" :data-field-name="item.isIdentifier ? 'supplier_code' : item.isLinkedName ? 'supplier_name' : item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
-          <ZFormField v-if="item.isIdentifier" label="供应商编号" field-id="doc-supplier-code"
+        <template v-for="item in section.layoutItems" :key="item.field.name">
+          <div class="contents" :data-field-name="item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
+          <ZFormField v-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
             :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
             <ZLinkSelect
-              v-if="editable"
-              id="doc-supplier-code"
+              v-if="item.field.type === 'link' && item.field.target"
+              :id="'doc-' + item.field.name"
               :required="item.field.required"
               :model-value="String(document[item.field.name] ?? '')"
-              :display-value="linkIdentifierDisplay(item.field)"
+              :display-value="linkDisplay(item.field)"
+              :identifier-value="linkIdentifierDisplay(item.field)"
               :options="linkOptions[item.field.name] ?? []"
               :loading="linkLoading[item.field.name]"
-              :disabled="busy || item.field.readOnly || !editable"
+              :readonly="item.field.showIdentifier && (!editable || item.field.readOnly)"
+              :disabled="busy || (!item.field.showIdentifier && (item.field.readOnly || !editable))"
               :invalid="!!fieldError(item.field.name)"
-              aria-label="供应商编号"
-              data-testid="linked-identifier-supplier"
+              :aria-label="item.field.label || item.field.name"
+              :data-testid="item.field.showIdentifier ? 'linked-supplier' : undefined"
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
               @update:model-value="setFieldValue(item.field.name, $event)"
-              @search="searchLink(item.field.target ?? '', item.field.name, $event)"
+              @search="searchLink(item.field.target, item.field.name, $event)"
               @select="setLinkLabel(item.field.name, $event)"
+              @activate="openLinkedDocument(item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
-            <ZInput
-              v-else
-              id="doc-supplier-code"
-              :model-value="linkIdentifierDisplay(item.field)"
-              readonly
-              role="link"
-              aria-label="供应商编号"
-              data-testid="linked-identifier-supplier"
-              title="打开供应商档案"
-              class="cursor-pointer hover:underline underline-offset-2"
-              @click="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
-              @enter="openLinkedDocument(String(item.field.target), String(document[item.field.name] ?? ''))"
-            />
-          </ZFormField>
-          <ZFormField v-else-if="item.isLinkedName" label="供应商名称" field-id="doc-supplier-name" data-form-field-item>
-            <ZInput
-              id="doc-supplier-name"
-              :model-value="linkDisplay(item.field)"
-              readonly
-              :disabled="busy || !editable"
-              aria-label="供应商名称"
-              data-testid="linked-supplier-name"
-            />
-          </ZFormField>
-          <ZFormField v-else-if="item.field.type !== 'table'" :label="item.field.label || item.field.name" :field-id="'doc-' + item.field.name"
-            :required="item.field.required" :error="fieldError(item.field.name)" data-form-field-item>
-            <ZLinkSelect v-if="item.field.type === 'link' && item.field.target" :id="'doc-' + item.field.name" :required="item.field.required"
-              :model-value="String(document[item.field.name] ?? '')" :display-value="linkDisplay(item.field)"
-              :options="linkOptions[item.field.name] ?? []" :loading="linkLoading[item.field.name]"
-              :disabled="busy || item.field.readOnly || !editable" :invalid="!!fieldError(item.field.name)" :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
-              @update:model-value="setFieldValue(item.field.name, $event)"
-              @search="searchLink(item.field.target, item.field.name, $event)" @select="setLinkLabel(item.field.name, $event)" />
             <ZSelect
               v-else-if="item.field.type === 'select'"
               :id="'doc-' + item.field.name"

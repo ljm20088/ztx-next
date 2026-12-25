@@ -5,6 +5,84 @@ import { ZLinkSelect } from '@ztx/ui'
 afterEach(() => { document.body.innerHTML = '' })
 
 describe('ZLinkSelect', () => {
+  // 场景：带业务编号的关联字段应合并显示编号和名称，并在宽度不足时优先压缩编号。
+  it('合并显示关联编号和名称并优先压缩编号', async () => {
+    // Given 一个已选中的供应商关联字段。
+    const wrapper = mount(ZLinkSelect, {
+      props: {
+        modelValue: 'supplier-1',
+        displayValue: '杭州精密机械有限公司',
+        identifierValue: 'SUP-001',
+      },
+    })
+
+    // Then 未编辑时按“编号|名称”合并显示，编号区域允许优先收缩。
+    const composite = wrapper.get('[data-testid="link-select-composite-display"]')
+    expect(composite.text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    expect(wrapper.get('[data-testid="link-select-identifier"]').classes()).toContain('link-select-identifier')
+    expect(wrapper.get('[data-testid="link-select-label"]').classes()).toContain('link-select-label')
+
+    // When 用户聚焦关联字段开始编辑。
+    await wrapper.get('input').trigger('focus')
+
+    // Then 组合展示让位给搜索输入；失去焦点后恢复组合展示。
+    expect(wrapper.find('[data-testid="link-select-composite-display"]').exists()).toBe(false)
+    await wrapper.get('input').trigger('blur')
+    expect(wrapper.get('[data-testid="link-select-composite-display"]').text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    wrapper.unmount()
+  })
+
+  // 场景：只读关联字段仍显示组合文本，并支持点击或回车打开关联档案。
+  it('只读组合关联字段可打开关联档案且不显示清除入口', async () => {
+    // Given 一个只读供应商关联字段。
+    const wrapper = mount(ZLinkSelect, {
+      props: {
+        modelValue: 'supplier-1',
+        displayValue: '杭州精密机械有限公司',
+        identifierValue: 'SUP-001',
+        readonly: true,
+      },
+    })
+    const input = wrapper.get('input')
+
+    // When 用户点击关联字段。
+    await input.trigger('click')
+
+    // Then 保持组合显示且发出打开关联档案事件。
+    expect(input.attributes('readonly')).toBeDefined()
+    expect(input.attributes('role')).toBe('link')
+    expect(wrapper.get('[data-testid="link-select-composite-display"]').text().replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    expect(wrapper.find('button[aria-label="清除关联"]').exists()).toBe(false)
+    expect(wrapper.emitted('activate')).toHaveLength(1)
+
+    // When 用户使用键盘回车激活关联字段。
+    await input.trigger('keydown', { key: 'Enter' })
+
+    // Then 同样触发档案打开事件。
+    expect(wrapper.emitted('activate')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  // 场景：启用业务编号显示时，关联候选项按编号|名称排列。
+  it('关联候选项按编号和名称组合展示', async () => {
+    // Given 一个启用业务编号显示并有匹配项的关联字段。
+    const wrapper = mount(ZLinkSelect, {
+      props: {
+        identifierValue: '',
+        options: [{ id: 'supplier-1', label: '杭州精密机械有限公司', description: 'SUP-001' }],
+      },
+    })
+
+    // When 用户聚焦字段打开候选项。
+    await wrapper.get('input').trigger('focus')
+    await wrapper.vm.$nextTick()
+
+    // Then 候选项也按“编号|名称”显示。
+    expect(document.body.querySelector('[role="option"]')?.textContent?.replace(/\s+/g, '')).toBe('SUP-001|杭州精密机械有限公司')
+    expect(document.body.querySelector('[role="option"]')?.getAttribute('aria-label')).toBe('SUP-001|杭州精密机械有限公司')
+    wrapper.unmount()
+  })
+
   // 场景：用户输入关键词并选择关联项时，控件应返回稳定 ID 而非显示文本。
   it('搜索并选择关联记录', async () => {
     const wrapper = mount(ZLinkSelect, {

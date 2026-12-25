@@ -126,7 +126,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     elements.map(element => element.getAttribute('data-field-name')),
   )
   expect(expandedFieldOrder).toEqual([
-    'purchase_order_no', 'status', 'supplier_code', 'supplier_name', 'order_date', 'delivery_date',
+    'purchase_order_no', 'status', 'supplier', 'order_date', 'delivery_date',
     'contact_person', 'purchaser', 'currency', 'payment_terms', 'remarks',
     'trade_terms', 'destination', 'destination_port', 'carrier', 'supplier_order_no',
     'purchase_group', 'applicant', 'exchange_rate', 'language', 'contract_date',
@@ -226,7 +226,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(shortFooterBounds).not.toBeNull()
   expect(Math.abs(shortFooterBounds!.y + shortFooterBounds!.height - shortFormBounds!.y - shortFormBounds!.height)).toBeLessThan(2)
   // Given 采购订单 Metadata 标记了必填字段，When 表单渲染，Then 可见必填提示并向辅助技术暴露 required 语义。
-  await expect(page.getByLabel('供应商编号', { exact: true })).toHaveAttribute('required', '')
+  await expect(page.getByLabel('供应商', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('required', '')
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveAttribute('placeholder', '')
   await expect(page.getByLabel('币种', { exact: true })).toHaveAttribute('required', '')
@@ -247,28 +247,47 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(orderDateInput).toHaveValue('2026-07-09')
   await expect(orderDateClearButton).not.toBeFocused()
 
-  await page.getByLabel('供应商编号', { exact: true }).fill(supplierCode)
-  await page.getByRole('option', { name: supplierName }).click()
-  const supplierCodeInput = page.getByTestId('linked-identifier-supplier')
-  // Given 供应商关联项已选中，When 鼠标悬停到供应商编号字段，Then 清除入口才显示；移开后重新隐藏。
-  const supplierClearButton = supplierCodeInput.locator('xpath=..').getByRole('button', { name: '清除关联' })
+  const supplierInput = page.getByTestId('linked-supplier')
+  await supplierInput.fill(supplierCode)
+  await page.getByRole('option', { name: supplierCode + '|' + supplierName, exact: true }).click()
+  const supplierCompositeDisplay = page.getByTestId('link-select-composite-display')
+  // Given 供应商关联项已选中，When 鼠标悬停到组合字段，Then 清除入口才显示；移开后重新隐藏。
+  const supplierClearButton = supplierInput.locator('xpath=..').getByRole('button', { name: '清除关联' })
   await expect(supplierClearButton).toHaveClass(/ztx-control-clear/)
+  await expect(supplierCompositeDisplay).toHaveText(supplierCode + '|' + supplierName)
+  const shrinkFactors = await supplierCompositeDisplay.evaluate(root => ({
+    identifier: getComputedStyle(root.querySelector('[data-testid="link-select-identifier"]')!).flexShrink,
+    label: getComputedStyle(root.querySelector('[data-testid="link-select-label"]')!).flexShrink,
+  }))
+  // Then 编号段的收缩系数高于名称段，空间不足时优先压缩编号。
+  expect(shrinkFactors).toEqual({ identifier: '4', label: '1' })
   if (testInfo.project.name === 'notebook-13-chromium') {
     await page.mouse.move(0, 0)
     await expect(supplierClearButton).toHaveCSS('opacity', '0')
-    await supplierCodeInput.hover()
+    await supplierInput.hover()
     await expect(supplierClearButton).toHaveCSS('opacity', '1')
     await page.mouse.move(0, 0)
     await expect(supplierClearButton).toHaveCSS('opacity', '0')
   }
-  const supplierNameInput = page.getByTestId('linked-supplier-name')
-  await expect(supplierCodeInput).toHaveValue(supplierCode)
-  await expect(supplierCodeInput).toHaveAttribute('role', 'combobox')
-  await expect(supplierNameInput).toHaveValue(supplierName)
-  await expect(supplierNameInput).toHaveAttribute('readonly', '')
-  // Given 供应商名称只读输入框与普通文本字段均使用 ZInput，When 比较实际渲染样式，Then 控件尺寸、边框、背景和字号保持一致。
-  const [supplierNameStyle, contactPersonStyle] = await Promise.all([
-    supplierNameInput.evaluate(element => {
+  // Given 供应商编号和名称显示在同一个 Link 字段中。
+  // When 清除当前供应商。
+  // Then 关联值和名称同时清空，不残留旧显示值。
+  await supplierClearButton.click()
+  await expect(supplierInput).toHaveValue('')
+  await expect(page.getByTestId('link-select-composite-display')).toHaveCount(0)
+
+  // Given 供应商关联字段已清空。
+  // When 重新搜索并选择供应商。
+  // Then 编号与名称重新组合显示。
+  await supplierInput.fill(supplierCode)
+  await page.getByRole('option', { name: supplierCode + '|' + supplierName, exact: true }).click()
+  await expect(supplierCompositeDisplay).toHaveText(supplierCode + '|' + supplierName)
+
+  // Given 编辑态的组合关联字段。
+  // When 与其他基础输入控件比较尺寸。
+  // Then 控件高度、边框、圆角、背景、内边距和字号保持一致。
+  const [supplierInputStyle, contactPersonStyle] = await Promise.all([
+    supplierInput.evaluate(element => {
       const style = getComputedStyle(element)
       return {
         height: style.height,
@@ -293,7 +312,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       }
     }),
   ])
-  expect(supplierNameStyle).toEqual(contactPersonStyle)
+  expect(supplierInputStyle).toEqual(contactPersonStyle)
   await page.getByLabel('联系人', { exact: true }).fill('采购联系人甲')
   await page.getByLabel('采购员', { exact: true }).fill('采购员甲')
   await page.getByLabel('付款条件', { exact: true }).fill('月结 30 天')
@@ -416,8 +435,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // When 浏览器重新打开单据。
   // Then API 数据恢复到表单，状态字段仍显示未审核且保持只读。
   await page.reload()
-  await expect(page.getByLabel('供应商编号', { exact: true })).toHaveValue(supplierCode)
-  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue(supplierName)
+  await expect(supplierInput).toHaveAttribute('readonly', '')
+  await expect(supplierInput).toHaveAttribute('role', 'link')
+  await expect(supplierCompositeDisplay).toHaveText(supplierCode + '|' + supplierName)
   const editButton = page.getByTestId('document-edit')
   await expect(editButton).toBeVisible()
   await expect(editButton).toHaveText('编辑')
@@ -425,12 +445,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(page.getByTestId('form-more-toggle')).toHaveAttribute('aria-label', '展开更多信息')
   await expect(page.getByLabel('联系人', { exact: true })).toBeDisabled()
   // Given 已保存单据处于只读模式。
-  // When 查看供应商名称与普通文本字段。
-  // Then 两者均为禁用只读状态，基础尺寸、边框和背景一致。
-  await expect(supplierNameInput).toHaveAttribute('readonly', '')
-  await expect(supplierNameInput).toBeDisabled()
-  const [supplierNameReadonlyStyle, contactReadonlyStyle] = await Promise.all([
-    supplierNameInput.evaluate(element => {
+  // When 查看供应商组合关联字段。
+  // Then 单一字段保留只读语义、档案链接语义，并与普通只读输入尺寸一致。
+  await expect(supplierInput).toHaveAttribute('readonly', '')
+  await expect(supplierInput).not.toBeDisabled()
+  const [supplierReadonlyStyle, contactReadonlyStyle] = await Promise.all([
+    supplierInput.evaluate(element => {
       const style = getComputedStyle(element)
       return {
         height: style.height,
@@ -455,7 +475,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
       }
     }),
   ])
-  expect(supplierNameReadonlyStyle).toEqual(contactReadonlyStyle)
+  expect(supplierReadonlyStyle).toEqual(contactReadonlyStyle)
   await expect(page.getByLabel('采购日期', { exact: true })).toHaveValue('2026-12-02')
   // Given 已保存单据处于只读模式，When 查看日期和关联控件，Then 不显示清除或日历入口。
   await expect(page.getByRole('button', { name: '清除日期' })).toHaveCount(0)
@@ -469,11 +489,12 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(reloadedStatus).toContainText('未审核')
   await expect(reloadedStatus).toBeDisabled()
   await expect(reloadedStatus.locator('svg')).toHaveCount(0)
-  await page.getByTestId('linked-identifier-supplier').click()
+  await supplierInput.click()
   await expect(page).toHaveURL(new RegExp('/developer/documents/Supplier/' + supplier.id))
   await expect(page.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
   await page.goBack()
-  await expect(page.getByTestId('linked-identifier-supplier')).toHaveValue(supplierCode)
+  await expect(supplierInput).toHaveAttribute('role', 'link')
+  await expect(supplierCompositeDisplay).toHaveText(supplierCode + '|' + supplierName)
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByLabel('交易方式', { exact: true })).toHaveValue('FOB')
   await expect(page.getByLabel('目的地', { exact: true })).toHaveValue('上海')
@@ -490,13 +511,13 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   // Given 采购订单处于编辑模式，When 修改备注并保存，Then 保存后恢复只读状态，不再出现编辑取消操作。
   await page.getByTestId('document-edit').click()
   await expect(page.getByLabel('联系人', { exact: true })).toBeEnabled()
-  await expect(page.getByTestId('linked-identifier-supplier')).toHaveAttribute('role', 'combobox')
-  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveAttribute('readonly', '')
+  await expect(supplierInput).toHaveAttribute('role', 'combobox')
+  await expect(supplierInput).not.toHaveAttribute('readonly', '')
   // Given 用户重新进入编辑模式，When 检查字段清除入口，Then 有值的可编辑关联和日期字段显示统一清除操作。
   await expect(basicInfoGrid.getByRole('button', { name: '清除关联' })).toHaveCount(2)
   await expect(basicInfoGrid.getByRole('button', { name: '清除日期' })).toHaveCount(2)
   await page.getByLabel('备注', { exact: true }).fill('编辑模式保存的备注')
-  await expect(page.getByTestId('linked-supplier-name')).toHaveAttribute('readonly', '')
+  await expect(supplierCompositeDisplay).toHaveText(supplierCode + '|' + supplierName)
   await expect(page.getByTestId('document-save')).toHaveText('保存')
   await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveCount(0)
   await page.getByTestId('document-save').click()
