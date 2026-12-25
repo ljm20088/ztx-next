@@ -1,0 +1,10 @@
+{
+  "doctype": "Option Dictionary Item",
+  "table": "md.option_dictionary_item",
+  "label": "字典项",
+  "fields": [
+    { "name": "value", "label": "选项编码", "type": "Text", "required": true, "unique": true },
+    { "name": "label", "label": "显示名称", "type": "Text", "required": true },
+    { "name": "status", "label": "使用状态", "type": "Select", "required": true, "defaultValue": "Active", "options": ["Active", "Disabled"] }
+  ]
+}

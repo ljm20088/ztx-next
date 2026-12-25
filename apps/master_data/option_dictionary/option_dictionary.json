@@ -1,0 +1,26 @@
+{
+  "doctype": "Option Dictionary",
+  "table": "md.option_dictionary",
+  "label": "字典档案",
+  "displayField": "dictionary_name",
+  "fields": [
+    { "name": "dictionary_code", "label": "字典编码", "type": "Text", "required": true, "unique": true },
+    { "name": "dictionary_name", "label": "字典名称", "type": "Text", "required": true },
+    { "name": "description", "label": "说明", "type": "Text" },
+    { "name": "items", "label": "字典项", "type": "Table", "target": "option_dictionary_item" }
+  ],
+  "views": {
+    "list": {
+      "fields": ["dictionary_code", "dictionary_name", "description"],
+      "filters": ["dictionary_code", "dictionary_name"],
+      "sort": ["dictionary_code", "dictionary_name", "modified_at"],
+      "search": { "defaultField": "dictionary_name", "fields": ["dictionary_code", "dictionary_name"] }
+    },
+    "form": {
+      "sections": [
+        { "label": "基本信息", "fields": ["dictionary_code", "dictionary_name", "description"] },
+        { "label": "字典项", "fields": ["items"] }
+      ]
+    }
+  }
+}
