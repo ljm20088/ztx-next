@@ -354,7 +354,8 @@ class DocumentRuntimeBddTest {
                 .put("status", "Active")
                 .put("region", "华东")
         }
-        val runtime = DocumentRuntime(registry, store, testExternalReferences())
+        val runtime = runCatching { DocumentRuntime(registry, store, testExternalReferences()) }
+            .getOrElse { throw AssertionError("Link Filters Runtime 初始化失败：\\n" + it.stackTraceToString()) }
 
         // When：以相同区域搜索，再以不同区域和未填写区域搜索。
         val matching = runtime.searchReferences(
@@ -399,7 +400,9 @@ class DocumentRuntimeBddTest {
             currentDocument = JsonObject().put("id", supplierId).put("supplier_name", "华东供应商")
                 .put("status", "Active").put("region", "华东")
         }
-        val validRuntime = DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder.copy(), supplier.copy())), validStore, testExternalReferences())
+        val validRuntime = runCatching {
+            DocumentRuntime(MetadataRegistry.fromAll(listOf(purchaseOrder.copy(), supplier.copy())), validStore, testExternalReferences())
+        }.getOrElse { throw AssertionError("Link Filters 保存测试 Runtime 初始化失败：\\n" + it.stackTraceToString()) }
 
         // When：使用匹配依赖值创建，再尝试伪造不匹配的区域值。
         validRuntime.create("purchase_order", JsonObject().put("supplier", supplierId).put("region", "华东"))
