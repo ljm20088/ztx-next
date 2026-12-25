@@ -1863,6 +1863,12 @@ test('通用档案表单仅保留标题，不重复显示顶部编号和状态',
   await expect(form.getByRole('heading', { level: 1 })).toHaveCount(0)
   await expect(form.getByRole('heading', { level: 2, name: '基本信息' })).toBeVisible()
   await expect(form.getByTestId('document-edit')).toBeVisible()
-  await expect(form.getByRole('combobox', { name: '状态' })).toBeVisible()
+  // Given 已保存的供应商档案处于只读状态。
+  // When 查看状态字段。
+  // Then 状态以只读文本呈现，而不是可交互的 Select。
+  const statusField = form.getByTestId('readonly-select-status')
+  await expect(statusField).toBeVisible()
+  await expect(statusField).toHaveAttribute('role', 'textbox')
+  await expect(statusField).toHaveAttribute('aria-readonly', 'true')
   await expect(form.getByLabel('供应商编码', { exact: true })).toHaveValue(supplierCode)
 })
