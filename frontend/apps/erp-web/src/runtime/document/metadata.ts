@@ -15,7 +15,8 @@ export interface RuntimeField {
   unique?: boolean
   target?: string
   showIdentifier?: boolean
-  dictionary?: string
+  showOptionDescription?: boolean
+  dictionary: string
   defaultValue?: unknown
   options?: string[]
   childFields?: RuntimeField[]
@@ -106,6 +107,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
     showIdentifier: value.showIdentifier === true,
+    showOptionDescription: typeof value.showOptionDescription === 'boolean' ? value.showOptionDescription : undefined,
     dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],

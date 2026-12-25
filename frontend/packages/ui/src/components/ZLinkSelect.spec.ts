@@ -84,6 +84,27 @@ describe('ZLinkSelect', () => {
     wrapper.unmount()
   })
 
+  // 场景：Metadata 隐藏辅助说明时，关联候选项只显示供应商名称。
+  it('按 Metadata 隐藏关联候选项的辅助说明', async () => {
+    // Given 候选项含供应商名称及业务编号，Metadata 禁止展示辅助说明。
+    const wrapper = mount(ZLinkSelect, {
+      props: {
+        showOptionDescription: false,
+        options: [{ id: 'supplier-1', label: '杭州精密机械有限公司', description: 'SUP-001' }],
+      },
+    })
+
+    // When 用户打开关联候选项。
+    await wrapper.get('input').trigger('focus')
+    await wrapper.vm.$nextTick()
+
+    // Then 候选项只显示供应商名称，编号不会出现在可见文本中。
+    const option = document.body.querySelector('[role="option"]')
+    expect(option?.textContent?.trim()).toBe('杭州精密机械有限公司')
+    expect(option?.textContent).not.toContain('SUP-001')
+    wrapper.unmount()
+  })
+
   // 场景：用户输入关键词并选择关联项时，控件应返回稳定 ID 而非显示文本。
   it('搜索并选择关联记录', async () => {
     const wrapper = mount(ZLinkSelect, {

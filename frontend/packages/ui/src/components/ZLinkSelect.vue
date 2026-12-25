@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   identifierValue?: string
   readonly?: boolean
   href?: string
+  showOptionDescription?: boolean
 }>(), {
   modelValue: '',
   displayValue: '',
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<{
   placeholder: '搜索并选择',
   readonly: false,
   href: '',
+  showOptionDescription: true,
 })
 
 const emit = defineEmits<{
@@ -163,12 +165,12 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <div class="group relative min-w-0">
     <a
-      v-if="readonly && href && modelValue"
+      v-if="readonly && !disabled && href && modelValue"
       v-bind="$attrs"
       :href="href"
       :aria-invalid="invalid || undefined"
       :title="identifierValue ? identifierValue + '|' + displayValue : displayValue"
-      data-testid="link-select-composite-display"
+      data-testid="link-select-readonly-link"
       class="flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text transition-colors select-text hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:underline focus-visible:underline-offset-2"
       @click="emit('activate', $event)"
     >
@@ -244,7 +246,7 @@ function onKeydown(event: KeyboardEvent) {
         <span v-if="identifierValue !== undefined && option.description" class="flex min-w-0 items-center text-ztx-body"><span class="max-w-[40%] shrink-0 truncate text-ztx-muted">{{ option.description }}</span><span class="shrink-0">|</span><span class="min-w-0 flex-1 truncate ps-0.5 text-ztx-text">{{ option.label }}</span></span>
         <template v-else>
           <span class="text-ztx-body text-ztx-text">{{ option.label }}</span>
-          <span v-if="option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
+          <span v-if="showOptionDescription && option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
         </template>
       </button>
     </div>
