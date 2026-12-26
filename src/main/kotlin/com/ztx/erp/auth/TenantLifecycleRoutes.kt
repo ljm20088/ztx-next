@@ -151,8 +151,9 @@ internal class TenantLifecycleService(
         return activeDatabaseName(normalizedCode).compose { databaseName ->
             val jdbcUrl = tenantJdbcUrl(databaseName)
             val tokenHash = sha256Hex(token)
-            val passwordHash = hashPassword(password)
             val blockingSupplier: () -> Unit = {
+                // PBKDF2 属于 CPU 密集型工作，放在线程池执行，避免阻塞 Vert.x Event Loop。
+                val passwordHash = hashPassword(password)
                 DriverManager.getConnection(jdbcUrl, databaseUser, databasePassword).use { connection ->
                     connection.autoCommit = false
                     try {
@@ -377,13 +378,13 @@ internal class TenantLifecycleService(
                         last_error = $2,
                         provisioning_lease_until = NULL,
                         provisioned_at = CASE
-                            WHEN $1 = 'ACTIVE' THEN clock_timestamp()
+                            WHEN $4 THEN clock_timestamp()
                             ELSE provisioned_at
                         END,
                         updated_at = clock_timestamp()
                     WHERE id = $3
                     """.trimIndent(),
-                ).execute(Tuple.of(status, error, tenantId))
+                ).execute(Tuple.of(status, error, tenantId, success))
             }.compose {
                 connection.preparedQuery(
                     """
