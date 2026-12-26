@@ -314,6 +314,12 @@ async function load(options: { preserveSelection?: boolean } = {}) {
   }
 }
 
+function refresh() {
+  void load()
+}
+
+defineExpose({ refresh })
+
 function searchNow() {
   if (searchTimer) clearTimeout(searchTimer)
   page.value = 1
