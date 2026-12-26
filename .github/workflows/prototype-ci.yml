@@ -143,6 +143,15 @@ jobs:
           tenant_id=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-create.json")); t=d["tenant"]; assert t["code"] == "ci-tenant"; assert t["status"] == "ACTIVE"; assert t["lastError"] is None; print(t["id"])')
           tenant_database_name=$(python -c 'import json; t=json.load(open("/tmp/ztx-platform-tenant-create.json"))["tenant"]; n=t["databaseName"]; assert n.startswith("ztx_t_ci_tenant_"); assert len(n) <= 63; print(n)')
           tenant_setup_token=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-create.json")); t=d["setupToken"]; assert isinstance(t,str) and len(t) >= 40; print(t)')
+          original_tenant_setup_token="$tenant_setup_token"
+          docker compose exec -T postgres psql -U ztx -d ztx_platform -v ON_ERROR_STOP=1 -c "UPDATE platform.tenant SET status='FAILED', last_error='CI retry scenario', provisioning_lease_until=NULL WHERE id='$tenant_id';"
+          tenant_retry_status=$(curl --silent --show-error --max-time 180 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-retry.json -w '%{http_code}' -X POST "http://127.0.0.1:8080/api/v1/platform/tenants/$tenant_id/retry")
+          test "$tenant_retry_status" = "200"
+          tenant_setup_token=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-retry.json")); assert d["tenant"]["status"] == "ACTIVE"; t=d["setupToken"]; assert isinstance(t,str) and len(t) >= 40; print(t)')
+          test "$tenant_setup_token" != "$original_tenant_setup_token"
+          expired_setup_payload=$(TENANT_TOKEN="$original_tenant_setup_token" python -c 'import json,os; print(json.dumps({"tenantCode":"ci-tenant","token":os.environ["TENANT_TOKEN"],"username":"old.tenant.admin","password":"TenantAdminCi123"}))')
+          expired_setup_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-expired-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/setup -H 'content-type: application/json' -d "$expired_setup_payload")
+          test "$expired_setup_status" = "400"
           tenant_setup_payload=$(TENANT_TOKEN="$tenant_setup_token" python -c 'import json,os; print(json.dumps({"tenantCode":"ci-tenant","token":os.environ["TENANT_TOKEN"],"username":"tenant.admin","password":"TenantAdminCi123"}))')
           tenant_setup_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-tenant-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
           test "$tenant_setup_status" = "201"
@@ -157,6 +166,7 @@ jobs:
           test "$tenant_enable_status" = "200"
           python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-enable.json"))["status"] == "ACTIVE"'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND code='ci-tenant' AND status='ACTIVE' AND database_name='$tenant_database_name';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant_provisioning_task WHERE tenant_id='$tenant_id' AND status='SUCCEEDED' AND attempt IN (1,2);" | python -c 'import sys; assert int(sys.stdin.read()) == 2'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.tenant_info WHERE id='$tenant_id' AND code='ci-tenant';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_user WHERE username='tenant.admin' AND role='TENANT_ADMIN' AND status='ACTIVE';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_admin_setup_token WHERE consumed_at IS NOT NULL AND length(token_hash)=64;" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
