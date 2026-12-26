@@ -14,6 +14,7 @@ const name = ref('')
 const setupToken = ref('')
 const message = ref('')
 const error = ref('')
+const listError = ref('')
 const busy = ref(false)
 const listRevision = ref(0)
 
@@ -28,11 +29,11 @@ function refreshTenantList() {
 }
 
 function handleListError(value: string) {
-  error.value = value
+  listError.value = value
 }
 
 function handleListSuccess() {
-  error.value = ''
+  listError.value = ''
 }
 
 async function copySetupToken() {
@@ -121,12 +122,13 @@ function actOnRecord(record: DocumentRecord, action: 'enable' | 'disable' | 'ret
 
     <ZAlert v-if="message" class="mb-3" tone="success">{{ message }}</ZAlert>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
+    <ZAlert v-if="listError" class="mb-3" tone="error" role="alert">{{ listError }}</ZAlert>
 
     <section class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">开通租户</h2>
       <form class="grid grid-cols-[minmax(0,1fr)_1.5fr_auto] items-end gap-2.5 max-[900px]:grid-cols-1" novalidate @submit.prevent="createTenant">
         <ZFormField label="租户编码" field-id="tenant-code" required>
-          <ZInput id="tenant-code" v-model="code" required minlength="2" maxlength="40" pattern="[a-z][a-z0-9_\-]+" placeholder="例如：acme" />
+          <ZInput id="tenant-code" v-model="code" required minlength="2" maxlength="40" pattern="[a-z][a-z0-9_-]+" placeholder="例如：acme" />
         </ZFormField>
         <ZFormField label="租户名称" field-id="tenant-name" required>
           <ZInput id="tenant-name" v-model="name" required minlength="2" maxlength="160" placeholder="企业或客户名称" />
