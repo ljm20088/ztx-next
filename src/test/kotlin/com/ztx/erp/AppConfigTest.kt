@@ -20,6 +20,7 @@ class AppConfigTest {
         assertEquals(0, config.httpPort)
         assertEquals("ztx_erp_test", config.databaseName)
         assertEquals("ztx_platform_test", config.platformDatabaseName)
+        assertEquals(false, config.secureCookies)
     }
 
     // 环境变量覆盖开发运行场景配置
@@ -37,6 +38,7 @@ class AppConfigTest {
         assertEquals("ztx_platform", config.platformDatabaseName)
         assertEquals(true, config.metadataHotReloadEnabled)
         assertEquals("apps", config.metadataDirectory)
+        assertEquals(false, config.secureCookies)
     }
 
     // 平台控制面数据库名允许单独覆盖
@@ -54,6 +56,20 @@ class AppConfigTest {
         // Then：业务数据库保持不变，控制面使用覆盖后的数据库名。
         assertEquals("ztx_erp", config.databaseName)
         assertEquals("ztx_control", config.platformDatabaseName)
+    }
+
+    // MFA 加密密钥可由部署环境安全注入
+    @Test
+    fun `MFA 加密密钥应支持环境变量覆盖`() {
+        // Given：dev 场景提供独立的 MFA 加密密钥。
+        val secret = "0123456789abcdef0123456789abcdef"
+        val environment = mapOf("ZTX_PROFILE" to "dev", "ZTX_MFA_ENCRYPTION_KEY" to secret)
+
+        // When：加载应用配置。
+        val config = AppConfig.load(environment)
+
+        // Then：密钥只从配置入口注入，不使用仓库内置默认值。
+        assertEquals(secret, config.mfaEncryptionKey)
     }
 
     // 平台控制面和业务数据库不能指向同一个数据库
@@ -90,6 +106,7 @@ class AppConfigTest {
 
         // Then：控制面数据库独立，Flyway 和 Metadata Schema Synchronizer 都只执行校验。
         assertEquals("ztx_platform", config.platformDatabaseName)
+        assertEquals(true, config.secureCookies)
         assertEquals("validate", config.flywayMode)
         assertEquals("validate", config.schemaSyncMode)
         assertEquals(false, config.metadataHotReloadEnabled)

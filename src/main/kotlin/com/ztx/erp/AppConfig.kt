@@ -17,6 +17,8 @@ data class AppConfig(
     val schemaSyncMode: String,
     val metadataHotReloadEnabled: Boolean,
     val metadataDirectory: String,
+    val mfaEncryptionKey: String,
+    val secureCookies: Boolean,
 ) {
     companion object {
         fun load(): AppConfig = load(System.getenv())
@@ -39,6 +41,7 @@ data class AppConfig(
             )
             val schema = mergeSections(section(defaults, "schema"), section(profileConfig, "schema"))
             val metadata = mergeSections(section(defaults, "metadata"), section(profileConfig, "metadata"))
+            val security = mergeSections(section(defaults, "security"), section(profileConfig, "security"))
             val metadataHotReloadRequested = when (val value = metadata["hot-reload"]) {
                 null -> false
                 is Boolean -> value
@@ -47,6 +50,14 @@ data class AppConfig(
             }
             val metadataDirectory = metadata["directory"]?.toString() ?: "apps"
             require(metadataDirectory.isNotBlank()) { "metadata.directory 不能为空" }
+            val secureCookies = when (val value = security["secure-cookies"]) {
+                null -> profile == "prod"
+                is Boolean -> value
+                else -> value.toString().toBooleanStrictOrNull()
+                    ?: error("security.secure-cookies 必须是布尔值")
+            }
+            val mfaEncryptionKey = environment["ZTX_MFA_ENCRYPTION_KEY"]
+                ?: security["mfa-encryption-key"]?.toString().orEmpty()
 
             // 环境变量覆盖集中在配置入口，业务代码不直接读取进程环境。
             fun configured(
@@ -78,6 +89,8 @@ data class AppConfig(
                 schemaSyncMode = configured("ZTX_SCHEMA_SYNC_MODE", schema["sync-mode"] ?: if (profile == "prod") "validate" else "apply"),
                 metadataHotReloadEnabled = profile == "dev" && metadataHotReloadRequested,
                 metadataDirectory = metadataDirectory,
+                mfaEncryptionKey = mfaEncryptionKey,
+                secureCookies = secureCookies,
             ).also { config ->
                 require(config.flywayMode in setOf("migrate", "validate")) { "ZTX_FLYWAY_MODE 只能是 migrate 或 validate" }
                 require(config.schemaSyncMode in setOf("apply", "validate", "plan")) { "ZTX_SCHEMA_SYNC_MODE 只能是 apply、validate 或 plan" }

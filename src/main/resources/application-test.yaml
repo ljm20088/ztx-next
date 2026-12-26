@@ -10,3 +10,6 @@ database:
 
 platform-database:
   name: ztx_platform_test
+
+security:
+  secure-cookies: false

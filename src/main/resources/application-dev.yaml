@@ -18,3 +18,6 @@ schema:
 metadata:
   hot-reload: true
   directory: apps
+
+security:
+  secure-cookies: false

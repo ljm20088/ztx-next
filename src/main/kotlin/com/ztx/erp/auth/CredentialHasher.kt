@@ -54,7 +54,7 @@ internal class CredentialHasher(
         return MessageDigest.isEqual(expected, actual)
     }
 
-    private fun hashSessionToken(rawToken: String): String =
+    fun hashSessionToken(rawToken: String): String =
         ENCODER.encodeToString(
             MessageDigest.getInstance("SHA-256")
                 .digest(rawToken.toByteArray(StandardCharsets.UTF_8)),

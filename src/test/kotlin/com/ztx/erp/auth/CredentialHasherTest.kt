@@ -1,5 +1,6 @@
 package com.ztx.erp.auth
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -52,10 +53,12 @@ class CredentialHasherTest {
         // When：使用原始令牌和错误令牌分别验证已保存的摘要。
         val accepted = hasher.verifySessionToken(issued.rawToken, issued.tokenHash)
         val rejected = hasher.verifySessionToken("different-token", issued.tokenHash)
+        val lookedUpHash = hasher.hashSessionToken(issued.rawToken)
 
         // Then：原始令牌有效，错误令牌无效，摘要不等于原始令牌。
         assertNotNull(issued.rawToken)
         assertNotEquals(issued.rawToken, issued.tokenHash)
+        assertEquals(issued.tokenHash, lookedUpHash)
         assertTrue(accepted)
         assertFalse(rejected)
     }

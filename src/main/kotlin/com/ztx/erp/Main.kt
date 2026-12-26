@@ -1,5 +1,7 @@
 package com.ztx.erp
 
+import com.ztx.erp.auth.PlatformAuthRoutes
+import com.ztx.erp.auth.PlatformAuthService
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.ExternalReferenceRegistry
@@ -123,8 +125,29 @@ fun main(args: Array<String>) {
     val configuredPool = poolBuilder.connectingTo(connectOptions)
     val database = configuredPool.using(vertx).build()
 
+    // 平台管理员、租户注册表与平台审计只连接控制面数据库。
+    val platformConnectOptions = PgConnectOptions()
+    platformConnectOptions.setHost(config.databaseHost)
+    platformConnectOptions.setPort(config.databasePort)
+    platformConnectOptions.setDatabase(config.platformDatabaseName)
+    platformConnectOptions.setUser(config.databaseUser)
+    platformConnectOptions.setPassword(config.databasePassword)
+
+    val platformPoolBuilder = PgBuilder.pool()
+    platformPoolBuilder.with(PoolOptions().setMaxSize(3))
+    val platformDatabase = platformPoolBuilder.connectingTo(platformConnectOptions).using(vertx).build()
+
     val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
-    val router = createRouter(vertx, database, config.serviceName, metadataRegistry, snapshots)
+    val router = createRouter(
+        vertx,
+        database,
+        config.serviceName,
+        metadataRegistry,
+        snapshots,
+        platformDatabase,
+        config.mfaEncryptionKey,
+        config.secureCookies,
+    )
     val metadataWatcher =
         if (config.metadataHotReloadEnabled) {
             MetadataFileWatcher(metadataDirectory, snapshots) { updatedMetadata, previous ->
@@ -200,6 +223,9 @@ internal fun createRouter(
     serviceName: String = "ztx-erp",
     metadataRegistry: MetadataRegistry = MetadataRegistry.loadAll(),
     snapshotManager: MetadataRuntimeSnapshots? = null,
+    platformDatabase: Pool? = null,
+    mfaEncryptionKey: String = "",
+    secureCookies: Boolean = false,
 ): Router {
     val router = Router.router(vertx)
     val snapshots = snapshotManager ?: MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
@@ -217,7 +243,28 @@ internal fun createRouter(
             val connectionFuture = database.getConnection()
             connectionFuture.onSuccess { connection ->
                 connection.close()
-                ctx.json(JsonObject().put("status", "READY").put("database", "UP"))
+                if (platformDatabase == null) {
+                    ctx.json(JsonObject().put("status", "READY").put("database", "UP"))
+                } else {
+                    platformDatabase.getConnection().onSuccess { platformConnection ->
+                        platformConnection.close()
+                        ctx.json(
+                            JsonObject()
+                                .put("status", "READY")
+                                .put("database", "UP")
+                                .put("platformDatabase", "UP"),
+                        )
+                    }.onFailure { failure ->
+                        ctx.response().setStatusCode(503).end(
+                            JsonObject()
+                                .put("status", "NOT_READY")
+                                .put("database", "UP")
+                                .put("platformDatabase", "DOWN")
+                                .put("message", failure.message ?: "平台控制面数据库连接失败")
+                                .encode(),
+                        )
+                    }
+                }
             }
             connectionFuture.onFailure { failure ->
                 ctx.response().setStatusCode(503).end(
@@ -250,5 +297,11 @@ internal fun createRouter(
     registerDocumentRoutes(router) { snapshots.current().documentRuntime }
     // 业务路由来自 Kotlin 代码，热更新仅允许保持 DocType 集合 / module 不变的 Metadata 调整。
     registerBusinessRoutes(router, behaviorRegistry)
+    platformDatabase?.let { controlPlane ->
+        PlatformAuthRoutes(
+            PlatformAuthService(controlPlane, mfaEncryptionKey),
+            secureCookies,
+        ).register(router)
+    }
     return router
 }
