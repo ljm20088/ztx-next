@@ -148,7 +148,7 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM iam.platform_admin_session WHERE revoked_at IS NOT NULL;" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM audit.platform_security_event WHERE event_type IN ('ADMIN_INITIALIZED','LOGIN','LOGOUT');" | python -c 'import sys; assert int(sys.stdin.read()) >= 4'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('iam.platform_admin') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -q '^t
+          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -x t
           probe=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"subject":"Metadata-only document","description":"No Kotlin class or Flyway migration"}')
           probe_id=$(printf '%s' "$probe" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "Metadata-only document"; assert d["version"] == 1; print(d["id"])')
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["description"] == "No Kotlin class or Flyway migration"'
