@@ -15,7 +15,7 @@ const setupToken = ref('')
 const message = ref('')
 const error = ref('')
 const busy = ref(false)
-const listRevision = ref(0)
+const tenantListView = ref<{ refresh: () => void } | null>(null)
 
 const request = createJsonRequesterWithAuthRedirect(() => router.replace('/platform/login'))
 const tenantListDataSource = createTenantListDataSource(
@@ -23,8 +23,8 @@ const tenantListDataSource = createTenantListDataSource(
 )
 
 function refreshTenantList() {
-  // 生命周期命令完成后重建列表视图，列表数据仍统一经 Metadata List Runtime 读取。
-  listRevision.value += 1
+  // 生命周期命令完成后显式刷新通用列表，不通过卸载和重建组件触发加载。
+  tenantListView.value?.refresh()
 }
 
 async function copySetupToken() {
@@ -139,7 +139,7 @@ function actOnRecord(record: DocumentRecord, action: 'enable' | 'disable' | 'ret
         <span class="text-ztx-caption text-ztx-muted">数据来自平台控制面租户注册表</span>
       </div>
       <ListView
-        :key="listRevision"
+        ref="tenantListView"
         doctype="platform_tenant"
         :data-source="tenantListDataSource"
         :show-create="false"
