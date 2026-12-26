@@ -330,7 +330,7 @@ describe('normalizeMetadata', () => {
         required: true,
         minLength: 2,
         maxLength: 40,
-        pattern: '^[a-z][a-z0-9_-]{1,39},
+        pattern: '^[a-z][a-z0-9_-]{1,39}$',
         placeholder: '例如：acme',
       }],
       views: {
@@ -347,7 +347,7 @@ describe('normalizeMetadata', () => {
       required: true,
       minLength: 2,
       maxLength: 40,
-      pattern: '^[a-z][a-z0-9_-]{1,39},
+      pattern: '^[a-z][a-z0-9_-]{1,39}$',
       placeholder: '例如：acme',
     })
     expect(result.form.sections).toEqual([{
