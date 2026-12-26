@@ -2,6 +2,8 @@ package com.ztx.erp
 
 import com.ztx.erp.auth.PlatformAuthRoutes
 import com.ztx.erp.auth.PlatformAuthService
+import com.ztx.erp.auth.TenantLifecycleRoutes
+import com.ztx.erp.auth.TenantLifecycleService
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.ExternalReferenceRegistry
@@ -138,6 +140,14 @@ fun main(args: Array<String>) {
     val platformDatabase = platformPoolBuilder.connectingTo(platformConnectOptions).using(vertx).build()
 
     val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
+    val tenantLifecycleService = TenantLifecycleService(
+        vertx,
+        platformDatabase,
+        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
+        config.databaseUser,
+        config.databasePassword,
+        metadataRegistry,
+    )
     val router = createRouter(
         vertx,
         database,
@@ -147,6 +157,7 @@ fun main(args: Array<String>) {
         platformDatabase,
         config.mfaEncryptionKey,
         config.secureCookies,
+        tenantLifecycleService,
     )
     val metadataWatcher =
         if (config.metadataHotReloadEnabled) {
@@ -226,6 +237,7 @@ internal fun createRouter(
     platformDatabase: Pool? = null,
     mfaEncryptionKey: String = "",
     secureCookies: Boolean = false,
+    tenantLifecycleService: TenantLifecycleService? = null,
 ): Router {
     val router = Router.router(vertx)
     val snapshots = snapshotManager ?: MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
@@ -298,10 +310,11 @@ internal fun createRouter(
     // 业务路由来自 Kotlin 代码，热更新仅允许保持 DocType 集合 / module 不变的 Metadata 调整。
     registerBusinessRoutes(router, behaviorRegistry)
     platformDatabase?.let { controlPlane ->
-        PlatformAuthRoutes(
-            PlatformAuthService(controlPlane, mfaEncryptionKey),
-            secureCookies,
-        ).register(router)
+        val platformAuthService = PlatformAuthService(controlPlane, mfaEncryptionKey)
+        PlatformAuthRoutes(platformAuthService, secureCookies).register(router)
+        tenantLifecycleService?.let { lifecycleService ->
+            TenantLifecycleRoutes(platformAuthService, lifecycleService).register(router)
+        }
     }
     return router
 }

@@ -136,6 +136,31 @@ jobs:
           grep -Eiq '^set-cookie: ztx_platform_session=.*Path=/api/v1/platform;.*HttpOnly; SameSite=Strict' /tmp/ztx-platform-login-headers.txt
           audit_events=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt http://127.0.0.1:8080/api/v1/platform/audit)
           printf '%s' "$audit_events" | python -c 'import json,sys; events=json.load(sys.stdin); assert any(e["eventType"] == "ADMIN_INITIALIZED" and e["outcome"] == "SUCCESS" for e in events); assert any(e["eventType"] == "LOGIN" and e["outcome"] == "FAILURE" for e in events); assert any(e["eventType"] == "LOGIN" and e["outcome"] == "SUCCESS" for e in events)'
+          unauthenticated_tenants_status=$(curl --silent --output /tmp/ztx-platform-unauthorized-tenants.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/platform/tenants)
+          test "$unauthenticated_tenants_status" = "401"
+          tenant_create_status=$(curl --silent --show-error --max-time 180 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-create.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/tenants -H 'content-type: application/json' -d '{"code":"ci-tenant","name":"CI Tenant"}')
+          test "$tenant_create_status" = "201"
+          tenant_id=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-create.json")); t=d["tenant"]; assert t["code"] == "ci-tenant"; assert t["status"] == "ACTIVE"; assert t["lastError"] is None; print(t["id"])')
+          tenant_database_name=$(python -c 'import json; t=json.load(open("/tmp/ztx-platform-tenant-create.json"))["tenant"]; n=t["databaseName"]; assert n.startswith("ztx_t_ci_tenant_"); assert len(n) <= 63; print(n)')
+          tenant_setup_token=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-create.json")); t=d["setupToken"]; assert isinstance(t,str) and len(t) >= 40; print(t)')
+          tenant_setup_payload=$(TENANT_TOKEN="$tenant_setup_token" python -c 'import json,os; print(json.dumps({"tenantCode":"ci-tenant","token":os.environ["TENANT_TOKEN"],"username":"tenant.admin","password":"TenantAdminCi123"}))')
+          tenant_setup_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-tenant-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
+          test "$tenant_setup_status" = "201"
+          tenant_setup_replay_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-tenant-setup-replay.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
+          test "$tenant_setup_replay_status" = "400"
+          tenant_list=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt http://127.0.0.1:8080/api/v1/platform/tenants)
+          printf '%s' "$tenant_list" | TENANT_ID="$tenant_id" python -c 'import json,os,sys; d=json.load(sys.stdin); t=next(x for x in d["items"] if x["id"] == os.environ["TENANT_ID"]); assert t["status"] == "ACTIVE"'
+          tenant_disable_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-disable.json -w '%{http_code}' -X POST "http://127.0.0.1:8080/api/v1/platform/tenants/$tenant_id/disable")
+          test "$tenant_disable_status" = "200"
+          python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-disable.json"))["status"] == "INACTIVE"'
+          tenant_enable_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-enable.json -w '%{http_code}' -X POST "http://127.0.0.1:8080/api/v1/platform/tenants/$tenant_id/enable")
+          test "$tenant_enable_status" = "200"
+          python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-enable.json"))["status"] == "ACTIVE"'
+          docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND code='ci-tenant' AND status='ACTIVE' AND database_name='$tenant_database_name';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.tenant_info WHERE id='$tenant_id' AND code='ci-tenant';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_user WHERE username='tenant.admin' AND role='TENANT_ADMIN' AND status='ACTIVE';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_admin_setup_token WHERE consumed_at IS NOT NULL AND length(token_hash)=64;" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT to_regclass('platform.tenant') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
           logout_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -c /tmp/ztx-platform-login-cookie.txt -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/auth/logout)
           test "$logout_status" = "204"
           revoked_session_status=$(curl --silent --output /tmp/ztx-platform-revoked-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-platform-login-cookie.txt http://127.0.0.1:8080/api/v1/platform/auth/me)
