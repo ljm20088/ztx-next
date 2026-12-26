@@ -78,6 +78,7 @@ describe('DocumentClient', () => {
     const result = await client.fetchReferenceValues('Supplier', 'supplier-1', {
       sourceDoctype: 'Purchase Order',
       sourceField: 'supplier',
+      sourceValues: { region: '华东' },
     })
 
     // Then 请求包含来源上下文，结果不需要读取整个供应商档案。
@@ -86,5 +87,6 @@ describe('DocumentClient', () => {
     expect(url).toContain('/api/v1/references/Supplier/supplier-1/fetch?')
     expect(url).toContain('sourceDoctype=Purchase+Order')
     expect(url).toContain('sourceField=supplier')
+    expect(decodeURIComponent(url)).toContain('"region":"华东"')
   })
 })

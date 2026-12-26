@@ -555,6 +555,7 @@ async function fetchFromLink(
   const generation = (fetchRequestGeneration[trackingKey] ?? 0) + 1
   fetchRequestGeneration[trackingKey] = generation
   const currentLoadGeneration = loadGeneration
+  const filterContext = linkSearchContext(field, sourceFieldPath, record)
   const manualGenerations = new Map<string, number>(mappings.map(mapping => [
     mapping.name,
     manualFetchFieldGeneration(record, mapping.name),
@@ -563,6 +564,7 @@ async function fetchFromLink(
     const result = await documentClient.fetchReferenceValues(field.target, option.id, {
       sourceDoctype: currentDefinition.doctype,
       sourceField: sourceFieldPath,
+      sourceValues: filterContext?.sourceValues ?? {},
     })
     if (fetchRequestGeneration[trackingKey] !== generation ||
         loadGeneration !== currentLoadGeneration ||

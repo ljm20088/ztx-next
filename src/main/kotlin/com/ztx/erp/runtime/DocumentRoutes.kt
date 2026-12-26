@@ -44,11 +44,13 @@ fun registerDocumentRoutes(
                 ?: throw IllegalArgumentException("Fetch From 请求缺少来源 DocType")
             val sourceField = context.queryParam("sourceField").firstOrNull()
                 ?: throw IllegalArgumentException("Fetch From 请求缺少来源字段")
+            val sourceValues = context.queryParam("sourceValues").firstOrNull()?.let(::JsonObject) ?: JsonObject()
             documentRuntime.fetchReferenceValues(
                 target,
                 id,
                 sourceDoctype,
                 sourceField,
+                sourceValues,
                 requestContext,
             ).onSuccess { values ->
                 if (values == null) context.response().setStatusCode(404).end()

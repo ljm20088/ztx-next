@@ -565,6 +565,7 @@ class DocumentRuntime(
         id: String,
         sourceDoctype: String,
         sourceFieldPath: String,
+        sourceValues: JsonObject = JsonObject(),
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
         val source = metadata.get(sourceDoctype)
@@ -584,12 +585,33 @@ class DocumentRuntime(
         require(configuredFields.isNotEmpty()) { "该 Link 字段没有声明 Fetch From 映射" }
         val targetDefinition = metadata.find(target)
             ?: throw IllegalArgumentException("Fetch From 暂只支持内部 DocType 目标")
-        return store.get(targetDefinition.doctype, targetDefinition, parseId(id), context).map { document ->
-            document?.let { sourceDocument ->
-                JsonObject().also { values ->
-                    configuredFields.forEach { field ->
-                        values.put(field.name, sourceDocument.getValue(field.fetchFrom!!.sourceField))
-                    }
+        return store.get(targetDefinition.doctype, targetDefinition, parseId(id), context).compose { sourceDocument ->
+            if (sourceDocument == null) {
+                Future.succeededFuture<JsonObject?>(null)
+            } else {
+                val mismatch = linkField.filters.firstOrNull { filter ->
+                    val expected = filter.sourceField?.let(sourceValues::getValue) ?: filter.value
+                    val targetField = targetDefinition.field(filter.targetField)
+                    expected == null || targetField == null ||
+                        (expected is String && expected.isBlank()) ||
+                        !matchesFilter(targetField.type, sourceDocument.getValue(filter.targetField), expected)
+                }
+                if (mismatch != null) {
+                    Future.failedFuture<JsonObject?>(
+                        DocumentValidationException(
+                            "关联记录不符合配置的筛选条件",
+                            sourceFieldPath,
+                            "INVALID_REFERENCE_FILTER",
+                        ),
+                    )
+                } else {
+                    Future.succeededFuture<JsonObject?>(
+                        JsonObject().also { values ->
+                            configuredFields.forEach { field ->
+                                values.put(field.name, sourceDocument.getValue(field.fetchFrom!!.sourceField))
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -800,19 +822,6 @@ class DocumentRuntime(
     ): Future<Void> {
         var validation: Future<Void> = Future.succeededFuture()
 
-        fun matchesFilter(type: String, actual: Any?, expected: Any?): Boolean {
-            if (actual == null || expected == null) return false
-            return when (type) {
-                "Money", "Quantity", "Decimal" -> try {
-                    BigDecimal(actual.toString()).compareTo(BigDecimal(expected.toString())) == 0
-                } catch (_: Exception) {
-                    false
-                }
-                "Link" -> actual.toString().equals(expected.toString(), ignoreCase = true)
-                else -> actual.toString() == expected.toString()
-            }
-        }
-
         fun checkReference(
             field: FieldDefinition,
             value: Any?,
@@ -883,6 +892,19 @@ class DocumentRuntime(
             }
         }
         return validation
+    }
+
+    private fun matchesFilter(type: String, actual: Any?, expected: Any?): Boolean {
+        if (actual == null || expected == null) return false
+        return when (type) {
+            "Money", "Quantity", "Decimal" -> try {
+                BigDecimal(actual.toString()).compareTo(BigDecimal(expected.toString())) == 0
+            } catch (_: Exception) {
+                false
+            }
+            "Link" -> actual.toString().equals(expected.toString(), ignoreCase = true)
+            else -> actual.toString() == expected.toString()
+        }
     }
 
     private fun parseDecimal(

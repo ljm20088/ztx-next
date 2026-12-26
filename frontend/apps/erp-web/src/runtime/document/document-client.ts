@@ -11,6 +11,7 @@ export type LinkSearchContext = {
 export type LinkFetchContext = {
   sourceDoctype: string
   sourceField: string
+  sourceValues: Record<string, unknown>
 }
 type DocumentListQuery = {
   page: number
@@ -106,6 +107,7 @@ export class DocumentClient {
     const params = queryString({
       sourceDoctype: context.sourceDoctype,
       sourceField: context.sourceField,
+      sourceValues: JSON.stringify(context.sourceValues),
     })
     return requestJson(
       '/api/v1/references/' + encodeURIComponent(target) + '/' + encodeURIComponent(id) + '/fetch?' + params,

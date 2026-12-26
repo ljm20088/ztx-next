@@ -1001,10 +1001,11 @@ class DocumentRuntimeBddTest {
                 .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"))
                 .add(JsonObject().put("name", "payment_terms").put("type", "Text")
                     .put("fetchFrom", JsonObject().put("linkField", "missing_supplier").put("sourceField", "payment_terms"))))
-        // When / Then：未知 Link 字段在 Metadata 注册阶段被拒绝。
+        // When：注册引用未知 Link 字段的 Metadata。
         val linkFailure = assertThrows(MetadataException::class.java) {
             MetadataRegistry.fromAll(listOf(invalidLink, supplier))
         }
+        // Then：Metadata 注册阶段拒绝未知 Link 字段。
         assertTrue(linkFailure.message!!.contains("fetchFrom.linkField"))
 
         // Given：目标字段类型与供应商付款条件不兼容。
@@ -1015,11 +1016,69 @@ class DocumentRuntimeBddTest {
                 .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"))
                 .add(JsonObject().put("name", "delivery_date").put("type", "Date")
                     .put("fetchFrom", JsonObject().put("linkField", "supplier").put("sourceField", "payment_terms"))))
-        // When / Then：不兼容字段类型同样在 Metadata 注册阶段被拒绝。
+        // When：注册来源字段和目标字段类型不兼容的 Metadata。
         val typeFailure = assertThrows(MetadataException::class.java) {
             MetadataRegistry.fromAll(listOf(incompatible, supplier))
         }
+        // Then：Metadata 注册阶段拒绝不兼容映射。
         assertTrue(typeFailure.message!!.contains("fetchFrom.sourceField"))
+    }
+
+    // 场景：Fetch From 服务端必须重复校验来源 Link 的动态筛选条件。
+    @Test
+    fun `Fetch From 应拒绝不符合动态 Link Filter 的来源记录`() {
+        // Given：采购单供应商 Link 仅允许同地区供应商，并声明默认付款条件带出。
+        val supplier = JsonObject()
+            .put("doctype", "Fetch From Filter Supplier")
+            .put("table", "test.fetch_from_filter_supplier")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "payment_terms").put("type", "Text"))
+                .add(JsonObject().put("name", "region").put("type", "Text")))
+        val purchaseOrder = JsonObject()
+            .put("doctype", "Fetch From Filter Order")
+            .put("table", "test.fetch_from_filter_order")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link")
+                    .put("target", "Fetch From Filter Supplier")
+                    .put("filters", JsonObject().put("region", JsonObject().put("field", "region"))))
+                .add(JsonObject().put("name", "region").put("type", "Text"))
+                .add(JsonObject().put("name", "payment_terms").put("type", "Text")
+                    .put("fetchFrom", JsonObject().put("linkField", "supplier").put("sourceField", "payment_terms"))))
+        val registry = MetadataRegistry.fromAll(listOf(purchaseOrder, supplier))
+        val supplierId = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", supplierId.toString())
+                .put("payment_terms", "月结 30 天")
+                .put("region", "华东")
+        }
+        val runtime = DocumentRuntime(registry, store, testExternalReferences())
+
+        // When：请求条件匹配的供应商带出值。
+        val values = runtime.fetchReferenceValues(
+            "Fetch From Filter Supplier",
+            supplierId.toString(),
+            "Fetch From Filter Order",
+            "supplier",
+            JsonObject().put("region", "华东"),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：只返回 Metadata 明确映射的字段。
+        assertEquals("月结 30 天", values!!.getString("payment_terms"))
+        assertEquals(setOf("payment_terms"), values.fieldNames())
+
+        // When：使用不匹配的地区再次请求相同供应商。
+        val mismatched = runtime.fetchReferenceValues(
+            "Fetch From Filter Supplier",
+            supplierId.toString(),
+            "Fetch From Filter Order",
+            "supplier",
+            JsonObject().put("region", "华南"),
+        )
+        // Then：服务端拒绝返回不符合动态过滤条件的来源数据。
+        assertThrows(java.util.concurrent.CompletionException::class.java) {
+            mismatched.toCompletionStage().toCompletableFuture().join()
+        }
     }
 
     private fun workOrderMetadata(): MetadataRegistry =
