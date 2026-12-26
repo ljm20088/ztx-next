@@ -22,7 +22,7 @@ CREATE UNIQUE INDEX uq_platform_admin_username_ci
 CREATE TABLE iam.platform_admin_session (
     id UUID PRIMARY KEY,
     admin_id UUID NOT NULL REFERENCES iam.platform_admin (id) ON DELETE CASCADE,
-    token_hash CHAR(64) NOT NULL UNIQUE,
+    token_hash VARCHAR(128) NOT NULL UNIQUE,
     expires_at TIMESTAMPTZ NOT NULL,
     revoked_at TIMESTAMPTZ,
     user_agent VARCHAR(512),

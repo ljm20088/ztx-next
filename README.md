@@ -45,6 +45,8 @@
 
 ```bash
 docker compose up -d --wait postgres
+# 已有 Docker 数据卷不会自动重跑 initdb 脚本，需显式幂等补建控制面数据库。
+docker compose exec -T postgres sh /docker-entrypoint-initdb.d/01-create-platform-database.sh
 ```
 
 **终端二：启动 Kotlin / Vert.x 后端**
