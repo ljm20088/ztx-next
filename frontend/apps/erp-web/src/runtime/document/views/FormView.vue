@@ -44,6 +44,15 @@ let loadGeneration = 0
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
 const linkRequestGeneration: Record<string, number> = {}
+type ActiveLinkSearch = {
+  target: string
+  field: RuntimeField
+  sourceField: string
+  source: DocumentData
+  query: string
+  contextFingerprint: string
+}
+const activeLinkSearches = new Map<string, ActiveLinkSearch>()
 const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels, linkDescriptions }))
 const isDirty = computed(() => savedSnapshot.value !== '' && (savedSnapshot.value !== currentSnapshot.value || Object.keys(invalidDateFields).length > 0))
 const doctype = computed(() => String(route.params.doctype ?? ''))
@@ -272,6 +281,16 @@ onBeforeUnmount(() => {
   formFieldGridRefCallbacks.clear()
 })
 watch(isDirty, dirty => workspace.setDirty(tabPath, dirty), { immediate: true })
+// Given Link 候选项依赖当前单据字段，When 依赖值变化，Then 在下拉仍处于搜索状态时自动刷新候选项。
+watch(() => JSON.stringify(document), () => {
+  for (const [key, search] of activeLinkSearches) {
+    const context = linkSearchContext(search.field, search.sourceField, search.source)
+    const fingerprint = JSON.stringify(context?.sourceValues ?? {})
+    if (fingerprint === search.contextFingerprint) continue
+    search.contextFingerprint = fingerprint
+    void searchLink(search.target, key, search.query, search.field, search.sourceField, search.source)
+  }
+})
 
 function detailRows(field: RuntimeField): DocumentData[] {
   const value = document[field.name]
@@ -480,10 +499,13 @@ function navigateLinkedDocument(event: Event, target: string, id: string) {
   }
   openLinkedDocument(target, id)
 }
-function linkSearchContext(field: RuntimeField, sourceField: string, source: DocumentData) {
-  const dependencies = [...new Set(Object.values(field.filters ?? {})
+function linkFilterDependencies(field: RuntimeField) {
+  return [...new Set(Object.values(field.filters ?? {})
     .flatMap(filter => typeof filter === 'object' && filter !== null && 'field' in filter ? [filter.field] : []))]
-  if (!dependencies.length) return undefined
+}
+function linkSearchContext(field: RuntimeField, sourceField: string, source: DocumentData) {
+  if (!Object.keys(field.filters ?? {}).length) return undefined
+  const dependencies = linkFilterDependencies(field)
   return {
     sourceDoctype: definition.value?.doctype ?? '',
     sourceField,
@@ -499,11 +521,21 @@ async function searchLink(
   source: DocumentData,
 ) {
   if (!target) return
+  const context = linkSearchContext(field, sourceField, source)
+  const dependencies = linkFilterDependencies(field)
+  if (context && dependencies.length) {
+    activeLinkSearches.set(key, {
+      target, field, sourceField, source, query,
+      contextFingerprint: JSON.stringify(context.sourceValues),
+    })
+  } else {
+    activeLinkSearches.delete(key)
+  }
   const generation = (linkRequestGeneration[key] ?? 0) + 1
   linkRequestGeneration[key] = generation
   linkLoading[key] = true
   try {
-    const result = await documentClient.searchReferences(target, query, 20, linkSearchContext(field, sourceField, source))
+    const result = await documentClient.searchReferences(target, query, 20, context)
     if (linkRequestGeneration[key] === generation) linkOptions[key] = result.items
   } catch (cause) {
     if (linkRequestGeneration[key] === generation) error.value = formatApiError(cause)
@@ -521,6 +553,9 @@ function removeDetailRow(field: RuntimeField, rowIndex: number) {
   const rows = document[field.name]
   if (!Array.isArray(rows)) return
   rows.splice(rowIndex, 1)
+  for (const key of activeLinkSearches.keys()) {
+    if (key.startsWith(field.name + '.')) activeLinkSearches.delete(key)
+  }
   Object.keys(linkLabels).filter(key => key.startsWith(field.name + '.')).forEach(key => delete linkLabels[key])
   rows.forEach((row, index) => {
     for (const child of field.childFields ?? []) {
