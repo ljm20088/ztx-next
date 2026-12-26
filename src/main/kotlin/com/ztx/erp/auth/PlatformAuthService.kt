@@ -140,9 +140,13 @@ internal class PlatformAuthService(
                     }
                 }
             }
-        }.compose { outcome ->
-            outcome.login?.let { Future.succeededFuture(it) }
-                ?: Future.failedFuture(PlatformAuthenticationException())
+        }.compose<PlatformLogin> { outcome: LoginOutcome ->
+            val authenticated = outcome.login
+            if (authenticated == null) {
+                Future.failedFuture<PlatformLogin>(PlatformAuthenticationException())
+            } else {
+                Future.succeededFuture(authenticated)
+            }
         }
     }
 
@@ -283,9 +287,9 @@ internal class PlatformAuthService(
                     }
                 }
             }
-        }.compose { enabled ->
-            if (enabled) Future.succeededFuture()
-            else Future.failedFuture("动态验证码不正确")
+        }.compose<Void> { enabled: Boolean ->
+            if (enabled) Future.succeededFuture<Void>()
+            else Future.failedFuture<Void>("动态验证码不正确")
         }
 
     fun recentAuditEvents(limit: Int = 100): Future<JsonArray> =
