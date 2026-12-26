@@ -108,9 +108,10 @@ test('租户管理中的长错误信息可以完整换行', async ({ page }) => 
   await page.goto('/platform/tenants')
 
   // Then 错误可读、长标识不会撑破卡片，且列表显示失败而非空列表。
-  const errorAlert = page.locator('.ztx-alert.is-error').filter({ hasText: longMessage })
+  const errorAlert = page.locator('[data-empty-state][role="alert"]')
   await expect(errorAlert).toBeVisible()
-  const errorText = errorAlert.locator('span.min-w-0')
+  await expect(errorAlert).toContainText(longMessage)
+  const errorText = errorAlert.locator('p')
   expect(await errorText.evaluate(element => ['anywhere', 'break-word'].includes(getComputedStyle(element).overflowWrap))).toBe(true)
   expect(await errorAlert.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await expect(page.getByText('租户清单暂不可用')).toBeVisible()
