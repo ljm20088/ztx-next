@@ -3,9 +3,11 @@ package com.ztx.erp.auth
 import io.vertx.core.Future
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
+import io.vertx.pgclient.data.Inet
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.SqlConnection
 import io.vertx.sqlclient.Tuple
+import java.net.InetAddress
 import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
@@ -349,7 +351,7 @@ internal class PlatformAuthService(
                 admin.id,
                 token.tokenHash,
                 userAgent?.take(512),
-                ip,
+                postgresInet(ip),
             ),
         ).compose {
             recordAudit(connection, admin.id, auditEvent, "SUCCESS", ip)
@@ -392,7 +394,10 @@ internal class PlatformAuthService(
                 (id, admin_id, event_type, outcome, source_ip)
             VALUES ($1, $2, $3, $4, $5::inet)
             """.trimIndent(),
-        ).execute(Tuple.of(UUID.randomUUID(), adminId, event, outcome, ip)).mapEmpty()
+        ).execute(Tuple.of(UUID.randomUUID(), adminId, event, outcome, postgresInet(ip))).mapEmpty()
+
+    private fun postgresInet(value: String?): Inet? =
+        value?.let { Inet().setAddress(InetAddress.getByName(it)) }
 
     private fun hashPassword(password: String): String {
         val chars = password.toCharArray()
