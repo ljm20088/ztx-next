@@ -44,8 +44,8 @@ test('平台管理员可以创建、查看和停用租户', async ({ page }, tes
   await expect(page.getByText('暂无租户')).toBeVisible()
   // Then 保存租户管理初始状态截图，覆盖桌面与 Pad 视口。
   if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/tenant-management-${testInfo.project.name}.png`, fullPage: true })
-  await page.getByLabel('租户编码').fill('acme')
-  await page.getByLabel('租户名称').fill('Acme 制造')
+  await page.locator('form').getByLabel('租户编码').fill('acme')
+  await page.locator('form').getByLabel('租户名称').fill('Acme 制造')
   await page.getByRole('button', { name: '创建并开通' }).click()
 
   // Then 页面显示新租户、独立数据库标识和一次性初始化凭据
