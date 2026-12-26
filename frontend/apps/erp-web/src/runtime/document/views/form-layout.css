@@ -1,0 +1,51 @@
+/* 通用表单分组与字段网格；Document Form 与命令型表单共用同一布局。 */
+.form-field-section {
+  container-type: inline-size;
+}
+
+.form-field-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 0.75rem;
+}
+
+/* 同一列共用最宽标签的实际宽度，输入控件在列内保持上下对齐。 */
+@media (min-width: 761px) {
+  .form-field-grid .ztx-form-field__label {
+    width: var(--form-field-label-width, max-content);
+    justify-content: flex-end;
+    text-align: right;
+  }
+
+  .form-field-grid .ztx-form-field {
+    column-gap: 0.5rem;
+  }
+}
+
+/* 每列至少 280px；四列等宽，宽度不足时依次切换为三列、两列和单列。 */
+@container (width < 72.25rem) {
+  .form-field-grid {
+    grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
+  }
+}
+
+@container (width < 54rem) {
+  .form-field-grid {
+    grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
+  }
+}
+
+@container (width < 35.75rem) {
+  .form-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 窄视口下应用壳层可能保留最小宽度；仍按视口切换为单列，避免窄屏挤成双列。 */
+@media (max-width: 760px) {
+  .form-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

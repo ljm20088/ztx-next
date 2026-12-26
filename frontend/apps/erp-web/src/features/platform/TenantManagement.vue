@@ -113,25 +113,27 @@ function actOnRecord(record: DocumentRecord, action: 'enable' | 'disable' | 'ret
     <ZAlert v-if="message" class="mb-3" tone="success">{{ message }}</ZAlert>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
 
-    <section class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
-      <h2 class="mb-3 text-ztx-section-title font-semibold">开通租户</h2>
-      <form class="flex min-w-0 flex-col gap-3" @submit.prevent="createTenant">
-        <MetadataFieldSet
-          v-model="createValues"
-          :metadata="tenantListMetadata"
-          :disabled="busy"
-        />
-        <div class="flex justify-end">
+    <form class="mb-4" @submit.prevent="createTenant">
+      <MetadataFieldSet
+        v-model="createValues"
+        :metadata="tenantListMetadata"
+        :disabled="busy"
+      >
+        <template #actions>
           <ZButton type="submit" :disabled="busy">创建并开通</ZButton>
-        </div>
-      </form>
-      <p class="mt-1.5 text-ztx-caption leading-relaxed text-ztx-muted">开通会创建独立数据库并执行初始化迁移。开通成功后会显示一次性租户管理员初始化凭据，请及时交付给租户管理员。</p>
-      <div v-if="setupToken" class="mt-3 flex flex-wrap items-center gap-3 bg-ztx-surface-warm p-2.5 text-ztx-caption">
-        <strong>租户管理员一次性初始化凭据（24 小时有效）</strong>
-        <code class="break-all font-mono">{{ setupToken }}</code>
-        <ZButton variant="secondary" @click="copySetupToken">复制凭据</ZButton>
-      </div>
-    </section>
+        </template>
+        <template #footer>
+          <div class="mt-3 flex min-w-0 flex-col gap-3">
+            <p class="text-ztx-caption leading-relaxed text-ztx-muted">开通会创建独立数据库并执行初始化迁移。开通成功后会显示一次性租户管理员初始化凭据，请及时交付给租户管理员。</p>
+            <div v-if="setupToken" class="flex flex-wrap items-center gap-3 bg-ztx-surface-warm p-2.5 text-ztx-caption">
+              <strong>租户管理员一次性初始化凭据（24 小时有效）</strong>
+              <code class="break-all font-mono">{{ setupToken }}</code>
+              <ZButton type="button" variant="secondary" @click="copySetupToken">复制凭据</ZButton>
+            </div>
+          </div>
+        </template>
+      </MetadataFieldSet>
+    </form>
 
     <section class="mb-4 min-h-[360px] rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <div class="mb-2 flex items-center justify-between gap-3">

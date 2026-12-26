@@ -59,7 +59,7 @@ export const tenantListMetadata: Record<string, unknown> = {
       quickFilters: ['code', 'name'],
     },
     form: {
-      sections: [{ label: '租户信息', fields: ['code', 'name'] }],
+      sections: [{ label: '开通租户', fields: ['code', 'name'] }],
     },
   },
 }

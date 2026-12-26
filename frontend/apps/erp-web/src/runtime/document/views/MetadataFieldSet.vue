@@ -11,6 +11,8 @@ import {
 } from '@ztx/ui'
 import { normalizeMetadata, numberInputStep, type RuntimeField } from '../metadata'
 import { getFieldOptionOptions } from '../option-dictionaries'
+import MetadataFormSection from './MetadataFormSection.vue'
+import './form-layout.css'
 
 const props = withDefaults(defineProps<{
   metadata: Record<string, unknown>
@@ -62,93 +64,107 @@ function fieldError(field: RuntimeField) {
 
 <template>
   <div class="metadata-field-set flex min-w-0 flex-col gap-4">
-    <section v-for="section in sections" :key="section.label" class="min-w-0">
-      <h3 v-if="section.label" class="mb-3 text-ztx-section-title font-semibold">{{ section.label }}</h3>
-      <div class="grid min-w-0 grid-cols-1 gap-x-3 gap-y-3 min-[761px]:grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))]">
-        <ZFormField
+    <MetadataFormSection
+      v-for="(section, sectionIndex) in sections"
+      :key="section.label"
+      :label="section.label"
+    >
+      <template v-if="sectionIndex === 0" #actions>
+        <slot name="actions" />
+      </template>
+      <div data-testid="form-field-grid" class="form-field-grid grid min-w-0">
+        <div
           v-for="field in section.fields"
           :key="field.name"
-          :label="field.label || field.name"
-          :field-id="'metadata-command-' + field.name"
-          :required="field.required"
-          :error="fieldError(field)"
+          class="contents"
+          :data-field-name="field.name"
         >
-          <ZDatePicker
-            v-if="field.type === 'date'"
-            :id="'metadata-command-' + field.name"
-            :model-value="fieldValue(field)"
-            :min="field.min"
-            :max="field.max"
+          <ZFormField
+            :label="field.label || field.name"
+            :field-id="'metadata-command-' + field.name"
             :required="field.required"
-            :disabled="disabled || field.readOnly"
-            :invalid="!!fieldError(field)"
-            :placeholder="field.placeholder"
-            :aria-label="field.label || field.name"
-            @update:model-value="updateField(field.name, $event)"
-          />
-          <ZSelect
-            v-else-if="field.type === 'select'"
-            :id="'metadata-command-' + field.name"
-            :model-value="fieldValue(field)"
-            :options="selectOptions(field)"
-            :required="field.required"
-            :disabled="disabled || field.readOnly"
-            :invalid="!!fieldError(field)"
-            :placeholder="field.placeholder || '请选择'"
-            :aria-label="field.label || field.name"
-            trigger-class="w-full"
-            @update:model-value="updateField(field.name, $event)"
-          />
-          <ZLinkSelect
-            v-else-if="field.type === 'link' && field.target"
-            :model-value="fieldValue(field)"
-            :display-value="linkLabels[field.name] ?? ''"
-            :options="linkOptions[field.name] ?? []"
-            :loading="linkLoading[field.name] ?? false"
-            :required="field.required"
-            :disabled="disabled || field.readOnly"
-            :invalid="!!fieldError(field)"
-            :placeholder="field.placeholder || '搜索并选择'"
-            :aria-label="field.label || field.name"
-            @update:model-value="updateField(field.name, $event)"
-            @search="emit('link-search', field, $event)"
-            @select="emit('link-select', field, $event)"
-          />
-          <ZInputNumber
-            v-else-if="['money', 'quantity', 'decimal'].includes(field.type)"
-            :model-value="fieldValue(field)"
-            :precision="field.precision ?? (field.type === 'money' ? 2 : undefined)"
-            :min="field.min"
-            :max="field.max"
-            :step="numberInputStep(field)"
-            :show-stepper="field.showStepper"
-            :disabled="disabled"
-            :readonly="field.readOnly"
-            :invalid="!!fieldError(field)"
-            :required="field.required"
-            :aria-label="field.label || field.name"
-            @update:model-value="updateField(field.name, $event)"
-          />
-          <ZInput
-            v-else
-            :id="'metadata-command-' + field.name"
-            :model-value="fieldValue(field)"
-            :type="field.type === 'input' ? 'text' : field.type"
-            :required="field.required"
-            :minlength="field.minLength"
-            :maxlength="field.maxLength"
-            :pattern="field.pattern"
-            :min="field.type === 'input' ? undefined : field.min"
-            :max="field.type === 'input' ? undefined : field.max"
-            :placeholder="field.placeholder"
-            :disabled="disabled"
-            :readonly="field.readOnly"
-            :invalid="!!fieldError(field)"
-            :aria-label="field.label || field.name"
-            @update:model-value="updateField(field.name, $event)"
-          />
-        </ZFormField>
+            :error="fieldError(field)"
+          >
+            <ZDatePicker
+              v-if="field.type === 'date'"
+              :id="'metadata-command-' + field.name"
+              :model-value="fieldValue(field)"
+              :min="field.min"
+              :max="field.max"
+              :required="field.required"
+              :disabled="disabled || field.readOnly"
+              :invalid="!!fieldError(field)"
+              :placeholder="field.placeholder"
+              :aria-label="field.label || field.name"
+              @update:model-value="updateField(field.name, $event)"
+            />
+            <ZSelect
+              v-else-if="field.type === 'select'"
+              :id="'metadata-command-' + field.name"
+              :model-value="fieldValue(field)"
+              :options="selectOptions(field)"
+              :required="field.required"
+              :disabled="disabled || field.readOnly"
+              :invalid="!!fieldError(field)"
+              :placeholder="field.placeholder || '请选择'"
+              :aria-label="field.label || field.name"
+              trigger-class="w-full"
+              @update:model-value="updateField(field.name, $event)"
+            />
+            <ZLinkSelect
+              v-else-if="field.type === 'link' && field.target"
+              :model-value="fieldValue(field)"
+              :display-value="linkLabels[field.name] ?? ''"
+              :options="linkOptions[field.name] ?? []"
+              :loading="linkLoading[field.name] ?? false"
+              :required="field.required"
+              :disabled="disabled || field.readOnly"
+              :invalid="!!fieldError(field)"
+              :placeholder="field.placeholder || '搜索并选择'"
+              :aria-label="field.label || field.name"
+              @update:model-value="updateField(field.name, $event)"
+              @search="emit('link-search', field, $event)"
+              @select="emit('link-select', field, $event)"
+            />
+            <ZInputNumber
+              v-else-if="['money', 'quantity', 'decimal'].includes(field.type)"
+              :model-value="fieldValue(field)"
+              :precision="field.precision ?? (field.type === 'money' ? 2 : undefined)"
+              :min="field.min"
+              :max="field.max"
+              :step="numberInputStep(field)"
+              :show-stepper="field.showStepper"
+              :disabled="disabled"
+              :readonly="field.readOnly"
+              :invalid="!!fieldError(field)"
+              :required="field.required"
+              :aria-label="field.label || field.name"
+              @update:model-value="updateField(field.name, $event)"
+            />
+            <ZInput
+              v-else
+              :id="'metadata-command-' + field.name"
+              :model-value="fieldValue(field)"
+              :type="field.type === 'input' ? 'text' : field.type"
+              :required="field.required"
+              :minlength="field.minLength"
+              :maxlength="field.maxLength"
+              :pattern="field.pattern"
+              :min="field.type === 'input' ? undefined : field.min"
+              :max="field.type === 'input' ? undefined : field.max"
+              :placeholder="field.placeholder"
+              :disabled="disabled"
+              :readonly="field.readOnly"
+              :invalid="!!fieldError(field)"
+              :aria-label="field.label || field.name"
+              @update:model-value="updateField(field.name, $event)"
+            />
+          </ZFormField>
+        </div>
       </div>
-    </section>
+      <template #footer>
+        <slot v-if="sectionIndex === sections.length - 1" name="footer" />
+      </template>
+    </MetadataFormSection>
   </div>
 </template>
