@@ -5,6 +5,9 @@ database:
   host: 127.0.0.1
   port: 5432
 
+platform-database:
+  name: ztx_platform
+
 schema:
   flyway-mode: validate
   sync-mode: validate

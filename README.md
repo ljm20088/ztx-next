@@ -76,7 +76,7 @@ pnpm dev
 docker compose stop postgres
 ```
 
-开发环境的数据库默认连接参数与 Docker Compose 保持一致。需要覆盖配置时，可通过环境变量设置 `POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 和 `ZTX_HTTP_PORT`。
+平台控制面数据库与业务数据库分离：开发环境默认使用 `ztx_platform` 和 `ztx_erp`。Docker Compose 会在首次初始化时创建两个数据库；已有数据卷也会在 `./ztx dev` 启动时幂等补建控制面数据库。需要覆盖配置时，可通过 `ZTX_PLATFORM_POSTGRES_DB` 单独指定控制面数据库名；`POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 仍由当前 PostgreSQL 实例共享，业务数据库名通过 `POSTGRES_DB` 指定。
 
 ### 配置文件
 
@@ -105,7 +105,7 @@ ZTX_SCHEMA_SYNC_MODE=apply \
 ZTX_PROFILE=prod ./gradlew run
 ```
 
-`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`；`ZTX_SCHEMA_SYNC_MODE` 只允许 `plan` / `apply` / `validate`。生产部署必须显式授权写入模式。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。执行上述命令前，需确保 `POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 已导出；如数据库不在本机，还需设置 `POSTGRES_HOST` 和 `POSTGRES_PORT`。
+`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`；`ZTX_SCHEMA_SYNC_MODE` 只允许 `plan` / `apply` / `validate`。生产部署必须显式授权写入模式。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。执行上述命令前，需确保 `POSTGRES_DB`、`ZTX_PLATFORM_POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 已导出；两个数据库必须预先存在且名称不同。如数据库不在本机，还需设置 `POSTGRES_HOST` 和 `POSTGRES_PORT`。
 
 ## 业务演示数据
 

@@ -26,6 +26,34 @@ import java.nio.file.Paths
 fun main(args: Array<String>) {
     val config = AppConfig.load()
 
+    // 平台控制面使用独立数据库，租户注册表、平台管理员和平台审计不进入业务数据库。
+    val platformMigration = Flyway.configure()
+        .dataSource(
+            "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.platformDatabaseName}",
+            config.databaseUser,
+            config.databasePassword,
+        )
+        .locations("classpath:db/platform-migration")
+        .schemas("platform", "iam", "audit")
+        .defaultSchema("platform")
+        .load()
+    if (config.schemaSyncMode == "plan") {
+        platformMigration.info().pending().forEach { pending ->
+            println("[平台控制面 Flyway 待执行] ${pending.version ?: "repeatable"} ${pending.description}")
+        }
+    } else {
+        when (config.flywayMode) {
+            "migrate" -> platformMigration.migrate()
+            "validate" -> {
+                platformMigration.validate()
+                val pending = platformMigration.info().pending()
+                require(pending.isEmpty()) {
+                    "平台控制面数据库存在 ${pending.size} 个待执行迁移；请先执行受控部署准备"
+                }
+            }
+        }
+    }
+
     val flyway = Flyway.configure()
     flyway.dataSource(
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
@@ -79,7 +107,7 @@ fun main(args: Array<String>) {
         "plan 模式只允许通过 --prepare 执行，不会启动应用服务"
     }
 
-    // 部署任务只执行 Flyway 与 DocType Schema 准备，不启动 HTTP Server。
+    // 部署任务只执行平台控制面、业务数据库的 Flyway 与 DocType Schema 准备，不启动 HTTP Server。
     if (args.contains("--prepare")) return
 
     val vertx = Vertx.vertx()

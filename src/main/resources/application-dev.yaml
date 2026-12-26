@@ -8,6 +8,9 @@ database:
   user: ztx
   password: ztx_local_dev_only
 
+platform-database:
+  name: ztx_platform
+
 schema:
   flyway-mode: migrate
   sync-mode: apply

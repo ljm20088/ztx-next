@@ -7,3 +7,6 @@ database:
   name: ztx_erp_test
   user: ztx
   password: ztx_local_dev_only
+
+platform-database:
+  name: ztx_platform_test

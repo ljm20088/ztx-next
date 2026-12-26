@@ -10,6 +10,7 @@ data class AppConfig(
     val databaseHost: String,
     val databasePort: Int,
     val databaseName: String,
+    val platformDatabaseName: String,
     val databaseUser: String,
     val databasePassword: String,
     val flywayMode: String,
@@ -32,6 +33,10 @@ data class AppConfig(
             val application = mergeSections(section(defaults, "application"), section(profileConfig, "application"))
             val server = mergeSections(section(defaults, "server"), section(profileConfig, "server"))
             val database = mergeSections(section(defaults, "database"), section(profileConfig, "database"))
+            val platformDatabase = mergeSections(
+                section(defaults, "platform-database"),
+                section(profileConfig, "platform-database"),
+            )
             val schema = mergeSections(section(defaults, "schema"), section(profileConfig, "schema"))
             val metadata = mergeSections(section(defaults, "metadata"), section(profileConfig, "metadata"))
             val metadataHotReloadRequested = when (val value = metadata["hot-reload"]) {
@@ -49,6 +54,15 @@ data class AppConfig(
                 value: Any?,
             ): String = environment[name] ?: value?.toString() ?: error("配置项缺失：$name")
 
+            val databaseName = configured("POSTGRES_DB", database["name"])
+            val platformDatabaseName = configured("ZTX_PLATFORM_POSTGRES_DB", platformDatabase["name"])
+            require(platformDatabaseName.matches(Regex("[a-z][a-z0-9_]{0,62}"))) {
+                "平台控制面数据库名只能包含小写字母、数字和下划线，且以字母开头"
+            }
+            require(platformDatabaseName != databaseName) {
+                "平台控制面数据库必须与业务数据库分离，不能使用同一个数据库"
+            }
+
             return AppConfig(
                 profile = profile,
                 applicationName = application["name"]?.toString() ?: "ZTX ERP",
@@ -56,7 +70,8 @@ data class AppConfig(
                 httpPort = configured("ZTX_HTTP_PORT", server["port"]).toInt(),
                 databaseHost = configured("POSTGRES_HOST", database["host"]),
                 databasePort = configured("POSTGRES_PORT", database["port"]).toInt(),
-                databaseName = configured("POSTGRES_DB", database["name"]),
+                databaseName = databaseName,
+                platformDatabaseName = platformDatabaseName,
                 databaseUser = configured("POSTGRES_USER", database["user"]),
                 databasePassword = configured("POSTGRES_PASSWORD", database["password"]),
                 flywayMode = configured("ZTX_FLYWAY_MODE", schema["flyway-mode"] ?: if (profile == "prod") "validate" else "migrate"),

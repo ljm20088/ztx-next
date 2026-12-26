@@ -50,6 +50,8 @@ case "${1:-help}" in
     trap cleanup_failed_start ERR
     trap cleanup_interrupted_start INT TERM
     docker compose up -d --wait postgres
+    # initdb 脚本只会在全新数据卷自动运行；此处重复执行可兼容已有开发数据卷。
+    docker compose exec -T postgres sh /docker-entrypoint-initdb.d/01-create-platform-database.sh
     if [[ ! -x "$ROOT_DIR/frontend/node_modules/.bin/vite" ]]; then
       (cd "$ROOT_DIR/frontend" && pnpm install --frozen-lockfile)
     fi
