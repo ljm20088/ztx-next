@@ -318,4 +318,43 @@ describe('normalizeMetadata', () => {
   })
 
 
+  // 场景：简单命令表单需要保留 Metadata 中的长度、占位提示和格式约束。
+  it('保留文本表单字段的输入约束', () => {
+    // Given 一个声明了文本长度、格式和占位提示的租户编码字段。
+    const result = normalizeMetadata({
+      doctype: 'Platform Tenant',
+      fields: [{
+        name: 'code',
+        label: '租户编码',
+        type: 'Text',
+        required: true,
+        minLength: 2,
+        maxLength: 40,
+        pattern: '^[a-z][a-z0-9_-]{1,39},
+        placeholder: '例如：acme',
+      }],
+      views: {
+        form: {
+          sections: [{ label: '租户信息', fields: ['code'] }],
+        },
+      },
+    })
+
+    // When Runtime 归一化元数据字段。
+    // Then 保留表单输入约束，并按 Metadata 声明的分区和顺序渲染。
+    expect(result.fields[0]).toMatchObject({
+      name: 'code',
+      required: true,
+      minLength: 2,
+      maxLength: 40,
+      pattern: '^[a-z][a-z0-9_-]{1,39},
+      placeholder: '例如：acme',
+    })
+    expect(result.form.sections).toEqual([{
+      label: '租户信息',
+      fields: ['code'],
+      moreFields: [],
+    }])
+  })
+
 })
