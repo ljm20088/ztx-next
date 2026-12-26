@@ -73,14 +73,11 @@ function fieldError(field: RuntimeField) {
         <slot name="actions" />
       </template>
       <div data-testid="form-field-grid" class="form-field-grid grid min-w-0">
-        <div
+        <ZFormField
           v-for="field in section.fields"
           :key="field.name"
-          class="contents"
           :data-field-name="field.name"
-        >
-          <ZFormField
-            :label="field.label || field.name"
+          :label="field.label || field.name"
             :field-id="'metadata-command-' + field.name"
             :required="field.required"
             :error="fieldError(field)"
@@ -159,8 +156,7 @@ function fieldError(field: RuntimeField) {
               :aria-label="field.label || field.name"
               @update:model-value="updateField(field.name, $event)"
             />
-          </ZFormField>
-        </div>
+        </ZFormField>
       </div>
       <template #footer>
         <slot v-if="sectionIndex === sections.length - 1" name="footer" />
