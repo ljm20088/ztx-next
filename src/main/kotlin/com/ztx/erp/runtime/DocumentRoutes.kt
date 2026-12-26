@@ -36,6 +36,28 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
+    router.get("/api/v1/references/:target/:id/fetch").handler { context ->
+        withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
+            val target = context.pathParam("target") ?: ""
+            val id = context.pathParam("id") ?: ""
+            val sourceDoctype = context.queryParam("sourceDoctype").firstOrNull()
+                ?: throw IllegalArgumentException("Fetch From 请求缺少来源 DocType")
+            val sourceField = context.queryParam("sourceField").firstOrNull()
+                ?: throw IllegalArgumentException("Fetch From 请求缺少来源字段")
+            val sourceValues = context.queryParam("sourceValues").firstOrNull()?.let(::JsonObject) ?: JsonObject()
+            documentRuntime.fetchReferenceValues(
+                target,
+                id,
+                sourceDoctype,
+                sourceField,
+                sourceValues,
+                requestContext,
+            ).onSuccess { values ->
+                if (values == null) context.response().setStatusCode(404).end()
+                else context.json(JsonObject().put("values", values))
+            }.onFailure { writeFailure(context, it) }
+        }
+    }
     router.get("/api/v1/references/:target").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""
@@ -48,7 +70,18 @@ fun registerDocumentRoutes(
             } else {
                 val search = context.queryParam("q").firstOrNull().orEmpty()
                 val limit = context.queryParam("limit").firstOrNull()?.toIntOrNull() ?: 20
-                documentRuntime.searchReferences(target, search, limit, requestContext)
+                val sourceDoctype = context.queryParam("sourceDoctype").firstOrNull()
+                val sourceField = context.queryParam("sourceField").firstOrNull()
+                val sourceValues = context.queryParam("sourceValues").firstOrNull()?.let(::JsonObject) ?: JsonObject()
+                documentRuntime.searchReferences(
+                    target,
+                    search,
+                    limit,
+                    sourceDoctype,
+                    sourceField,
+                    sourceValues,
+                    requestContext,
+                )
                     .onSuccess { context.json(JsonObject().put("items", it)) }
                     .onFailure { writeFailure(context, it) }
             }
@@ -156,15 +189,16 @@ private fun withRuntime(
     runtime: DocumentRuntime?,
     action: (DocumentRuntime, RequestContext) -> Unit,
 ) {
-    if (runtime == null) {
+    val resolvedRuntime = context.get<DocumentRuntime>("ztx.documentRuntime") ?: runtime
+    val requestContext = context.get<RequestContext>("ztx.requestContext") ?: RequestContext.prototype()
+    if (resolvedRuntime == null) {
         context.response().setStatusCode(503).end(
             JsonObject().put("code", "RUNTIME_NOT_READY").put("message", "Document Runtime 尚未就绪").encode(),
         )
     } else {
         try {
-            val requestContext = RequestContext.prototype()
             context.put("ztx.requestId", requestContext.requestId)
-            action(runtime, requestContext)
+            action(resolvedRuntime, requestContext)
         } catch (failure: Exception) {
             writeFailure(context, failure)
         }

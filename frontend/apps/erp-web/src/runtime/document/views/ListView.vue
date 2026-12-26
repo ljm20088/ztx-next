@@ -1,22 +1,36 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onActivated, onDeactivated, onUnmounted, ref, useSlots, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
 import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { notify } from '../../../shared/overlays'
-import { documentClient, type DocumentRecord, type LinkOption } from '../document-client'
+import type { DocumentRecord, LinkOption } from '../document-client'
+import { documentListDataSource, type ListDataSource } from './list-data-source'
 import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { createXlsxWorkbook } from './xlsx-export'
 
+const props = withDefaults(defineProps<{
+  doctype?: string
+  dataSource?: ListDataSource
+  showCreate?: boolean
+}>(), {
+  showCreate: true,
+})
+const emit = defineEmits<{
+  'load-error': [message: string]
+  'load-success': []
+}>()
+const slots = useSlots()
 const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
-const doctype = computed(() => String(route.params.doctype ?? ''))
+const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
+const listDataSource = computed(() => props.dataSource ?? documentListDataSource)
 function readSavedListState(key: string): WorkspaceListState | undefined {
   const inMemory = workspace.getListState(key)
   if (inMemory) return inMemory
@@ -182,7 +196,8 @@ function displayFieldValue(record: DocumentRecord, field: RuntimeField): unknown
   return record[field.name + '_display'] ?? record[field.name] ?? ''
 }
 
-const columns = computed(() => visibleFields.value.map(field => {
+const columns = computed(() => {
+  const fieldColumns = visibleFields.value.map(field => {
   const isIdentifier = definition.value?.identifierField === field.name
   const canNavigate = isIdentifier || (field.type === 'link' && !!field.target)
   const hasDictionary = !!field.dictionary
@@ -221,7 +236,19 @@ const columns = computed(() => visibleFields.value.map(field => {
             : value
         } : undefined,
   }
-}))
+  })
+  if (!slots['row-actions']) return fieldColumns
+  return [...fieldColumns, {
+    id: '__row_actions',
+    header: '操作',
+    size: 176,
+    minSize: 148,
+    maxSize: 240,
+    enableSorting: false,
+    cell: ({ row }: { row: { original: DocumentRecord } }) =>
+      h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, slots['row-actions']?.({ record: row.original }) ?? []),
+  }]
+})
 
 async function load(options: { preserveSelection?: boolean } = {}) {
   const generation = ++loadGeneration
@@ -235,7 +262,7 @@ async function load(options: { preserveSelection?: boolean } = {}) {
   error.value = ''
   try {
     if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
-      const meta = await documentClient.getMetadata(requestedDoctype)
+      const meta = await listDataSource.value.getMetadata(requestedDoctype)
       if (!isCurrentRequest()) return
       // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
       if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
@@ -243,7 +270,7 @@ async function load(options: { preserveSelection?: boolean } = {}) {
         quickFilterValues.value = Object.fromEntries(definition.value.list.quickFilters.map(fieldName => [fieldName, quickFilterValues.value[fieldName] ?? '']))
         quickLinkOptions.value = {}
         // 恢复的关联字段显示名称属于已保存的列表查询状态，加载 Metadata 时不能清空。
-        workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
+        if (route.name === 'metadata-list') workspace.updateTabTitle(route.path, definition.value.label || requestedDoctype)
         if (sortField.value && !definition.value.list.sort.includes(sortField.value)) sortField.value = ''
       }
     }
@@ -251,7 +278,7 @@ async function load(options: { preserveSelection?: boolean } = {}) {
       await loadFieldOptionDictionaries(definition.value.fields)
       if (!isCurrentRequest()) return
     }
-    const result = await documentClient.list(requestedDoctype, {
+    const result = await listDataSource.value.list(requestedDoctype, {
       page: requestedPage,
       pageSize: requestedPageSize,
       filters: combinedFilters.value.children.length ? combinedFilters.value : undefined,
@@ -274,14 +301,24 @@ async function load(options: { preserveSelection?: boolean } = {}) {
       if (isCurrentRequest()) preserveSelectionOnActivation.value = false
     }
   } catch (cause) {
-    if (isCurrentRequest()) error.value = formatApiError(cause)
+    if (isCurrentRequest()) {
+      error.value = formatApiError(cause)
+      emit('load-error', error.value)
+    }
   } finally {
     if (isCurrentRequest()) {
       busy.value = false
+      if (!error.value) emit('load-success')
       if (options.preserveSelection) preserveSelectionOnActivation.value = false
     }
   }
 }
+
+function refresh() {
+  void load()
+}
+
+defineExpose({ refresh })
 
 function searchNow() {
   if (searchTimer) clearTimeout(searchTimer)
@@ -307,7 +344,7 @@ async function searchQuickLink(field: RuntimeField, query: string) {
   const generation = (quickLinkSearchGeneration.get(field.name) ?? 0) + 1
   quickLinkSearchGeneration.set(field.name, generation)
   try {
-    const result = await documentClient.searchReferences(field.target, query)
+    const result = await listDataSource.value.searchReferences(field.target, query)
     // Given 输入框连续触发多个关联搜索，When 较早请求晚返回，Then 不得覆盖最新查询的候选项。
     if (quickLinkSearchGeneration.get(field.name) !== generation) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: result.items }
@@ -373,7 +410,7 @@ async function exportAllRows() {
         throw new Error(`当前已加载数据不完整：应有 ${loadedTotal} 条，实际显示 ${exportItems.length} 条。请刷新后重试。`)
       }
     } else {
-      const result = await documentClient.list(exportDoctype, {
+      const result = await listDataSource.value.list(exportDoctype, {
         page: 1,
         pageSize: 0,
         filters: exportFilters,
@@ -582,7 +619,7 @@ onUnmounted(() => {
           <template #trigger><MoreHorizontal :size="17" /></template>
           <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
         </ZDropdownMenu>
-        <ZButton size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
+        <ZButton v-if="props.showCreate" size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
           <Plus :size="16" /> 新建
         </ZButton>
       </div>
@@ -596,25 +633,33 @@ onUnmounted(() => {
       @sort-change="changeSort" @selection-rows="selectedRows = $event">
       <template #empty-state>
         <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
-          <span class="text-ztx-caption text-ztx-muted">正在加载列表</span>
-          <div v-for="row in 5" :key="row" class="grid grid-cols-4 items-center gap-4">
-            <ZSkeleton width="72%" />
-            <ZSkeleton width="88%" />
-            <ZSkeleton width="64%" />
-            <ZSkeleton width="80%" />
-          </div>
+          <slot name="loading-state">
+            <span class="text-ztx-caption text-ztx-muted">正在加载列表</span>
+            <div v-for="row in 5" :key="row" class="grid grid-cols-4 items-center gap-4">
+              <ZSkeleton width="72%" />
+              <ZSkeleton width="88%" />
+              <ZSkeleton width="64%" />
+              <ZSkeleton width="80%" />
+            </div>
+          </slot>
         </div>
-        <ZEmptyState v-else-if="error" kind="error" :description="error">
-          <template #action>
-            <ZButton variant="secondary" size="sm" @click="load()">重试</ZButton>
-          </template>
-        </ZEmptyState>
-        <ZEmptyState v-else-if="activeFilterCount" kind="search">
-          <template #action>
-            <ZButton variant="secondary" size="sm" @click="clearQuery">清除搜索条件</ZButton>
-          </template>
-        </ZEmptyState>
-        <ZEmptyState v-else kind="empty" />
+        <slot v-else-if="error" name="error-state" :error="error" :retry="load">
+          <ZEmptyState kind="error" :description="error">
+            <template #action>
+              <ZButton variant="secondary" size="sm" @click="load()">重试</ZButton>
+            </template>
+          </ZEmptyState>
+        </slot>
+        <slot v-else-if="activeFilterCount" name="filtered-empty-state" :clear="clearQuery">
+          <ZEmptyState kind="search">
+            <template #action>
+              <ZButton variant="secondary" size="sm" @click="clearQuery">清除搜索条件</ZButton>
+            </template>
+          </ZEmptyState>
+        </slot>
+        <slot v-else name="empty-state">
+          <ZEmptyState kind="empty" />
+        </slot>
       </template>
     </ZDataGrid>
 

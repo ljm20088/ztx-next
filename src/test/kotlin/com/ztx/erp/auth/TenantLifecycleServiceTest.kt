@@ -1,0 +1,46 @@
+package com.ztx.erp.auth
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+class TenantLifecycleServiceTest {
+    // 场景：租户数据库名称由服务端租户编码片段和记录 UUID 生成。
+    @Test
+    fun `数据库名只包含 PostgreSQL 安全标识符字符并保持唯一后缀`() {
+        // Given：租户编码可能很长，并包含不适合直接用于数据库标识符的字符。
+        val tenantId = UUID.fromString("9e91e0a7-0b8a-4d46-a4c2-7435c4c90f31")
+        val longCode = "Acme-Manufacturing-Customer-Region-East-2026"
+
+        // When：服务端生成租户数据库名称。
+        val databaseName = tenantDatabaseName(longCode, tenantId)
+        val sameTenantName = tenantDatabaseName(longCode, tenantId)
+        val otherTenantName = tenantDatabaseName(
+            longCode,
+            UUID.fromString("b60c2a8d-6c6e-4501-9e38-cfbd0b511dca"),
+        )
+
+        // Then：数据库名符合迁移表约束、长度受限，且每个租户的后缀不同。
+        assertTrue(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}")))
+        assertTrue(databaseName.length <= 63)
+        assertTrue(databaseName.endsWith(tenantId.toString().replace("-", "").take(8)))
+        assertEquals(databaseName, sameTenantName)
+        assertNotEquals(databaseName, otherTenantName)
+    }
+
+    // 场景：数据库名生成不允许保留 SQL 标识符控制字符。
+    @Test
+    fun `数据库名生成会将特殊字符转换为下划线`() {
+        // Given：外部输入片段包含空格、引号和 SQL 标点。
+        val tenantId = UUID.fromString("b60c2a8d-6c6e-4501-9e38-cfbd0b511dca")
+
+        // When：服务端从编码片段生成数据库名。
+        val databaseName = tenantDatabaseName("ACME'; DROP DATABASE ztx_erp;--", tenantId)
+
+        // Then：数据库名只包含允许的字符，不能形成 SQL 语句片段。
+        assertTrue(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}")))
+        assertTrue(databaseName.none { it == '\'' || it == ';' || it == '-' || it == ' ' })
+    }
+}

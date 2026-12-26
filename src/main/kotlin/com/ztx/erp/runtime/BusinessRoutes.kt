@@ -11,7 +11,7 @@ fun registerBusinessRoutes(router: Router, registry: DocumentBehaviorRegistry) {
     }
     registry.routes.forEach { route ->
         router.route(route.path).method(HttpMethod.valueOf(route.method)).handler { routing ->
-            val request = RequestContext.prototype()
+            val request = routing.get<RequestContext>("ztx.requestContext") ?: RequestContext.prototype()
             routing.put("ztx.requestId", request.requestId)
             try {
                 val body = routing.body()?.asJsonObject() ?: JsonObject()

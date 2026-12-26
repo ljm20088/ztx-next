@@ -53,8 +53,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
-      { value: 'Draft', label: '草稿', status: 'Active' },
-      { value: 'Submitted', label: '已提交', status: 'Active' },
+      { value: 'Draft', label: '未审核', status: 'Active' },
+      { value: 'Open', label: '打开', status: 'Active' },
+      { value: 'Closed', label: '关闭', status: 'Active' },
+      { value: 'Cancelled', label: '取消', status: 'Active' },
     ] }),
   }))
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
@@ -142,6 +144,58 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(page.getByText('© 2026 ZTX · 制造业低代码 ERP 平台')).toHaveCount(0)
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByRole('heading', { name: '基本信息' })).toBeVisible()
+
+  // Given 基本信息采用通用自动网格，When 检查分组内边距。
+  const basicInfoGrid = page.getByTestId('form-field-grid').first()
+  const basicInfoPadding = await basicInfoGrid.evaluate(grid => {
+    const sectionStyle = getComputedStyle(grid.parentElement!)
+    return {
+      paddingLeft: sectionStyle.paddingLeft,
+      paddingRight: sectionStyle.paddingRight,
+    }
+  })
+  // Then 分组左右内边距保持 8px。
+  expect(basicInfoPadding.paddingLeft).toBe('8px')
+  expect(basicInfoPadding.paddingRight).toBe('8px')
+
+  // Given 浏览器可用宽度逐步缩小，When 基本信息采用固定 12px 列间距，Then 列宽到达 280px 后才减少列数。
+  const responsiveLayouts = await basicInfoGrid.evaluate(grid => {
+    const section = grid.parentElement as HTMLElement
+    const sectionStyle = getComputedStyle(section)
+    const horizontalExtras =
+      Number.parseFloat(sectionStyle.paddingLeft) +
+      Number.parseFloat(sectionStyle.paddingRight) +
+      Number.parseFloat(sectionStyle.borderLeftWidth) +
+      Number.parseFloat(sectionStyle.borderRightWidth)
+    const originalWidth = section.style.width
+    const originalBoxSizing = section.style.boxSizing
+    const measure = (gridWidth: number) => {
+      section.style.boxSizing = 'border-box'
+      section.style.width = (gridWidth + horizontalExtras) + 'px'
+      grid.getBoundingClientRect()
+      const gridStyle = getComputedStyle(grid)
+      const firstField = grid.querySelector<HTMLElement>('[data-form-field-item]')!
+      return {
+        columns: gridStyle.gridTemplateColumns.trim().split(/\s+/).length,
+        columnGap: Number.parseFloat(gridStyle.columnGap),
+        fieldWidth: firstField.getBoundingClientRect().width,
+      }
+    }
+    try {
+      return [measure(1180), measure(1168), measure(1156), measure(1155)]
+    } finally {
+      section.style.width = originalWidth
+      section.style.boxSizing = originalBoxSizing
+    }
+  })
+  // Then 多列间距始终为 12px，四列宽度保持至少 280px；不足时切换为三列。
+  expect(responsiveLayouts.every(layout => layout.columnGap === 12)).toBe(true)
+  expect(responsiveLayouts[0].columns).toBe(4)
+  expect(responsiveLayouts[1].columns).toBe(4)
+  expect(responsiveLayouts[2].columns).toBe(4)
+  expect(responsiveLayouts[2].fieldWidth).toBeCloseTo(280, 0)
+  expect(responsiveLayouts[3].columns).toBe(3)
+  expect(responsiveLayouts[3].fieldWidth).toBeGreaterThan(responsiveLayouts[2].fieldWidth)
   // Given 新建表单的必填字段尚未填写。
   const nativeValidation = await page.getByTestId('document-form').evaluate(root => ({
     formCount: root.querySelectorAll('form').length,
@@ -155,7 +209,8 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   expect(nativeValidation.requiredControls.length).toBeGreaterThan(0)
   expect(nativeValidation.requiredControls.every(control => control.required)).toBe(true)
   expect(nativeValidation.requiredControls.some(control => !control.valid)).toBe(true)
-  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveAttribute('type', 'button')
+  await expect(page.getByTestId('document-save')).toHaveAttribute('type', 'button')
+  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveCount(0)
   // Then 保存标准表单截图，供桌面视觉回归审查。
   if (testInfo.project.name === 'chromium') await page.screenshot({ path: 'artifacts/frontend-visual-captures/purchase-order-form-desktop.png', fullPage: true })
 
@@ -287,8 +342,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
     await expect.poll(() => detailScroll.evaluate(element => element.scrollWidth > element.clientWidth + 1)).toBe(hasDetailOverflow)
   }
 
-  // Given FormView 主表日期字段已填写，When 打开真实日期日历，Then 日历浮层完整位于当前视口内且高于表单内容。
-  await page.getByRole('button', { name: '打开采购日期日历', exact: true }).click()
+  // Given FormView 主表日期字段已填写，When 日期输入框获得焦点，Then 日历自动打开且不显示独立日历按钮。
+  const mainOrderDateInput = page.getByLabel('采购日期', { exact: true })
+  await mainOrderDateInput.focus()
+  await expect(page.getByRole('button', { name: '打开采购日期日历', exact: true })).toHaveCount(0)
   const formDateCalendar = page.locator('[data-ztx-date-calendar]')
   await expect(formDateCalendar).toBeVisible()
   const formCalendarBounds = await formDateCalendar.boundingBox()
@@ -301,8 +358,10 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.keyboard.press('Escape')
   await expect(formDateCalendar).toBeHidden()
 
-  // Given 明细表日期字段已填写，When 打开该行的日期日历，Then Teleport 浮层不被明细表滚动容器裁切。
-  await page.locator('tbody').getByRole('button', { name: '打开要求到货日期日历', exact: true }).click()
+  // Given 明细表日期字段已填写，When 该行日期输入框获得焦点，Then Teleport 日历弹层打开且不被明细表滚动容器裁切。
+  const detailOrderDateInput = page.locator('tbody input[aria-label="要求到货日期"]').first()
+  await detailOrderDateInput.focus()
+  await expect(page.locator('tbody').getByRole('button', { name: '打开要求到货日期日历', exact: true })).toHaveCount(0)
   const detailDateCalendar = page.locator('[data-ztx-date-calendar]')
   await expect(detailDateCalendar).toBeVisible()
   const detailCalendarBounds = await detailDateCalendar.boundingBox()
@@ -315,23 +374,34 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await page.keyboard.press('Escape')
   await expect(detailDateCalendar).toBeHidden()
 
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByTestId('document-save')).toBeVisible()
+  await expect(page.locator('footer.sticky').getByRole('button', { name: '保存草稿' })).toHaveCount(0)
+  await page.getByTestId('document-save').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
+  await expect(page.getByTestId('document-edit')).toBeVisible()
+  await page.getByTestId('document-edit').click()
   await expect(page).toHaveURL(new RegExp('/developer/documents/purchase_order/' + documentId))
   expect(saved?.supplier).toBe('supplier-id')
   expect(saved?.version).toBe(1)
 
   await page.getByLabel('采购日期', { exact: true }).fill('2026-12-02')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
+  await page.getByTestId('document-save').click()
   await expect(page.getByText('采购订单已保存')).toBeVisible()
   expect(saved?.version).toBe(2)
   expect(saved?.order_date).toBe('2026-12-02')
   expect((saved?.items as Record<string, unknown>[])[0].required_date).toBe('2026-12-05')
 
+  await page.getByTestId('document-edit').click()
+
   // Given 已保存的采购订单，When 明细日期输入日历中不存在的日期并尝试保存。
   const versionBeforeInvalidChildDate = saved?.version
   await page.locator('tbody').getByLabel('要求到货日期', { exact: true }).fill('2026-02-30')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
+  // When 日期输入框聚焦后打开日历，用户按 Escape 先关闭日历，再执行保存。
+  const childDateCalendar = page.getByRole('dialog', { name: '要求到货日期日历' })
+  await expect(childDateCalendar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(childDateCalendar).toBeHidden()
+  await page.getByTestId('document-save').click()
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
   await expect(page.getByTestId('detail-table-scroll').getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
   await expect(page.locator('tbody').getByLabel('要求到货日期', { exact: true })).toBeFocused()
@@ -341,7 +411,12 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Given 已保存的采购订单，When 日期字段输入日历中不存在的日期并尝试保存。
   const versionBeforeInvalidDate = saved?.version
   await page.getByLabel('采购日期', { exact: true }).fill('2026-02-30')
-  await page.locator('footer.sticky').getByRole('button', { name: '保存草稿', exact: true }).click()
+  // When 采购日期日历因输入框聚焦打开，用户按 Escape 先关闭日历，再执行保存。
+  const orderDateCalendar = page.getByRole('dialog', { name: '采购日期日历' })
+  await expect(orderDateCalendar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(orderDateCalendar).toBeHidden()
+  await page.getByTestId('document-save').click()
   // Then 表单显示 ZTX 字段错误并阻止请求，服务端版本和值均不得被旧模型值覆盖。
   await expect(page.getByText('请先修正日期字段后再保存。')).toBeVisible()
   await expect(page.locator('#doc-order_date-error').getByText('请输入有效日期（YYYY-MM-DD）')).toBeVisible()
@@ -355,7 +430,7 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   // Then：采购日期、交货日期、状态和订单总金额均在普通单元格中可见。
   await expect(page.locator('td[data-column-id="order_date"]')).toContainText('2026-12-02')
   await expect(page.locator('td[data-column-id="delivery_date"]')).toContainText('2026-12-03')
-  await expect(page.locator('td[data-column-id="status"]')).toContainText('草稿')
+  await expect(page.locator('td[data-column-id="status"]')).toContainText('未审核')
   await expect(page.locator('td[data-column-id="total_amount"]')).toContainText('25')
   // Then 关联字段继续使用可导航的自定义 renderer，金额字段按数值语义右对齐。
   await expect(page.locator('td[data-column-id="supplier"] button')).toContainText('供应商甲')
@@ -544,8 +619,9 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(filterPanel.getByRole('combobox', { name: '日期快捷范围' })).toHaveCount(0)
   await expect(filterPanel.getByRole('button', { name: '自定义区间' })).toHaveCount(0)
 
-  // When 打开日历并选择本周快捷范围，Then 生成两个可独立编辑的普通日期条件。
-  await filterPanel.getByRole('button', { name: '打开筛选日期日历' }).last().click()
+  // When 最后一个筛选日期输入框获得焦点，Then 日历自动打开并可选择本周快捷范围。
+  const filterDateInput = filterPanel.getByRole('textbox', { name: '筛选日期' }).last()
+  await filterDateInput.focus()
   const dateCalendar = page.getByRole('dialog', { name: '筛选日期日历' })
   await expect(dateCalendar).toBeVisible()
   const weeklyPreset = dateCalendar.getByRole('button', { name: '快捷范围：本周' })
@@ -564,7 +640,12 @@ test('Document Runtime 元数据驱动列表、创建和编辑采购订单', asy
   await expect(dateInputs.nth(0)).toHaveValue('2026-11-01')
   await expect(dateInputs.nth(1)).toHaveValue('2026-11-30')
 
-  // Then：第二次 Escape 才关闭父级筛选面板。
+  // Given 日期输入框聚焦后打开日历，When 用户按第一次 Escape，Then 先关闭日期日历。
+  await expect(dateCalendar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dateCalendar).toBeHidden()
+
+  // Then 再按 Escape 才关闭父级筛选面板。
   await page.keyboard.press('Escape')
   await expect(filterPanel).toBeHidden()
 

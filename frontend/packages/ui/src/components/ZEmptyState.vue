@@ -44,7 +44,7 @@ const descriptionText = computed(() => props.description ?? content.value.descri
       <LoaderCircle v-else :size="20" class="animate-spin" />
     </span>
     <h3 class="m-0 text-ztx-body font-semibold text-ztx-text">{{ titleText }}</h3>
-    <p class="m-0 max-w-md text-ztx-caption leading-relaxed text-ztx-muted">{{ descriptionText }}</p>
+    <p class="m-0 max-w-md break-words [overflow-wrap:anywhere] text-ztx-caption leading-relaxed text-ztx-muted">{{ descriptionText }}</p>
     <div v-if="$slots.action" class="mt-2">
       <slot name="action" />
     </div>

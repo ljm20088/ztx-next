@@ -267,6 +267,24 @@ class DocumentRuntime(
                             DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
                         )
                     else -> {
+                        val statusField = definition.statusField
+                        val currentStatus = statusField?.let { current.getValue(it)?.toString() }
+                        if (statusField != null) {
+                            if (currentStatus == null || currentStatus !in definition.editableValues) {
+                                return@compose Future.failedFuture<JsonObject?>(
+                                    DocumentValidationException("当前状态不允许编辑", statusField, "DOCUMENT_NOT_EDITABLE"),
+                                )
+                            }
+                            if (submittedData.containsKey(statusField) &&
+                                submittedData.getValue(statusField)?.toString() != currentStatus
+                            ) {
+                                return@compose Future.failedFuture<JsonObject?>(
+                                    DocumentValidationException("状态不能通过普通编辑直接变更", statusField, "READ_ONLY"),
+                                )
+                            }
+                            // 普通更新始终保留当前状态；状态流转由独立业务动作负责。
+                            data.put(statusField, currentStatus)
+                        }
                         val numberField = rule?.numberField
                         if (numberField != null) {
                             val currentNumber = current.getValue(numberField)
@@ -286,6 +304,7 @@ class DocumentRuntime(
                         behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
                         behaviors.validate(definition.doctype, data, behaviorContext)
                         behaviors.beforeSave(definition.doctype, data, behaviorContext)
+                        if (statusField != null) data.put(statusField, currentStatus)
                         if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
                             data.put(numberField, current.getValue(numberField))
                         }
@@ -423,30 +442,95 @@ class DocumentRuntime(
         search: String,
         limit: Int,
         context: RequestContext = RequestContext.prototype(),
+    ): Future<JsonArray> = searchReferences(target, search, limit, null, null, JsonObject(), context)
+
+    fun searchReferences(
+        target: String,
+        search: String,
+        limit: Int,
+        sourceDoctype: String?,
+        sourceFieldPath: String?,
+        sourceValues: JsonObject,
+        context: RequestContext = RequestContext.prototype(),
     ): Future<JsonArray> {
         require(search.length <= 100) { "关联搜索最多允许 100 个字符" }
         require(limit in 1..50) { "关联查询 limit 必须在 1 到 50 之间" }
         val definition = metadata.find(target)
         if (definition == null) return externalReferences.search(target, search, limit, context)
+
+        val linkField = when {
+            sourceDoctype == null && sourceFieldPath == null -> {
+                val configured = metadata.all().any { source ->
+                    source.fields.any { it.type == "Link" && it.target == target && it.filters.isNotEmpty() } ||
+                        source.children.any { child ->
+                            child.fields.any { it.type == "Link" && it.target == target && it.filters.isNotEmpty() }
+                        }
+                }
+                require(!configured) { "该关联目标启用了 Metadata 筛选，搜索必须提供来源字段上下文" }
+                null
+            }
+            sourceDoctype.isNullOrBlank() || sourceFieldPath.isNullOrBlank() ->
+                throw IllegalArgumentException("关联筛选必须同时提供来源 DocType 和字段")
+            else -> {
+                val source = metadata.get(sourceDoctype)
+                val parts = sourceFieldPath.split(".")
+                val field = when (parts.size) {
+                    1 -> source.field(parts[0])
+                    2 -> source.children.firstOrNull { it.name == parts[0] }?.fields?.firstOrNull { it.name == parts[1] }
+                    else -> null
+                } ?: throw IllegalArgumentException("未知关联来源字段：$sourceFieldPath")
+                require(field.type == "Link" && field.target == target) { "关联来源字段与目标 DocType 不匹配" }
+                field
+            }
+        }
+
+        val filterTree = linkField?.filters?.takeIf { it.isNotEmpty() }?.let { filters ->
+            val dynamicFields = filters.mapNotNull { it.sourceField }.toSet()
+            require(sourceValues.fieldNames().all { it in dynamicFields }) { "关联筛选上下文包含未声明的来源字段" }
+            val conditions = JsonArray()
+            for (filter in filters) {
+                val value = if (filter.sourceField != null) {
+                    sourceValues.getValue(filter.sourceField)
+                        ?.takeIf { it !is String || it.isNotBlank() }
+                        ?: return Future.succeededFuture(JsonArray())
+                } else {
+                    filter.value
+                }
+                conditions.add(
+                    JsonObject()
+                        .put("type", "condition")
+                        .put("field", filter.targetField)
+                        .put("operator", "eq")
+                        .put("value", value),
+                )
+            }
+            JsonObject().put("type", "group").put("logic", "and").put("children", conditions)
+        }
+
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
-        val searchFields = (listOf(displayField) + definition.listFields).distinct()
+        val searchFields = (listOf(displayField) + listOfNotNull(definition.identifierField) + definition.listFields).distinct()
             .filter { definition.field(it) != null }
-        return list(
+        return store.list(
             target,
+            definition,
             1,
             limit,
+            DocumentListQuery(search = search, searchFields = searchFields, filters = filterTree),
             context,
-            DocumentListQuery(search = search, searchFields = searchFields),
         ).map { result ->
             val options = JsonArray()
             result.getJsonArray("items").forEach { value ->
                 val document = value as JsonObject
                 val id = document.getString("id") ?: return@forEach
-                options.add(
-                    JsonObject()
-                        .put("id", id)
-                        .put("label", document.getValue(displayField)?.toString() ?: id),
-                )
+                val option = JsonObject()
+                    .put("id", id)
+                    .put("label", document.getValue(displayField)?.toString() ?: id)
+                definition.identifierField?.let { identifierField ->
+                    document.getValue(identifierField)?.toString()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { option.put("description", it) }
+                }
+                options.add(option)
             }
             options
         }
@@ -462,13 +546,76 @@ class DocumentRuntime(
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
         return store.get(target, definition, parseId(id), context).map { document ->
             document?.let {
-                JsonObject()
+                val option = JsonObject()
                     .put("id", id)
                     .put("label", it.getValue(displayField)?.toString() ?: id)
+                definition.identifierField?.let { identifierField ->
+                    it.getValue(identifierField)?.toString()
+                        ?.takeIf { value -> value.isNotBlank() }
+                        ?.let { value -> option.put("description", value) }
+                }
+                option
             }
         }
     }
 
+
+    fun fetchReferenceValues(
+        target: String,
+        id: String,
+        sourceDoctype: String,
+        sourceFieldPath: String,
+        sourceValues: JsonObject = JsonObject(),
+        context: RequestContext = RequestContext.prototype(),
+    ): Future<JsonObject?> {
+        val source = metadata.get(sourceDoctype)
+        val parts = sourceFieldPath.split(".")
+        val scopeFields = when (parts.size) {
+            1 -> source.fields
+            2 -> source.children.firstOrNull { it.name == parts[0] }?.fields
+                ?: throw IllegalArgumentException("未知 Fetch From 子表字段组：" + parts[0])
+            else -> throw IllegalArgumentException("Fetch From 来源字段路径无效：" + sourceFieldPath)
+        }
+        val linkField = scopeFields.firstOrNull { it.name == parts.last() }
+            ?: throw IllegalArgumentException("未知 Fetch From 来源字段：" + sourceFieldPath)
+        require(linkField.type == "Link" && linkField.target == target) {
+            "Fetch From 来源字段与目标 DocType 不匹配"
+        }
+        val configuredFields = scopeFields.filter { it.fetchFrom?.linkField == linkField.name }
+        require(configuredFields.isNotEmpty()) { "该 Link 字段没有声明 Fetch From 映射" }
+        val targetDefinition = metadata.find(target)
+            ?: throw IllegalArgumentException("Fetch From 暂只支持内部 DocType 目标")
+        return store.get(targetDefinition.doctype, targetDefinition, parseId(id), context).compose { sourceDocument ->
+            if (sourceDocument == null) {
+                Future.succeededFuture<JsonObject?>(null)
+            } else {
+                val mismatch = linkField.filters.firstOrNull { filter ->
+                    val expected = filter.sourceField?.let(sourceValues::getValue) ?: filter.value
+                    val targetField = targetDefinition.field(filter.targetField)
+                    expected == null || targetField == null ||
+                        (expected is String && expected.isBlank()) ||
+                        !matchesFilter(targetField.type, sourceDocument.getValue(filter.targetField), expected)
+                }
+                if (mismatch != null) {
+                    Future.failedFuture<JsonObject?>(
+                        DocumentValidationException(
+                            "关联记录不符合配置的筛选条件",
+                            sourceFieldPath,
+                            "INVALID_REFERENCE_FILTER",
+                        ),
+                    )
+                } else {
+                    Future.succeededFuture<JsonObject?>(
+                        JsonObject().also { values ->
+                            configuredFields.forEach { field ->
+                                values.put(field.name, sourceDocument.getValue(field.fetchFrom!!.sourceField))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
 
     fun listNumberRules(context: RequestContext = RequestContext.prototype()): Future<JsonArray> {
         val result = JsonArray()
@@ -676,21 +823,49 @@ class DocumentRuntime(
         var validation: Future<Void> = Future.succeededFuture()
 
         fun checkReference(
-            targetName: String?,
+            field: FieldDefinition,
             value: Any?,
+            sourceValues: JsonObject,
             fieldPath: String,
         ) {
+            val targetName = field.target
             if (targetName.isNullOrBlank() || value == null) return
             val id = parseId(value.toString(), fieldPath)
             val target = metadata.find(targetName)
-            validation =
-                validation.compose {
-                    val exists =
-                        if (target != null) {
-                            store.exists(target.doctype, target, id, context)
+            validation = validation.compose {
+                if (target != null && field.filters.isNotEmpty()) {
+                    store.get(target.doctype, target, id, context).compose { document ->
+                        if (document == null) {
+                            Future.failedFuture<Void>(
+                                DocumentValidationException("关联记录不存在", fieldPath, "INVALID_REFERENCE"),
+                            )
                         } else {
-                            externalReferences.exists(targetName, id, context)
+                            val mismatch = field.filters.firstOrNull { filter ->
+                                val expected = filter.sourceField?.let(sourceValues::getValue) ?: filter.value
+                                val targetField = target.field(filter.targetField)
+                                expected == null || targetField == null ||
+                                    (expected is String && expected.isBlank()) ||
+                                    !matchesFilter(targetField.type, document.getValue(filter.targetField), expected)
+                            }
+                            if (mismatch == null) {
+                                Future.succeededFuture<Void>()
+                            } else {
+                                Future.failedFuture<Void>(
+                                    DocumentValidationException(
+                                        "关联记录不符合配置的筛选条件",
+                                        fieldPath,
+                                        "INVALID_REFERENCE_FILTER",
+                                    ),
+                                )
+                            }
                         }
+                    }
+                } else {
+                    val exists = if (target != null) {
+                        store.exists(target.doctype, target, id, context)
+                    } else {
+                        externalReferences.exists(targetName, id, context)
+                    }
                     exists.compose { found ->
                         if (found) {
                             Future.succeededFuture<Void>()
@@ -701,20 +876,35 @@ class DocumentRuntime(
                         }
                     }
                 }
+            }
         }
+
         definition.fields.filter { it.type == "Link" }.forEach { field ->
-            checkReference(field.target, data.getValue(field.name), field.name)
+            checkReference(field, data.getValue(field.name), data, field.name)
         }
         definition.children.forEach { child ->
             val rows = data.getJsonArray(child.name) ?: return@forEach
             rows.forEachIndexed { index, value ->
                 val row = value as JsonObject
                 child.fields.filter { it.type == "Link" }.forEach { field ->
-                    checkReference(field.target, row.getValue(field.name), child.name + "[$index]." + field.name)
+                    checkReference(field, row.getValue(field.name), row, child.name + "[$index]." + field.name)
                 }
             }
         }
         return validation
+    }
+
+    private fun matchesFilter(type: String, actual: Any?, expected: Any?): Boolean {
+        if (actual == null || expected == null) return false
+        return when (type) {
+            "Money", "Quantity", "Decimal" -> try {
+                BigDecimal(actual.toString()).compareTo(BigDecimal(expected.toString())) == 0
+            } catch (_: Exception) {
+                false
+            }
+            "Link" -> actual.toString().equals(expected.toString(), ignoreCase = true)
+            else -> actual.toString() == expected.toString()
+        }
     }
 
     private fun parseDecimal(

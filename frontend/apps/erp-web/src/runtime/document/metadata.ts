@@ -6,14 +6,27 @@ export interface RuntimeCalculation {
   precision?: number
 }
 
+export interface RuntimeFetchFrom {
+  linkField: string
+  sourceField: string
+}
+
 export interface RuntimeField {
   name: string
   label?: string
   type: string
   required?: boolean
+  minLength?: number
+  maxLength?: number
+  placeholder?: string
+  pattern?: string
   readOnly?: boolean
   unique?: boolean
   target?: string
+  showIdentifier?: boolean
+  showOptionDescription?: boolean
+  filters?: Record<string, string | { field: string }>
+  fetchFrom?: RuntimeFetchFrom
   dictionary?: string
   defaultValue?: unknown
   options?: string[]
@@ -28,6 +41,7 @@ export interface RuntimeField {
 export interface RuntimeSection {
   label: string
   fields: string[]
+  moreFields: string[]
 }
 
 /**
@@ -94,15 +108,43 @@ function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
   return undefined
 }
 
+function normalizeLinkFilters(value: unknown): RuntimeField['filters'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const filters: NonNullable<RuntimeField['filters']> = {}
+  for (const [key, filter] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof filter === 'string') filters[key] = filter
+    else if (filter && typeof filter === 'object' && typeof (filter as Record<string, unknown>).field === 'string') {
+      filters[key] = { field: String((filter as Record<string, unknown>).field) }
+    }
+  }
+  return filters
+}
+
+function normalizeFetchFrom(value: unknown): RuntimeField['fetchFrom'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (typeof raw.linkField !== 'string' || !raw.linkField ||
+      typeof raw.sourceField !== 'string' || !raw.sourceField) return undefined
+  return { linkField: raw.linkField, sourceField: raw.sourceField }
+}
+
 function normalizeField(value: Record<string, unknown>, childFields?: unknown[]): RuntimeField {
   return {
     name: String(value.name ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
     type: runtimeFieldType(value.type),
     required: value.required === true,
+    minLength: typeof value.minLength === 'number' ? Math.max(0, Math.trunc(value.minLength)) : undefined,
+    maxLength: typeof value.maxLength === 'number' ? Math.max(0, Math.trunc(value.maxLength)) : undefined,
+    placeholder: typeof value.placeholder === 'string' ? value.placeholder : undefined,
+    pattern: typeof value.pattern === 'string' ? value.pattern : undefined,
     readOnly: value.readOnly === true,
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
+    showIdentifier: value.showIdentifier === true,
+    showOptionDescription: typeof value.showOptionDescription === 'boolean' ? value.showOptionDescription : undefined,
+    filters: normalizeLinkFilters(value.filters),
+    fetchFrom: normalizeFetchFrom(value.fetchFrom),
     dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
@@ -183,23 +225,30 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const views = value.views && typeof value.views === 'object' ? value.views as Record<string, unknown> : {}
   const list = views.list && typeof views.list === 'object' ? views.list as Record<string, unknown> : {}
   const form = views.form && typeof views.form === 'object' ? views.form as Record<string, unknown> : {}
+  const statusField = typeof form.statusField === 'string' ? form.statusField : undefined
   const rawSections = Array.isArray(form.sections) ? form.sections as Record<string, unknown>[] : []
   const rawListFields = Array.isArray(list.fields) ? list.fields : []
   const defaultListFields = fields.filter(field => field.type !== 'table').map(field => field.name)
   const listColumns = fieldNames(rawListFields, defaultListFields)
   const pinnedColumns = fieldNames(list.pinnedColumns)
   const sections = rawSections.length
-    ? rawSections.map(section => ({
-        label: typeof section.label === 'string' ? section.label : '基本信息',
-        fields: fieldNames(section.fields),
-      })).filter(section => section.fields.length > 0)
-    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name) }] : []
-  const formFields = sections.flatMap(section => section.fields)
+    ? rawSections.map(section => {
+        const sectionFields = fieldNames(section.fields)
+        const primaryFields = new Set(sectionFields)
+        const moreFields = [...new Set(fieldNames(section.moreFields))].filter(name => !primaryFields.has(name))
+        return {
+          label: typeof section.label === 'string' ? section.label : '基本信息',
+          fields: sectionFields,
+          moreFields,
+        }
+      }).filter(section => section.fields.length > 0 || section.moreFields.length > 0)
+    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name), moreFields: [] }] : []
+  const formFields = sections.flatMap(section => [...section.fields, ...section.moreFields])
   return {
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
     identifierField: inferIdentifierField(fields, value.identifierField),
-    fields,
+    fields: fields.map(field => field.name === statusField ? { ...field, readOnly: true } : field),
     list: {
       columns: listColumns,
       pinnedColumns,
@@ -222,7 +271,7 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
     form: {
       fields: formFields,
       sections,
-      statusField: typeof form.statusField === 'string' ? form.statusField : undefined,
+      statusField,
       editableValues: fieldNames(form.editableValues),
     },
   }

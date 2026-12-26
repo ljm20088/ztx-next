@@ -17,7 +17,7 @@ describe('normalizeMetadata', () => {
       identifierField: 'purchase_order_no',
       fields: [
         { name: 'purchase_order_no', label: '采购订单号', type: 'Text', unique: true },
-        { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier' },
+        { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier', showIdentifier: true, showOptionDescription: false, filters: { status: 'Active', region: { field: 'region' } } },
         { name: 'order_date', label: '采购日期', type: 'Date' },
         { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
         { name: 'grand_total', label: '合计', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'line_total', precision: 2 } },
@@ -51,16 +51,69 @@ describe('normalizeMetadata', () => {
     expect(result.identifierField).toBe('purchase_order_no')
     expect(result.form.fields).toEqual(['supplier', 'order_date', 'items'])
     expect(result.form.sections.map(section => section.label)).toEqual(['基本信息', '采购明细'])
-    expect(result.form.sections[1]?.fields).toEqual(['items'])
+    expect(result.form.sections[1]).toEqual({ label: '采购明细', fields: ['items'], moreFields: [] })
     expect(result.form.statusField).toBe('document_state')
     expect(result.form.editableValues).toEqual(['Open'])
     expect(result.fields[1]?.target).toBe('Supplier')
+    expect(result.fields[1]?.showIdentifier).toBe(true)
+    expect(result.fields[1]?.showOptionDescription).toBe(false)
+    expect(result.fields[1]?.filters).toEqual({ status: 'Active', region: { field: 'region' } })
     expect(result.fields.map(field => field.type)).toEqual(['input', 'link', 'date', 'table', 'money'])
     expect(result.fields[1]?.required).toBe(true)
     expect(result.fields[1]?.min).toBeUndefined()
     expect(result.fields[3]?.childFields?.map(field => field.type)).toEqual(['quantity', 'money', 'money'])
     expect(result.fields[3]?.childFields?.[2]?.calculation).toEqual({ operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 })
     expect(result.fields[4]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2 })
+  })
+
+  it('maps Fetch From declarations on root and child fields', () => {
+    // Given 主表与子表字段分别声明同级 Link 的来源字段。
+    const result = normalizeMetadata({
+      doctype: 'Fetch From Order',
+      fields: [
+        { name: 'supplier', type: 'Link', target: 'Supplier' },
+        { name: 'payment_terms', type: 'Text', fetchFrom: { linkField: 'supplier', sourceField: 'payment_terms' } },
+        { name: 'items', type: 'Table', target: 'fetch_from_item' },
+      ],
+      children: [{
+        doctype: 'Fetch From Item',
+        parentField: 'items',
+        fields: [
+          { name: 'supplier', type: 'Link', target: 'Supplier' },
+          { name: 'payment_terms', type: 'Text', fetchFrom: { linkField: 'supplier', sourceField: 'payment_terms' } },
+        ],
+      }],
+    })
+
+    // When 读取前端 Runtime 字段模型。
+    // Then 主表和子表保留相同的 Link 到来源字段映射。
+    expect(result.fields.find(field => field.name === 'payment_terms')?.fetchFrom)
+      .toEqual({ linkField: 'supplier', sourceField: 'payment_terms' })
+    expect(result.fields.find(field => field.name === 'items')?.childFields?.[1]?.fetchFrom)
+      .toEqual({ linkField: 'supplier', sourceField: 'payment_terms' })
+  })
+
+  it('treats the field configured as statusField as read-only', () => {
+    // Given 状态字段只通过 form.statusField 声明，没有重复配置 readOnly。
+    const result = normalizeMetadata({
+      doctype: 'Status Test',
+      fields: [
+        { name: 'subject', type: 'Text' },
+        { name: 'status', type: 'Select', dictionary: 'document_status' },
+      ],
+      views: {
+        form: {
+          statusField: 'status',
+          editableValues: ['Draft'],
+        },
+      },
+    })
+
+    // Then Runtime 自动将状态字段归一化为只读，普通业务字段仍可编辑。
+    expect(result.fields.find(field => field.name === 'status')?.readOnly).toBe(true)
+    expect(result.fields.find(field => field.name === 'subject')?.readOnly).toBe(false)
+    expect(result.form.statusField).toBe('status')
+    expect(result.form.editableValues).toEqual(['Draft'])
   })
 
   it('maps supported quick-filter field types to their runtime controls in Metadata order', () => {
@@ -176,7 +229,7 @@ describe('normalizeMetadata', () => {
 
     expect(result.identifierField).toBe('purchase_order_no')
     expect(result.list.columns).toEqual(['purchase_order_no', 'subject'])
-    expect(result.form.sections).toEqual([{ label: '基本信息', fields: ['purchase_order_no', 'subject', 'items'] }])
+    expect(result.form.sections).toEqual([{ label: '基本信息', fields: ['purchase_order_no', 'subject', 'items'], moreFields: [] }])
   })
 
   // 场景：多个可能的业务编号不能被擅自选中，只有显式指定后才作为当前记录入口。
@@ -200,6 +253,49 @@ describe('normalizeMetadata', () => {
       .toBe(120)
   })
 
+  // 场景：表单分区将常用字段与更多字段分开配置，并保持字段顺序且避免重复引用。
+  it('保留表单常用字段和更多字段的顺序', () => {
+    // Given 一个基本信息分区及一个采购明细分区，更多字段重复引用常用字段和自身。
+    const result = normalizeMetadata({
+      doctype: 'Purchase Order',
+      fields: [
+        { name: 'purchase_order_no', type: 'Text' },
+        { name: 'supplier', type: 'Link', target: 'Supplier' },
+        { name: 'order_date', type: 'Date' },
+        { name: 'status', type: 'Select', options: ['Draft'] },
+        { name: 'items', type: 'Table', target: 'Purchase Order Item' },
+      ],
+      views: {
+        form: {
+          sections: [
+            {
+              label: '基本信息',
+              fields: ['purchase_order_no', 'supplier', 'order_date'],
+              moreFields: ['status', 'supplier', 'status'],
+            },
+            { label: '采购明细', fields: ['items'] },
+          ],
+        },
+      },
+    })
+
+    // When Runtime 归一化表单分区。
+    // Then 常用字段与更多字段分别保留顺序，重复字段只保留一次。
+    expect(result.form.sections[0]).toEqual({
+      label: '基本信息',
+      fields: ['purchase_order_no', 'supplier', 'order_date'],
+      moreFields: ['status'],
+    })
+    expect(result.form.sections[1]).toEqual({
+      label: '采购明细',
+      fields: ['items'],
+      moreFields: [],
+    })
+    expect(result.form.fields).toEqual([
+      'purchase_order_no', 'supplier', 'order_date', 'status', 'items',
+    ])
+  })
+
   // 场景：列表和表单未单独配置时，Runtime 按默认约定生成视图。
   it('推断列表筛选排序搜索字段与默认表单分区', () => {
     const result = normalizeMetadata({
@@ -217,8 +313,48 @@ describe('normalizeMetadata', () => {
     expect(result.form.sections).toEqual([{
       label: '基本信息',
       fields: ['number', 'description', 'items'],
+      moreFields: [],
     }])
   })
 
+
+  // 场景：简单命令表单需要保留 Metadata 中的长度、占位提示和格式约束。
+  it('保留文本表单字段的输入约束', () => {
+    // Given 一个声明了文本长度、格式和占位提示的租户编码字段。
+    const result = normalizeMetadata({
+      doctype: 'Platform Tenant',
+      fields: [{
+        name: 'code',
+        label: '租户编码',
+        type: 'Text',
+        required: true,
+        minLength: 2,
+        maxLength: 40,
+        pattern: '^[a-z][a-z0-9_-]{1,39}$',
+        placeholder: '例如：acme',
+      }],
+      views: {
+        form: {
+          sections: [{ label: '租户信息', fields: ['code'] }],
+        },
+      },
+    })
+
+    // When Runtime 归一化元数据字段。
+    // Then 保留表单输入约束，并按 Metadata 声明的分区和顺序渲染。
+    expect(result.fields[0]).toMatchObject({
+      name: 'code',
+      required: true,
+      minLength: 2,
+      maxLength: 40,
+      pattern: '^[a-z][a-z0-9_-]{1,39}$',
+      placeholder: '例如：acme',
+    })
+    expect(result.form.sections).toEqual([{
+      label: '租户信息',
+      fields: ['code'],
+      moreFields: [],
+    }])
+  })
 
 })

@@ -67,6 +67,7 @@ const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows'
 const localSorting = ref<SortingState>([])
 const globalFilter = ref('')
 const rowSelection = ref<RowSelectionState>({})
+const selectedRowsById = new Map<string, TData>()
 function readColumnSizing(): ColumnSizingState {
   if (!props.storageKey) return {}
   try {
@@ -100,9 +101,13 @@ const table = useVueTable({
   onColumnSizingChange: updater => { columnSizing.value = functionalUpdate(updater, columnSizing.value) },
   onRowSelectionChange: updater => {
     rowSelection.value = functionalUpdate(updater, rowSelection.value)
-    const selectedRows = table.getSelectedRowModel().rows.map(row => row.original)
-    emit('selection-change', selectedRows.length)
-    emit('selection-rows', selectedRows)
+    const selectedRows = table.getSelectedRowModel().rows
+    for (const row of selectedRows) selectedRowsById.set(row.id, row.original)
+    for (const id of selectedRowsById.keys()) {
+      if (!rowSelection.value[id]) selectedRowsById.delete(id)
+    }
+    emit('selection-change', Object.values(rowSelection.value).filter(Boolean).length)
+    emit('selection-rows', [...selectedRowsById.values()])
   },
   defaultColumn: { minSize: 80, size: 160, maxSize: 600 },
   enableColumnResizing: true,
@@ -185,16 +190,18 @@ watch(() => props.data, async () => {
     // 标签切回后列表会重新请求；只保留仍在当前结果中的稳定行 ID，避免旧数据引用变化清空勾选。
     await nextTick()
     const currentRows = table.getCoreRowModel().rows
-    const availableRowIds = new Set(currentRows.map(row => row.id))
-    rowSelection.value = Object.fromEntries(
-      Object.entries(rowSelection.value).filter(([rowId, selected]) => selected && availableRowIds.has(rowId)),
-    )
-    // 直接从新 core row model 取 original，避免 TanStack 已选行模型在数据引用更新时保留旧对象。
-    const selectedRows = currentRows.filter(row => rowSelection.value[row.id]).map(row => row.original)
-    emit('selection-change', selectedRows.length)
-    emit('selection-rows', selectedRows)
+    // 保留当前页以外的已选 ID；记录重新出现在当前页时同步为最新对象。
+    for (const row of currentRows) {
+      if (rowSelection.value[row.id]) selectedRowsById.set(row.id, row.original)
+    }
+    for (const id of selectedRowsById.keys()) {
+      if (!rowSelection.value[id]) selectedRowsById.delete(id)
+    }
+    emit('selection-change', Object.values(rowSelection.value).filter(Boolean).length)
+    emit('selection-rows', [...selectedRowsById.values()])
   } else {
     rowSelection.value = {}
+    selectedRowsById.clear()
     emit('selection-change', 0)
     emit('selection-rows', [])
   }

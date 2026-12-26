@@ -45,6 +45,8 @@
 
 ```bash
 docker compose up -d --wait postgres
+# 已有 Docker 数据卷不会自动重跑 initdb 脚本，需显式幂等补建控制面数据库。
+docker compose exec -T postgres sh /docker-entrypoint-initdb.d/01-create-platform-database.sh
 ```
 
 **终端二：启动 Kotlin / Vert.x 后端**
@@ -76,7 +78,7 @@ pnpm dev
 docker compose stop postgres
 ```
 
-开发环境的数据库默认连接参数与 Docker Compose 保持一致。需要覆盖配置时，可通过环境变量设置 `POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 和 `ZTX_HTTP_PORT`。
+平台控制面数据库与业务数据库分离：开发环境默认使用 `ztx_platform` 和 `ztx_erp`。Docker Compose 会在首次初始化时创建两个数据库；已有数据卷也会在 `./ztx dev` 启动时幂等补建控制面数据库。需要覆盖配置时，可通过 `ZTX_PLATFORM_POSTGRES_DB` 单独指定控制面数据库名；`POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 仍由当前 PostgreSQL 实例共享，业务数据库名通过 `POSTGRES_DB` 指定。
 
 ### 配置文件
 
@@ -105,7 +107,9 @@ ZTX_SCHEMA_SYNC_MODE=apply \
 ZTX_PROFILE=prod ./gradlew run
 ```
 
-`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`；`ZTX_SCHEMA_SYNC_MODE` 只允许 `plan` / `apply` / `validate`。生产部署必须显式授权写入模式。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。执行上述命令前，需确保 `POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 已导出；如数据库不在本机，还需设置 `POSTGRES_HOST` 和 `POSTGRES_PORT`。
+`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`；`ZTX_SCHEMA_SYNC_MODE` 只允许 `plan` / `apply` / `validate`。生产部署必须显式授权写入模式。生产环境的数据库凭据和连接参数应通过环境变量注入，不在生产配置文件中保存默认密码。执行上述命令前，需确保 `POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 已导出；平台数据库名默认来自 `application-prod.yaml` 的 `platform-database.name`，只有需要覆盖时才设置 `ZTX_PLATFORM_POSTGRES_DB`。两个数据库必须预先存在且名称不同。如数据库不在本机，还需设置 `POSTGRES_HOST` 和 `POSTGRES_PORT`。 当前平台租户开通由后端使用 `POSTGRES_USER` 对应账号执行 `CREATE DATABASE`，因此该 PostgreSQL 账号需要 `CREATEDB` 权限。当前原型的平台库、业务库和新租户库仍复用同一套数据库连接凭据；正式部署前应结合数据库权限策略评估是否拆分数据库管理账号与应用运行账号。
+
+平台管理员首次初始化只允许通过服务器本机或 SSH 本地端口转发访问。生产环境启用 `HttpOnly`、`SameSite=Strict` 和 `Secure` 会话 Cookie，平台 HTTPS 入口应直接提供 TLS。需要启用 MFA 时，先生成至少 32 字节随机密钥（例如 `openssl rand -hex 32`），通过 `ZTX_MFA_ENCRYPTION_KEY` 安全注入服务，或配置在未提交到版本库的 `security.mfa-encryption-key` 中；此密钥必须在服务重启和部署后保持不变，丢失后无法解密已保存的 MFA 密钥。未配置该密钥时，平台管理员登录和会话仍可使用，但无法开始 MFA 绑定。
 
 ## 业务演示数据
 

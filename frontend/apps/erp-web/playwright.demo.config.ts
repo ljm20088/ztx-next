@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /** 需要 CI 已执行 demoDataSeed，并保持真实 ZTX API 在 localhost:8080 可用。 */
+const tenantAuthCookie = process.env.ZTX_TENANT_AUTH_COOKIE
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: 'purchase-order-demo.spec.ts',
@@ -12,10 +14,15 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5173',
+    extraHTTPHeaders: tenantAuthCookie ? { cookie: tenantAuthCookie } : {},
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      // 统一笔记本基准：13 英寸 MacBook Air 及其他笔记本均使用 1440 × 900 CSS 像素验收。
+      name: 'notebook-13-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, hasTouch: false, isMobile: false },
+    },
     {
       name: 'pad-landscape-chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: false },

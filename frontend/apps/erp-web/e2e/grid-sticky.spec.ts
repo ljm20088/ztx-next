@@ -35,7 +35,7 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
       "type": "Select",
       "options": [
         "Draft",
-        "Submitted"
+        "Open"
       ]
     },
     {
@@ -96,7 +96,7 @@ test('DataGrid 在桌面与 Pad 同时横纵滚动时保持表头、冻结列和
     supplier: 'supplier-1',
     supplier_display: '华东工业供应商有限公司',
     buyer: '采购员甲',
-    status: index % 2 ? 'Draft' : 'Submitted',
+    status: index % 2 ? 'Draft' : 'Open',
     order_date: '2026-12-01',
     delivery_date: '2026-12-10',
     total_amount: 12500 + index * 100,
@@ -240,7 +240,7 @@ test('采购订单列表与供应商档案列表的行号列弹性计算且复�
     body: JSON.stringify({ id: 'grid-compare-user', username: 'grid.compare', tenantId: 'tenant-1', tenantCode: 'demo', role: 'TENANT_ADMIN' }),
   }))
 
-  const purchaseMetadata = {"doctype":"Purchase Order","table":"pur.purchase_order","label":"采购订单","fields":[{"name":"purchase_order_no","label":"采购订单编号","type":"Text","required":true,"unique":true},{"name":"supplier","label":"供应商","type":"Link","target":"Supplier"},{"name":"order_date","label":"采购日期","type":"Date"},{"name":"delivery_date","label":"要求交货日期","type":"Date"},{"name":"status","label":"状态","type":"Select","options":["Draft","Submitted"]},{"name":"total_amount","label":"订单总金额","type":"Money"}],"views":{"list":{"pinnedColumns":["purchase_order_no","supplier"],"fields":["purchase_order_no","supplier","order_date","delivery_date","status","total_amount"]}}}
+  const purchaseMetadata = {"doctype":"Purchase Order","table":"pur.purchase_order","label":"采购订单","fields":[{"name":"purchase_order_no","label":"采购订单编号","type":"Text","required":true,"unique":true},{"name":"supplier","label":"供应商","type":"Link","target":"Supplier"},{"name":"order_date","label":"采购日期","type":"Date"},{"name":"delivery_date","label":"要求交货日期","type":"Date"},{"name":"status","label":"状态","type":"Select","options":["Draft","Open","Closed","Cancelled"]},{"name":"total_amount","label":"订单总金额","type":"Money"}],"views":{"list":{"pinnedColumns":["purchase_order_no","supplier"],"fields":["purchase_order_no","supplier","order_date","delivery_date","status","total_amount"]}}}
 
   const supplierMetadata = {"doctype":"Supplier","table":"md.supplier","label":"供应商","displayField":"supplier_name","fields":[{"name":"supplier_code","label":"供应商编码","type":"Text","required":true,"unique":true},{"name":"supplier_name","label":"供应商名称","type":"Text","required":true},{"name":"status","label":"状态","type":"Select","options":["Active","Disabled"]}],"views":{"list":{}}}
 

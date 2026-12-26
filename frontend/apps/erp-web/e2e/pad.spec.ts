@@ -52,8 +52,15 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
     fields: [
       { name: 'supplier', label: '供应商', type: 'Data' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
+      { name: 'status', label: '状态', type: 'Select', options: ['Draft', 'Open', 'Closed', 'Cancelled'] },
     ],
-    views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date'] }] } },
+    views: {
+      form: {
+        sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }],
+        statusField: 'status',
+        editableValues: ['Draft'],
+      },
+    },
   }
   await page.route('**/api/v1/metadata/purchase_order', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ valid: true, metadata, version: 1 }),
@@ -65,7 +72,15 @@ test('Pad 关闭未保存标签的保护 Dialog 在竖横屏均完整显示且�
   }))
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
   const supplier = page.locator('#doc-supplier')
-  await expect(supplier).toHaveValue('SUP-001')
+  await expect(supplier).toHaveText('SUP-001')
+  await expect(supplier).toHaveAttribute('aria-readonly', 'true')
+  await expect(supplier).not.toBeDisabled()
+
+  // When 用户点击通用编辑按钮。
+  await page.getByTestId('document-edit').click()
+
+  // Then Draft 单据进入编辑模式，供应商字段恢复可编辑。
+  await expect(supplier).toBeEnabled()
   await supplier.fill('SUP-EDITED')
 
   // When 用户切换到工作台，Then 不将切换误判为放弃修改，标签不显示未保存标记。

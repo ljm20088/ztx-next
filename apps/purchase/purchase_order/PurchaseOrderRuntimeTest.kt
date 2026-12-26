@@ -43,7 +43,7 @@ class PurchaseOrderRuntimeTest {
                 .toCompletableFuture()
                 .join()
 
-        // Then：Runtime 设置草稿状态，计算总金额，并将数据交给统一 Store。
+        // Then：Runtime 设置未审核状态，计算总金额，并将数据交给统一 Store。
         assertEquals("Draft", created.getString("status"))
         assertEquals(BigDecimal("25.000000"), BigDecimal(created.getValue("total_amount").toString()))
         assertEquals(1, store.createCalls)
@@ -282,10 +282,10 @@ class PurchaseOrderRuntimeTest {
             val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
             if (id != dictionaryId) return Future.succeededFuture(null)
             val items = JsonArray()
-                .add(JsonObject().put("value", "Draft").put("label", "草稿").put("status", "Active"))
-                .add(JsonObject().put("value", "Submitted").put("label", "已提交").put("status", "Active"))
-                .add(JsonObject().put("value", "Closed").put("label", "已关闭").put("status", "Active"))
-                .add(JsonObject().put("value", "Cancelled").put("label", "已取消").put("status", "Active"))
+                .add(JsonObject().put("value", "Draft").put("label", "未审核").put("status", "Active"))
+                .add(JsonObject().put("value", "Open").put("label", "打开").put("status", "Active"))
+                .add(JsonObject().put("value", "Closed").put("label", "关闭").put("status", "Active"))
+                .add(JsonObject().put("value", "Cancelled").put("label", "取消").put("status", "Active"))
             return Future.succeededFuture(
                 JsonObject()
                     .put("id", dictionaryId.toString())

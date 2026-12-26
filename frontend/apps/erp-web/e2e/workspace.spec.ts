@@ -9,8 +9,10 @@ test.beforeEach(async ({ page }) => {
   await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/documents/Option Dictionary/dictionary-1', route => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ id: 'dictionary-1', items: [
-      { value: 'Draft', label: '草稿', status: 'Active' },
-      { value: 'Submitted', label: '已提交', status: 'Active' },
+      { value: 'Draft', label: '未审核', status: 'Active' },
+      { value: 'Open', label: '打开', status: 'Active' },
+      { value: 'Closed', label: '关闭', status: 'Active' },
+      { value: 'Cancelled', label: '取消', status: 'Active' },
     ] }),
   }))
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
@@ -824,9 +826,9 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     label: '元数据单据',
     version: 1,
     fields: [
-      { name: 'supplier', label: '供应商', type: 'Link' },
+      { name: 'supplier', label: '供应商', type: 'Link', target: 'Supplier' },
       { name: 'order_date', label: '采购日期', type: 'Date' },
-      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status', readOnly: true },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status' },
     ],
     views: { form: { sections: [{ label: '基本信息', fields: ['supplier', 'order_date', 'status'] }], statusField: 'status', editableValues: ['Draft'] } },
   }
@@ -842,6 +844,15 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     contentType: 'application/json',
     body: JSON.stringify({ valid: true, metadata, version: 1 }),
   }))
+  await page.route('**/api/v1/references/Supplier**', route => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get('id') !== 'SUP-001') return route.continue()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'SUP-001', label: 'SUP-001' }),
+    })
+  })
   let documentFetches = 0
   await page.route(`**/api/v1/documents/purchase_order/${documentId}`, route => {
     documentFetches++
@@ -852,12 +863,13 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
     })
   })
   await page.goto(`/developer/documents/purchase_order/${documentId}`)
-  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
+  await expect(page.locator('#doc-supplier')).toHaveText('SUP-001')
   await expectCurrentNavigation(page, '采购管理', '日常业务')
-  const statusSelect = page.getByRole('combobox', { name: '状态', exact: true })
-  await expect(statusSelect).toContainText('草稿')
+  const statusSelect = page.getByRole('textbox', { name: '状态', exact: true })
+  await expect(statusSelect).toContainText('未审核')
   await expect(statusSelect).toHaveAttribute('id', 'doc-status')
-  await expect(statusSelect).toBeDisabled()
+  await expect(statusSelect).toHaveAttribute('aria-readonly', 'true')
+  await expect(statusSelect).not.toBeDisabled()
   const statusFormValue = page.locator('select[name="status"]')
   await expect(statusFormValue).toHaveValue('Draft')
   await expect(statusFormValue).toBeDisabled()
@@ -873,6 +885,8 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   })
 
   // Given 工作区标签的关闭控件是独立原生按钮，不嵌套在标签按钮内部。
+  await expect(page.getByTestId('document-edit')).toBeVisible()
+  await page.getByTestId('document-edit').click()
   await page.locator('#doc-supplier').fill('SUP-EDITED')
   const tabs = page.getByRole('navigation', { name: '工作区标签' })
   const documentTab = tabs.locator('button.workspace-tab').filter({ hasText: '元数据单据' })
@@ -948,9 +962,59 @@ test('切换工作区标签保留未保存修改，关闭标签页时明确确�
   // When 用户通过浏览器历史重新打开刚才明确放弃的单据，Then 表单必须重新读取服务端原值。
   await page.goBack()
   await expect(page).toHaveURL(`/developer/documents/purchase_order/${documentId}`)
-  await expect(page.locator('#doc-supplier')).toHaveValue('SUP-001')
+  await expect(page.locator('#doc-supplier')).toHaveText('SUP-001')
   expect(documentFetches).toBe(2)
   await expect(tabs.getByLabel('未保存修改')).toHaveCount(0)
+})
+
+
+test('通用表单只允许 Metadata 指定的状态进入编辑模式', async ({ page }) => {
+  // Given 普通 DocType 声明 Draft 是唯一可编辑状态，现有记录处于 Open。
+  const documentId = '8c6f4a81-4c03-4f36-9e1a-0a2f0ce9341a'
+  const metadata = {
+    doctype: 'Status Test',
+    name: 'status_test',
+    label: '状态测试',
+    version: 1,
+    fields: [
+      { name: 'subject', label: '主题', type: 'Text' },
+      { name: 'status', label: '状态', type: 'Select', dictionary: 'purchase_order_status' },
+    ],
+    views: {
+      form: {
+        sections: [{ label: '基本信息', fields: ['subject', 'status'] }],
+        statusField: 'status',
+        editableValues: ['Draft'],
+      },
+    },
+  }
+  await page.route('**/api/v1/metadata/status_test', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ valid: true, metadata, version: 1 }),
+  }))
+  await page.route('**/api/v1/number-rules', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ items: [] }),
+  }))
+  await page.route(`**/api/v1/documents/status_test/${documentId}`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: documentId, version: 1, subject: '状态不可编辑测试', status: 'Open' }),
+  }))
+
+  // When 打开 Open 状态记录。
+  await page.goto(`/developer/documents/status_test/${documentId}`)
+  const form = page.getByTestId('document-form')
+  const statusValue = form.getByRole('textbox', { name: '状态', exact: true })
+  await expect(statusValue).toContainText('打开')
+  await expect(statusValue).toHaveAttribute('aria-readonly', 'true')
+
+  // Then 通用 FormView 不显示编辑入口，业务字段保持静态只读并可复制。
+  await expect(form.getByTestId('document-edit')).toHaveCount(0)
+  await expect(form.locator('#doc-subject')).toHaveAttribute('aria-readonly', 'true')
+  await expect(form.locator('#doc-subject')).toContainText('状态不可编辑测试')
 })
 
 

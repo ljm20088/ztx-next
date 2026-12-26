@@ -3,6 +3,17 @@ package com.ztx.erp.runtime
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 
+data class LinkFilterDefinition(
+    val targetField: String,
+    val value: Any? = null,
+    val sourceField: String? = null,
+)
+
+data class FetchFromDefinition(
+    val linkField: String,
+    val sourceField: String,
+)
+
 data class FieldDefinition(
     val name: String,
     val label: String,
@@ -14,6 +25,9 @@ data class FieldDefinition(
     val readOnly: Boolean = false,
     val unique: Boolean = false,
     val defaultValue: Any? = null,
+    val showIdentifier: Boolean = false,
+    val filters: List<LinkFilterDefinition> = emptyList(),
+    val fetchFrom: FetchFromDefinition? = null,
 )
 
 data class ChildDefinition(
@@ -43,6 +57,8 @@ data class DocumentDefinition(
     val defaultSearchField: String? = null,
     val defaultSortField: String = "modified_at",
     val defaultSortDirection: String = "desc",
+    val statusField: String? = null,
+    val editableValues: List<String> = emptyList(),
 ) {
     private val fieldsByName by lazy(LazyThreadSafetyMode.PUBLICATION) { fields.associateBy { it.name } }
     private val childrenByTarget by lazy(LazyThreadSafetyMode.PUBLICATION) { children.associateBy { it.targetName } }
@@ -222,6 +238,20 @@ class MetadataRegistry private constructor(
             val children = emptyList<ChildDefinition>()
             val views = json.getJsonObject("views")
             val list = views?.getJsonObject("list")
+            val form = views?.getJsonObject("form")
+            val statusField = form?.getValue("statusField")?.let { value ->
+                value as? String ?: throw MetadataException("状态字段必须是字符串字段名", "views.form.statusField")
+            }
+            val editableValues = when (val value = form?.getValue("editableValues")) {
+                is JsonArray -> value.mapIndexed { index, item ->
+                    item as? String ?: throw MetadataException("可编辑状态必须是字符串", "views.form.editableValues[$index]")
+                }
+                null -> emptyList()
+                else -> throw MetadataException("可编辑状态必须是数组", "views.form.editableValues")
+            }
+            val statusAwareFields = fields.map { field ->
+                if (field.name == statusField) field.copy(readOnly = true) else field
+            }
             val listFields =
                 list?.getJsonArray("fields")?.mapIndexed { index, value ->
                     value as? String
@@ -255,7 +285,7 @@ class MetadataRegistry private constructor(
                 name = technicalName(json.getString("doctype")!!),
                 version = json.getInteger("version") ?: 1,
                 table = json.getString("table") ?: throw MetadataException("缺少主表映射", "table"),
-                fields = fields,
+                fields = statusAwareFields,
                 children = children,
                 displayField = json.getString("displayField"),
                 identifierField = json.getString("identifierField") ?: fields
@@ -270,6 +300,8 @@ class MetadataRegistry private constructor(
                 defaultSearchField = (searchConfig as? JsonObject)?.getString("defaultField"),
                 defaultSortField = defaultSort?.getString("field") ?: "modified_at",
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
+                statusField = statusField,
+                editableValues = editableValues,
             )
         }
 
@@ -282,6 +314,20 @@ class MetadataRegistry private constructor(
                     value as? JsonObject
                         ?: throw MetadataException("字段定义必须是对象", "$location[$index]")
                 val name = field.getString("name") ?: throw MetadataException("缺少字段名称", "$location[$index].name")
+                val fetchFrom = when (val configured = field.getValue("fetchFrom")) {
+                    is JsonObject -> {
+                        val linkField = configured.getString("linkField")
+                            ?: throw MetadataException("Fetch From 必须声明 linkField", location + "[" + index + "].fetchFrom.linkField")
+                        val sourceField = configured.getString("sourceField")
+                            ?: throw MetadataException("Fetch From 必须声明 sourceField", location + "[" + index + "].fetchFrom.sourceField")
+                        if (configured.fieldNames() != setOf("linkField", "sourceField")) {
+                            throw MetadataException("Fetch From 只允许 linkField 和 sourceField 配置", location + "[" + index + "].fetchFrom")
+                        }
+                        FetchFromDefinition(linkField, sourceField)
+                    }
+                    null -> null
+                    else -> throw MetadataException("Fetch From 必须是对象", location + "[" + index + "].fetchFrom")
+                }
                 FieldDefinition(
                     name = name,
                     label = field.getString("label") ?: name,
@@ -293,6 +339,24 @@ class MetadataRegistry private constructor(
                     readOnly = field.getBoolean("readOnly") ?: false,
                     unique = field.getBoolean("unique") ?: false,
                     defaultValue = field.getValue("defaultValue"),
+                    showIdentifier = field.getBoolean("showIdentifier") ?: false,
+                    filters = field.getJsonObject("filters")?.fieldNames()?.map { targetField ->
+                        val value = field.getJsonObject("filters").getValue(targetField)
+                        if (value is JsonObject) {
+                            val sourceField = value.getString("field")
+                                ?: throw MetadataException("动态关联筛选必须声明 source field", "$location[$index].filters.$targetField.field")
+                            if (value.fieldNames() != setOf("field")) {
+                                throw MetadataException("动态关联筛选只允许 field 配置", "$location[$index].filters.$targetField")
+                            }
+                            LinkFilterDefinition(targetField = targetField, sourceField = sourceField)
+                        } else {
+                            if (value == null || value is JsonArray || value is Map<*, *>) {
+                                throw MetadataException("静态关联筛选值必须是非空标量", "$location[$index].filters.$targetField")
+                            }
+                            LinkFilterDefinition(targetField = targetField, value = value)
+                        }
+                    } ?: emptyList(),
+                    fetchFrom = fetchFrom,
                 )
             } ?: emptyList()
     }
@@ -320,6 +384,24 @@ class MetadataRegistry private constructor(
                     throw MetadataException("业务标识字段必须是唯一文本字段", "identifierField")
                 }
             }
+            if (definition.statusField == null && definition.editableValues.isNotEmpty()) {
+                throw MetadataException("editableValues 必须与 statusField 一起配置", "views.form.editableValues")
+            }
+            definition.statusField?.let { statusField ->
+                val field = definition.field(statusField)
+                    ?: throw MetadataException("状态字段未定义", "views.form.statusField")
+                if (field.type != "Select") {
+                    throw MetadataException("状态字段必须是 Select 类型", "views.form.statusField")
+                }
+                if (definition.editableValues.any { it.isBlank() } ||
+                    definition.editableValues.size != definition.editableValues.toSet().size
+                ) {
+                    throw MetadataException("可编辑状态不能包含空值或重复值", "views.form.editableValues")
+                }
+                if (field.dictionary.isNullOrBlank() && !field.options.containsAll(definition.editableValues)) {
+                    throw MetadataException("可编辑状态必须包含在状态字段选项中", "views.form.editableValues")
+                }
+            }
             validateFields(definition.fields, "fields")
             val childNames = definition.children.map { it.name }.toSet()
             if (childNames.size != definition.children.size) {
@@ -340,6 +422,7 @@ class MetadataRegistry private constructor(
                 }
                 validateFields(child.fields, "children[$index].fields")
                 validateLinks(child.fields, "children[$index].fields")
+                validateFetchFrom(child.fields, "children[" + index + "].fields")
             }
             definition.fields.filter { it.type == "Table" }.forEach { field ->
                 if (definition.children.none { it.targetName == field.target }) {
@@ -347,6 +430,7 @@ class MetadataRegistry private constructor(
                 }
             }
             validateLinks(definition.fields, "fields")
+            validateFetchFrom(definition.fields, "fields")
             definition.listFields.forEach { field ->
                 val listField = definition.field(field)
                     ?: throw MetadataException("DocType ${definition.doctype} 的视图引用了未知字段：$field", "views.list.fields")
@@ -413,6 +497,77 @@ class MetadataRegistry private constructor(
             if (field.target !in referenceTargets && field.target !in allDocTypes) {
                 throw MetadataException("未定义的关联目标：${field.target}", "$location.${field.name}.target")
             }
+            if (field.filters.isNotEmpty()) {
+                val target = definitions[field.target]
+                    ?: throw MetadataException("关联筛选暂只支持内部 DocType 目标", "$location.${field.name}.filters")
+                if (field.filters.map { it.targetField }.distinct().size != field.filters.size) {
+                    throw MetadataException("关联筛选目标字段不能重复", "$location.${field.name}.filters")
+                }
+                field.filters.forEach { filter ->
+                    val targetField = target.field(filter.targetField)
+                        ?: throw MetadataException("关联筛选引用了目标 DocType 未知字段：${filter.targetField}", "$location.${field.name}.filters.${filter.targetField}")
+                    if (targetField.type == "Table") {
+                        throw MetadataException("Table 字段不能用于关联筛选", "$location.${field.name}.filters.${filter.targetField}")
+                    }
+                    if (filter.sourceField != null) {
+                        val sourceField = fields.firstOrNull { it.name == filter.sourceField }
+                            ?: throw MetadataException("动态关联筛选引用了当前 DocType 未知字段：${filter.sourceField}", "$location.${field.name}.filters.${filter.targetField}.field")
+                        if (sourceField.type == "Table" || sourceField.type != targetField.type ||
+                            (sourceField.type == "Link" && sourceField.target != targetField.target)
+                        ) {
+                            throw MetadataException("动态关联筛选的源字段与目标字段类型必须兼容", "$location.${field.name}.filters.${filter.targetField}.field")
+                        }
+                    } else {
+                        val validValue = when (targetField.type) {
+                            "Text", "Select", "Date", "Link" -> filter.value is String
+                            "Money", "Quantity", "Decimal" -> filter.value is Number || filter.value is String
+                            else -> false
+                        }
+                        if (!validValue) {
+                            throw MetadataException("静态关联筛选值与目标字段类型不匹配", "$location.${field.name}.filters.${filter.targetField}")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun validateFetchFrom(
+        fields: List<FieldDefinition>,
+        location: String,
+    ) {
+        fields.filter { it.fetchFrom != null }.forEach { field ->
+            val mapping = field.fetchFrom!!
+            val linkField = fields.firstOrNull { it.name == mapping.linkField }
+                ?: throw MetadataException(
+                    "Fetch From 引用了当前字段组中不存在的 Link 字段：" + mapping.linkField,
+                    location + "." + field.name + ".fetchFrom.linkField",
+                )
+            if (linkField.type != "Link" || linkField.name == field.name) {
+                throw MetadataException(
+                    "Fetch From 的 linkField 必须是同一字段组中的其他 Link 字段",
+                    location + "." + field.name + ".fetchFrom.linkField",
+                )
+            }
+            val target = definitions[linkField.target]
+                ?: throw MetadataException(
+                    "Fetch From 暂只支持内部 DocType 关联目标",
+                    location + "." + field.name + ".fetchFrom.linkField",
+                )
+            val sourceField = target.field(mapping.sourceField)
+                ?: throw MetadataException(
+                    "Fetch From 引用了目标 DocType 未知字段：" + mapping.sourceField,
+                    location + "." + field.name + ".fetchFrom.sourceField",
+                )
+            if (sourceField.type == "Table" || field.type == "Table" ||
+                field.type != sourceField.type ||
+                (field.type == "Link" && field.target != sourceField.target)
+            ) {
+                throw MetadataException(
+                    "Fetch From 来源字段与当前字段类型必须兼容",
+                    location + "." + field.name + ".fetchFrom.sourceField",
+                )
+            }
         }
     }
 
@@ -440,6 +595,12 @@ class MetadataRegistry private constructor(
             }
             if (field.type == "Link" && field.target.isNullOrBlank()) {
                 throw MetadataException("Link 字段必须指定 target", "$location.${field.name}.target")
+            }
+            if (field.showIdentifier && field.type != "Link") {
+                throw MetadataException("showIdentifier 只能用于 Link 字段", "$location.${field.name}.showIdentifier")
+            }
+            if (field.filters.isNotEmpty() && field.type != "Link") {
+                throw MetadataException("filters 只能用于 Link 字段", "$location.${field.name}.filters")
             }
             if (field.type == "Select" && field.options.isEmpty() && field.dictionary.isNullOrBlank()) {
                 throw MetadataException("Select 字段必须提供 options", "$location.${field.name}.options")

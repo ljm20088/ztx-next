@@ -59,6 +59,58 @@ describe('ZSelect', () => {
     wrapper.unmount()
   })
 
+
+  // 场景：查看状态下的选择字段应显示为可选中文本，而不是禁用的下拉按钮。
+  it('只读选择值支持鼠标选中与复制', () => {
+    // Given 一个具有当前选项值的只读选择器。
+    const wrapper = mount(ZSelect, {
+      props: {
+        name: 'status',
+        modelValue: 'Draft',
+        readonly: true,
+        ariaLabel: '单据状态',
+        options: [{ value: 'Draft', label: '未审核' }, { value: 'Open', label: '打开' }],
+      },
+      attrs: { 'data-testid': 'readonly-select-status' },
+    })
+
+    // When 用户查看只读选择值。
+    const value = wrapper.get('[data-testid="readonly-select-status"]')
+
+    // Then 显示本地化选项文字，不渲染禁用按钮，并允许选择文本。
+    expect(value.text()).toBe('未审核')
+    expect(value.attributes('role')).toBe('textbox')
+    expect(value.attributes('aria-readonly')).toBe('true')
+    expect(value.classes()).toContain('select-text')
+    expect(value.classes()).toContain('cursor-default')
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect((wrapper.get('select[name="status"]').element as HTMLSelectElement).value).toBe('Draft')
+    expect((wrapper.get('select[name="status"]').element as HTMLSelectElement).disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+
+  // 场景：只读明细选择字段仍需把键盘事件交给数据网格导航。
+  it('只读选择值转发明细表键盘导航事件', async () => {
+    // Given 一个带网格定位的只读选择器。
+    const onKeydown = vi.fn()
+    const wrapper = mount(ZSelect, {
+      props: {
+        readonly: true,
+        ariaLabel: '明细状态',
+        options: [{ value: 'Draft', label: '未审核' }],
+      },
+      attrs: { 'data-grid-cell': 'items-0-2', onKeydown },
+    })
+
+    // When 用户在只读选择值上按 Enter。
+    await wrapper.get('[role="textbox"]').trigger('keydown', { key: 'Enter' })
+
+    // Then 事件仍传递到 FormView 的明细行导航处理器。
+    expect(onKeydown).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   // 场景：禁用选择器不得向所属表单提交该字段。
   it('禁用状态同步到触发器和原生表单字段', () => {
     // Given 一个已禁用的命名选择器。
@@ -79,6 +131,8 @@ describe('ZSelect', () => {
     // Then 触发器不可操作，隐藏字段也不参与表单提交。
     expect(trigger.attributes('disabled')).toBeDefined()
     expect((formValue.element as HTMLSelectElement).disabled).toBe(true)
+    // Then 只读选择器不保留下拉箭头，避免暗示字段仍可展开。
+    expect(trigger.find('svg').exists()).toBe(false)
     wrapper.unmount()
   })
 

@@ -37,15 +37,18 @@ test('平台管理员可以创建、查看和停用租户', async ({ page }, tes
   await expect(page.getByRole('heading', { name: '租户管理' })).toBeVisible()
   await expect.poll(() => tenantAuthCalls).toBe(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
-  // Given Pad 可视宽度较窄，When 开通表单渲染，Then 两个字段与提交操作改为单列排列。
-  const createFormColumns = await page.locator('form').first().evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
-  const viewportWidth = await page.evaluate(() => window.innerWidth)
-  expect(createFormColumns).toBe(viewportWidth <= 900 ? 1 : 3)
+  // Given 桌面与 Pad 可用宽度不同，When 开通表单渲染，Then 字段列数随可用宽度自适应。
+  const createFormColumns = await page.locator('.metadata-field-set .grid').first()
+    .evaluate(element => new Set(
+      Array.from(element.children, child => Math.round(child.getBoundingClientRect().left)),
+    ).size)
+  expect(createFormColumns).toBeGreaterThanOrEqual(1)
+  expect(createFormColumns).toBeLessThanOrEqual(2)
   await expect(page.getByText('暂无租户')).toBeVisible()
   // Then 保存租户管理初始状态截图，覆盖桌面与 Pad 视口。
   if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/tenant-management-${testInfo.project.name}.png`, fullPage: true })
-  await page.getByLabel('租户编码').fill('acme')
-  await page.getByLabel('租户名称').fill('Acme 制造')
+  await page.locator('form').getByLabel('租户编码').fill('acme')
+  await page.locator('form').getByLabel('租户名称').fill('Acme 制造')
   await page.getByRole('button', { name: '创建并开通' }).click()
 
   // Then 页面显示新租户、独立数据库标识和一次性初始化凭据
@@ -107,9 +110,10 @@ test('租户管理中的长错误信息可以完整换行', async ({ page }) => 
   await page.goto('/platform/tenants')
 
   // Then 错误可读、长标识不会撑破卡片，且列表显示失败而非空列表。
-  const errorAlert = page.locator('.ztx-alert.is-error').filter({ hasText: longMessage })
+  const errorAlert = page.locator('[data-empty-state][role="alert"]')
   await expect(errorAlert).toBeVisible()
-  const errorText = errorAlert.locator('span.min-w-0')
+  await expect(errorAlert).toContainText(longMessage)
+  const errorText = errorAlert.locator('p')
   expect(await errorText.evaluate(element => ['anywhere', 'break-word'].includes(getComputedStyle(element).overflowWrap))).toBe(true)
   expect(await errorAlert.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await expect(page.getByText('租户清单暂不可用')).toBeVisible()

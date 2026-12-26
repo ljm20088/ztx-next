@@ -21,7 +21,6 @@ import java.util.UUID
 
 private const val DATASET = "ztx-basic-demo"
 private const val VERSION = "v1"
-private val TENANT = UUID.fromString("00000000-0000-0000-0000-000000000001")
 private val CURRENCY = "00000000-0000-0000-0000-000000000102"
 private val UNIT = "00000000-0000-0000-0000-000000000104"
 
@@ -32,8 +31,8 @@ fun main(args: Array<String>) {
     require(config.databaseHost in setOf("localhost", "127.0.0.1", "::1")) {
         "演示数据仅允许连接本机数据库，拒绝远程数据库：${config.databaseHost}"
     }
-    require(config.databaseName.matches(Regex("ztx_erp(_test)?"))) {
-        "演示数据仅允许用于 ztx_erp 或 ztx_erp_test 数据库"
+    require(config.databaseName.matches(Regex("ztx_erp(_test)?|ztx_t_[a-z0-9_]{1,48}"))) {
+        "演示数据仅允许用于开发业务库或服务端生成的租户数据库"
     }
 
     val vertx = Vertx.vertx()
@@ -58,7 +57,27 @@ fun main(args: Array<String>) {
             )),
             DocumentBehaviorRegistry.discover(metadata),
         )
-        val context = RequestContext.prototype()
+        val tenant = pool.preparedQuery("SELECT id FROM platform.tenant_info LIMIT 1")
+            .execute().toCompletionStage().toCompletableFuture().join().firstOrNull()
+        val context = if (tenant == null) {
+            RequestContext.prototype()
+        } else {
+            val admin = pool.preparedQuery(
+                """
+                SELECT id
+                FROM iam.tenant_user
+                WHERE role = 'TENANT_ADMIN' AND status = 'ACTIVE' AND disabled_at IS NULL
+                ORDER BY created_at
+                LIMIT 1
+                """.trimIndent(),
+            ).execute().toCompletionStage().toCompletableFuture().join().firstOrNull()
+                ?: error("租户演示数据需要先初始化 TENANT_ADMIN")
+            RequestContext(
+                tenant.getUUID("id"),
+                admin.getUUID("id"),
+                UUID.randomUUID().toString(),
+            )
+        }
         if (args[0] == "seed") seed(pool, runtime, context) else reset(pool, context)
     } finally {
         pool.close().toCompletionStage().toCompletableFuture().join()
@@ -71,6 +90,7 @@ private fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) 
         createOnce(pool, runtime, context, "Supplier", "supplier-$index", JsonObject()
             .put("supplier_code", "DEMO-SUP-%03d".format(index))
             .put("supplier_name", listOf("华东精密制造", "宏达工业材料", "新科电子元件", "远洋机电", "恒信金属", "联创塑胶", "瑞丰包装", "嘉禾工业")[index - 1] + if (index == 8) "（长名称演示供应商）" else "")
+            .put("payment_terms", listOf("月结 30 天", "货到付款", "预付 30%，余款发货前支付", "月结 45 天")[index % 4])
             .put("status", "Active"))
     }
     val items = (1..12).map { index ->

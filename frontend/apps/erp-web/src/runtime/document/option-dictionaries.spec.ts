@@ -32,8 +32,10 @@ describe('tenant-maintained option dictionaries', () => {
       .mockResolvedValueOnce(jsonResponse({
         id: 'dictionary-1',
         items: [
-          { value: 'Draft', label: '草稿', status: 'Active' },
-          { value: 'Submitted', label: '已提交', status: 'Active' },
+          { value: 'Draft', label: '未审核', status: 'Active' },
+          { value: 'Open', label: '打开', status: 'Active' },
+          { value: 'Closed', label: '关闭', status: 'Active' },
+          { value: 'Cancelled', label: '取消', status: 'Active' },
           { value: 'Hidden', label: '已隐藏', status: 'Disabled' },
         ],
       }))
@@ -44,17 +46,21 @@ describe('tenant-maintained option dictionaries', () => {
 
     // Then 显示名称来自字典档案，停用项仍显示历史标签但不能重新选择。
     expect(options).toEqual([
-      { value: 'Draft', label: '草稿', disabled: false },
-      { value: 'Submitted', label: '已提交', disabled: false },
+      { value: 'Draft', label: '未审核', disabled: false },
+      { value: 'Open', label: '打开', disabled: false },
+      { value: 'Closed', label: '关闭', disabled: false },
+      { value: 'Cancelled', label: '取消', disabled: false },
       { value: 'Hidden', label: '已隐藏', disabled: true },
     ])
-    expect(getOptionLabel('purchase_order_status', 'Draft')).toBe('草稿')
+    expect(getOptionLabel('purchase_order_status', 'Draft')).toBe('未审核')
     expect(getOptionLabel('purchase_order_status', 'Unknown')).toBe('Unknown')
     expect(getFieldOptionOptions('purchase_order_status')).toEqual(options)
     // Then 筛选允许查找历史单据上的停用值，但编辑表单仍保持停用不可选。
     expect(getFieldOptionOptions('purchase_order_status', [], { includeDisabled: true })).toEqual([
-      { value: 'Draft', label: '草稿' },
-      { value: 'Submitted', label: '已提交' },
+      { value: 'Draft', label: '未审核' },
+      { value: 'Open', label: '打开' },
+      { value: 'Closed', label: '关闭' },
+      { value: 'Cancelled', label: '取消' },
       { value: 'Hidden', label: '已隐藏' },
     ])
     expect(fetchMock).toHaveBeenCalledTimes(2)

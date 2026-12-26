@@ -135,8 +135,8 @@ describe('FilterBuilder', () => {
     expect(row.find('[aria-label="筛选日期"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="日期快捷范围"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('自定义区间')
-    // When 打开日历并选择本周快捷范围。
-    await wrapper.get('button[aria-label="打开筛选日期日历"]').trigger('click')
+    // When 日期输入框获得焦点并选择本周快捷范围。
+    await wrapper.get('[aria-label="筛选日期"]').trigger('focus')
     await flushPromises()
     const option = document.querySelector<HTMLButtonElement>('[data-ztx-date-calendar] button[aria-label="快捷范围：本周"]')
     expect(option).not.toBeNull()
