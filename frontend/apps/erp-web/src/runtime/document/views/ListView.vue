@@ -655,14 +655,6 @@ onUnmounted(() => {
           <ZEmptyState kind="empty" />
         </slot>
       </template>
-        </ZEmptyState>
-        <ZEmptyState v-else-if="activeFilterCount" kind="search">
-          <template #action>
-            <ZButton variant="secondary" size="sm" @click="clearQuery">清除搜索条件</ZButton>
-          </template>
-        </ZEmptyState>
-        <ZEmptyState v-else kind="empty" />
-      </template>
     </ZDataGrid>
 
     <footer data-testid="list-footer" class="flex min-w-0 min-h-12 items-center gap-2 overflow-x-auto px-1 py-2 text-ztx-caption text-ztx-muted">
