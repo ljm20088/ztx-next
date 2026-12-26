@@ -412,6 +412,7 @@ describe('ZDataGrid', () => {
 
     // When 当前查询结果变化后，被选记录已不再属于结果集。
     await wrapper.setProps({
+      preserveSelectionOnDataChange: false,
       data: [{ id: 'order-2', name: 'PO-002（更新）' }],
     })
     await flushPromises()
