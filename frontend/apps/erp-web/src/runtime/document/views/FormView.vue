@@ -9,8 +9,6 @@ import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type Runtim
 import { calculatedFieldValue } from '../field-calculation'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
-import MetadataFormSection from './MetadataFormSection.vue'
-import './form-layout.css'
 
 type DocumentData = Record<string, unknown>
 type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
@@ -923,22 +921,23 @@ onActivated(() => {
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
 
-    <MetadataFormSection v-for="(section, sectionIndex) in formSections" :key="section.label" :label="section.label">
-      <template #leading>
-        <button
-          v-if="section.moreFields.length"
-          type="button"
-          data-testid="form-more-toggle"
-          :aria-label="moreFieldsExpanded(section) ? '收起更多信息' : '展开更多信息'"
-          :title="moreFieldsExpanded(section) ? '收起更多信息' : '展开更多信息'"
-          class="form-more-toggle inline-flex size-7 shrink-0 items-center justify-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-text"
-          :aria-expanded="moreFieldsExpanded(section)"
-          @click="toggleMoreFields(section)"
-        >
-          <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
-        </button>
-      </template>
-      <template #actions>
+    <div v-for="(section, sectionIndex) in formSections" :key="section.label" class="form-field-section rounded-ztx-md border border-ztx-border bg-ztx-surface py-4 px-2">
+      <div data-testid="form-section-header" class="mb-3 flex items-center justify-between gap-3 border-b border-ztx-border pb-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <h2 class="m-0 text-ztx-section-title font-semibold">{{ section.label }}</h2>
+          <button
+            v-if="section.moreFields.length"
+            type="button"
+            data-testid="form-more-toggle"
+            :aria-label="moreFieldsExpanded(section) ? '收起更多信息' : '展开更多信息'"
+            :title="moreFieldsExpanded(section) ? '收起更多信息' : '展开更多信息'"
+            class="form-more-toggle inline-flex size-7 shrink-0 items-center justify-center rounded-ztx-sm text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-text"
+            :aria-expanded="moreFieldsExpanded(section)"
+            @click="toggleMoreFields(section)"
+          >
+            <span aria-hidden="true" class="form-more-chevron" :class="{ 'is-expanded': moreFieldsExpanded(section) }" />
+          </button>
+        </div>
         <ZButton
           v-if="sectionIndex === 0 && statusAllowsEditing"
           :data-testid="isEditing ? 'document-save' : 'document-edit'"
@@ -946,7 +945,7 @@ onActivated(() => {
           :disabled="busy || writePending || (isEditing && !isDirty)"
           @click="isEditing ? save() : beginEditing()"
         >{{ isEditing ? (busy ? '保存中…' : '保存') : '编辑' }}</ZButton>
-      </template>
+      </div>
       <div :ref="formFieldGridRef(section.key)" data-testid="form-field-grid" data-max-columns="4" class="form-field-grid">
         <template v-for="item in section.layoutItems" :key="item.field.name">
           <div class="contents" :data-field-name="item.field.name" v-show="!item.isMore || moreFieldsExpanded(section)">
@@ -1207,7 +1206,7 @@ onActivated(() => {
         </template>
 
       </div>
-    </MetadataFormSection>
+    </div>
 
     <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
       <div class="flex min-w-0 items-center gap-3">
@@ -1222,6 +1221,57 @@ onActivated(() => {
 </template>
 
 <style scoped>
+.form-field-section {
+  container-type: inline-size;
+}
+
+.form-field-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(17.5rem, 1fr));
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 0.75rem;
+}
+
+/* 同一列共用最宽标签的实际宽度，输入控件在列内保持上下对齐。 */
+@media (min-width: 761px) {
+  .form-field-grid :deep(.ztx-form-field__label) {
+    width: var(--form-field-label-width, max-content);
+    justify-content: flex-end;
+    text-align: right;
+  }
+
+  .form-field-grid :deep(.ztx-form-field) {
+    column-gap: 0.5rem;
+  }
+}
+
+/* 每列至少 280px；四列等宽，宽度不足时依次切换为三列、两列和单列。 */
+@container (width < 72.25rem) {
+  .form-field-grid {
+    grid-template-columns: repeat(3, minmax(17.5rem, 1fr));
+  }
+}
+
+@container (width < 54rem) {
+  .form-field-grid {
+    grid-template-columns: repeat(2, minmax(17.5rem, 1fr));
+  }
+}
+
+@container (width < 35.75rem) {
+  .form-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 窄视口下应用壳层可能保留最小宽度；仍按视口切换为单列，避免窄屏挤成双列。 */
+@media (max-width: 760px) {
+  .form-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .form-more-chevron {
   width: 0.4rem;
   height: 0.4rem;
