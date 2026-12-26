@@ -37,7 +37,7 @@ test('平台管理员可以创建、查看和停用租户', async ({ page }, tes
   await expect(page.getByRole('heading', { name: '租户管理' })).toBeVisible()
   await expect.poll(() => tenantAuthCalls).toBe(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
-  // Given Pad 可视宽度较窄，When 开通表单渲染，Then 两个字段与提交操作改为单列排列。
+  // Given 桌面与 Pad 可用宽度不同，When 开通表单渲染，Then 字段列数随可用宽度自适应。
   const createFormColumns = await page.locator('.metadata-field-set .grid').first()
     .evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(createFormColumns).toBeGreaterThanOrEqual(1)
