@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /** 需要 CI 已执行 demoDataSeed，并保持真实 ZTX API 在 localhost:8080 可用。 */
+const tenantAuthCookie = process.env.ZTX_TENANT_AUTH_COOKIE
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: 'purchase-order-demo.spec.ts',
@@ -12,6 +14,7 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5173',
+    extraHTTPHeaders: tenantAuthCookie ? { cookie: tenantAuthCookie } : {},
     trace: 'retain-on-failure',
   },
   projects: [

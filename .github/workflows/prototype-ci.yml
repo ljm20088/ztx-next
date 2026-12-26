@@ -150,27 +150,56 @@ jobs:
           tenant_setup_token=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-retry.json")); assert d["tenant"]["status"] == "ACTIVE"; t=d["setupToken"]; assert isinstance(t,str) and len(t) >= 40; print(t)')
           test "$tenant_setup_token" != "$original_tenant_setup_token"
           expired_setup_payload=$(TENANT_TOKEN="$original_tenant_setup_token" python -c 'import json,os; print(json.dumps({"tenantCode":"ci-tenant","token":os.environ["TENANT_TOKEN"],"username":"old.tenant.admin","password":"TenantAdminCi123"}))')
-          expired_setup_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-expired-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/setup -H 'content-type: application/json' -d "$expired_setup_payload")
+          expired_setup_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-expired-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/setup -H 'content-type: application/json' -d "$expired_setup_payload")
           test "$expired_setup_status" = "400"
           tenant_setup_payload=$(TENANT_TOKEN="$tenant_setup_token" python -c 'import json,os; print(json.dumps({"tenantCode":"ci-tenant","token":os.environ["TENANT_TOKEN"],"username":"tenant.admin","password":"TenantAdminCi123"}))')
-          tenant_setup_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-tenant-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
+          tenant_setup_status=$(curl --silent --show-error --max-time 30 -D /tmp/ztx-tenant-setup-headers.txt -c /tmp/ztx-tenant-setup-cookie.txt -o /tmp/ztx-tenant-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
           test "$tenant_setup_status" = "201"
-          tenant_setup_replay_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-platform-tenant-setup-replay.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
+          grep -Eiq '^set-cookie: ztx_tenant_session=ci-tenant\..*Path=/api/v1;.*HttpOnly; SameSite=Strict' /tmp/ztx-tenant-setup-headers.txt
+          python -c 'import json; d=json.load(open("/tmp/ztx-tenant-setup.json")); assert d["tenantCode"] == "ci-tenant"; assert d["username"] == "tenant.admin"; assert d["role"] == "TENANT_ADMIN"'
+          curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["tenantCode"] == "ci-tenant"; assert d["username"] == "tenant.admin"'
+          tenant_setup_replay_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-tenant-setup-replay.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
           test "$tenant_setup_replay_status" = "400"
+          tenant_bad_login_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-tenant-bad-login.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/login -H 'content-type: application/json' -d '{"tenantCode":"ci-tenant","username":"tenant.admin","password":"WrongTenantPassword123"}')
+          test "$tenant_bad_login_status" = "401"
+          tenant_login_status=$(curl --silent --show-error --max-time 30 -D /tmp/ztx-tenant-login-headers.txt -c /tmp/ztx-tenant-login-cookie.txt -o /tmp/ztx-tenant-login.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/login -H 'content-type: application/json' -d '{"tenantCode":"ci-tenant","username":"tenant.admin","password":"TenantAdminCi123"}')
+          test "$tenant_login_status" = "200"
+          grep -Eiq '^set-cookie: ztx_tenant_session=ci-tenant\..*Path=/api/v1;.*HttpOnly; SameSite=Strict' /tmp/ztx-tenant-login-headers.txt
+          curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["username"] == "tenant.admin"'
+          unauthenticated_document_status=$(curl --silent --output /tmp/ztx-tenant-unauthorized-document.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/documents/supplier)
+          test "$unauthenticated_document_status" = "401"
+          unauthenticated_number_rules_status=$(curl --silent --output /tmp/ztx-tenant-unauthorized-number-rules.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/number-rules)
+          test "$unauthenticated_number_rules_status" = "401"
+          tenant_logout_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt -c /tmp/ztx-tenant-setup-cookie.txt -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/logout)
+          test "$tenant_logout_status" = "204"
+          tenant_revoked_session_status=$(curl --silent --output /tmp/ztx-tenant-revoked-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
+          test "$tenant_revoked_session_status" = "401"
           tenant_list=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt http://127.0.0.1:8080/api/v1/platform/tenants)
           printf '%s' "$tenant_list" | TENANT_ID="$tenant_id" python -c 'import json,os,sys; d=json.load(sys.stdin); t=next(x for x in d["items"] if x["id"] == os.environ["TENANT_ID"]); assert t["status"] == "ACTIVE"'
           tenant_disable_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-disable.json -w '%{http_code}' -X POST "http://127.0.0.1:8080/api/v1/platform/tenants/$tenant_id/disable")
           test "$tenant_disable_status" = "200"
           python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-disable.json"))["status"] == "INACTIVE"'
+          disabled_session_status=$(curl --silent --output /tmp/ztx-tenant-disabled-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
+          test "$disabled_session_status" = "401"
           tenant_enable_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-enable.json -w '%{http_code}' -X POST "http://127.0.0.1:8080/api/v1/platform/tenants/$tenant_id/enable")
           test "$tenant_enable_status" = "200"
           python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-enable.json"))["status"] == "ACTIVE"'
+          enabled_session_status=$(curl --silent --output /tmp/ztx-tenant-enabled-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
+          test "$enabled_session_status" = "200"
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND code='ci-tenant' AND status='ACTIVE' AND database_name='$tenant_database_name';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant_provisioning_task WHERE tenant_id='$tenant_id' AND status='SUCCEEDED' AND attempt IN (1,2);" | python -c 'import sys; assert int(sys.stdin.read()) == 2'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.tenant_info WHERE id='$tenant_id' AND code='ci-tenant';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_user WHERE username='tenant.admin' AND role='TENANT_ADMIN' AND status='ACTIVE';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_admin_setup_token WHERE consumed_at IS NOT NULL AND length(token_hash)=64;" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT to_regclass('platform.tenant') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
+          tenant_cookie_value=$(awk '$6 == "ztx_tenant_session" { print $7; exit }' /tmp/ztx-tenant-login-cookie.txt)
+          test -n "$tenant_cookie_value"
+          {
+            echo "POSTGRES_DB=$tenant_database_name"
+            echo "ZTX_TENANT_DATABASE_NAME=$tenant_database_name"
+            echo "ZTX_TENANT_ID=$tenant_id"
+            echo "ZTX_TENANT_AUTH_COOKIE=ztx_tenant_session=$tenant_cookie_value"
+          } >> "$GITHUB_ENV"
           logout_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -c /tmp/ztx-platform-login-cookie.txt -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/auth/logout)
           test "$logout_status" = "204"
           revoked_session_status=$(curl --silent --output /tmp/ztx-platform-revoked-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-platform-login-cookie.txt http://127.0.0.1:8080/api/v1/platform/auth/me)
@@ -184,7 +213,8 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM audit.platform_security_event WHERE event_type IN ('ADMIN_INITIALIZED','LOGIN','LOGOUT');" | python -c 'import sys; assert int(sys.stdin.read()) >= 4'
           docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('iam.platform_admin') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
           # 仅增加 JSON Metadata 后，Runtime 必须自动建表并提供 create/get/update/list/getValue。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -q '^t$'
+          curl() { command curl -b /tmp/ztx-tenant-login-cookie.txt "$@"; }
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -q '^t$'
           probe=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"subject":"Metadata-only document","description":"No Kotlin class or Flyway migration"}')
           probe_id=$(printf '%s' "$probe" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "Metadata-only document"; assert d["version"] == 1; print(d["id"])')
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["description"] == "No Kotlin class or Flyway migration"'
@@ -192,10 +222,10 @@ jobs:
           printf '%s' "$probe_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "Updated metadata-only document"'
           curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["subject"] == "Updated metadata-only document"'
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "Updated metadata-only document"'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE (table_schema, table_name, column_name, data_type, is_nullable) IN (('mfg','work_order','status','text','NO'), ('mfg','work_order','subject','text','NO'), ('mfg','work_order_task','operation','text','NO'), ('mfg','work_order_task','work_center','text','YES'));" | python -c 'import sys; assert sys.stdin.read().strip() == "4"'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.columns WHERE (table_schema, table_name, column_name, data_type, is_nullable) IN (('mfg','work_order','status','text','NO'), ('mfg','work_order','subject','text','NO'), ('mfg','work_order_task','operation','text','NO'), ('mfg','work_order_task','work_center','text','YES'));" | python -c 'import sys; assert sys.stdin.read().strip() == "4"'
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/live
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='pur' AND table_name='purchase_order' AND column_name='purchase_order_no') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='md' AND table_name='item' AND column_name='item_code') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='mfg' AND table_name='work_order' AND column_name='work_order_no') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='pur' AND table_name='purchase_order_line' AND column_name='line_no' AND data_type='integer') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='mfg' AND table_name='work_order_task' AND column_name='line_no' AND data_type='integer') AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE (table_schema, table_name, column_name) IN (('pur','purchase_order','code'),('md','supplier','code'),('md','item','code'),('mfg','work_order','code'),('pur','purchase_order_line','code'),('mfg','work_order_task','code')));" | grep -q '^t$'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='pur' AND table_name='purchase_order' AND column_name='purchase_order_no') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='md' AND table_name='item' AND column_name='item_code') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='mfg' AND table_name='work_order' AND column_name='work_order_no') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='pur' AND table_name='purchase_order_line' AND column_name='line_no' AND data_type='integer') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='mfg' AND table_name='work_order_task' AND column_name='line_no' AND data_type='integer') AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE (table_schema, table_name, column_name) IN (('pur','purchase_order','code'),('md','supplier','code'),('md','item','code'),('mfg','work_order','code'),('pur','purchase_order_line','code'),('mfg','work_order_task','code')));" | grep -q '^t$'
           rules=$(curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/number-rules)
           printf '%s' "$rules" | python -c 'import json,sys; d=json.load(sys.stdin); r={x["doctype"]:x for x in d["items"]}; assert r["purchase_order"]["rule"]["mode"] == "AUTO"; assert r["purchase_order"]["rule"]["numberField"] == "purchase_order_no"; assert r["purchase_order"]["rule"]["pattern"] == "PO{YY}{SEQ:4}"; assert r["supplier"]["rule"]["mode"] == "MANUAL"; assert r["supplier"]["rule"]["allowEditAfterCreate"] is True; assert r["item"]["rule"]["mode"] == "MANUAL"; assert r["item"]["rule"]["allowEditAfterCreate"] is True'
           invalid_number_rule_status=$(curl --silent --output /tmp/ztx-invalid-number-rule.json --write-out '%{http_code}' -X PUT http://127.0.0.1:8080/api/v1/number-rules/purchase_order -H 'content-type: application/json' -d '{"numberField":"purchase_order_no","mode":"AUTO","pattern":"PO{SEQ:0}","resetPeriod":"YEARLY","allowEditAfterCreate":false}')
@@ -273,12 +303,12 @@ jobs:
           stale_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-work-order-stale.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/work_order/$work_order_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Stale Work Order","status":"Planned","tasks":[{"operation":"Stale Update"}]}')
           test "$stale_status" = "409"
           curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/metadata/work_order" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["valid"] is True; assert d["metadata"]["doctype"] == "Work Order"'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q ^1
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '12' AND success;" | grep -qx 1
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.schemata WHERE schema_name = 'mtn';" | grep -qx 0
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.document_number_rule WHERE doctype = 'Maintenance Request';" | grep -qx 0
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.document_number_counter WHERE doctype = 'Maintenance Request';" | grep -qx 0
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.option_dictionary WHERE dictionary_code = 'maintenance_request_status';" | grep -qx 0
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '7' AND success;" | grep -q ^1
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE version = '12' AND success;" | grep -qx 1
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.schemata WHERE schema_name = 'mtn';" | grep -qx 0
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.document_number_rule WHERE doctype = 'Maintenance Request';" | grep -qx 0
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.document_number_counter WHERE doctype = 'Maintenance Request';" | grep -qx 0
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM md.option_dictionary WHERE dictionary_code = 'maintenance_request_status';" | grep -qx 0
           # 两个请求同时使用同一版本更新同一供应商，只允许一个成功。
           concurrent_supplier=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/v1/documents/supplier -H 'content-type: application/json' -d '{"supplier_code":"CI-CONCURRENT-001","supplier_name":"Concurrent Supplier","status":"Active"}')
           concurrent_supplier_id=$(printf '%s' "$concurrent_supplier" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
@@ -302,12 +332,12 @@ jobs:
           esac
           curl --fail --silent --show-error "http://127.0.0.1:8080/api/v1/documents/supplier/$concurrent_supplier_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["supplier_name"] in ("Concurrent Winner A", "Concurrent Winner B")'
           # 故意让子表写入失败，确认父单据与子表在同一事务中回滚。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT IF EXISTS ci_force_child_failure;"
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_force_child_failure CHECK (unit_price <> 12345);"
-          rollback_orders_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT IF EXISTS ci_force_child_failure;"
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_force_child_failure CHECK (unit_price <> 12345);"
+          rollback_orders_before=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM pur.purchase_order;")
           rollback_payload=$(printf '{"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-03","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":12345}]}' "$supplier_id" "$item_id")
           rollback_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-child-rollback.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/documents/purchase_order -H 'content-type: application/json' -d "$rollback_payload")
-          rollback_orders_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order;")
+          rollback_orders_after=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM pur.purchase_order;")
           if [[ "$rollback_status" == 2* ]] || [ "$rollback_orders_before" != "$rollback_orders_after" ]; then
             echo "创建时子表写入失败后父单据未正确回滚：HTTP=$rollback_status before=$rollback_orders_before after=$rollback_orders_after"
             cat /tmp/ztx-child-rollback.json
@@ -316,7 +346,7 @@ jobs:
           # 更新时故意让子表写入失败，父单据版本和原有明细必须保持不变。
           rollback_update_payload=$(printf '{"version":2,"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-04","items":[{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":12345}]}' "$supplier_id" "$item_id")
           rollback_update_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-child-update-rollback.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$rollback_update_payload")
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_force_child_failure;"
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c "ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_force_child_failure;"
           if [[ "$rollback_update_status" == 2* ]]; then
             echo "更新时子表写入失败却返回成功：HTTP=$rollback_update_status"
             cat /tmp/ztx-child-update-rollback.json
@@ -330,15 +360,15 @@ jobs:
           touch "$metadata_file"
           python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 第二次 apply 不应重复创建列或改变结构。
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 移除已部署字段必须在 plan 中明确提示，并被 apply 阻断。
           cp /tmp/supplier.original.json "$metadata_file"
           touch "$metadata_file"
           python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert not any(f["name"] == "ci_schema_probe" for f in d["fields"])'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
           grep -Fq '需要显式迁移：Supplier' /tmp/ztx-delete-field-plan.log
           set +e
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare' > /tmp/ztx-delete-field-apply.log 2>&1
@@ -356,27 +386,27 @@ jobs:
           echo "已恢复 Supplier ci_schema_probe Metadata"
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
           # 数据库字段类型低于 Metadata 声明的 Text 时，受控 apply 可无损扩容为 TEXT；不兼容变化仍由兼容性校验阻断。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
           grep -Fq '安全扩容为 TEXT：md.supplier.supplier_code' /tmp/ztx-varchar-widen-plan.log
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
-          supplier_code_type=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT data_type FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code';")
+          supplier_code_type=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT data_type FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code';")
           printf 'supplier_code data type after apply: <%s>\\n' "$supplier_code_type"
           test "$(printf '%s' "$supplier_code_type" | tr -d '[:space:]')" = "text"
           # 将数据库小数位从 6 人为缩小到 4，模拟可能丢失精度的结构漂移。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,4);'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,4);'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
           grep -Fq '需要显式迁移：列结构不兼容 pur.purchase_order_line.amount' /tmp/ztx-numeric-shrink-plan.log
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产校验未发现 NUMERIC 精度缩小"
             exit 1
           fi
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,6);'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,6);'
           # 删除已部署唯一约束必须被只读校验发现，apply 不得擅自重建。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_line_no;'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_line_no;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-constraint-drift-plan.log
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产校验未发现缺失唯一约束"
             exit 1
           fi
@@ -384,13 +414,13 @@ jobs:
             echo "Schema Synchronizer 不应自动重建缺失的唯一约束"
             exit 1
           fi
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_line_no UNIQUE (tenant_id, purchase_order_id, line_no);'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_line_no UNIQUE (tenant_id, purchase_order_id, line_no);'
           # 外键存在但目标表错误时，也必须被视为结构漂移。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT fk_purchase_order_line_parent;'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT fk_purchase_order_line_parent;'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-wrong-fk-plan.log
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产校验未发现错误外键目标"
             exit 1
           fi
@@ -398,43 +428,43 @@ jobs:
             echo "Schema Synchronizer 不应接受错误外键目标"
             exit 1
           fi
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_wrong_parent_fk;'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line VALIDATE CONSTRAINT ix_purchase_order_line_parent_fk;'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ci_wrong_parent_fk;'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES pur.purchase_order(id) ON DELETE CASCADE;'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line VALIDATE CONSTRAINT ix_purchase_order_line_parent_fk;'
           # 生产服务普通启动必须拒绝尚未执行的 Flyway 迁移。
           pending_migration=src/main/resources/db/migration/V999__ci_pending_migration.sql
           printf 'SELECT 1;\n' > "$pending_migration"
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' > /tmp/ztx-pending-flyway.log 2>&1; then
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' > /tmp/ztx-pending-flyway.log 2>&1; then
             echo "生产 validate 模式允许存在待执行 Flyway 迁移"
             rm -f "$pending_migration"
             exit 1
           fi
           grep -Fq 'Migrations have failed validation' /tmp/ztx-pending-flyway.log
           rm -f "$pending_migration"
-          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           # 生产只读校验：不应运行新迁移，也不应修改 Schema State。
-          flyway_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
-          schema_state_before=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
-          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
-          flyway_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
-          schema_state_after=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
+          flyway_before=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          schema_state_before=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_after=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          schema_state_after=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
           test "$flyway_before" = "$flyway_after"
           test "$schema_state_before" = "$schema_state_after"
           # 缺失索引必须被生产只读校验发现，不能被它自动创建。
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -v ON_ERROR_STOP=1 -c 'DROP INDEX pur.ix_purchase_order_tenant_created;'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'DROP INDEX pur.ix_purchase_order_tenant_created;'
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
           grep -q '创建索引 pur.ix_purchase_order_tenant_created' /tmp/ztx-schema-diff.log
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
+          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产只读校验未发现缺失索引"
             exit 1
           fi
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
           # 显式 apply 后应幂等恢复索引；再次生产校验通过。
           ZTX_PROFILE=dev ./gradlew run --args='--prepare'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NOT NULL;" | grep -q '^t$'
-          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
-          flyway_final=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NOT NULL;" | grep -q '^t$'
+          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          flyway_final=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           test "$flyway_before" = "$flyway_final"
           # 前面的多轮 --prepare / Schema 漂移验证可能结束或替换早先的 Gradle run 进程；
           # 在真实 API 浏览器验收前重新确认服务可用，必要时重启并等待 ready。
@@ -459,15 +489,15 @@ jobs:
           # 连续执行两次，验证 seed 幂等；登记表应始终只有 44 条父级文档记录。
           ./gradlew demoDataSeed
           ./gradlew demoDataSeed
-          demo_records=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='00000000-0000-0000-0000-000000000001';")
+          demo_records=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='$ZTX_TENANT_ID';")
           echo "演示数据登记记录数：$demo_records（预期 44）"
           test "$(printf '%s' "$demo_records" | tr -d '[:space:]')" = "44"
           # 验证 24 张采购订单均有两条明细，且供应商、物料关联都指向本数据集。
-          demo_order_count=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order po JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='00000000-0000-0000-0000-000000000001' AND r.doctype='Purchase Order';")
-          demo_line_count=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order_line line JOIN pur.purchase_order po ON po.id=line.purchase_order_id JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='00000000-0000-0000-0000-000000000001' AND r.doctype='Purchase Order';")
-          demo_bad_supplier_links=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order po JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id LEFT JOIN platform.demo_dataset_record supplier ON supplier.document_id=po.supplier_id AND supplier.tenant_id=po.tenant_id AND supplier.dataset_key=r.dataset_key AND supplier.dataset_version=r.dataset_version AND supplier.doctype='Supplier' WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='00000000-0000-0000-0000-000000000001' AND r.doctype='Purchase Order' AND supplier.document_id IS NULL;")
-          demo_bad_item_links=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order_line line JOIN pur.purchase_order po ON po.id=line.purchase_order_id JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id LEFT JOIN platform.demo_dataset_record item ON item.document_id=line.item_id AND item.tenant_id=line.tenant_id AND item.dataset_key=r.dataset_key AND item.dataset_version=r.dataset_version AND item.doctype='Item' WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='00000000-0000-0000-0000-000000000001' AND r.doctype='Purchase Order' AND item.document_id IS NULL;")
-          demo_bad_amounts=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM pur.purchase_order po JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='00000000-0000-0000-0000-000000000001' AND r.doctype='Purchase Order' AND (po.total_amount <> COALESCE((SELECT sum(line.amount) FROM pur.purchase_order_line line WHERE line.purchase_order_id=po.id), 0) OR (SELECT count(*) FROM pur.purchase_order_line line WHERE line.purchase_order_id=po.id) <> 2 OR EXISTS (SELECT 1 FROM pur.purchase_order_line line WHERE line.purchase_order_id=po.id AND line.amount <> round(line.quantity * line.unit_price, 6)));")
+          demo_order_count=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM pur.purchase_order po JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='$ZTX_TENANT_ID' AND r.doctype='Purchase Order';")
+          demo_line_count=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM pur.purchase_order_line line JOIN pur.purchase_order po ON po.id=line.purchase_order_id JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='$ZTX_TENANT_ID' AND r.doctype='Purchase Order';")
+          demo_bad_supplier_links=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM pur.purchase_order po JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id LEFT JOIN platform.demo_dataset_record supplier ON supplier.document_id=po.supplier_id AND supplier.tenant_id=po.tenant_id AND supplier.dataset_key=r.dataset_key AND supplier.dataset_version=r.dataset_version AND supplier.doctype='Supplier' WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='$ZTX_TENANT_ID' AND r.doctype='Purchase Order' AND supplier.document_id IS NULL;")
+          demo_bad_item_links=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM pur.purchase_order_line line JOIN pur.purchase_order po ON po.id=line.purchase_order_id JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id LEFT JOIN platform.demo_dataset_record item ON item.document_id=line.item_id AND item.tenant_id=line.tenant_id AND item.dataset_key=r.dataset_key AND item.dataset_version=r.dataset_version AND item.doctype='Item' WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='$ZTX_TENANT_ID' AND r.doctype='Purchase Order' AND item.document_id IS NULL;")
+          demo_bad_amounts=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM pur.purchase_order po JOIN platform.demo_dataset_record r ON r.document_id=po.id AND r.tenant_id=po.tenant_id WHERE r.dataset_key='ztx-basic-demo' AND r.dataset_version='v1' AND r.tenant_id='$ZTX_TENANT_ID' AND r.doctype='Purchase Order' AND (po.total_amount <> COALESCE((SELECT sum(line.amount) FROM pur.purchase_order_line line WHERE line.purchase_order_id=po.id), 0) OR (SELECT count(*) FROM pur.purchase_order_line line WHERE line.purchase_order_id=po.id) <> 2 OR EXISTS (SELECT 1 FROM pur.purchase_order_line line WHERE line.purchase_order_id=po.id AND line.amount <> round(line.quantity * line.unit_price, 6)));")
           echo "采购订单：$demo_order_count（预期 24），明细：$demo_line_count（预期 48）"
           echo "错误供应商关联：$demo_bad_supplier_links，错误物料关联：$demo_bad_item_links，金额/明细异常订单：$demo_bad_amounts（均预期 0）"
           test "$(printf '%s' "$demo_order_count" | tr -d '[:space:]')" = "24"
@@ -476,7 +506,7 @@ jobs:
           test "$(printf '%s' "$demo_bad_item_links" | tr -d '[:space:]')" = "0"
           test "$(printf '%s' "$demo_bad_amounts" | tr -d '[:space:]')" = "0"
           # 生产 profile 必须在执行生成任务前拒绝。
-          if ZTX_PROFILE=prod POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --no-daemon demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
+          if ZTX_PROFILE=prod POSTGRES_DB="$POSTGRES_DB" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --no-daemon demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
             echo "生产 profile 不应允许生成演示数据"
             exit 1
           fi
@@ -495,10 +525,10 @@ jobs:
         run: |
           # 浏览器体验结束后再重置；只删除登记的数据集，不影响 CI 基础数据。
           ./gradlew demoDataReset
-          remaining_demo_records=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
+          remaining_demo_records=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
           test "$remaining_demo_records" = "0"
-          remaining_ci_suppliers=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='CI-SUP-CHANGED';")
-          remaining_ci_items=$(docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT count(*) FROM md.item WHERE item_code='CI-ITEM-CHANGED';")
+          remaining_ci_suppliers=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='CI-SUP-CHANGED';")
+          remaining_ci_items=$(docker compose exec -T postgres psql -U ztx  -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM md.item WHERE item_code='CI-ITEM-CHANGED';")
           test "$remaining_ci_suppliers" = "1"
           test "$remaining_ci_items" = "1"
 

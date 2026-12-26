@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /** 需要真实 ZTX API 已在 localhost:8080 启动；前端由 Playwright 自动启动。 */
+const tenantAuthCookie = process.env.ZTX_TENANT_AUTH_COOKIE
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: 'purchase-order-live.spec.ts',
@@ -11,6 +13,7 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5173',
+    extraHTTPHeaders: tenantAuthCookie ? { cookie: tenantAuthCookie } : {},
     trace: 'retain-on-failure',
   },
   projects: [

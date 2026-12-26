@@ -189,15 +189,16 @@ private fun withRuntime(
     runtime: DocumentRuntime?,
     action: (DocumentRuntime, RequestContext) -> Unit,
 ) {
-    if (runtime == null) {
+    val resolvedRuntime = context.get<DocumentRuntime>("ztx.documentRuntime") ?: runtime
+    val requestContext = context.get<RequestContext>("ztx.requestContext") ?: RequestContext.prototype()
+    if (resolvedRuntime == null) {
         context.response().setStatusCode(503).end(
             JsonObject().put("code", "RUNTIME_NOT_READY").put("message", "Document Runtime 尚未就绪").encode(),
         )
     } else {
         try {
-            val requestContext = RequestContext.prototype()
             context.put("ztx.requestId", requestContext.requestId)
-            action(runtime, requestContext)
+            action(resolvedRuntime, requestContext)
         } catch (failure: Exception) {
             writeFailure(context, failure)
         }

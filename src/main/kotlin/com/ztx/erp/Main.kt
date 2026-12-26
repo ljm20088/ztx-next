@@ -2,6 +2,8 @@ package com.ztx.erp
 
 import com.ztx.erp.auth.PlatformAuthRoutes
 import com.ztx.erp.auth.PlatformAuthService
+import com.ztx.erp.auth.TenantAuthRoutes
+import com.ztx.erp.auth.TenantAuthService
 import com.ztx.erp.auth.TenantLifecycleRoutes
 import com.ztx.erp.auth.TenantLifecycleService
 import com.ztx.erp.runtime.DocumentRuntime
@@ -148,6 +150,20 @@ fun main(args: Array<String>) {
         config.databasePassword,
         metadataRegistry,
     )
+    val tenantAuthService = TenantAuthService(
+        vertx,
+        platformDatabase,
+        config.databaseHost,
+        config.databasePort,
+        config.databaseUser,
+        config.databasePassword,
+    ) { tenantPool ->
+        val current = snapshots.current()
+        checkNotNull(createRuntimeSnapshot(current.metadata, tenantPool, current.behaviors).documentRuntime)
+    }
+    Runtime.getRuntime().addShutdownHook(
+        Thread { tenantAuthService.close().toCompletionStage().toCompletableFuture().join() },
+    )
     val router = createRouter(
         vertx,
         database,
@@ -158,6 +174,7 @@ fun main(args: Array<String>) {
         config.mfaEncryptionKey,
         config.secureCookies,
         tenantLifecycleService,
+        tenantAuthService,
     )
     val metadataWatcher =
         if (config.metadataHotReloadEnabled) {
@@ -238,6 +255,7 @@ internal fun createRouter(
     mfaEncryptionKey: String = "",
     secureCookies: Boolean = false,
     tenantLifecycleService: TenantLifecycleService? = null,
+    tenantAuthService: TenantAuthService? = null,
 ): Router {
     val router = Router.router(vertx)
     val snapshots = snapshotManager ?: MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
@@ -288,6 +306,23 @@ internal fun createRouter(
                 )
             }
         }
+    }
+    tenantAuthService?.let { tenantAuthentication ->
+        val initializeTenantAdmin: (String, String, String, String) -> io.vertx.core.Future<Void> =
+            { tenantCode, token, username, password ->
+                tenantLifecycleService?.initializeTenantAdmin(tenantCode, token, username, password)
+                    ?: io.vertx.core.Future.failedFuture("租户初始化服务不可用")
+            }
+        TenantAuthRoutes(tenantAuthentication, initializeTenantAdmin, secureCookies).register(router)
+        val protectedPaths = buildList {
+            add("/api/v1/documents")
+            add("/api/v1/documents/*")
+            add("/api/v1/number-rules")
+            add("/api/v1/number-rules/*")
+            add("/api/v1/references/*")
+            addAll(behaviorRegistry.routes.map { it.path })
+        }
+        tenantAuthentication.protect(router, protectedPaths)
     }
     router.get("/api/v1/metadata/:doctype").handler { ctx ->
         val snapshot = snapshots.current()
