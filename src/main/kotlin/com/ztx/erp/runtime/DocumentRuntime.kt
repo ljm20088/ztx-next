@@ -560,6 +560,41 @@ class DocumentRuntime(
     }
 
 
+    fun fetchReferenceValues(
+        target: String,
+        id: String,
+        sourceDoctype: String,
+        sourceFieldPath: String,
+        context: RequestContext = RequestContext.prototype(),
+    ): Future<JsonObject?> {
+        val source = metadata.get(sourceDoctype)
+        val parts = sourceFieldPath.split(".")
+        val scopeFields = when (parts.size) {
+            1 -> source.fields
+            2 -> source.children.firstOrNull { it.name == parts[0] }?.fields
+                ?: throw IllegalArgumentException("未知 Fetch From 子表字段组：" + parts[0])
+            else -> throw IllegalArgumentException("Fetch From 来源字段路径无效：" + sourceFieldPath)
+        }
+        val linkField = scopeFields.firstOrNull { it.name == parts.last() }
+            ?: throw IllegalArgumentException("未知 Fetch From 来源字段：" + sourceFieldPath)
+        require(linkField.type == "Link" && linkField.target == target) {
+            "Fetch From 来源字段与目标 DocType 不匹配"
+        }
+        val configuredFields = scopeFields.filter { it.fetchFrom?.linkField == linkField.name }
+        require(configuredFields.isNotEmpty()) { "该 Link 字段没有声明 Fetch From 映射" }
+        val targetDefinition = metadata.find(target)
+            ?: throw IllegalArgumentException("Fetch From 暂只支持内部 DocType 目标")
+        return store.get(targetDefinition.doctype, targetDefinition, parseId(id), context).map { document ->
+            document?.let { sourceDocument ->
+                JsonObject().also { values ->
+                    configuredFields.forEach { field ->
+                        values.put(field.name, sourceDocument.getValue(field.fetchFrom!!.sourceField))
+                    }
+                }
+            }
+        }
+    }
+
     fun listNumberRules(context: RequestContext = RequestContext.prototype()): Future<JsonArray> {
         val result = JsonArray()
         var chain: Future<Void> = Future.succeededFuture()

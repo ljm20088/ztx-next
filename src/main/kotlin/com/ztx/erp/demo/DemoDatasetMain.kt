@@ -71,6 +71,7 @@ private fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) 
         createOnce(pool, runtime, context, "Supplier", "supplier-$index", JsonObject()
             .put("supplier_code", "DEMO-SUP-%03d".format(index))
             .put("supplier_name", listOf("华东精密制造", "宏达工业材料", "新科电子元件", "远洋机电", "恒信金属", "联创塑胶", "瑞丰包装", "嘉禾工业")[index - 1] + if (index == 8) "（长名称演示供应商）" else "")
+            .put("payment_terms", listOf("月结 30 天", "货到付款", "预付 30%，余款发货前支付", "月结 45 天")[index % 4])
             .put("status", "Active"))
     }
     val items = (1..12).map { index ->

@@ -930,6 +930,98 @@ class DocumentRuntimeBddTest {
         }
     }
 
+    // 场景：Fetch From 仅返回当前 Link Metadata 明确映射的字段，并支持子表同级 Link。
+    @Test
+    fun `Fetch From 应按 Metadata 安全读取主表和子表关联字段`() {
+        // Given：采购单主表和明细各自声明 Supplier Link 到付款条件字段的映射。
+        val supplier = JsonObject()
+            .put("doctype", "Supplier")
+            .put("table", "test.supplier")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier_name").put("type", "Text"))
+                .add(JsonObject().put("name", "payment_terms").put("type", "Text"))
+                .add(JsonObject().put("name", "internal_note").put("type", "Text")))
+        val purchaseOrder = JsonObject()
+            .put("doctype", "Fetch From Purchase Order")
+            .put("table", "test.fetch_from_purchase_order")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"))
+                .add(JsonObject().put("name", "payment_terms").put("type", "Text")
+                    .put("fetchFrom", JsonObject().put("linkField", "supplier").put("sourceField", "payment_terms")))
+                .add(JsonObject().put("name", "remarks").put("type", "Text"))
+                .add(JsonObject().put("name", "items").put("type", "Table").put("target", "fetch_from_item")))
+        val item = JsonObject()
+            .put("doctype", "Fetch From Item")
+            .put("table", "test.fetch_from_item")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"))
+                .add(JsonObject().put("name", "payment_terms").put("type", "Text")
+                    .put("fetchFrom", JsonObject().put("linkField", "supplier").put("sourceField", "payment_terms"))))
+        val registry = MetadataRegistry.fromAll(listOf(purchaseOrder, item, supplier))
+        val supplierId = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", supplierId.toString())
+                .put("payment_terms", "月结 30 天")
+                .put("internal_note", "不允许通过 Fetch From 暴露")
+        }
+        val runtime = DocumentRuntime(registry, store, testExternalReferences())
+
+        // When：分别通过主表字段和子表字段路径请求供应商映射值。
+        val headerValues = runtime.fetchReferenceValues(
+            "Supplier", supplierId.toString(), "Fetch From Purchase Order", "supplier",
+        ).toCompletionStage().toCompletableFuture().join()
+        val itemValues = runtime.fetchReferenceValues(
+            "Supplier", supplierId.toString(), "Fetch From Purchase Order", "items.supplier",
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：返回值只包含 Metadata 明确映射的 payment_terms，不暴露档案的其他字段。
+        assertEquals("月结 30 天", headerValues!!.getString("payment_terms"))
+        assertEquals(setOf("payment_terms"), headerValues.fieldNames())
+        assertEquals("月结 30 天", itemValues!!.getString("payment_terms"))
+        assertEquals(setOf("payment_terms"), itemValues.fieldNames())
+        // Then：不能把普通文本字段伪装成来源 Link，也不能越权请求其他字段组。
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.fetchReferenceValues("Supplier", supplierId.toString(), "Fetch From Purchase Order", "remarks")
+        }
+    }
+
+    // 场景：Fetch From 元数据必须引用同一字段组的有效 Link 和兼容的目标字段。
+    @Test
+    fun `Fetch From 元数据应拒绝未知 Link 和不兼容来源字段`() {
+        // Given：目标供应商有 Text 类型付款条件，采购单声明了未知 Link 和 Date 类型目标。
+        val supplier = JsonObject()
+            .put("doctype", "Supplier")
+            .put("table", "test.supplier")
+            .put("fields", JsonArray().add(JsonObject().put("name", "payment_terms").put("type", "Text")))
+        val invalidLink = JsonObject()
+            .put("doctype", "Invalid Fetch Link")
+            .put("table", "test.invalid_fetch_link")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"))
+                .add(JsonObject().put("name", "payment_terms").put("type", "Text")
+                    .put("fetchFrom", JsonObject().put("linkField", "missing_supplier").put("sourceField", "payment_terms"))))
+        // When / Then：未知 Link 字段在 Metadata 注册阶段被拒绝。
+        val linkFailure = assertThrows(MetadataException::class.java) {
+            MetadataRegistry.fromAll(listOf(invalidLink, supplier))
+        }
+        assertTrue(linkFailure.message!!.contains("fetchFrom.linkField"))
+
+        // Given：目标字段类型与供应商付款条件不兼容。
+        val incompatible = JsonObject()
+            .put("doctype", "Incompatible Fetch Field")
+            .put("table", "test.incompatible_fetch_field")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"))
+                .add(JsonObject().put("name", "delivery_date").put("type", "Date")
+                    .put("fetchFrom", JsonObject().put("linkField", "supplier").put("sourceField", "payment_terms"))))
+        // When / Then：不兼容字段类型同样在 Metadata 注册阶段被拒绝。
+        val typeFailure = assertThrows(MetadataException::class.java) {
+            MetadataRegistry.fromAll(listOf(incompatible, supplier))
+        }
+        assertTrue(typeFailure.message!!.contains("fetchFrom.sourceField"))
+    }
+
     private fun workOrderMetadata(): MetadataRegistry =
         MetadataRegistry.fromAll(
             listOf(

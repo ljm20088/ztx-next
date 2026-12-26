@@ -36,6 +36,26 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
+    router.get("/api/v1/references/:target/:id/fetch").handler { context ->
+        withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
+            val target = context.pathParam("target") ?: ""
+            val id = context.pathParam("id") ?: ""
+            val sourceDoctype = context.queryParam("sourceDoctype").firstOrNull()
+                ?: throw IllegalArgumentException("Fetch From 请求缺少来源 DocType")
+            val sourceField = context.queryParam("sourceField").firstOrNull()
+                ?: throw IllegalArgumentException("Fetch From 请求缺少来源字段")
+            documentRuntime.fetchReferenceValues(
+                target,
+                id,
+                sourceDoctype,
+                sourceField,
+                requestContext,
+            ).onSuccess { values ->
+                if (values == null) context.response().setStatusCode(404).end()
+                else context.json(JsonObject().put("values", values))
+            }.onFailure { writeFailure(context, it) }
+        }
+    }
     router.get("/api/v1/references/:target").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""

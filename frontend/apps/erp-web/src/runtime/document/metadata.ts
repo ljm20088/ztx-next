@@ -6,6 +6,11 @@ export interface RuntimeCalculation {
   precision?: number
 }
 
+export interface RuntimeFetchFrom {
+  linkField: string
+  sourceField: string
+}
+
 export interface RuntimeField {
   name: string
   label?: string
@@ -17,6 +22,7 @@ export interface RuntimeField {
   showIdentifier?: boolean
   showOptionDescription?: boolean
   filters?: Record<string, string | { field: string }>
+  fetchFrom?: RuntimeFetchFrom
   dictionary?: string
   defaultValue?: unknown
   options?: string[]
@@ -110,6 +116,14 @@ function normalizeLinkFilters(value: unknown): RuntimeField['filters'] {
   return filters
 }
 
+function normalizeFetchFrom(value: unknown): RuntimeField['fetchFrom'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (typeof raw.linkField !== 'string' || !raw.linkField ||
+      typeof raw.sourceField !== 'string' || !raw.sourceField) return undefined
+  return { linkField: raw.linkField, sourceField: raw.sourceField }
+}
+
 function normalizeField(value: Record<string, unknown>, childFields?: unknown[]): RuntimeField {
   return {
     name: String(value.name ?? ''),
@@ -122,6 +136,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     showIdentifier: value.showIdentifier === true,
     showOptionDescription: typeof value.showOptionDescription === 'boolean' ? value.showOptionDescription : undefined,
     filters: normalizeLinkFilters(value.filters),
+    fetchFrom: normalizeFetchFrom(value.fetchFrom),
     dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],

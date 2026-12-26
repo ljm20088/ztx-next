@@ -9,6 +9,11 @@ data class LinkFilterDefinition(
     val sourceField: String? = null,
 )
 
+data class FetchFromDefinition(
+    val linkField: String,
+    val sourceField: String,
+)
+
 data class FieldDefinition(
     val name: String,
     val label: String,
@@ -22,6 +27,7 @@ data class FieldDefinition(
     val defaultValue: Any? = null,
     val showIdentifier: Boolean = false,
     val filters: List<LinkFilterDefinition> = emptyList(),
+    val fetchFrom: FetchFromDefinition? = null,
 )
 
 data class ChildDefinition(
@@ -308,6 +314,20 @@ class MetadataRegistry private constructor(
                     value as? JsonObject
                         ?: throw MetadataException("字段定义必须是对象", "$location[$index]")
                 val name = field.getString("name") ?: throw MetadataException("缺少字段名称", "$location[$index].name")
+                val fetchFrom = when (val configured = field.getValue("fetchFrom")) {
+                    is JsonObject -> {
+                        val linkField = configured.getString("linkField")
+                            ?: throw MetadataException("Fetch From 必须声明 linkField", location + "[" + index + "].fetchFrom.linkField")
+                        val sourceField = configured.getString("sourceField")
+                            ?: throw MetadataException("Fetch From 必须声明 sourceField", location + "[" + index + "].fetchFrom.sourceField")
+                        if (configured.fieldNames() != setOf("linkField", "sourceField")) {
+                            throw MetadataException("Fetch From 只允许 linkField 和 sourceField 配置", location + "[" + index + "].fetchFrom")
+                        }
+                        FetchFromDefinition(linkField, sourceField)
+                    }
+                    null -> null
+                    else -> throw MetadataException("Fetch From 必须是对象", location + "[" + index + "].fetchFrom")
+                }
                 FieldDefinition(
                     name = name,
                     label = field.getString("label") ?: name,
@@ -336,6 +356,7 @@ class MetadataRegistry private constructor(
                             LinkFilterDefinition(targetField = targetField, value = value)
                         }
                     } ?: emptyList(),
+                    fetchFrom = fetchFrom,
                 )
             } ?: emptyList()
     }
@@ -401,6 +422,7 @@ class MetadataRegistry private constructor(
                 }
                 validateFields(child.fields, "children[$index].fields")
                 validateLinks(child.fields, "children[$index].fields")
+                validateFetchFrom(child.fields, "children[" + index + "].fields")
             }
             definition.fields.filter { it.type == "Table" }.forEach { field ->
                 if (definition.children.none { it.targetName == field.target }) {
@@ -408,6 +430,7 @@ class MetadataRegistry private constructor(
                 }
             }
             validateLinks(definition.fields, "fields")
+            validateFetchFrom(definition.fields, "fields")
             definition.listFields.forEach { field ->
                 val listField = definition.field(field)
                     ?: throw MetadataException("DocType ${definition.doctype} 的视图引用了未知字段：$field", "views.list.fields")
@@ -505,6 +528,45 @@ class MetadataRegistry private constructor(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun validateFetchFrom(
+        fields: List<FieldDefinition>,
+        location: String,
+    ) {
+        fields.filter { it.fetchFrom != null }.forEach { field ->
+            val mapping = field.fetchFrom!!
+            val linkField = fields.firstOrNull { it.name == mapping.linkField }
+                ?: throw MetadataException(
+                    "Fetch From 引用了当前字段组中不存在的 Link 字段：" + mapping.linkField,
+                    location + "." + field.name + ".fetchFrom.linkField",
+                )
+            if (linkField.type != "Link" || linkField.name == field.name) {
+                throw MetadataException(
+                    "Fetch From 的 linkField 必须是同一字段组中的其他 Link 字段",
+                    location + "." + field.name + ".fetchFrom.linkField",
+                )
+            }
+            val target = definitions[linkField.target]
+                ?: throw MetadataException(
+                    "Fetch From 暂只支持内部 DocType 关联目标",
+                    location + "." + field.name + ".fetchFrom.linkField",
+                )
+            val sourceField = target.field(mapping.sourceField)
+                ?: throw MetadataException(
+                    "Fetch From 引用了目标 DocType 未知字段：" + mapping.sourceField,
+                    location + "." + field.name + ".fetchFrom.sourceField",
+                )
+            if (sourceField.type == "Table" || field.type == "Table" ||
+                field.type != sourceField.type ||
+                (field.type == "Link" && field.target != sourceField.target)
+            ) {
+                throw MetadataException(
+                    "Fetch From 来源字段与当前字段类型必须兼容",
+                    location + "." + field.name + ".fetchFrom.sourceField",
+                )
             }
         }
     }

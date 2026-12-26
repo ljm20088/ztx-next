@@ -12,7 +12,7 @@
     { "name": "contact_person", "label": "联系人", "type": "Text" },
     { "name": "purchaser", "label": "采购员", "type": "Text" },
     { "name": "currency", "label": "币种", "type": "Link", "required": true, "target": "Currency" },
-    { "name": "payment_terms", "label": "付款条件", "type": "Text" },
+    { "name": "payment_terms", "label": "付款条件", "type": "Text", "fetchFrom": { "linkField": "supplier", "sourceField": "payment_terms" } },
     { "name": "trade_terms", "label": "交易方式", "type": "Text" },
     { "name": "destination", "label": "目的地", "type": "Text" },
     { "name": "destination_port", "label": "目的港", "type": "Text" },

@@ -8,6 +8,10 @@ export type LinkSearchContext = {
   sourceField: string
   sourceValues: Record<string, unknown>
 }
+export type LinkFetchContext = {
+  sourceDoctype: string
+  sourceField: string
+}
 type DocumentListQuery = {
   page: number
   pageSize: number
@@ -92,6 +96,20 @@ export class DocumentClient {
   getReference(target: string, id: string): Promise<LinkOption> {
     const params = queryString({ id })
     return requestJson('/api/v1/references/' + encodeURIComponent(target) + '?' + params)
+  }
+
+  fetchReferenceValues(
+    target: string,
+    id: string,
+    context: LinkFetchContext,
+  ): Promise<{ values: Record<string, unknown> }> {
+    const params = queryString({
+      sourceDoctype: context.sourceDoctype,
+      sourceField: context.sourceField,
+    })
+    return requestJson(
+      '/api/v1/references/' + encodeURIComponent(target) + '/' + encodeURIComponent(id) + '/fetch?' + params,
+    )
   }
 }
 

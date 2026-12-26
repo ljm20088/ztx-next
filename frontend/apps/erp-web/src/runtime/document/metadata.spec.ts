@@ -66,6 +66,33 @@ describe('normalizeMetadata', () => {
     expect(result.fields[4]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2 })
   })
 
+  it('maps Fetch From declarations on root and child fields', () => {
+    // Given 主表与子表字段分别声明同级 Link 的来源字段。
+    const result = normalizeMetadata({
+      doctype: 'Fetch From Order',
+      fields: [
+        { name: 'supplier', type: 'Link', target: 'Supplier' },
+        { name: 'payment_terms', type: 'Text', fetchFrom: { linkField: 'supplier', sourceField: 'payment_terms' } },
+        { name: 'items', type: 'Table', target: 'fetch_from_item' },
+      ],
+      children: [{
+        doctype: 'Fetch From Item',
+        parentField: 'items',
+        fields: [
+          { name: 'supplier', type: 'Link', target: 'Supplier' },
+          { name: 'payment_terms', type: 'Text', fetchFrom: { linkField: 'supplier', sourceField: 'payment_terms' } },
+        ],
+      }],
+    })
+
+    // When 读取前端 Runtime 字段模型。
+    // Then 主表和子表保留相同的 Link 到来源字段映射。
+    expect(result.fields.find(field => field.name === 'payment_terms')?.fetchFrom)
+      .toEqual({ linkField: 'supplier', sourceField: 'payment_terms' })
+    expect(result.fields.find(field => field.name === 'items')?.childFields?.[1]?.fetchFrom)
+      .toEqual({ linkField: 'supplier', sourceField: 'payment_terms' })
+  })
+
   it('treats the field configured as statusField as read-only', () => {
     // Given 状态字段只通过 form.statusField 声明，没有重复配置 readOnly。
     const result = normalizeMetadata({

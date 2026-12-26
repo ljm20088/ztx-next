@@ -73,12 +73,18 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const suffix = randomUUID().replaceAll('-', '')
   const supplierName = 'Live UI Supplier ' + suffix
   const supplierCode = 'LUI-' + suffix
+  const secondSupplierName = 'Live UI Supplier Secondary ' + suffix
+  const secondSupplierCode = 'LUI-ALT-' + suffix
   const itemName = 'Live UI Item ' + suffix
   const supplierResponse = await request.post(api + '/api/v1/documents/supplier', {
-    data: { supplier_code: supplierCode, supplier_name: supplierName, status: 'Active' },
+    data: { supplier_code: supplierCode, supplier_name: supplierName, payment_terms: '月结 30 天', status: 'Active' },
   })
   expect(supplierResponse.ok()).toBeTruthy()
   const supplier = await supplierResponse.json() as { id: string }
+  const secondSupplierResponse = await request.post(api + '/api/v1/documents/supplier', {
+    data: { supplier_code: secondSupplierCode, supplier_name: secondSupplierName, payment_terms: '预付 50%', status: 'Active' },
+  })
+  expect(secondSupplierResponse.ok()).toBeTruthy()
   const itemResponse = await request.post(api + '/api/v1/documents/item', {
     data: { item_code: 'LUI-' + suffix, item_name: itemName, item_type: 'Raw Material', description: 'Live browser test' },
   })
@@ -337,6 +343,8 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('option', { name: supplierName, exact: true }).click()
   // Given 供应商已关联，When 查看字段，Then 只显示供应商名称。
   await expect(supplierInput).toHaveValue(supplierName)
+  const paymentTermsInput = page.getByLabel('付款条件', { exact: true })
+  await expect(paymentTermsInput).toHaveValue('月结 30 天')
   const supplierClearButton = supplierInput.locator('xpath=..').getByRole('button', { name: '清除关联' })
   await expect(supplierClearButton).toHaveClass(/ztx-control-clear/)
   if (testInfo.project.name === 'notebook-13-chromium') {
@@ -347,18 +355,32 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
     await page.mouse.move(0, 0)
     await expect(supplierClearButton).toHaveCSS('opacity', '0')
   }
-  // Given 供应商已关联。
-  // When 清除供应商。
-  // Then 关联值和显示名称同时清空。
+
+  // Given 供应商 A 已自动带出付款条件，When 改选供应商 B，Then 旧自动值被替换为 B 的默认付款条件。
+  await supplierInput.fill(secondSupplierCode)
+  await expect(page.getByRole('option', { name: secondSupplierName, exact: true })).toBeVisible()
+  await page.getByRole('option', { name: secondSupplierName, exact: true }).click()
+  await expect(supplierInput).toHaveValue(secondSupplierName)
+  await expect(paymentTermsInput).toHaveValue('预付 50%')
+
+  // Given 供应商 B 的付款条件仍为自动带入值，When 清除关联，Then 自动带入值随关联一起清空。
   await supplierInput.hover()
   await supplierClearButton.click()
   await expect(supplierInput).toHaveValue('')
-  // Given 供应商关联为空。
-  // When 再次输入编号搜索并选择。
-  // Then 搜索仍可使用编号，选中后只显示名称。
+  await expect(paymentTermsInput).toHaveValue('')
+
+  // Given 重新选择供应商 A 后用户手动修改付款条件，When 清除并重新选择供应商，Then 手动值不被清空或覆盖。
+  await supplierInput.fill(supplierCode)
+  await page.getByRole('option', { name: supplierName, exact: true }).click()
+  await expect(paymentTermsInput).toHaveValue('月结 30 天')
+  await paymentTermsInput.fill('人工改写付款条件')
+  await supplierInput.hover()
+  await supplierClearButton.click()
+  await expect(paymentTermsInput).toHaveValue('人工改写付款条件')
   await supplierInput.fill(supplierCode)
   await page.getByRole('option', { name: supplierName, exact: true }).click()
   await expect(supplierInput).toHaveValue(supplierName)
+  await expect(paymentTermsInput).toHaveValue('人工改写付款条件')
 
   // Given 编辑态的供应商字段。
   // When 与普通基础输入控件比较尺寸。

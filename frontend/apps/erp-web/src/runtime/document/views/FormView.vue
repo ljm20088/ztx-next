@@ -53,6 +53,10 @@ type ActiveLinkSearch = {
   contextFingerprint: string
 }
 const activeLinkSearches = new Map<string, ActiveLinkSearch>()
+type AutoFetchedState = { record: DocumentData; values: Map<string, unknown> }
+const autoFetchedValues = new Map<string, AutoFetchedState>()
+const fetchRequestGeneration: Record<string, number> = {}
+const manualFetchFieldGenerations = new WeakMap<DocumentData, Map<string, number>>()
 const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels, linkDescriptions }))
 const isDirty = computed(() => savedSnapshot.value !== '' && (savedSnapshot.value !== currentSnapshot.value || Object.keys(invalidDateFields).length > 0))
 const doctype = computed(() => String(route.params.doctype ?? ''))
@@ -401,6 +405,8 @@ async function load() {
   error.value = ''
   conflict.value = false
   message.value = ''
+  autoFetchedValues.clear()
+  Object.keys(fetchRequestGeneration).forEach(key => { fetchRequestGeneration[key] += 1 })
   try {
     const meta = await documentClient.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
@@ -457,6 +463,10 @@ function clearFieldError(path: string) {
   conflict.value = false
 }
 function setFieldValue(name: string, value: string) {
+  const field = definition.value?.fields.find(candidate => candidate.name === name)
+  const previousValue = document[name]
+  if (field?.type === 'link' && previousValue !== value) clearAutoFetchedValues(name, document)
+  else markFetchValueManual(document, name)
   document[name] = value
   if (!value) {
     delete linkLabels[name]
@@ -469,6 +479,12 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
   const rows = document[tableName]
   if (!Array.isArray(rows)) return
   const row = rows[rowIndex] as DocumentData
+  const childField = definition.value?.fields.find(candidate => candidate.name === tableName)
+    ?.childFields?.find(candidate => candidate.name === name)
+  const previousValue = row[name]
+  const key = childLinkKey(tableName, rowIndex, name)
+  if (childField?.type === 'link' && previousValue !== value) clearAutoFetchedValues(key, row)
+  else markFetchValueManual(row, name)
   row[name] = value
   if (!value) {
     const key = childLinkKey(tableName, rowIndex, name)
@@ -482,6 +498,114 @@ function setLinkLabel(key: string, option: ZLinkOption) {
   linkLabels[key] = option.label
   if (option.description) linkDescriptions[key] = option.description
   else delete linkDescriptions[key]
+}
+function sameFetchedValue(current: unknown, fetched: unknown) {
+  if (current == null || fetched == null) return current === fetched
+  if (typeof current === 'number' || typeof fetched === 'number') {
+    const currentNumber = Number(current)
+    const fetchedNumber = Number(fetched)
+    return Number.isFinite(currentNumber) && Number.isFinite(fetchedNumber) && currentNumber === fetchedNumber
+  }
+  return String(current) === String(fetched)
+}
+function isEmptyFetchTarget(value: unknown) {
+  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '')
+}
+function invalidateFetchRequest(key: string) {
+  fetchRequestGeneration[key] = (fetchRequestGeneration[key] ?? 0) + 1
+}
+function clearAutoFetchedValues(key: string, record: DocumentData) {
+  invalidateFetchRequest(key)
+  const state = autoFetchedValues.get(key)
+  if (!state || state.record !== record) {
+    autoFetchedValues.delete(key)
+    return
+  }
+  for (const [fieldName, fetchedValue] of state.values) {
+    if (sameFetchedValue(record[fieldName], fetchedValue)) record[fieldName] = ''
+  }
+  autoFetchedValues.delete(key)
+}
+function manualFetchFieldGeneration(record: DocumentData, fieldName: string) {
+  return manualFetchFieldGenerations.get(record)?.get(fieldName) ?? 0
+}
+function markFetchValueManual(record: DocumentData, fieldName: string) {
+  const generations = manualFetchFieldGenerations.get(record) ?? new Map<string, number>()
+  generations.set(fieldName, manualFetchFieldGeneration(record, fieldName) + 1)
+  manualFetchFieldGenerations.set(record, generations)
+  for (const [key, state] of autoFetchedValues) {
+    if (state.record !== record || !state.values.has(fieldName)) continue
+    state.values.delete(fieldName)
+    if (state.values.size === 0) autoFetchedValues.delete(key)
+  }
+}
+async function fetchFromLink(
+  field: RuntimeField,
+  sourceFieldPath: string,
+  trackingKey: string,
+  record: DocumentData,
+  scopeFields: RuntimeField[],
+  option: ZLinkOption,
+) {
+  setLinkLabel(trackingKey, option)
+  const mappings = scopeFields.filter(candidate => candidate.fetchFrom?.linkField === field.name)
+  const currentDefinition = definition.value
+  if (!field.target || mappings.length === 0 || !currentDefinition) return
+
+  const generation = (fetchRequestGeneration[trackingKey] ?? 0) + 1
+  fetchRequestGeneration[trackingKey] = generation
+  const currentLoadGeneration = loadGeneration
+  const manualGenerations = new Map<string, number>(mappings.map(mapping => [
+    mapping.name,
+    manualFetchFieldGeneration(record, mapping.name),
+  ] as const))
+  try {
+    const result = await documentClient.fetchReferenceValues(field.target, option.id, {
+      sourceDoctype: currentDefinition.doctype,
+      sourceField: sourceFieldPath,
+    })
+    if (fetchRequestGeneration[trackingKey] !== generation ||
+        loadGeneration !== currentLoadGeneration ||
+        String(record[field.name] ?? '') !== option.id) return
+
+    const previous = autoFetchedValues.get(trackingKey)
+    const nextValues = new Map(previous?.record === record ? previous.values : [])
+    for (const targetField of mappings) {
+      if (targetField.readOnly ||
+          manualFetchFieldGeneration(record, targetField.name) !== manualGenerations.get(targetField.name)) continue
+      const currentValue = record[targetField.name]
+      const previousAutomaticValue = previous?.record === record &&
+        previous.values.has(targetField.name) &&
+        sameFetchedValue(currentValue, previous.values.get(targetField.name))
+      if (!isEmptyFetchTarget(currentValue) && !previousAutomaticValue) {
+        nextValues.delete(targetField.name)
+        continue
+      }
+      const fetchedValue = result.values[targetField.name] ?? ''
+      record[targetField.name] = fetchedValue
+      nextValues.set(targetField.name, fetchedValue)
+    }
+    if (nextValues.size > 0) autoFetchedValues.set(trackingKey, { record, values: nextValues })
+    else autoFetchedValues.delete(trackingKey)
+  } catch (cause) {
+    if (fetchRequestGeneration[trackingKey] === generation && loadGeneration === currentLoadGeneration) {
+      error.value = formatApiError(cause)
+    }
+  }
+}
+function onTopLevelLinkSelected(field: RuntimeField, option: ZLinkOption) {
+  void fetchFromLink(field, field.name, field.name, document, definition.value?.fields ?? [], option)
+}
+function onChildLinkSelected(tableName: string, rowIndex: number, field: RuntimeField, option: ZLinkOption) {
+  const tableField = definition.value?.fields.find(candidate => candidate.name === tableName)
+  const rows = document[tableName]
+  const row = Array.isArray(rows) ? rows[rowIndex] as DocumentData : undefined
+  const key = childLinkKey(tableName, rowIndex, field.name)
+  if (!tableField || !row) {
+    setLinkLabel(key, option)
+    return
+  }
+  void fetchFromLink(field, tableName + '.' + field.name, key, row, tableField.childFields ?? [], option)
 }
 function linkedDocumentHref(target: string, id: string) {
   if (!target || !id) return undefined
@@ -553,6 +677,12 @@ function removeDetailRow(field: RuntimeField, rowIndex: number) {
   const rows = document[field.name]
   if (!Array.isArray(rows)) return
   rows.splice(rowIndex, 1)
+  for (const key of autoFetchedValues.keys()) {
+    if (key.startsWith(field.name + '.')) {
+      autoFetchedValues.delete(key)
+      invalidateFetchRequest(key)
+    }
+  }
   for (const key of activeLinkSearches.keys()) {
     if (key.startsWith(field.name + '.')) activeLinkSearches.delete(key)
   }
@@ -838,7 +968,7 @@ onActivated(() => {
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
               @update:model-value="setFieldValue(item.field.name, $event)"
               @search="searchLink(item.field.target, item.field.name, $event, item.field, item.field.name, document)"
-              @select="setLinkLabel(item.field.name, $event)"
+              @select="onTopLevelLinkSelected(item.field, $event)"
               @activate="navigateLinkedDocument($event, item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
             <ZSelect
@@ -956,7 +1086,7 @@ onActivated(() => {
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
                         @search="searchLink(child.target, childLinkKey(item.field.name, Number(rowIndex), child.name), $event, child, item.field.name + '.' + child.name, row)"
-                        @select="setLinkLabel(childLinkKey(item.field.name, Number(rowIndex), child.name), $event)"
+                        @select="onChildLinkSelected(item.field.name, Number(rowIndex), child, $event)"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect
                         v-else-if="child.type === 'select'"
