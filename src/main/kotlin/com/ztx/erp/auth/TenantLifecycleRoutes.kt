@@ -100,9 +100,11 @@ internal class TenantLifecycleService(
                     toTenantRecord(rows.first())
                 }
             }
-        }.compose { tenant ->
+        }.compose<TenantProvisioningResult> { tenant: TenantRecord ->
             when (tenant.status) {
-                "ACTIVE", "INACTIVE" -> Future.succeededFuture(TenantProvisioningResult(tenant))
+                "ACTIVE", "INACTIVE" -> Future.succeededFuture<TenantProvisioningResult>(
+                    TenantProvisioningResult(tenant),
+                )
                 else -> provision(tenant, actor)
             }
         }
