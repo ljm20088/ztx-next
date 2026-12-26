@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ZAlert, ZButton, ZEmptyState, ZFormField, ZInput } from '@ztx/ui'
+import { ZAlert, ZButton, ZEmptyState } from '@ztx/ui'
 import { createJsonRequesterWithAuthRedirect, formatApiError } from '../../shared/api'
 import ListView from '../../runtime/document/views/ListView.vue'
+import MetadataFieldSet from '../../runtime/document/views/MetadataFieldSet.vue'
 import type { DocumentRecord } from '../../runtime/document/document-client'
-import { createTenantListDataSource, type PlatformTenant } from './tenant-list-data-source'
+import { createTenantListDataSource, tenantListMetadata, type PlatformTenant } from './tenant-list-data-source'
 
 type Tenant = PlatformTenant
 const router = useRouter()
-const code = ref('')
-const name = ref('')
+const createValues = ref<Record<string, unknown>>({ code: '', name: '' })
 const setupToken = ref('')
 const message = ref('')
 const error = ref('')
@@ -49,8 +49,8 @@ async function createTenant() {
   error.value = ''
   message.value = ''
   setupToken.value = ''
-  const normalizedCode = code.value.trim()
-  const normalizedName = name.value.trim()
+  const normalizedCode = String(createValues.value.code ?? '').trim()
+  const normalizedName = String(createValues.value.name ?? '').trim()
   if (!/^[a-z][a-z0-9_-]{1,39}$/.test(normalizedCode)) {
     error.value = '租户编码需为 2–40 位小写字母、数字、下划线或连字符，且以字母开头。'
     return
@@ -70,8 +70,7 @@ async function createTenant() {
     message.value = result.tenant.status === 'ACTIVE'
       ? '租户开通成功'
       : '租户已存在，当前状态：' + result.tenant.status
-    code.value = ''
-    name.value = ''
+    createValues.value = { code: '', name: '' }
     refreshTenantList()
   } catch (cause) {
     error.value = formatApiError(cause)
@@ -126,14 +125,15 @@ function actOnRecord(record: DocumentRecord, action: 'enable' | 'disable' | 'ret
 
     <section class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">开通租户</h2>
-      <form class="grid grid-cols-[minmax(0,1fr)_1.5fr_auto] items-end gap-2.5 max-[900px]:grid-cols-1" novalidate @submit.prevent="createTenant">
-        <ZFormField label="租户编码" field-id="tenant-code" required>
-          <ZInput id="tenant-code" v-model="code" required minlength="2" maxlength="40" pattern="[a-z][a-z0-9_-]+" placeholder="例如：acme" />
-        </ZFormField>
-        <ZFormField label="租户名称" field-id="tenant-name" required>
-          <ZInput id="tenant-name" v-model="name" required minlength="2" maxlength="160" placeholder="企业或客户名称" />
-        </ZFormField>
-        <ZButton type="submit" :disabled="busy">创建并开通</ZButton>
+      <form class="flex min-w-0 flex-col gap-3" @submit.prevent="createTenant">
+        <MetadataFieldSet
+          v-model="createValues"
+          :metadata="tenantListMetadata"
+          :disabled="busy"
+        />
+        <div class="flex justify-end">
+          <ZButton type="submit" :disabled="busy">创建并开通</ZButton>
+        </div>
       </form>
       <p class="mt-1.5 text-ztx-caption leading-relaxed text-ztx-muted">开通会创建独立数据库并执行初始化迁移。开通成功后会显示一次性租户管理员初始化凭据，请及时交付给租户管理员。</p>
       <div v-if="setupToken" class="mt-3 flex flex-wrap items-center gap-3 bg-ztx-surface-warm p-2.5 text-ztx-caption">
