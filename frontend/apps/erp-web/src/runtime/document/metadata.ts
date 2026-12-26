@@ -16,6 +16,10 @@ export interface RuntimeField {
   label?: string
   type: string
   required?: boolean
+  minLength?: number
+  maxLength?: number
+  placeholder?: string
+  pattern?: string
   readOnly?: boolean
   unique?: boolean
   target?: string
@@ -130,6 +134,10 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     label: typeof value.label === 'string' ? value.label : undefined,
     type: runtimeFieldType(value.type),
     required: value.required === true,
+    minLength: typeof value.minLength === 'number' ? Math.max(0, Math.trunc(value.minLength)) : undefined,
+    maxLength: typeof value.maxLength === 'number' ? Math.max(0, Math.trunc(value.maxLength)) : undefined,
+    placeholder: typeof value.placeholder === 'string' ? value.placeholder : undefined,
+    pattern: typeof value.pattern === 'string' ? value.pattern : undefined,
     readOnly: value.readOnly === true,
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
