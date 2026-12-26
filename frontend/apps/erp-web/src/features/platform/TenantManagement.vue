@@ -14,7 +14,6 @@ const createValues = ref<Record<string, unknown>>({ code: '', name: '' })
 const setupToken = ref('')
 const message = ref('')
 const error = ref('')
-const listError = ref('')
 const busy = ref(false)
 const listRevision = ref(0)
 
@@ -26,14 +25,6 @@ const tenantListDataSource = createTenantListDataSource(
 function refreshTenantList() {
   // 生命周期命令完成后重建列表视图，列表数据仍统一经 Metadata List Runtime 读取。
   listRevision.value += 1
-}
-
-function handleListError(value: string) {
-  listError.value = value
-}
-
-function handleListSuccess() {
-  listError.value = ''
 }
 
 async function copySetupToken() {
@@ -121,7 +112,6 @@ function actOnRecord(record: DocumentRecord, action: 'enable' | 'disable' | 'ret
 
     <ZAlert v-if="message" class="mb-3" tone="success">{{ message }}</ZAlert>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
-    <ZAlert v-if="listError" class="mb-3" tone="error" role="alert">{{ listError }}</ZAlert>
 
     <section class="mb-4 rounded-ztx-md border border-ztx-border bg-ztx-surface p-4">
       <h2 class="mb-3 text-ztx-section-title font-semibold">开通租户</h2>
@@ -153,8 +143,6 @@ function actOnRecord(record: DocumentRecord, action: 'enable' | 'disable' | 'ret
         doctype="platform_tenant"
         :data-source="tenantListDataSource"
         :show-create="false"
-        @load-error="handleListError"
-        @load-success="handleListSuccess"
       >
         <template #row-actions="{ record }">
           <ZButton
