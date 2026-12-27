@@ -22,13 +22,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "options": [
-        "PENDING",
-        "PROVISIONING",
-        "ACTIVE",
-        "INACTIVE",
-        "FAILED"
-      ],
+      "options": ["PENDING", "PROVISIONING", "ACTIVE", "INACTIVE", "FAILED"],
       "readOnly": true
     },
     {
@@ -82,10 +76,7 @@
           "label": "重试开通",
           "visibleWhen": {
             "field": "status",
-            "values": [
-              "FAILED",
-              "PROVISIONING"
-            ]
+            "values": ["FAILED", "PROVISIONING"]
           },
           "confirmation": {
             "title": "重试租户开通",
@@ -99,15 +90,8 @@
       "sections": [
         {
           "label": "租户信息",
-          "fields": [
-            "tenant_code",
-            "tenant_name"
-          ],
-          "moreFields": [
-            "status",
-            "database_name",
-            "last_error"
-          ]
+          "fields": ["tenant_code", "tenant_name"],
+          "moreFields": ["status", "database_name", "last_error"]
         }
       ],
       "statusField": "status"
