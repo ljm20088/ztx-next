@@ -184,6 +184,7 @@ export const platformMenuModules:MenuModule[] = [
       {id:'platform-operations',label:'平台运营',features:[
         feature('platform-overview','平台概览','/platform/admin','查看平台管理概况与管理员安全设置'),
         feature('platform-tenants','租户管理','/platform/tenants','创建、启用和管理租户'),
+        feature('platform-dictionaries','字典管理','/platform/dictionaries','维护平台控制面使用的下拉选项字典'),
         feature('platform-operations-status','运维管理','/platform/operations','查看 Server、数据库和 Worker 运行状态'),
       ]},
       {id:'platform-security',label:'安全管理',features:[
