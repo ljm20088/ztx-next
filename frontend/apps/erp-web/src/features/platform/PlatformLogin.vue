@@ -12,6 +12,7 @@ const password = ref('')
 const confirmPassword = ref('')
 const totp = ref('')
 const canInitialize = ref(false)
+const statusReady = ref(false)
 const mfaEnabled = ref(false)
 const error = ref('')
 const busy = ref(false)
@@ -22,6 +23,7 @@ onMounted(async () => {
     mode.value = status.initialized ? 'login' : 'initialize'
     canInitialize.value = status.canInitialize === true
     mfaEnabled.value = status.mfaEnabled === true
+    statusReady.value = true
   } catch (cause) {
     error.value = formatApiError(cause)
   }
@@ -82,7 +84,8 @@ async function submit() {
       <div data-testid="platform-auth-heading" class="mb-6">
         <h1 class="my-2 text-ztx-page-title text-ztx-text">{{ mode === 'login' ? '平台管理员登录' : '创建平台管理员' }}</h1>
       </div>
-      <form v-if="mode === 'login' || canInitialize" data-testid="platform-auth-form" class="flex flex-col gap-3" novalidate @submit.prevent="submit">
+      <ZAlert v-if="error && !statusReady" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
+      <form v-if="statusReady && (mode === 'login' || canInitialize)" data-testid="platform-auth-form" class="flex flex-col gap-3" novalidate @submit.prevent="submit">
         <ZFormField orientation="vertical" label="用户名" field-id="platform-username" required>
           <ZInput id="platform-username" v-model="username" autocomplete="username" required minlength="3" maxlength="80" placeholder="请输入平台管理员用户名" />
         </ZFormField>

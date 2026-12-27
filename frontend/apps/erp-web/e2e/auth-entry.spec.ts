@@ -61,6 +61,11 @@ test('未登录访问平台控制台跳转平台管理登录', async ({ page }) 
 
 // 场景：根入口在没有有效会话时进入企业登录。
 test('根入口在未登录时进入企业登录', async ({ page }) => {
+  await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ initialized: true, canInitialize: false, mfaEnabled: false }),
+  }))
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
@@ -76,7 +81,7 @@ test('根入口在未登录时进入企业登录', async ({ page }) => {
   await page.goto('/')
 
   // Then：进入企业登录，并保留登录后的默认工作区目标。
-  await expect(page).toHaveURL(/tenant\/login\?redirect=%2Fworkspace/)
+  await expect.poll(() => new URL(page.url()).searchParams.get('redirect')).toBe('/workspace')
 })
 
 
@@ -106,4 +111,59 @@ test('认证接口网络错误时不应错误跳转登录页', async ({ page }) 
 
   // Then：保留当前路由，不把网络错误伪装成退出登录。
   await expect(page).toHaveURL(/\/workspace$/)
+})
+
+
+// 场景：平台尚未初始化时，根入口必须先进入平台管理员初始化流程。
+test('平台未初始化时根入口进入平台管理员初始化', async ({ page }) => {
+  await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ initialized: false, canInitialize: true, mfaEnabled: false }),
+  }))
+
+  // When：首次访问系统根入口。
+  await page.goto('/')
+
+  // Then：显示平台管理员初始化表单，不进入企业登录。
+  await expect(page).toHaveURL(/platform\\/login/)
+  await expect(page.getByRole('heading', { name: '创建平台管理员' })).toBeVisible()
+  await expect(page.getByLabel('用户名')).toBeVisible()
+  await expect(page.getByLabel('确认密码')).toBeVisible()
+})
+
+// 场景：企业登录不再提供任何公开自助设置入口，受控初始化仍可通过专用入口完成。
+test('企业登录移除自助设置入口并保留凭据初始化入口', async ({ page }) => {
+  // When：打开普通企业登录页。
+  await page.goto('/tenant/login')
+
+  // Then：只提供登录，不出现首次使用或管理员设置入口。
+  await expect(page.getByRole('heading', { name: '企业登录' })).toBeVisible()
+  await expect(page.getByText('首次使用？设置企业管理员账号')).toHaveCount(0)
+  await expect(page.getByLabel('一次性初始化凭据')).toHaveCount(0)
+
+  // When：平台管理员发起租户初始化后，企业管理员打开受控初始化入口。
+  await page.goto('/tenant/setup')
+
+  // Then：必须提供一次性初始化凭据，且可返回普通登录。
+  await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()
+  await expect(page.getByLabel('一次性初始化凭据')).toBeVisible()
+  await expect(page.getByRole('button', { name: '返回企业登录' })).toBeVisible()
+})
+
+// 场景：平台初始化状态服务不可用时，不能显示创建管理员或登录表单。
+test('平台初始化状态不可用时不显示认证表单', async ({ page }) => {
+  await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'PLATFORM_AUTH_UNAVAILABLE', message: '认证服务暂不可用' } }),
+  }))
+
+  // When：根入口无法读取平台初始化状态。
+  await page.goto('/')
+
+  // Then：平台入口明确显示错误，不把服务故障误判为首次启动。
+  await expect(page).toHaveURL(/platform\\/login/)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByTestId('platform-auth-form')).toHaveCount(0)
 })

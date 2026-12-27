@@ -5,8 +5,9 @@ import { ZAlert, ZBrandMark, ZButton, ZFormField, ZInput, ZPasswordInput } from 
 import { requestJson, formatApiError } from '../../shared/api'
 import { invalidateOptionDictionaries } from '../../runtime/document/option-dictionaries'
 
+const props = defineProps<{ setupOnly?: boolean }>()
 const route=useRoute(),router=useRouter()
-const mode=ref<'login'|'setup'>('login')
+const mode=ref<'login'|'setup'>(props.setupOnly ? 'setup' : 'login')
 const tenantCode=ref(''),username=ref(''),password=ref(''),confirmPassword=ref(''),setupToken=ref('')
 const busy=ref(false),error=ref('')
 
@@ -55,7 +56,7 @@ async function submit(){
     <ZAlert v-if="error" tone="error" role="alert">{{error}}</ZAlert>
     <ZButton class="mt-0.5 w-full" type="submit" size="lg" :disabled="busy">{{busy?'正在处理…':mode==='login'?'安全登录':'完成账号设置'}}</ZButton>
    </form>
-   <ZButton class="mt-3 px-0" variant="ghost" size="sm" @click="mode=mode==='login'?'setup':'login';error=''">{{mode==='login'?'首次使用？设置企业管理员账号':'返回登录'}}</ZButton>
+   <ZButton v-if="props.setupOnly" class="mt-3 px-0" variant="ghost" size="sm" @click="router.replace('/tenant/login')">返回企业登录</ZButton>
    <div class="mt-3.5 flex justify-center gap-1.5 text-ztx-caption text-ztx-muted"><span>平台运营人员？</span><RouterLink class="text-ztx-primary-strong no-underline hover:underline" to="/platform/login">平台管理登录</RouterLink></div>
   </section>
  </main>

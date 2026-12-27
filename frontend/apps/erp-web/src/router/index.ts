@@ -27,6 +27,7 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'system-entry', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
     { path: '/tenant/login', name: 'tenant-login', component: TenantLogin, meta: { title: '企业登录', closable: false, public: true } },
+    { path: '/tenant/setup', name: 'tenant-setup', component: TenantLogin, props: { setupOnly: true }, meta: { title: '企业管理员初始化', closable: false, public: true } },
     { path: '/tenant/account', name: 'tenant-account', component: TenantAccount, meta: { title: '账户与安全', closable: true } },
     { path: '/workspace', name: 'workspace', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
     { path: '/purchase/orders', redirect: '/developer/lists/purchase_order' },
@@ -100,6 +101,16 @@ router.beforeEach(async to => {
   if (to.meta.public === true) return true
 
   if (to.path === '/') {
+    let platformInitialized: boolean
+    try {
+      const status = await requestJson<{ initialized: boolean }>('/api/v1/platform/auth/status', { cache: 'no-store' })
+      platformInitialized = status.initialized
+    } catch {
+      // 初始化状态不可确认时，交由平台入口展示服务错误；绝不将故障视为未初始化。
+      return '/platform/login'
+    }
+    if (!platformInitialized) return '/platform/login'
+
     const platform = await verifySession('/api/v1/platform/auth/me')
     if (platform === 'authenticated') return '/platform/admin'
 
