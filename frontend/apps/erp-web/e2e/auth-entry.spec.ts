@@ -145,7 +145,7 @@ test('企业登录移除自助设置入口并保留凭据初始化入口', async
   // When：平台管理员发起租户初始化后，企业管理员打开受控初始化入口。
   await page.goto('/tenant/login?setup=1')
 
-  // Then：必须提供一次性初始化凭据，且可返回普通登录。
+  // Then：必须提供一次性初始化凭据；管理员创建前不提供企业登录返回入口。
   await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()
   await expect(page.getByLabel('一次性初始化凭据')).toBeVisible()
   await expect(page.getByRole('button', { name: '完成账号设置' })).toBeVisible()
