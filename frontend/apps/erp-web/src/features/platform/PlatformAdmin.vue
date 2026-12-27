@@ -101,7 +101,7 @@ async function changePassword() {
           <div class="flex justify-between gap-3 border-b border-ztx-border py-[11px] text-ztx-body last:border-0"><dt class="text-ztx-muted">多因素认证</dt><dd class="m-0 font-semibold text-ztx-text">{{ admin.mfaEnabled ? '已启用' : '未启用' }}</dd></div>
         </dl>
       </section>
-      <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-[17px]">
+      <section id="account-security" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-[17px]">
         <span class="text-ztx-caption font-bold tracking-ztx-brand text-ztx-muted">ACCOUNT SECURITY</span><h2 class="my-2 text-ztx-section-title font-semibold">安全设置</h2>
         <div class="flex items-center justify-between gap-3 border-b border-ztx-border py-2 pb-[15px]">
           <div class="flex flex-col gap-1"><strong class="text-ztx-body">多因素认证（TOTP）</strong><small class="text-ztx-caption leading-relaxed text-ztx-muted">使用认证器动态验证码保护平台登录。</small></div>
