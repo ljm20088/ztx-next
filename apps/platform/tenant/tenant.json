@@ -38,11 +38,7 @@
             "tone": "danger"
           }
         },
-        {
-          "name": "enable",
-          "label": "启用",
-          "visibleWhen": { "field": "status", "equals": "INACTIVE" }
-        },
+        { "name": "enable", "label": "启用", "visibleWhen": { "field": "status", "equals": "INACTIVE" } },
         {
           "name": "retry",
           "label": "重试开通",
@@ -60,10 +56,7 @@
     },
     "form": {
       "sections": [
-        {
-          "label": "租户信息",
-          "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"]
-        }
+        { "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }
       ],
       "statusField": "status"
     }
