@@ -23,7 +23,7 @@ describe('工作区标签', () => {
 
     // Then 凭据只允许读取一次，且不会写入可恢复的工作区会话。
     expect(store.consumeOneTimeCredential(targetPath)).toBeNull()
-    expect(window.sessionStorage.getItem('ztx:workspace-session:v1')).not.toContain('one-time-secret')
+    expect(window.sessionStorage.getItem('ztx:workspace-session:v1') ?? '').not.toContain('one-time-secret')
   })
 
   it('分别维护平台和企业标签，不混合两种身份的工作区', () => {
