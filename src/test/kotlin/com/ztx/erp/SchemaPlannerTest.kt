@@ -16,7 +16,8 @@ class SchemaPlannerTest {
         assertFalse(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request_task\""))
         assertTrue(plan.contains("NUMERIC(12,6)"))
         assertTrue(plan.contains("\"line_no\" INTEGER NOT NULL"))
-        assertTrue(plan.contains("UNIQUE (\"tenant_id\", \"purchase_order_id\", \"line_no\")"))
+        assertTrue(plan.contains("UNIQUE (\"purchase_order_id\", \"line_no\")"))
+        assertFalse(plan.contains("\"tenant_id\""))
         assertFalse(plan.contains("\"name\""))
         assertFalse(plan.contains("\"code\""))
     }
