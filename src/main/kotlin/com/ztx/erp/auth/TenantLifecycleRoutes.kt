@@ -306,7 +306,7 @@ internal class TenantLifecycleService(
         require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
             "生成的租户数据库名称不合法"
         }
-        DriverManager.getConnection(existingDatabaseJdbcUrl, databaseUser, databasePassword).use { connection ->
+        DriverManager.getConnection(maintenanceDatabaseJdbcUrl, databaseUser, databasePassword).use { connection ->
             val exists = connection.prepareStatement(
                 "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = ?)",
             ).use { statement ->
@@ -473,7 +473,7 @@ internal class TenantLifecycleService(
         require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
             "租户数据库名称不合法"
         }
-        val prefix = existingDatabaseJdbcUrl.substringBeforeLast('/')
+        val prefix = maintenanceDatabaseJdbcUrl.substringBeforeLast('/')
         return "$prefix/$databaseName"
     }
 
