@@ -372,7 +372,7 @@ internal fun createRouter(
                 .put("runtimeRevision", snapshot.revision),
         )
     }
-    registerDocumentRoutes(router) { snapshots.current().documentRuntime }
+    registerDocumentRoutes(router, runtimeProvider = { snapshots.current().documentRuntime })
     registerBusinessRoutes(router, behaviorRegistry)
     platformDatabase?.let { controlPlane ->
         val platformAuthService = PlatformAuthService(controlPlane, mfaEncryptionKey)

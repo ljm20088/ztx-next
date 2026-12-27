@@ -8,7 +8,7 @@ import java.util.UUID
 fun registerDocumentRoutes(
     router: Router,
     runtime: DocumentRuntime?,
-) = registerDocumentRoutes(router) { runtime }
+) = registerDocumentRoutes(router, runtimeProvider = { runtime }
 
 fun registerDocumentRoutes(
     router: Router,
