@@ -1,4 +1,4 @@
-import { documentClient, type DocumentClient, type DocumentRecord, type OneTimeCredential } from '../document-client'
+import { documentClient, type DictionaryDocumentClient, type DocumentClient, type DocumentRecord, type OneTimeCredential } from '../document-client'
 
 /** 通用 Metadata 列表所需的数据访问能力；具体页面可以接入其他受权限保护的数据源。 */
 export type ListActionResult = {
@@ -6,7 +6,8 @@ export type ListActionResult = {
   oneTimeCredential?: OneTimeCredential
 }
 
-export type ListDataSource = Pick<DocumentClient, 'getMetadata' | 'list' | 'searchReferences'> & {
+export type ListDataSource = Pick<DocumentClient, 'getMetadata' | 'list' | 'searchReferences' | 'scopeKey'> & {
+  dictionaryClient?: DictionaryDocumentClient
   runAction?: (
     doctype: string,
     action: string,
