@@ -213,6 +213,47 @@ internal class TenantLifecycleService(
     fun disable(tenantId: UUID, actor: PlatformAdmin): Future<TenantRecord> =
         changeStatus(tenantId, expected = "ACTIVE", target = "INACTIVE", actor = actor)
 
+    /** 为已开通但尚未初始化管理员的租户重新签发一次性初始化凭据，供失败恢复使用。 */
+    fun issueTenantAdminSetupToken(code: String): Future<String> {
+        val normalizedCode = code.trim().lowercase()
+        if (!normalizedCode.matches(Regex("[a-z][a-z0-9_-]{1,39}"))) {
+            return Future.failedFuture(IllegalArgumentException("租户编码格式不正确"))
+        }
+        return activeDatabaseName(normalizedCode).compose { databaseName ->
+            val token = randomToken()
+            val blocking: () -> String = {
+                DriverManager.getConnection(tenantJdbcUrl(databaseName), databaseUser, databasePassword).use { connection ->
+                    connection.autoCommit = false
+                    try {
+                        val adminExists = connection.prepareStatement(
+                            "SELECT EXISTS (SELECT 1 FROM iam.tenant_user WHERE role = 'TENANT_ADMIN')",
+                        ).use { statement ->
+                            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+                        }
+                        require(!adminExists) { "租户管理员已初始化，拒绝重新签发初始化凭据" }
+                        connection.createStatement().use { it.executeUpdate("DELETE FROM iam.tenant_admin_setup_token WHERE consumed_at IS NULL") }
+                        connection.prepareStatement(
+                            """
+                            INSERT INTO iam.tenant_admin_setup_token (id, token_hash, expires_at)
+                            VALUES (?, ?, clock_timestamp() + INTERVAL '24 hours')
+                            """.trimIndent(),
+                        ).use { statement ->
+                            statement.setObject(1, UUID.randomUUID())
+                            statement.setString(2, sha256Hex(token))
+                            statement.executeUpdate()
+                        }
+                        connection.commit()
+                    } catch (failure: Throwable) {
+                        connection.rollback()
+                        throw failure
+                    }
+                }
+                token
+            }
+            vertx.executeBlocking(blocking, false)
+        }
+    }
+
     /** 公开的租户首管理员初始化只使用租户编码定位；数据库名由控制面注册表解析。 */
     fun initializeTenantAdmin(
         code: String,

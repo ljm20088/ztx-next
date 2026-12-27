@@ -30,9 +30,13 @@ fun main(args: Array<String>) {
     }
     val config = AppConfig.load()
     DemoDatasetSafety.requireDevelopmentProfile(config.profile)
-    require(config.databaseHost in setOf("localhost", "127.0.0.1", "::1")) {
-        "演示数据仅允许连接本机 PostgreSQL，拒绝远程数据库：${config.databaseHost}"
+
+    if (args.size == 1) {
+        runDemoTenantDataset(args[0], config)
+        return
     }
+    DemoDatasetSafety.requireLocalDatabaseHost(config.databaseHost)
+    DemoDatasetSafety.requirePlatformDatabaseName(config.platformDatabaseName)
 
     val vertx = Vertx.vertx()
     val platformPool = createPool(
@@ -209,7 +213,7 @@ private fun createOnce(
     return created
 }
 
-private fun reset(pool: Pool, context: RequestContext) {
+internal fun reset(pool: Pool, context: RequestContext) {
     val rows = pool.preparedQuery(
         "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND tenant_id=$3 ORDER BY CASE doctype WHEN 'Purchase Order' THEN 1 WHEN 'Item' THEN 2 ELSE 3 END"
     ).execute(Tuple.of(DATASET, VERSION, context.tenantId)).toCompletionStage().toCompletableFuture().join()

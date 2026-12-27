@@ -65,14 +65,6 @@ tasks.register<JavaExec>("demoDataReset") {
     providers.gradleProperty("tenantCode").orNull?.let { args(it) }
 }
 
-tasks.register<JavaExec>("demoTenantSeed") {
-    group = "ztx"
-    description = "创建隔离的 ZTX 演示租户并初始化管理员及业务数据（仅限本机开发环境）"
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("com.ztx.erp.demo.DemoTenantDatasetMainKt")
-    args("seed")
-}
-
 tasks.test {
     useJUnitPlatform()
 }
