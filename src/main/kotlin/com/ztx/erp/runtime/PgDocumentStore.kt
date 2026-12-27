@@ -499,8 +499,7 @@ class PgDocumentStore(
     }
 
     private fun columnName(field: FieldDefinition): String =
-        field.dbColumn
-            ?: if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
+        if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
 
     private fun databaseValue(
         field: FieldDefinition,
