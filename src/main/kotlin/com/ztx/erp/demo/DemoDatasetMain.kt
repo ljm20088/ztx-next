@@ -78,7 +78,7 @@ fun main(args: Array<String>) {
         val databaseName = tenantRow.getString("database_name")
         DemoDatasetSafety.requireTenantDatabaseName(databaseName)
 
-        tenantPool = createPool(
+        val pool = createPool(
             vertx,
             config.databaseHost,
             config.databasePort,
@@ -86,7 +86,7 @@ fun main(args: Array<String>) {
             config.databaseUser,
             config.databasePassword,
         )
-        val pool = tenantPool
+        tenantPool = pool
         val metadata = MetadataRegistry.loadAll()
         val runtime = DocumentRuntime(
             metadata,
