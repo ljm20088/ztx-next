@@ -1,5 +1,41 @@
 import { expect, test } from '@playwright/test'
 
+test.beforeEach(async ({ page }) => {
+  // 平台租户状态字典来自控制面数据库，与当前企业会话及企业字典无关。
+  const dictionaryId = '30000000-0000-0000-0000-000000000001'
+  await page.route('**/api/v1/platform/documents/Option%20Dictionary*', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/' + dictionaryId)) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: dictionaryId,
+          dictionary_code: 'platform_tenant_status',
+          dictionary_name: '平台租户状态',
+          items: [
+            { id: '40000000-0000-0000-0000-000000000001', value: 'PENDING', label: '待开通', status: 'Active' },
+            { id: '40000000-0000-0000-0000-000000000002', value: 'PROVISIONING', label: '开通中', status: 'Active' },
+            { id: '40000000-0000-0000-0000-000000000003', value: 'ACTIVE', label: '已启用', status: 'Active' },
+            { id: '40000000-0000-0000-0000-000000000004', value: 'INACTIVE', label: '已停用', status: 'Active' },
+            { id: '40000000-0000-0000-0000-000000000005', value: 'FAILED', label: '开通失败', status: 'Active' },
+          ],
+        }),
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [{ id: dictionaryId, dictionary_code: 'platform_tenant_status' }],
+        total: 1,
+        page: 1,
+        pageSize: 100,
+      }),
+    })
+  })
+})
+
 const platformAdmin = {
   id: '00000000-0000-0000-0000-000000000001',
   username: 'platform.admin',
