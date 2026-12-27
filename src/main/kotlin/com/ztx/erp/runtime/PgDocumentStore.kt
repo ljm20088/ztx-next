@@ -534,12 +534,14 @@ class PgDocumentStore(
         doctype: String,
         context: RequestContext,
     ): Future<DocumentNumberRule?> {
+        val tenantId = context.tenantId
+            ?: return Future.succeededFuture(null)
         val sql = """
             SELECT doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
             FROM platform.document_number_rule
             WHERE tenant_id = $1 AND doctype = $2
         """.trimIndent()
-        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, doctype)).map { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of(tenantId, doctype)).map { rows ->
             rows.firstOrNull()?.let { row ->
                 DocumentNumberRule(
                     doctype = row.getString("doctype"),
@@ -557,6 +559,8 @@ class PgDocumentStore(
         rule: DocumentNumberRule,
         context: RequestContext,
     ): Future<DocumentNumberRule> {
+        val tenantId = context.tenantId
+            ?: return Future.failedFuture("平台 DocType 不使用企业编号规则")
         val sql = """
             INSERT INTO platform.document_number_rule
                 (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
@@ -572,7 +576,7 @@ class PgDocumentStore(
         """.trimIndent()
         return pool.preparedQuery(sql).execute(
             Tuple.of(
-                context.tenantId,
+                tenantId,
                 rule.doctype,
                 rule.numberField,
                 rule.mode,
@@ -621,6 +625,9 @@ class PgDocumentStore(
         rule: DocumentNumberRule,
         context: RequestContext,
     ): Future<String> {
+        require(context.scope == DocumentScope.TENANT && context.tenantId != null) {
+            "平台 DocType 不支持企业自动编号规则"
+        }
         require(rule.mode == "AUTO" && !rule.pattern.isNullOrBlank()) { "编号规则未配置自动编号格式" }
         // 当前原型的租户上下文尚未提供时区；先使用 UTC，自租户时区配置接入后替换此默认值。
         val now = LocalDate.now(ZoneOffset.UTC)
@@ -632,7 +639,7 @@ class PgDocumentStore(
             DO UPDATE SET current_value = platform.document_number_counter.current_value + 1
             RETURNING current_value
         """.trimIndent()
-        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, rule.doctype, periodKey)).map { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of(requireNotNull(context.tenantId), rule.doctype, periodKey)).map { rows ->
             val sequence = rows.first().getLong("current_value")
             val sequenceToken = Regex("""[{]SEQ:([0-9]{1,2})[}]""").find(rule.pattern!!)
                 ?: throw IllegalStateException("编号格式缺少 SEQ 模板")
