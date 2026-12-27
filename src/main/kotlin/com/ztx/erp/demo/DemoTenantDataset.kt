@@ -272,7 +272,7 @@ private fun demoTenantContext(pool: Pool, tenantId: UUID, code: String): Request
 }
 
 private fun createDemoPool(vertx: Vertx, config: AppConfig, databaseName: String, maxSize: Int): Pool {
-    require(databaseName == config.platformDatabaseName || databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+    require(databaseName == config.platformDatabaseName || databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
         "拒绝连接非平台或非租户数据库：$databaseName"
     }
     val options = PgConnectOptions()

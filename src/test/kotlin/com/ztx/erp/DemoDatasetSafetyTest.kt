@@ -34,7 +34,7 @@ class DemoDatasetSafetyTest {
         // Given：数据库名不是服务端生成的租户数据库名
         // When：检查目标数据库安全边界
         // Then：拒绝写入
-        listOf("postgres", "ztx_erp", "ztx_platform", "ztx_t_bad-name;").forEach { databaseName ->
+        listOf("postgres", "ztx_erp", "ztx_platform", "ztx_bad-name;").forEach { databaseName ->
             assertThrows(IllegalArgumentException::class.java) {
                 DemoDatasetSafety.requireTenantDatabaseName(databaseName)
             }
@@ -48,7 +48,7 @@ class DemoDatasetSafetyTest {
         // When：检查目标数据库安全边界
         // Then：允许写入
         assertDoesNotThrow {
-            DemoDatasetSafety.requireTenantDatabaseName("ztx_t_acme_12345678")
+            DemoDatasetSafety.requireTenantDatabaseName("ztx_acme_12345678")
         }
     }
     // 场景：租户演示数据只允许连接本机 PostgreSQL

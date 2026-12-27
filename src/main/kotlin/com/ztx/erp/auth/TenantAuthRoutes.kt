@@ -62,7 +62,7 @@ internal class TenantDatabasePools(
     private val pools = ConcurrentHashMap<String, Pool>()
 
     fun get(databaseName: String): Pool {
-        require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+        require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
             "租户注册表中的数据库名称不合法"
         }
         return pools.computeIfAbsent(databaseName) { name ->
@@ -353,7 +353,7 @@ internal class TenantAuthService(
         ).execute(Tuple.of(tenantId)).map { rows ->
             rows.firstOrNull()?.let { row ->
                 val databaseName = row.getString("database_name")
-                require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+                require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
                     "租户注册表中的数据库名称不合法"
                 }
                 TenantLocation(row.getUUID("id"), row.getString("code"), databaseName)
@@ -372,7 +372,7 @@ internal class TenantAuthService(
         ).execute(Tuple.of(code)).map { rows ->
             rows.firstOrNull()?.let { row ->
                 val databaseName = row.getString("database_name")
-                require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+                require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
                     "租户注册表中的数据库名称不合法"
                 }
                 TenantLocation(row.getUUID("id"), row.getString("code"), databaseName)

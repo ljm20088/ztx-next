@@ -9,7 +9,7 @@ CREATE TABLE platform.demo_tenant_dataset (
     created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     CONSTRAINT uq_demo_tenant_seed UNIQUE (dataset_key, dataset_version, seed_key),
     CONSTRAINT ck_demo_tenant_database_name CHECK (
-        database_name ~ '^ztx_t_[a-z0-9_]{1,48}$'
+        database_name ~ '^ztx_[a-z0-9_]{1,48}$'
     )
 );
 

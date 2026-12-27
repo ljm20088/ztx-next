@@ -156,7 +156,7 @@ fun main(args: Array<String>) {
  * 目标数据库名不是普通应用配置，也不能由业务 HTTP 请求指定。
  */
 internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, metadataRegistry: MetadataRegistry) {
-    require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+    require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
         "租户数据库名称不合法"
     }
     val platformJdbcUrl =

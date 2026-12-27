@@ -75,7 +75,7 @@ CREATE TABLE platform.tenant (
         status IN ('PENDING', 'PROVISIONING', 'ACTIVE', 'INACTIVE', 'FAILED')
     ),
     CONSTRAINT ck_platform_tenant_database_name CHECK (
-        database_name ~ '^ztx_t_[a-z0-9_]{1,48}$'
+        database_name ~ '^ztx_[a-z0-9_]{1,48}$'
     )
 );
 

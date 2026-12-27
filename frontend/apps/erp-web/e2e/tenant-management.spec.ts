@@ -29,7 +29,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
       code: payload.code,
       name: payload.name,
       status: 'ACTIVE',
-      databaseName: 'ztx_t_3408516e',
+      databaseName: 'ztx_3408516e',
       lastError: null,
     }]
     await route.fulfill({
@@ -91,7 +91,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await expect(page.getByTestId('readonly-field-name')).toHaveText('Acme 精密制造')
   await expect(page.getByText('租户 · acme-global', { exact: true })).toBeVisible()
   await page.getByTestId('form-more-toggle').click()
-  await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
+  await expect(page.getByText('ztx_3408516e')).toBeVisible()
 
   // When 返回通用列表并打开租户编码对应的通用详情表单。
   await page.goto('/platform/tenants')
@@ -101,7 +101,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await expect(page).toHaveURL(/\/platform\/tenants\/3408516e-0b8a-4d46-a4c2-7435c4c90f31(?:\?.*)?$/)
   await expect(page.getByRole('textbox', { name: '租户编码' })).toHaveValue('acme-global')
   await page.getByTestId('form-more-toggle').click()
-  await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
+  await expect(page.getByText('ztx_3408516e')).toBeVisible()
 
   // When 返回通用列表并停用租户。
   await page.goto('/platform/tenants')
@@ -123,7 +123,7 @@ test('通用租户列表为失败租户提供重试操作和新凭据', async ({
     code: 'failed-customer',
     name: '初始化失败的客户',
     status: 'FAILED',
-    databaseName: 'ztx_t_9e91e0a7',
+    databaseName: 'ztx_9e91e0a7',
     lastError: '迁移失败',
   }
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({

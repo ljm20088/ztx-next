@@ -137,7 +137,7 @@ internal fun assignTenantDefaultData(connection: Connection, tenantId: UUID): In
 
 /** 数据库名只由不可变租户 UUID 生成；业务编码不参与基础设施身份命名。 */
 internal fun tenantDatabaseName(id: UUID): String =
-    "ztx_t_${id.toString().replace("-", "").take(8)}"
+    "ztx_${id.toString().replace("-", "").take(8)}"
 
 /**
  * 平台控制面租户生命周期。
@@ -474,7 +474,7 @@ internal class TenantLifecycleService(
     }
 
     private fun createDatabaseIfMissing(databaseName: String) {
-        require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+        require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
             "生成的租户数据库名称不合法"
         }
         DriverManager.getConnection(maintenanceDatabaseJdbcUrl, databaseUser, databasePassword).use { connection ->
@@ -641,7 +641,7 @@ internal class TenantLifecycleService(
         }
 
     private fun tenantJdbcUrl(databaseName: String): String {
-        require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+        require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
             "租户数据库名称不合法"
         }
         val prefix = maintenanceDatabaseJdbcUrl.substringBeforeLast('/')
