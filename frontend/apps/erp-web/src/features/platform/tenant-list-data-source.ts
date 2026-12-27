@@ -15,14 +15,6 @@ export type PlatformTenant = {
 type TenantListResponse = { items: PlatformTenant[] }
 type TenantFetcher = () => Promise<TenantListResponse>
 
-const statusLabels: Record<PlatformTenant['status'], string> = {
-  PENDING: '待开通',
-  PROVISIONING: '开通中',
-  ACTIVE: '已启用',
-  INACTIVE: '已停用',
-  FAILED: '开通失败',
-}
-
 /** 平台作用域 DocType 元数据由 apps/platform/tenant/tenant.json 提供。 */
 export const tenantListMetadata: Record<string, unknown> = platformTenantMetadata
 
@@ -32,7 +24,6 @@ function toRecord(tenant: PlatformTenant): DocumentRecord {
     tenant_code: tenant.code,
     tenant_name: tenant.name,
     status: tenant.status,
-    status_display: statusLabels[tenant.status],
     database_name: tenant.databaseName,
     last_error: tenant.lastError ?? '',
   }
