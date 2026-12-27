@@ -537,8 +537,8 @@ jobs:
           ZTX_PROFILE: dev
         run: |
           # 连续执行两次，验证 seed 幂等；登记表应始终只有 44 条父级文档记录。
-          ./gradlew demoDataSeed
-          ./gradlew demoDataSeed
+          ./gradlew demoDataSeed -PtenantCode=ci-tenant
+          ./gradlew demoDataSeed -PtenantCode=ci-tenant
           demo_records=$(docker compose exec -T postgres psql -U ztx  -d "$ZTX_TENANT_DATABASE_NAME" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1' AND tenant_id='$ZTX_TENANT_ID';")
           echo "演示数据登记记录数：$demo_records（预期 44）"
           test "$(printf '%s' "$demo_records" | tr -d '[:space:]')" = "44"
@@ -574,7 +574,7 @@ jobs:
           ZTX_PROFILE: dev
         run: |
           # 浏览器体验结束后再重置；只删除登记的数据集，不影响 CI 基础数据。
-          ./gradlew demoDataReset
+          ./gradlew demoDataReset -PtenantCode=ci-tenant
           remaining_demo_records=$(docker compose exec -T postgres psql -U ztx  -d "$ZTX_TENANT_DATABASE_NAME" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
           test "$remaining_demo_records" = "0"
           remaining_ci_suppliers=$(docker compose exec -T postgres psql -U ztx  -d "$ZTX_TENANT_DATABASE_NAME" -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='CI-SUP-CHANGED';")
@@ -582,6 +582,30 @@ jobs:
           test "$remaining_ci_suppliers" = "1"
           test "$remaining_ci_items" = "1"
 
+      - name: 租户级演示数据生成、幂等与安全重置验收
+        env:
+          ZTX_PROFILE: dev
+        run: |
+          # 默认命令创建登记的演示租户；再次执行必须复用租户和业务数据，不重复创建。
+          ./gradlew demoDataSeed > /tmp/ztx-demo-tenant-seed.log
+          ./gradlew demoDataSeed >> /tmp/ztx-demo-tenant-seed.log
+          demo_tenant_count=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.demo_tenant_dataset WHERE dataset_key='ztx-demo-tenants' AND dataset_version='v1';")
+          test "$(printf '%s' "$demo_tenant_count" | tr -d '[:space:]')" = "2"
+          for tenant_code in demo-east demo-west; do
+            tenant_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT t.database_name FROM platform.tenant t JOIN platform.demo_tenant_dataset d ON d.tenant_id=t.id WHERE t.code='$tenant_code' AND d.dataset_key='ztx-demo-tenants' AND d.dataset_version='v1' AND t.status='ACTIVE';")
+            test -n "$(printf '%s' "$tenant_database" | tr -d '[:space:]')"
+            tenant_demo_records=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
+            test "$(printf '%s' "$tenant_demo_records" | tr -d '[:space:]')" = "44"
+          done
+          # 重置只清理每个登记租户中的演示业务数据，不删除租户、数据库或租户登记。
+          ./gradlew demoDataReset
+          demo_tenant_count_after_reset=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.demo_tenant_dataset WHERE dataset_key='ztx-demo-tenants' AND dataset_version='v1';")
+          test "$(printf '%s' "$demo_tenant_count_after_reset" | tr -d '[:space:]')" = "2"
+          for tenant_code in demo-east demo-west; do
+            tenant_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT t.database_name FROM platform.tenant t JOIN platform.demo_tenant_dataset d ON d.tenant_id=t.id WHERE t.code='$tenant_code' AND d.dataset_key='ztx-demo-tenants' AND t.status='ACTIVE';")
+            tenant_demo_records=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
+            test "$(printf '%s' "$tenant_demo_records" | tr -d '[:space:]')" = "0"
+          done
       - name: 真实 API 采购订单浏览器验收
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web test:e2e:live
