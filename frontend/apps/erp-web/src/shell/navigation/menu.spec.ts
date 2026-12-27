@@ -21,11 +21,17 @@ describe('三级导航菜单元数据',()=>{
 })
 
 describe('当前路由对应的导航位置', () => {
+  // 场景：平台字典管理必须属于平台菜单，而不是企业业务菜单。
   it('平台管理菜单提供独立的字典管理入口', () => {
-    const dictionary = platformMenuModules
+    // Given 平台菜单模块已注册。
+    const features = platformMenuModules
       .flatMap(module => module.categories)
       .flatMap(category => category.features)
-      .find(feature => feature.path === '/platform/dictionaries')
+
+    // When 查找平台字典管理路由。
+    const dictionary = features.find(feature => feature.path === '/platform/dictionaries')
+
+    // Then 平台管理员可通过字典管理入口进入控制面。
     expect(dictionary?.label).toBe('字典管理')
   })
 
