@@ -18,6 +18,7 @@
 - **实现任何业务 DocType 时，必须优先检查并使用 ZTX 现有 DocType 元数据体系。** 开始编码前，先检查现有 DocType JSON 格式、Metadata 加载与注册机制、Schema 校验、Runtime 列表/表单能力及相近 DocType 的实现；不得仅因当前任务看起来简单，就绕过这些机制。
 - DocType 的字段、标签、必填/只读规则、列表视图、表单布局、筛选、搜索、编号规则及可声明的操作展示，应优先在该 DocType 的正式 Metadata 定义中表达。遵循仓库当前采用的文件组织与 JSON 格式，不得另建一套平行的 TypeScript 元数据对象或页面专属字段描述。
 - 具体 DocType 的业务行为由对应业务实现负责；通用 Runtime 只提供通用的元数据解析、列表/表单呈现、交互和调用机制，不得把具体业务规则塞进通用 Runtime，也不得把业务操作逻辑伪装成 Metadata 配置。
+- DocType Kotlin 自定义 HTTP API 必须显式使用 `@ZRoute` 声明；未标注的方法不得暴露为 HTTP 路由，路由注册与请求处理统一由 Runtime 完成。
 - 数据访问必须遵循 DocType 所属作用域和既有 DataSource/API 边界；不同作用域必须使用各自可信的数据访问上下文，不得跨作用域访问或混用数据源。
 - 如果现有 Metadata 体系确实无法表达某项需求，先明确指出具体缺口，评估对现有体系的最小扩展方案；优先扩展 ZTX 的统一 Metadata/Runtime 能力，再实现业务 DocType。只有经确认属于非 DocType 的一次性平台界面或基础设施配置，才可采用独立实现，并说明原因。
 - 新增或迁移 DocType 时，应补充对应的 Metadata 校验、加载/注册和 Runtime 行为测试；不得只测试手写适配器而遗漏正式 Metadata 定义是否生效。
