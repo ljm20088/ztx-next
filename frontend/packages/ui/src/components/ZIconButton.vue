@@ -4,6 +4,7 @@ withDefaults(defineProps<{
   label: string
   disabled?: boolean
   buttonClass?: string
+  tabindex?: number
   size?: 'default' | 'compact'
   hasPopup?: 'menu' | 'listbox' | 'tree' | 'grid' | 'dialog' | 'true' | 'false'
   expanded?: boolean
@@ -27,6 +28,7 @@ defineEmits<{ click: [event: MouseEvent] }>()
       :aria-haspopup="hasPopup"
       :aria-expanded="hasPopup ? expanded : undefined"
       :disabled="disabled"
+      :tabindex="tabindex"
       @click="$emit('click', $event)"
     >
       <slot />
