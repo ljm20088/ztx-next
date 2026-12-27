@@ -1,9 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import WorkspaceHome from '../features/workspace/WorkspaceHome.vue'
 import PlaceholderView from '../features/system/PlaceholderView.vue'
-import PlatformLogin from '../features/platform/PlatformLogin.vue'
 import PlatformAdmin from '../features/platform/PlatformAdmin.vue'
-import TenantLogin from '../features/tenant/TenantLogin.vue'
+import Login from '../features/auth/Login.vue'
 import PlatformOperations from '../features/platform/PlatformOperations.vue'
 import PlatformAudit from '../features/platform/PlatformAudit.vue'
 import TenantAccount from '../features/tenant/TenantAccount.vue'
@@ -26,13 +25,13 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'system-entry', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
-    { path: '/tenant/login', name: 'tenant-login', component: TenantLogin, meta: { title: '企业登录', closable: false, public: true } },
+    { path: '/tenant/login', name: 'tenant-login', component: Login, meta: { title: '企业登录', closable: false, public: true } },
     { path: '/tenant/account', name: 'tenant-account', component: TenantAccount, meta: { title: '账户与安全', closable: true } },
     { path: '/workspace', name: 'workspace', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
     { path: '/purchase/orders', redirect: '/developer/lists/purchase_order' },
     { path: '/purchase/suppliers', redirect: '/developer/lists/supplier' },
     { path: '/purchase/items', redirect: '/developer/lists/item' },
-    { path: '/platform/login', name: 'platform-login', component: PlatformLogin, meta: { title: '平台管理登录', closable: false, public: true } },
+    { path: '/platform/login', name: 'platform-login', component: Login, meta: { title: '平台管理登录', closable: false, public: true } },
     { path: '/platform/admin', name: 'platform-admin', component: PlatformAdmin, meta: { title: '平台概览', closable: true } },
     {
       path: '/platform/tenants',
