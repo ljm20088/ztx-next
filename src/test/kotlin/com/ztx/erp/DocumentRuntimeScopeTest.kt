@@ -4,6 +4,7 @@ import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentScope
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.RequestContext
 import io.vertx.core.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertThrows
