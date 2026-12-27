@@ -194,7 +194,7 @@ jobs:
           test "$tenant_logout_status" = "204"
           tenant_revoked_session_status=$(curl --silent --output /tmp/ztx-tenant-revoked-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
           test "$tenant_revoked_session_status" = "401"
-          tenant_list=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt http://127.0.0.1:8080/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=200)
+          tenant_list=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt 'http://127.0.0.1:8080/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=200')
           printf '%s' "$tenant_list" | TENANT_ID="$tenant_id" python -c 'import json,os,sys; d=json.load(sys.stdin); t=next(x for x in d["items"] if x["id"] == os.environ["TENANT_ID"]); assert t["status"] == "ACTIVE"'
           tenant_disable_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-disable.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/documents/Platform%20Tenant/actions/disable -H 'content-type: application/json' -d "{\"id\":\"$tenant_id\"}")
           test "$tenant_disable_status" = "200"
