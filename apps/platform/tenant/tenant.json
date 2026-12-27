@@ -35,21 +35,13 @@
           "name": "retry",
           "label": "重试开通",
           "visibleWhen": { "field": "status", "values": ["FAILED", "PROVISIONING"] },
-          "confirmation": {
-            "title": "重试租户开通",
-            "description": "系统将重新执行租户数据库准备流程，并签发新的管理员初始化凭据。",
-            "confirmLabel": "重试开通"
-          }
+          "confirmation": { "title": "重试租户开通", "description": "系统将重新执行租户数据库准备流程，并签发新的管理员初始化凭据。", "confirmLabel": "重试开通" }
         }
       ]
     },
     "form": {
       "sections": [
-        {
-          "label": "租户信息",
-          "fields": ["tenant_code", "tenant_name"],
-          "moreFields": ["status", "database_name", "last_error"]
-        }
+        { "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }
       ]
     }
   }
