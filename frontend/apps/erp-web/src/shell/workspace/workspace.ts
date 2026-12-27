@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
+import type { OneTimeCredential } from '../../runtime/document/document-client'
 
 export interface WorkspaceTab { path: string; title: string; closable: boolean; dirty?: boolean }
 
@@ -62,6 +63,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const listStates = ref<Record<string, WorkspaceListState>>(restored.listStates)
   // 用户明确放弃并关闭标签后，记下该路径；该表单下次激活时重新读取服务端值。
   const discardedTabPaths = ref<Record<string, boolean>>({})
+  // 一次性凭据仅在当前应用内存中按目标标签交接，不进入工作区 sessionStorage。
+  const oneTimeCredentials = ref<Record<string, OneTimeCredential>>({})
   const tabs = computed(() => mode.value === 'platform' ? platformTabs.value : tenantTabs.value)
   const activePath = computed(() => mode.value === 'platform' ? platformActivePath.value : tenantActivePath.value)
 
@@ -118,6 +121,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
+  function handoffOneTimeCredential(path: string, credential: OneTimeCredential) {
+    oneTimeCredentials.value[path] = credential
+  }
+
+  function consumeOneTimeCredential(path: string): OneTimeCredential | null {
+    const credential = oneTimeCredentials.value[path] ?? null
+    if (credential) delete oneTimeCredentials.value[path]
+    return credential
+  }
+
   function activateTab(path: string) {
     if (tabs.value.some(item => item.path === path)) {
       if (mode.value === 'platform') platformActivePath.value = path
@@ -160,5 +173,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     window.addEventListener('pagehide', persistSession)
   }
 
-  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, replaceTabPath, closeTab, getListState, setListState }
+  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, handoffOneTimeCredential, consumeOneTimeCredential, replaceTabPath, closeTab, getListState, setListState }
 })

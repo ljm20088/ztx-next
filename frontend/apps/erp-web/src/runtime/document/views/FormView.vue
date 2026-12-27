@@ -10,9 +10,6 @@ import { calculatedFieldValue } from '../field-calculation'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
-// 仅在当前浏览器进程内临时交接一次性凭据，不写入 localStorage / sessionStorage。
-const pendingOneTimeCredentials = new Map<string, OneTimeCredential>()
-
 type DocumentData = Record<string, unknown>
 const props = withDefaults(defineProps<{
   doctype?: string
@@ -413,11 +410,8 @@ async function load() {
     id: documentId.value,
   }
   if (!identity.doctype) return
-  const handedOffCredential = pendingOneTimeCredentials.get(identity.path)
-  if (handedOffCredential) {
-    oneTimeCredential.value = handedOffCredential
-    pendingOneTimeCredentials.delete(identity.path)
-  }
+  // 凭据由工作区内存状态交接；每次表单重新激活只消费一次，不从持久化存储恢复。
+  oneTimeCredential.value = workspace.consumeOneTimeCredential(identity.path)
   busy.value = true
   error.value = ''
   conflict.value = false
@@ -850,7 +844,7 @@ async function save() {
     writePending.value = false
     if (!identity.id && saved.id) {
       const targetPath = (documentRouteBase.value || '/developer/documents/' + encodeURIComponent(identity.doctype)) + '/' + encodeURIComponent(saved.id)
-      if (oneTimeCredential.value) pendingOneTimeCredentials.set(targetPath, oneTimeCredential.value)
+      if (oneTimeCredential.value) workspace.handoffOneTimeCredential(targetPath, oneTimeCredential.value)
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
       if (!failure && route.path === targetPath) {
         tabPath = targetPath
