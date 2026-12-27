@@ -19,7 +19,7 @@ async function updatePassword(){
 </script>
 <template>
  <section class="mx-auto w-full max-w-[480px] text-ztx-text">
-  <section class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-[18px]">
+  <section id="password-settings" class="rounded-ztx-md border border-ztx-border bg-ztx-surface p-[18px]">
    <h2 class="mb-[14px] text-ztx-section-title font-semibold">修改密码</h2>
    <form class="flex flex-col gap-3" @submit.prevent="updatePassword">
     <ZFormField label="当前密码" field-id="old-password" required><ZInput id="old-password" v-model="oldPassword" type="password" autocomplete="current-password" required/></ZFormField>
