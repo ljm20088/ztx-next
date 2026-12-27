@@ -89,18 +89,21 @@ class DocumentBehaviorRegistryTest {
 
     @Test
     fun additionalBehaviorInstancesCanHandleGenericActions() {
+        // Given：一个由 Runtime 注入的 DocType 行为实例。
         val behavior = ActionProbeExtension()
         val registry = DocumentBehaviorRegistry.discover(
             metadata("Behavior Probe"),
             additionalInstances = listOf(behavior),
         )
 
+        // When：通过通用操作分发入口调用该行为。
         val result = registry.invokeAction(
             "Behavior Probe",
             "probe",
             ApiContext(RequestContext.prototype(), JsonObject(), emptyMap(), emptyMap()),
         )
 
+        // Then：Runtime 将操作交给已注册的 DocType 行为并返回结果。
         assertEquals("probe", result.toCompletionStage().toCompletableFuture().join().getString("action"))
     }
 

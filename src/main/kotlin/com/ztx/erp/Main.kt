@@ -279,7 +279,7 @@ internal fun createRouter(
     secureCookies: Boolean = false,
     platformTenant: PlatformTenant? = null,
     tenantAuthService: TenantAuthService? = null,
-    platformMetadataRegistry: MetadataRegistry = MetadataRegistry.loadPlatformAll(),
+    platformMetadataRegistry: MetadataRegistry? = null,
 ): Router {
     val router = Router.router(vertx)
     // 请求体必须在租户认证等异步中间件之前解析；每个 API 请求只执行一次 BodyHandler。
@@ -370,17 +370,18 @@ internal fun createRouter(
     registerDocumentRoutes(router, runtimeProvider = { snapshots.current().documentRuntime })
     registerBusinessRoutes(router, behaviorRegistry)
     platformDatabase?.let { controlPlane ->
+        val resolvedPlatformMetadataRegistry = platformMetadataRegistry ?: MetadataRegistry.loadPlatformAll()
         val platformAuthService = PlatformAuthService(controlPlane, mfaEncryptionKey)
         val platformAuthRoutes = PlatformAuthRoutes(platformAuthService, secureCookies)
         platformAuthRoutes.register(router)
 
         val platformBehaviors = DocumentBehaviorRegistry.discover(
-            platformMetadataRegistry,
+            resolvedPlatformMetadataRegistry,
             additionalInstances = listOfNotNull(platformTenant),
         )
         val platformDocumentRuntime = DocumentRuntime(
-            platformMetadataRegistry,
-            PgDocumentStore(controlPlane, platformMetadataRegistry),
+            resolvedPlatformMetadataRegistry,
+            PgDocumentStore(controlPlane, resolvedPlatformMetadataRegistry),
             behaviors = platformBehaviors,
             expectedScope = DocumentScope.PLATFORM,
         )
@@ -418,7 +419,7 @@ internal fun createRouter(
 
         router.get("/api/v1/platform/metadata/:doctype").handler { context ->
             val definition = runCatching {
-                platformMetadataRegistry.get(context.pathParam("doctype") ?: "")
+                resolvedPlatformMetadataRegistry.get(context.pathParam("doctype") ?: "")
             }.getOrNull()
             if (definition == null) {
                 context.response().setStatusCode(404).end()
@@ -426,7 +427,7 @@ internal fun createRouter(
                 context.json(
                     JsonObject()
                         .put("valid", true)
-                        .put("metadata", platformMetadataRegistry.raw(definition.doctype))
+                        .put("metadata", resolvedPlatformMetadataRegistry.raw(definition.doctype))
                         .put("version", definition.version),
                 )
             }
