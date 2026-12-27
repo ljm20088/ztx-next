@@ -1,5 +1,6 @@
 package com.ztx.erp
 
+import com.ztx.erp.runtime.DocumentScope
 import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
 import io.vertx.core.json.JsonObject
@@ -34,6 +35,27 @@ class MetadataDictionaryTest {
         val field = registry.get("Dictionary Test").field("status")!!
         assertEquals("purchase_order_status", field.dictionary)
         assertEquals(emptyList<String>(), field.options)
+    }
+
+    // 场景：平台与企业使用独立 Metadata Registry 和数据库字典，不互相读取对方的数据定义。
+    @Test
+    fun `平台与企业分别加载各自作用域的字典 DocType`() {
+        // Given：分别加载平台和企业正式 Metadata。
+        val platform = MetadataRegistry.loadPlatformAll()
+        val tenant = MetadataRegistry.loadAll()
+
+        // When：读取两个作用域中同名的字典 DocType 和平台租户状态字段。
+        val platformDictionary = platform.get("Option Dictionary")
+        val tenantDictionary = tenant.get("Option Dictionary")
+        val tenantStatus = platform.get("Platform Tenant").field("status")!!
+
+        // Then：字典表、作用域和租户状态字典引用均保持隔离。
+        assertEquals(DocumentScope.PLATFORM, platform.scope())
+        assertEquals(DocumentScope.TENANT, tenant.scope())
+        assertEquals("platform.option_dictionary", platformDictionary.table)
+        assertEquals("md.option_dictionary", tenantDictionary.table)
+        assertEquals("platform_tenant_status", tenantStatus.dictionary)
+        assertEquals("Option Dictionary Item", platformDictionary.children.single().doctype)
     }
 
     @Test
