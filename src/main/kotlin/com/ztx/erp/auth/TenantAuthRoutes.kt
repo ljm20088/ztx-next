@@ -136,10 +136,10 @@ internal class TenantAuthService(
                           AND disabled_at IS NULL
                           AND EXISTS (
                             SELECT 1 FROM platform.tenant_info
-                            WHERE id = $2 AND code = $3
+                            WHERE id = $2
                           )
                         """.trimIndent(),
-                    ).execute(Tuple.of(normalizedUsername, tenant.id, tenant.code)).compose { rows ->
+                    ).execute(Tuple.of(normalizedUsername, tenant.id)).compose { rows ->
                         val row = rows.firstOrNull()
                         val passwordHash = row?.getString("password_hash")
                         verifyPasswordAsync(password, passwordHash).compose { matches ->
