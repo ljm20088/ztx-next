@@ -84,6 +84,7 @@ class MetadataRegistry private constructor(
     private val rawDefinitions: Map<String, JsonObject>,
     private val referenceTargets: Set<String>,
     private val allDocTypes: Set<String>,
+    private val scope: DocumentScope,
 ) {
     private val definitionsByName = definitions.values.associateBy { it.name }
 
@@ -94,6 +95,8 @@ class MetadataRegistry private constructor(
     fun find(doctype: String): DocumentDefinition? = definitions[doctype]
 
     fun all(): Collection<DocumentDefinition> = definitions.values
+
+    fun scope(): DocumentScope = scope
 
     fun externalReferenceTargets(): Set<String> = referenceTargets - allDocTypes
 
@@ -196,6 +199,9 @@ class MetadataRegistry private constructor(
                         throw MetadataException(failure.message ?: "元数据无效", path + ":" + failure.location)
                     }
                 }
+            val scopes = parsed.map { it.scope }.toSet()
+            require(scopes.size == 1) { "同一 MetadataRegistry 不允许混合 PLATFORM 与 TENANT DocType" }
+
             val duplicate = parsed.groupBy { it.doctype }.entries.firstOrNull { it.value.size > 1 }
             if (duplicate != null) {
                 val paths = resources.filter { it.second.getString("doctype") == duplicate.key }.joinToString { it.first }
@@ -270,6 +276,7 @@ class MetadataRegistry private constructor(
                 raw,
                 targets,
                 parsed.map { it.doctype }.toSet(),
+                scopes.single(),
             ).also { it.validate() }
         }
 
