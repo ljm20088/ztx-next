@@ -260,14 +260,14 @@ class SchemaPlanner {
                 constraints =
                     listOf("CONSTRAINT ${quote(indexName(mainParts.second, "pk"))} PRIMARY KEY (\"id\")") +
                         definition.fields.filter { it.unique }.map { field ->
-                            "CONSTRAINT ${quote(indexName(mainParts.second, "tenant_${field.name}"))} " +
-                                "UNIQUE (\"tenant_id\", ${quote(columnName(field))})"
+                            "CONSTRAINT ${quote(indexName(mainParts.second, "unique_${field.name}"))} " +
+                                "UNIQUE (${quote(columnName(field))})"
                         },
                 indexes =
                     listOf(
-                        "CREATE INDEX IF NOT EXISTS ${quote(indexName(mainParts.second, "tenant_created"))} " +
+                        "CREATE INDEX IF NOT EXISTS ${quote(indexName(mainParts.second, "created"))} " +
                             "ON ${qualified(mainParts.first, mainParts.second)} " +
-                            "(\"tenant_id\", \"created_at\" DESC, \"id\" DESC)",
+                            "(\"created_at\" DESC, \"id\" DESC)",
                     ),
             )
         val children =
@@ -277,7 +277,6 @@ class SchemaPlanner {
                 val columns =
                     mutableListOf(
                         SchemaColumn("id", "UUID", true),
-                        SchemaColumn("tenant_id", "UUID", true, tenantDefault),
                         SchemaColumn(parentColumn, "UUID", true),
                         SchemaColumn("line_no", "INTEGER", true),
                         SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
@@ -299,13 +298,13 @@ class SchemaPlanner {
                             "CONSTRAINT ${quote(indexName(parts.second, "parent_fk"))} FOREIGN KEY (${quote(parentColumn)}) " +
                                 "REFERENCES ${qualified(mainParts.first, mainParts.second)} (\"id\") ON DELETE CASCADE",
                             "CONSTRAINT ${quote(indexName(parts.second, "parent_line_no"))} " +
-                                "UNIQUE (\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
+                                "UNIQUE (${quote(parentColumn)}, \"line_no\")",
                         ),
                     indexes =
                         listOf(
-                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "tenant_parent_line_no"))} " +
+                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "parent_line_no"))} " +
                                 "ON ${qualified(parts.first, parts.second)} " +
-                                "(\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
+                                "(${quote(parentColumn)}, \"line_no\")",
                         ),
                 )
             }
@@ -315,7 +314,6 @@ class SchemaPlanner {
     private fun commonDocumentColumns(): List<SchemaColumn> =
         listOf(
             SchemaColumn("id", "UUID", true),
-            SchemaColumn("tenant_id", "UUID", true, tenantDefault),
             SchemaColumn("version", "BIGINT", true, "1"),
             SchemaColumn("created_by", "UUID", true, tenantDefault),
             SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
@@ -550,7 +548,6 @@ class SchemaPlanner {
             "modified_at",
             "line_no",
         )
-    private val tenantDefault = "'00000000-0000-0000-0000-000000000001'"
 }
 
 class SchemaSynchronizer(
