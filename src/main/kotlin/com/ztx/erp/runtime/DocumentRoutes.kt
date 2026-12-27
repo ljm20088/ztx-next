@@ -18,14 +18,14 @@ fun registerDocumentRoutes(
     require(apiPrefix.startsWith("/") && !apiPrefix.endsWith("/")) {
         "Document API 前缀必须以 / 开头且不能以 / 结尾"
     }
-    router.get($apiPrefix + "/number-rules").handler { context ->
+    router.get(apiPrefix + "/number-rules").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime.listNumberRules(requestContext)
                 .onSuccess { context.json(JsonObject().put("items", it)) }
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.put($apiPrefix + "/number-rules/:doctype").handler { context ->
+    router.put(apiPrefix + "/number-rules/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body = context.body().asJsonObject()
                 ?: throw IllegalArgumentException("请求体必须是 JSON 对象")
@@ -37,7 +37,7 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.get($apiPrefix + "/references/:target/:id/fetch").handler { context ->
+    router.get(apiPrefix + "/references/:target/:id/fetch").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""
             val id = context.pathParam("id") ?: ""
@@ -59,7 +59,7 @@ fun registerDocumentRoutes(
             }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get($apiPrefix + "/references/:target").handler { context ->
+    router.get(apiPrefix + "/references/:target").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""
             val id = context.queryParam("id").firstOrNull()
@@ -88,7 +88,7 @@ fun registerDocumentRoutes(
             }
         }
     }
-    router.post($apiPrefix + "/documents/:doctype").handler { context ->
+    router.post(apiPrefix + "/documents/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
@@ -100,7 +100,7 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get($apiPrefix + "/documents/:doctype").handler { context ->
+    router.get(apiPrefix + "/documents/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val page = context.queryParam("page").firstOrNull()?.toIntOrNull() ?: 1
             val pageSize = context.queryParam("pageSize").firstOrNull()?.toIntOrNull() ?: 20
@@ -119,7 +119,7 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.get($apiPrefix + "/documents/:doctype/:id/values/:field").handler { context ->
+    router.get(apiPrefix + "/documents/:doctype/:id/values/:field").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime
                 .getValue(
@@ -132,7 +132,7 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get($apiPrefix + "/documents/:doctype/:id").handler { context ->
+    router.get(apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime
                 .get(
@@ -144,7 +144,7 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.delete($apiPrefix + "/documents/:doctype/:id").handler { context ->
+    router.delete(apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body = context.body().asJsonObject()
                 ?: throw IllegalArgumentException("DELETE 请求体必须包含 version")
@@ -161,7 +161,7 @@ fun registerDocumentRoutes(
             }.onFailure { writeFailure(context, it) }
         }
     }
-    router.put($apiPrefix + "/documents/:doctype/:id").handler { context ->
+    router.put(apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
