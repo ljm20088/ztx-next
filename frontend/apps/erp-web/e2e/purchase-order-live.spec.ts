@@ -439,6 +439,25 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByLabel('合同日期', { exact: true }).fill('2026-11-30')
   await moreInfoToggle.click()
 
+  // Given：更多信息字段已经填写并折叠。
+  // When：在同一张新建单据中重新展开更多信息。
+  // Then：折叠期间不得丢失任何输入值。
+  await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
+  await moreInfoToggle.click()
+  await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByLabel('交易方式', { exact: true })).toHaveValue('FOB')
+  await expect(page.getByLabel('目的地', { exact: true })).toHaveValue('上海')
+  await expect(page.getByLabel('目的港', { exact: true })).toHaveValue('上海港')
+  await expect(page.getByLabel('承运人', { exact: true })).toHaveValue('测试承运商')
+  await expect(page.getByLabel('供应商订单号', { exact: true })).toHaveValue('SUP-SO-001')
+  await expect(page.getByLabel('采购组', { exact: true })).toHaveValue('机械采购组')
+  await expect(page.getByLabel('申请人', { exact: true })).toHaveValue('申请人甲')
+  await expect(page.getByLabel('汇率', { exact: true })).toHaveValue('7.125')
+  await expect(page.getByLabel('语言', { exact: true })).toHaveValue('中文')
+  await expect(page.getByLabel('合同日期', { exact: true })).toHaveValue('2026-11-30')
+  await moreInfoToggle.click()
+  await expect(moreInfoToggle).toHaveAttribute('aria-expanded', 'false')
+
   await page.getByRole('button', { name: '添加明细' }).click()
   const itemCell = page.locator('[data-grid-cell="items-0-0"]')
   const unitCell = page.locator('[data-grid-cell="items-0-2"]')
@@ -534,6 +553,25 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(saved.supplier).toBe(supplier.id)
   expect(Number(saved.total_amount)).toBe(25)
   expect((saved.items as Record<string, unknown>[])[0]?.item).toBe(item.id)
+  // Given 更多信息字段在折叠状态下提交保存。
+  // When：读取真实 API 返回的已保存采购订单。
+  // Then：主表普通字段与所有更多信息字段均应持久化为本次输入值。
+  expect(saved).toMatchObject({
+    contact_person: '采购联系人甲',
+    purchaser: '采购员甲',
+    payment_terms: '月结 30 天',
+    remarks: '测试采购订单备注',
+    trade_terms: 'FOB',
+    destination: '上海',
+    destination_port: '上海港',
+    carrier: '测试承运商',
+    supplier_order_no: 'SUP-SO-001',
+    purchase_group: '机械采购组',
+    applicant: '申请人甲',
+    language: '中文',
+    contract_date: '2026-11-30',
+  })
+  expect(Number(saved.exchange_rate)).toBe(7.125)
 
   // Given 已保存的采购订单。
   // When 浏览器重新打开单据。
