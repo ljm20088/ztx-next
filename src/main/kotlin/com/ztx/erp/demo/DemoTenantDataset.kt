@@ -151,7 +151,7 @@ private fun ensureDemoTenant(
         val tenantId = registration.getUUID("tenant_id")
         val databaseName = registration.getString("database_name")
         val tenantRow = platformPool.preparedQuery(
-            "SELECT code, status, database_name FROM platform.tenant WHERE id = $1",
+            "SELECT tenant_code AS code, status, database_name FROM platform.tenant WHERE id = $1",
         ).execute(Tuple.of(tenantId)).toCompletionStage().toCompletableFuture().join()
             .firstOrNull() ?: error("演示租户登记记录指向不存在的租户：${spec.code}")
         require(
@@ -163,10 +163,10 @@ private fun ensureDemoTenant(
     } else {
         val existing = platformPool.preparedQuery(
             """
-            SELECT t.id, t.name, t.status, t.created_at >= d.created_at AS created_after_reservation
+            SELECT t.id, t.tenant_name AS name, t.status, t.created_at >= d.created_at AS created_after_reservation
             FROM platform.tenant t
             CROSS JOIN platform.demo_tenant_dataset d
-            WHERE t.code = $1
+            WHERE t.tenant_code = $1
               AND d.dataset_key = $2 AND d.dataset_version = $3 AND d.seed_key = $1
             """.trimIndent(),
         ).execute(Tuple.of(spec.code, DEMO_TENANT_DATASET, DEMO_TENANT_VERSION))
@@ -221,7 +221,7 @@ private fun ensureDemoTenant(
 private fun resetDemoTenants(platformPool: Pool, vertx: Vertx, config: AppConfig) {
     val rows = platformPool.preparedQuery(
         """
-        SELECT d.tenant_id, d.database_name, t.code, t.status, t.database_name AS registered_database
+        SELECT d.tenant_id, d.database_name, t.tenant_code AS code, t.status, t.database_name AS registered_database
         FROM platform.demo_tenant_dataset d
         JOIN platform.tenant t ON t.id = d.tenant_id
         WHERE d.dataset_key = $1 AND d.dataset_version = $2
