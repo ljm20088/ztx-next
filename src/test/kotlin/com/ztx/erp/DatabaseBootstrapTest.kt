@@ -35,4 +35,19 @@ class DatabaseBootstrapTest {
             failure.message,
         )
     }
+
+    // PostgreSQL maintenance database 不能被当作平台控制面数据库
+    @Test
+    fun `平台数据库不能使用 postgres maintenance database`() {
+        // Given：平台数据库名称与 PostgreSQL 内置维护数据库相同。
+        val databaseName = "postgres"
+
+        // When：生成建库语句。
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            createPlatformDatabaseSql(databaseName)
+        }
+
+        // Then：拒绝覆盖或混用维护数据库。
+        assertEquals("平台控制面数据库不能使用 PostgreSQL maintenance database：postgres", failure.message)
+    }
 }
