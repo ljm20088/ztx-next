@@ -677,7 +677,7 @@ test('平台管理员用户菜单仅提供修改密码和真实注销', async ({
   await expect(page).toHaveURL(/\/platform\/account#password-settings$/)
   await expect(page.locator('#password-settings')).toBeVisible()
   await expect(page.getByLabel('当前密码')).toBeVisible()
-  await expect(page.getByLabel('新密码')).toBeVisible()
+  await expect(page.getByLabel('新密码', { exact: true })).toBeVisible()
   await expect(page.getByLabel('确认新密码')).toBeVisible()
   await expect(page.getByText('多因素认证（TOTP）')).toHaveCount(0)
 
