@@ -43,7 +43,7 @@ internal data class TenantRuntimeSession(
 )
 
 internal data class TenantLoginSession(
-    val tenantCode: String,
+    val tenantId: UUID,
     val rawToken: String,
     val identity: TenantUserIdentity,
 )
@@ -86,7 +86,7 @@ internal class TenantDatabasePools(
 
 /**
  * 租户认证与数据库选择共用同一条可信链：
- * Cookie 中的租户编码 -> 控制面 ACTIVE 注册表 -> 服务端数据库名 -> 租户库有效会话。
+ * Cookie 中的稳定租户 ID -> 控制面 ACTIVE 注册表 -> 服务端数据库名 -> 租户库有效会话。
  * 只有该链全部验证通过，才会创建 Document Runtime 和 RequestContext。
  */
 internal class TenantAuthService(
@@ -174,12 +174,12 @@ internal class TenantAuthService(
             ?: return Future.succeededFuture<TenantRuntimeSession?>(null)
         val separator = cookieValue.indexOf('.')
         if (separator <= 0 || separator == cookieValue.lastIndex) return Future.succeededFuture<TenantRuntimeSession?>(null)
-        val code = cookieValue.substring(0, separator)
+        val locator = cookieValue.substring(0, separator)
         val rawToken = cookieValue.substring(separator + 1)
-        if (!validTenantCode(code) || !rawToken.matches(Regex("[A-Za-z0-9_-]{40,64}"))) {
+        if ((!isTenantId(locator) && !validTenantCode(locator)) || !rawToken.matches(Regex("[A-Za-z0-9_-]{40,64}"))) {
             return Future.succeededFuture<TenantRuntimeSession?>(null)
         }
-        return findTenant(code, activeOnly = true).compose<TenantRuntimeSession?> { tenant: TenantLocation? ->
+        return findTenantBySessionLocator(locator, activeOnly = true).compose<TenantRuntimeSession?> { tenant: TenantLocation? ->
             if (tenant == null) return@compose Future.succeededFuture<TenantRuntimeSession?>(null)
             val database = pools.get(tenant.databaseName)
             database.preparedQuery(
@@ -194,10 +194,10 @@ internal class TenantAuthService(
                   AND tenant_user.disabled_at IS NULL
                   AND EXISTS (
                     SELECT 1 FROM platform.tenant_info
-                    WHERE id = $2 AND code = $3
+                    WHERE id = $2
                   )
                 """.trimIndent(),
-            ).execute(Tuple.of(sha256Hex(rawToken), tenant.id, tenant.code)).map<TenantRuntimeSession?> { rows ->
+            ).execute(Tuple.of(sha256Hex(rawToken), tenant.id)).map<TenantRuntimeSession?> { rows ->
                 rows.firstOrNull()?.let { row ->
                     val identity = TenantUserIdentity(
                         tenant.id,
@@ -252,12 +252,12 @@ internal class TenantAuthService(
         val cookieValue = readCookie(cookieHeader) ?: return Future.succeededFuture()
         val separator = cookieValue.indexOf('.')
         if (separator <= 0 || separator == cookieValue.lastIndex) return Future.succeededFuture()
-        val code = cookieValue.substring(0, separator)
+        val locator = cookieValue.substring(0, separator)
         val rawToken = cookieValue.substring(separator + 1)
-        if (!validTenantCode(code) || !rawToken.matches(Regex("[A-Za-z0-9_-]{40,64}"))) {
+        if ((!isTenantId(locator) && !validTenantCode(locator)) || !rawToken.matches(Regex("[A-Za-z0-9_-]{40,64}"))) {
             return Future.succeededFuture()
         }
-        return findTenant(code, activeOnly = false).compose<Void> { tenant: TenantLocation? ->
+        return findTenantBySessionLocator(locator, activeOnly = false).compose<Void> { tenant: TenantLocation? ->
             if (tenant == null) return@compose Future.succeededFuture<Void>()
             val database = pools.get(tenant.databaseName)
             database.withTransaction<Void> { connection ->
@@ -334,6 +334,33 @@ internal class TenantAuthService(
 
     fun close(): Future<Void> = pools.close()
 
+    private fun isTenantId(value: String): Boolean =
+        runCatching { UUID.fromString(value) }.isSuccess
+
+    private fun findTenantBySessionLocator(locator: String, activeOnly: Boolean): Future<TenantLocation?> {
+        val tenantId = runCatching { UUID.fromString(locator) }.getOrNull()
+        return if (tenantId != null) findTenant(tenantId, activeOnly) else findTenant(locator, activeOnly)
+    }
+
+    private fun findTenant(tenantId: UUID, activeOnly: Boolean): Future<TenantLocation?> {
+        val statusCondition = if (activeOnly) "AND status = 'ACTIVE'" else ""
+        return controlDatabase.preparedQuery(
+            """
+            SELECT id, code, database_name
+            FROM platform.tenant
+            WHERE id = $1 $statusCondition
+            """.trimIndent(),
+        ).execute(Tuple.of(tenantId)).map { rows ->
+            rows.firstOrNull()?.let { row ->
+                val databaseName = row.getString("database_name")
+                require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+                    "租户注册表中的数据库名称不合法"
+                }
+                TenantLocation(row.getUUID("id"), row.getString("code"), databaseName)
+            }
+        }
+    }
+
     private fun findTenant(code: String, activeOnly: Boolean): Future<TenantLocation?> {
         val statusCondition = if (activeOnly) "AND status = 'ACTIVE'" else ""
         return controlDatabase.preparedQuery(
@@ -395,7 +422,7 @@ internal class TenantAuthService(
                 }.compose {
                     recordAudit(connection, identity.userId, "LOGIN", "SUCCESS", ip)
                 }.map {
-                    TenantLoginSession(identity.tenantCode, token, identity)
+                    TenantLoginSession(identity.tenantId, token, identity)
                 }
         }
     }
@@ -533,7 +560,7 @@ internal class TenantAuthRoutes(
             context.request().getHeader("user-agent"),
         ).onSuccess { session ->
             context.response()
-                .putHeader("set-cookie", sessionCookie(session.tenantCode, session.rawToken))
+                .putHeader("set-cookie", sessionCookie(session.tenantId, session.rawToken))
                 .putHeader("cache-control", "no-store")
                 .putHeader("content-type", "application/json")
                 .end(identityJson(session.identity).encode())
@@ -628,8 +655,8 @@ internal class TenantAuthRoutes(
                 else part.substring(separator + 1).trim().takeIf { it.isNotBlank() }
             }
 
-    private fun sessionCookie(code: String, token: String): String =
-        "${TenantAuthService.SESSION_COOKIE}=$code.$token; Path=/api/v1; Max-Age=28800; HttpOnly; SameSite=Strict" +
+    private fun sessionCookie(tenantId: UUID, token: String): String =
+        "${TenantAuthService.SESSION_COOKIE}=$tenantId.$token; Path=/api/v1; Max-Age=28800; HttpOnly; SameSite=Strict" +
             if (secureCookies) "; Secure" else ""
 
     private fun clearSessionCookie(): String =
