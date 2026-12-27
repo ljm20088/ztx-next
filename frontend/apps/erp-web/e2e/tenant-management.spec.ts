@@ -155,7 +155,6 @@ test('通用租户列表为失败租户提供重试操作和新凭据', async ({
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(platformAdmin),
   }))
-  const documentPath = '/api/v1/platform/documents/Platform%20Tenant'
   const tenantDocument = () => ({
     id: tenant.id,
     tenant_code: tenant.code,
