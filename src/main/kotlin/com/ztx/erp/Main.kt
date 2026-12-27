@@ -1,6 +1,6 @@
 package com.ztx.erp
 
-import com.ztx.erp.auth.seedTenantDefaultNumberRules
+import com.ztx.erp.auth.assignTenantDefaultData
 import com.ztx.erp.auth.PlatformAuthRoutes
 import com.ztx.erp.auth.PlatformAuthService
 import com.ztx.erp.auth.TenantAuthRoutes
@@ -197,7 +197,7 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
             val seededRules = DriverManager.getConnection(jdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
                 connection.autoCommit = false
                 try {
-                    val count = seedTenantDefaultNumberRules(connection, tenantId)
+                    val count = assignTenantDefaultData(connection, tenantId)
                     connection.commit()
                     count
                 } catch (failure: Throwable) {
@@ -205,7 +205,7 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
                     throw failure
                 }
             }
-            if (seededRules > 0) println("[编号规则初始化] 已为租户补齐 $seededRules 条默认规则")
+            if (seededRules > 0) println("[租户默认数据初始化] 已为租户绑定 $seededRules 条迁移默认记录")
         }
         "validate" -> synchronizer.validate(metadataRegistry)
         "plan" -> synchronizer.diff(metadataRegistry).forEach { statement ->

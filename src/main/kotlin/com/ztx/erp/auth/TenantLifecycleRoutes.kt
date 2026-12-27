@@ -35,23 +35,91 @@ internal data class TenantProvisioningResult(
 )
 
 /**
- * 将迁移 V10 中的原型默认编号规则复制到真实租户 ID。
- * 原型上下文仍使用固定 ID；正式租户必须使用控制面注册表中的 UUID。
+ * 将 Flyway 为原型租户创建的基础数据归属到真实租户。
+ *
+ * 每个租户数据库都先运行相同迁移，因此这些种子行已经存在于数据库中；
+ * 这里更新 tenant_id，而不是复制固定主键。目标租户已有同业务键记录时保留其自定义数据。
  */
-internal fun seedTenantDefaultNumberRules(connection: Connection, tenantId: UUID): Int =
-    connection.prepareStatement(
+internal fun assignTenantDefaultData(connection: Connection, tenantId: UUID): Int {
+    val prototypeTenantId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+    require(tenantId != prototypeTenantId) { "真实租户 ID 不能使用原型租户 ID" }
+
+    fun moveRows(sql: String): Int =
+        connection.prepareStatement(sql.trimIndent()).use { statement ->
+            statement.setObject(1, tenantId)
+            statement.setObject(2, prototypeTenantId)
+            statement.setObject(3, tenantId)
+            statement.executeUpdate()
+        }
+
+    var moved = 0
+    moved += moveRows(
         """
-        INSERT INTO platform.document_number_rule
-            (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
-        SELECT ?, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
-        FROM platform.document_number_rule
-        WHERE tenant_id = '00000000-0000-0000-0000-000000000001'
-        ON CONFLICT (tenant_id, doctype) DO NOTHING
-        """.trimIndent(),
-    ).use { statement ->
-        statement.setObject(1, tenantId)
-        statement.executeUpdate()
-    }
+        UPDATE platform.document_number_rule AS seed
+        SET tenant_id = ?
+        WHERE seed.tenant_id = ?
+          AND NOT EXISTS (
+              SELECT 1
+              FROM platform.document_number_rule AS current_rule
+              WHERE current_rule.tenant_id = ?
+                AND current_rule.doctype = seed.doctype
+          )
+        """,
+    )
+    moved += moveRows(
+        """
+        UPDATE md.currency AS seed
+        SET tenant_id = ?
+        WHERE seed.tenant_id = ?
+          AND NOT EXISTS (
+              SELECT 1
+              FROM md.currency AS current_currency
+              WHERE current_currency.tenant_id = ?
+                AND current_currency.currency_code = seed.currency_code
+          )
+        """,
+    )
+    moved += moveRows(
+        """
+        UPDATE md.unit AS seed
+        SET tenant_id = ?
+        WHERE seed.tenant_id = ?
+          AND NOT EXISTS (
+              SELECT 1
+              FROM md.unit AS current_unit
+              WHERE current_unit.tenant_id = ?
+                AND current_unit.unit_code = seed.unit_code
+          )
+        """,
+    )
+    moved += moveRows(
+        """
+        UPDATE md.option_dictionary AS seed
+        SET tenant_id = ?
+        WHERE seed.tenant_id = ?
+          AND NOT EXISTS (
+              SELECT 1
+              FROM md.option_dictionary AS current_dictionary
+              WHERE current_dictionary.tenant_id = ?
+                AND current_dictionary.dictionary_code = seed.dictionary_code
+          )
+        """,
+    )
+    moved += moveRows(
+        """
+        UPDATE md.option_dictionary_item AS seed
+        SET tenant_id = ?
+        WHERE seed.tenant_id = ?
+          AND EXISTS (
+              SELECT 1
+              FROM md.option_dictionary AS dictionary
+              WHERE dictionary.id = seed.option_dictionary_id
+                AND dictionary.tenant_id = ?
+          )
+        """,
+    )
+    return moved
+}
 
 /** 只在服务端生成租户数据库名；数据库名永远不接受请求参数。 */
 internal fun tenantDatabaseName(code: String, id: UUID): String {
@@ -297,7 +365,7 @@ internal class TenantLifecycleService(
                     statement.setString(3, tenant.name)
                     statement.executeUpdate()
                 }
-                seedTenantDefaultNumberRules(connection, tenant.id)
+                assignTenantDefaultData(connection, tenant.id)
                 connection.createStatement().use { statement ->
                     statement.executeUpdate(
                         "DELETE FROM iam.tenant_admin_setup_token WHERE consumed_at IS NULL",
