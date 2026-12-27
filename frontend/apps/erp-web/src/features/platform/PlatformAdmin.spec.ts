@@ -49,8 +49,6 @@ describe('PlatformAdmin', () => {
     wrapper.unmount()
   })
 
-
-
   it('读取失败时显示错误空状态，并可重试恢复', async () => {
     vi.mocked(requestJsonWithAuthRedirect)
       .mockRejectedValueOnce(new Error('平台身份服务暂不可用'))
