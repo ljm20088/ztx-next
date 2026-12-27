@@ -26,7 +26,7 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'system-entry', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
     { path: '/tenant/login', name: 'tenant-login', component: Login, meta: { title: '企业登录', closable: false, public: true } },
-    { path: '/tenant/account', name: 'tenant-account', component: TenantAccount, meta: { title: '账户与安全', closable: true } },
+    { path: '/tenant/account', name: 'tenant-account', component: TenantAccount, meta: { title: '修改密码', closable: true } },
     { path: '/workspace', name: 'workspace', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
     { path: '/purchase/orders', redirect: '/developer/lists/purchase_order' },
     { path: '/purchase/suppliers', redirect: '/developer/lists/supplier' },

@@ -721,6 +721,7 @@ test('企业用户账户菜单仅提供修改密码和真实注销', async ({ pa
   await expect(page).toHaveURL(/\/tenant\/account#password-settings$/)
   await expect(page.getByRole('heading', { name: '个人资料' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '修改密码' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '工作区标签' }).getByText('修改密码')).toBeVisible()
 
   // When：打开账户菜单并执行退出登录。
   await page.getByRole('button', { name: '用户账户菜单' }).click()
