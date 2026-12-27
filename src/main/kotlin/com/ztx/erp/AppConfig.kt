@@ -13,7 +13,6 @@ data class AppConfig(
     val databaseUser: String,
     val databasePassword: String,
     val flywayMode: String,
-    val schemaSyncMode: String,
     val metadataHotReloadEnabled: Boolean,
     val metadataDirectory: String,
     val mfaEncryptionKey: String,
@@ -86,16 +85,12 @@ data class AppConfig(
                 flywayMode = environment["ZTX_FLYWAY_MODE"]
                     ?: schema["flyway-mode"]?.toString()
                     ?: if (profile == "prod") "validate" else "migrate",
-                schemaSyncMode = environment["ZTX_SCHEMA_SYNC_MODE"]
-                    ?: schema["sync-mode"]?.toString()
-                    ?: if (profile == "prod") "validate" else "apply",
                 metadataHotReloadEnabled = profile == "dev" && metadataHotReloadRequested,
                 metadataDirectory = metadataDirectory,
                 mfaEncryptionKey = mfaEncryptionKey,
                 secureCookies = secureCookies,
             ).also { config ->
                 require(config.flywayMode in setOf("migrate", "validate")) { "ZTX_FLYWAY_MODE 只能是 migrate 或 validate" }
-                require(config.schemaSyncMode in setOf("apply", "validate", "plan")) { "ZTX_SCHEMA_SYNC_MODE 只能是 apply、validate 或 plan" }
             }
         }
 
