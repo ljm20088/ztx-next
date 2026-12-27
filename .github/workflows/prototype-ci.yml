@@ -206,7 +206,8 @@ jobs:
           python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-enable.json"))["status"] == "ACTIVE"'
           enabled_session_status=$(curl --silent --output /tmp/ztx-tenant-enabled-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
           test "$enabled_session_status" = "200"
-          docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND code='ci-tenant' AND status='ACTIVE' AND database_name='$tenant_database_name';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND tenant_code='ci-tenant' AND status='ACTIVE' AND database_name='$tenant_database_name';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND version >= 1 AND created_by IS NOT NULL AND modified_by IS NOT NULL AND created_at IS NOT NULL AND modified_at IS NOT NULL;" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant_provisioning_task WHERE tenant_id='$tenant_id' AND status='SUCCEEDED' AND attempt IN (1,2);" | python -c 'import sys; assert int(sys.stdin.read()) == 2'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.tenant_info WHERE id='$tenant_id' AND code='ci-tenant';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           # Flyway 原型默认值必须绑定到真实租户，且不能留在原型租户 ID 下。
@@ -592,7 +593,7 @@ jobs:
           demo_tenant_count=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.demo_tenant_dataset WHERE dataset_key='ztx-demo-tenants' AND dataset_version='v1';")
           test "$(printf '%s' "$demo_tenant_count" | tr -d '[:space:]')" = "2"
           for tenant_code in demo-east demo-west; do
-            tenant_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT t.database_name FROM platform.tenant t JOIN platform.demo_tenant_dataset d ON d.tenant_id=t.id WHERE t.code='$tenant_code' AND d.dataset_key='ztx-demo-tenants' AND d.dataset_version='v1' AND t.status='ACTIVE';")
+            tenant_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT t.database_name FROM platform.tenant t JOIN platform.demo_tenant_dataset d ON d.tenant_id=t.id WHERE t.tenant_code='$tenant_code' AND d.dataset_key='ztx-demo-tenants' AND d.dataset_version='v1' AND t.status='ACTIVE';")
             test -n "$(printf '%s' "$tenant_database" | tr -d '[:space:]')"
             tenant_demo_records=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
             test "$(printf '%s' "$tenant_demo_records" | tr -d '[:space:]')" = "44"
@@ -602,7 +603,7 @@ jobs:
           demo_tenant_count_after_reset=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.demo_tenant_dataset WHERE dataset_key='ztx-demo-tenants' AND dataset_version='v1';")
           test "$(printf '%s' "$demo_tenant_count_after_reset" | tr -d '[:space:]')" = "2"
           for tenant_code in demo-east demo-west; do
-            tenant_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT t.database_name FROM platform.tenant t JOIN platform.demo_tenant_dataset d ON d.tenant_id=t.id WHERE t.code='$tenant_code' AND d.dataset_key='ztx-demo-tenants' AND t.status='ACTIVE';")
+            tenant_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT t.database_name FROM platform.tenant t JOIN platform.demo_tenant_dataset d ON d.tenant_id=t.id WHERE t.tenant_code='$tenant_code' AND d.dataset_key='ztx-demo-tenants' AND t.status='ACTIVE';")
             tenant_demo_records=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
             test "$(printf '%s' "$tenant_demo_records" | tr -d '[:space:]')" = "0"
           done
