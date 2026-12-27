@@ -117,7 +117,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await expect(page.getByTestId('readonly-field-name')).toHaveText('Acme 精密制造')
   await expect(page.getByText('租户 · acme-global', { exact: true })).toBeVisible()
   await page.getByTestId('form-more-toggle').click()
-  await expect(page.getByText('ztx_3408516e')).toBeVisible()
+  await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
 
   // When 返回通用列表并打开租户编码对应的通用详情表单。
   await page.goto('/platform/tenants')
