@@ -22,7 +22,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "options": ["PENDING", "PROVISIONING", "ACTIVE", "INACTIVE", "FAILED"],
+      "dictionary": "platform_tenant_status",
       "readOnly": true
     },
     {
