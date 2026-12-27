@@ -1,5 +1,5 @@
 import platformTenantMetadata from '../../../../../../apps/platform/tenant/tenant.json'
-import type { DocumentDataSource, DocumentNumberRule, DocumentRecord, OneTimeCredential } from '../../runtime/document/document-client'
+import { platformDocumentClient, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../../runtime/document/document-client'
 import type { ListActionResult, ListDataSource } from '../../runtime/document/views/list-data-source'
 import type { FilterCondition, FilterGroup, FilterNode } from '../../runtime/document/filter-query'
 
@@ -71,6 +71,8 @@ function compareValues(left: unknown, right: unknown): number {
 /** 将平台控制面现有租户清单接口适配为通用列表查询结果。 */
 export function createTenantListDataSource(fetchTenants: TenantFetcher): ListDataSource {
   return {
+    scopeKey: 'platform',
+    dictionaryClient: platformDocumentClient,
     async getMetadata() {
       return { valid: true, metadata: tenantListMetadata, version: 1 }
     },
