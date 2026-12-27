@@ -4,7 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type Rout
 import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
+import { documentClient, type DictionaryDocumentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
@@ -20,6 +20,8 @@ const props = withDefaults(defineProps<{
   allowDelete: true,
 })
 const documentSource = computed(() => props.dataSource ?? documentClient)
+const dictionarySource = computed(() => documentSource.value.dictionaryClient ?? documentSource.value as unknown as DictionaryDocumentClient)
+const dictionaryScopeKey = computed(() => documentSource.value.scopeKey ?? dictionarySource.value.scopeKey ?? 'tenant')
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
 type FormSection = {
@@ -423,7 +425,7 @@ async function load() {
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
     isEditing.value = !identity.id
-    await loadFieldOptionDictionaries(definition.value.fields)
+    await loadFieldOptionDictionaries(definition.value.fields, dictionarySource.value)
     if (!isCurrent(identity)) return
     // 编号规则由当前数据源提供；平台控制面租户记录不属于普通业务单据编号体系。
     numberRule.value = null
@@ -843,7 +845,7 @@ async function save() {
         if (field.readOnlyAfterCreate) field.readOnly = true
       }
     }
-    if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries()
+    if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries(undefined, dictionaryScopeKey.value)
     await hydrateLinkLabels(identity)
     if (!isCurrent(identity)) return
     savedSnapshot.value = snapshot()
@@ -1028,7 +1030,7 @@ onActivated(() => {
               :name="item.field.name"
               :required="item.field.required"
               :model-value="String(document[item.field.name] ?? '')"
-              :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(item.field.dictionary, item.field.options ?? [])]"
+              :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(item.field.dictionary, item.field.options ?? [], {}, dictionaryScopeKey.value)]"
               :disabled="busy"
               :readonly="!editable || item.field.readOnly"
               :data-testid="'readonly-select-' + item.field.name"
@@ -1145,7 +1147,7 @@ onActivated(() => {
                         :required="child.required"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(row[child.name] ?? '')"
-                        :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(child.dictionary, child.options ?? [])]"
+                        :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(child.dictionary, child.options ?? [], {}, dictionaryScopeKey.value)]"
                         :disabled="busy"
                         :readonly="!editable || child.readOnly || item.field.readOnly"
                         :data-testid="'readonly-select-' + item.field.name + '-' + rowIndex + '-' + child.name"
