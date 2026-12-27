@@ -227,8 +227,8 @@ internal fun reset(pool: Pool, context: RequestContext) {
                 else -> throw IllegalStateException("拒绝删除未知演示 DocType：${row.getString("doctype")}")
             }
             chain = chain.compose {
-                connection.preparedQuery("DELETE FROM $table WHERE id=$1 AND tenant_id=$2")
-                    .execute(Tuple.of(row.getUUID("document_id"), context.tenantId)).mapEmpty()
+                connection.preparedQuery("DELETE FROM $table WHERE id=$1")
+                    .execute(Tuple.of(row.getUUID("document_id"))).mapEmpty()
             }
         }
         chain.compose {
