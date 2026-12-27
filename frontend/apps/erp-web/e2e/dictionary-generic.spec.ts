@@ -307,7 +307,7 @@ test('平台管理员通过平台 Runtime 管理独立的控制面字典', async
   // When 平台管理员从平台概览进入字典管理并创建一条字典记录。
   await page.goto('/platform/admin')
   await page.getByRole('button', { name: '字典管理', exact: true }).click()
-  await expect(page).toHaveURL(/\\/platform\\/dictionaries$/)
+  await expect(page).toHaveURL(/\/platform\/dictionaries$/)
   await expect(page.getByText('平台租户状态', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '新建', exact: true }).click()
   await page.locator('#doc-dictionary_code').fill('platform_test_status')
