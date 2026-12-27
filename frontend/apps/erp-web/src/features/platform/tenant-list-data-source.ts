@@ -26,6 +26,7 @@ const statusLabels: Record<PlatformTenant['status'], string> = {
 export const tenantListMetadata: Record<string, unknown> = {
   doctype: 'Platform Tenant',
   label: '租户',
+  identifierField: 'code',
   fields: [
     {
       name: 'code',

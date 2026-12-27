@@ -72,6 +72,16 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
 
+  // When 返回通用列表并打开租户编码对应的通用详情表单。
+  await page.goto('/platform/tenants')
+  await page.getByRole('button', { name: 'acme', exact: true }).click()
+
+  // Then 通过标识字段导航到该租户详情，数据库与生命周期状态仍由 Metadata 表单展示。
+  await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006$/)
+  await expect(page.getByLabel('租户编码')).toHaveValue('acme')
+  await page.getByTestId('form-more-toggle').click()
+  await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
+
   // When 返回通用列表并停用租户。
   await page.goto('/platform/tenants')
   await expect(page.getByText('acme', { exact: true })).toBeVisible()
