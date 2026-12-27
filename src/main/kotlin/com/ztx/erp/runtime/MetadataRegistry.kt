@@ -28,6 +28,7 @@ data class FieldDefinition(
     val showIdentifier: Boolean = false,
     val filters: List<LinkFilterDefinition> = emptyList(),
     val fetchFrom: FetchFromDefinition? = null,
+    val dbColumn: String? = null,
 )
 
 data class ChildDefinition(
@@ -371,6 +372,7 @@ class MetadataRegistry private constructor(
                         }
                     } ?: emptyList(),
                     fetchFrom = fetchFrom,
+                    dbColumn = field.getString("dbColumn"),
                 )
             } ?: emptyList()
     }
@@ -417,6 +419,16 @@ class MetadataRegistry private constructor(
                 }
             }
             validateFields(definition.fields, "fields")
+            if (definition.scope == DocumentScope.TENANT && definition.fields.any { it.dbColumn != null }) {
+                throw MetadataException("dbColumn 物理列映射当前仅允许平台 DocType 使用", "fields.dbColumn")
+            }
+            val physicalColumns = definition.fields.filter { it.type != "Table" }.map { field ->
+                field.dbColumn ?: if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
+            }
+            val duplicatePhysicalColumn = physicalColumns.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }
+            if (duplicatePhysicalColumn != null) {
+                throw MetadataException("多个字段映射到同一数据库列：${duplicatePhysicalColumn.key}", "fields.dbColumn")
+            }
             val childNames = definition.children.map { it.name }.toSet()
             if (childNames.size != definition.children.size) {
                 throw MetadataException("子表名称重复", "children")
@@ -597,6 +609,11 @@ class MetadataRegistry private constructor(
             }
             if (field.name == "name") {
                 throw MetadataException("业务字段不得使用通用 name，请定义具体业务字段", "$location.${field.name}")
+            }
+            field.dbColumn?.let { column ->
+                if (!column.matches(Regex("[a-z][a-z0-9_]*"))) {
+                    throw MetadataException("dbColumn 必须是合法的小写数据库列名", "$location.${field.name}.dbColumn")
+                }
             }
             if (field.name == "code" || field.name == "line_no") {
                 throw MetadataException("code / line_no 为系统保留字段，请使用明确的业务字段名称", "$location.${field.name}")
