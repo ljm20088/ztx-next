@@ -54,7 +54,7 @@ class SchemaPlanner {
         registry: MetadataRegistry,
     ): List<SchemaPlanStatement> =
         buildList {
-            registry.all().forEach { definition ->
+            registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                 tableSpecs(definition).forEach { table ->
                     val exists = tableExists(connection, table.schema, table.table)
                     if (!exists) {
@@ -494,12 +494,11 @@ class SchemaPlanner {
         }
     }
     private fun columnName(field: FieldDefinition): String =
-        field.dbColumn
-            ?: if (field.type == "Link" && !field.name.endsWith("_id")) {
-                "${field.name}_id"
-            } else {
-                field.name
-            }
+        if (field.type == "Link" && !field.name.endsWith("_id")) {
+            "${field.name}_id"
+        } else {
+            field.name
+        }
 
     private fun sqlType(type: String): String =
         when (type) {
