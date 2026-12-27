@@ -13,15 +13,7 @@
       "pattern": "^[a-z][a-z0-9_-]{1,39}$",
       "placeholder": "例如：acme"
     },
-    {
-      "name": "name",
-      "label": "租户名称",
-      "type": "Text",
-      "required": true,
-      "minLength": 2,
-      "maxLength": 160,
-      "placeholder": "企业或客户名称"
-    },
+    { "name": "name", "label": "租户名称", "type": "Text", "required": true, "minLength": 2, "maxLength": 160, "placeholder": "企业或客户名称" },
     {
       "name": "status",
       "label": "状态",
@@ -51,11 +43,7 @@
             "tone": "danger"
           }
         },
-        {
-          "name": "enable",
-          "label": "启用",
-          "visibleWhen": { "field": "status", "equals": "INACTIVE" }
-        },
+        { "name": "enable", "label": "启用", "visibleWhen": { "field": "status", "equals": "INACTIVE" } },
         {
           "name": "retry",
           "label": "重试开通",
