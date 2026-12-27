@@ -104,7 +104,7 @@ type TenantProvisioningResponse = { tenant: PlatformTenant; setupToken?: string 
 
 function setupCredential(token?: string): OneTimeCredential | undefined {
   return token
-    ? { label: '租户管理员一次性初始化凭据（24 小时有效）', value: token }
+    ? { label: '租户管理员一次性初始化凭据（24 小时有效）；请打开 /tenant/login?setup=1 完成设置', value: token }
     : undefined
 }
 
