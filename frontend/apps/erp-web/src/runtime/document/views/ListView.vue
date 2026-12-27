@@ -6,7 +6,7 @@ import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, 
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { confirmAction, notify } from '../../../shared/overlays'
-import type { DocumentRecord, LinkOption, OneTimeCredential } from '../document-client'
+import type { DictionaryDocumentClient, DocumentRecord, LinkOption, OneTimeCredential } from '../document-client'
 import { documentListDataSource, type ListDataSource } from './list-data-source'
 import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField, type RuntimeListAction } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
@@ -32,6 +32,8 @@ const router = useRouter()
 const workspace = useWorkspaceStore()
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const listDataSource = computed(() => props.dataSource ?? documentListDataSource)
+const dictionarySource = computed(() => listDataSource.value.dictionaryClient ?? listDataSource.value as unknown as DictionaryDocumentClient)
+const dictionaryScopeKey = computed(() => listDataSource.value.scopeKey ?? dictionarySource.value.scopeKey ?? 'tenant')
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 function readSavedListState(key: string): WorkspaceListState | undefined {
   const inMemory = workspace.getListState(key)
@@ -188,7 +190,7 @@ function quickFilterClass(fieldName: string): string {
 function selectFilterOptions(field?: RuntimeField) {
   return [
     { value: '', label: field?.label ?? field?.name ?? '请选择' },
-    ...getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true }),
+    ...getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true }, dictionaryScopeKey.value),
   ]
 }
 
@@ -222,7 +224,7 @@ const columns = computed(() => {
       ? ({ row }: { row: { original: DocumentRecord } }) => {
           const record = row.original
           const value = String(record[field.name] ?? '')
-          const translated = getOptionLabel(field.dictionary, value)
+          const translated = getOptionLabel(field.dictionary, value, dictionaryScopeKey.value)
           const label = translated !== value ? translated : String(record[field.name + '_display'] ?? value)
           return value ? h('div', { class: 'flex h-5 items-center' }, [h(ZStatusTag, { status: value, label, class: '!min-h-5 !py-0' })]) : ''
         }
@@ -294,7 +296,7 @@ async function load(options: { preserveSelection?: boolean } = {}) {
       }
     }
     if (definition.value && normalizeDoctypeKey(definition.value.doctype) === normalizeDoctypeKey(requestedDoctype)) {
-      await loadFieldOptionDictionaries(definition.value.fields)
+      await loadFieldOptionDictionaries(definition.value.fields, dictionarySource.value)
       if (!isCurrentRequest()) return
     }
     const result = await listDataSource.value.list(requestedDoctype, {
