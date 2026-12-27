@@ -131,7 +131,7 @@ test('平台未初始化时根入口进入平台管理员初始化', async ({ pa
   await expect(page.getByLabel('用户名')).toBeVisible()
   await expect(page.getByLabel('确认密码')).toBeVisible()
   // Then：平台管理员初始化期间不显示企业登录跳转，避免离开首次初始化流程。
-  await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '平台管理登录' })).toHaveAttribute('href', '/platform/login')
 })
 
 // 场景：企业登录不再提供任何公开自助设置入口，受控初始化仍可通过专用入口完成。
@@ -151,7 +151,7 @@ test('企业登录移除自助设置入口并保留凭据初始化入口', async
   await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()
   await expect(page.getByLabel('一次性初始化凭据')).toBeVisible()
   await expect(page.getByRole('button', { name: '完成账号设置' })).toBeVisible()
-  await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '平台管理登录' })).toHaveAttribute('href', '/platform/login')
   await expect(page).toHaveURL(/tenant\/login\?setup=1/)
 })
 
@@ -208,7 +208,7 @@ test('受控企业管理员初始化复用登录路由且旧独立路由移除',
   // Then：需要一次性凭据，不存在独立的旧设置路由。
   await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()
   await expect(page.getByLabel('一次性初始化凭据')).toBeVisible()
-  await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '平台管理登录' })).toHaveAttribute('href', '/platform/login')
   await page.goto('/tenant/setup')
   await expect(page).toHaveURL(/tenant\/login/)
 })

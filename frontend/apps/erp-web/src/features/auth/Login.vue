@@ -169,7 +169,7 @@ async function submit() {
           <ZInput :id="isPlatform ? 'platform-username' : 'tenant-username'" v-model="username" autocomplete="username" required minlength="3" maxlength="80" placeholder="请输入用户名" />
         </ZFormField>
         <ZFormField orientation="vertical" label="密码" :field-id="isPlatform ? 'platform-password' : 'tenant-password'" required>
-          <ZPasswordInput :id="isPlatform ? 'platform-password' : 'tenant-password'" v-model="password" :autocomplete="(isPlatform && mode === 'login') || (!isPlatform && !isTenantSetup) ? 'current-password' : 'new-password'" required minlength="8" placeholder="至少 8 位，包含字母和数字" />
+          <ZPasswordInput :id="isPlatform ? 'platform-password' : 'tenant-password'" v-model="password" :autocomplete="(isPlatform && mode === 'login') || !isPlatform ? 'current-password' : 'new-password'" required minlength="8" placeholder="至少 8 位，包含字母和数字" />
         </ZFormField>
         <ZFormField v-if="isPlatform && mode === 'login' && mfaEnabled" orientation="vertical" label="动态验证码" field-id="totp">
           <ZInput id="totp" v-model="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位验证码" />
