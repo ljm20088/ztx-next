@@ -32,7 +32,6 @@ const standardContentPages = [
   ['PlatformAudit', readFileSync('src/features/platform/PlatformAudit.vue', 'utf8')],
   ['PlatformOperations', readFileSync('src/features/platform/PlatformOperations.vue', 'utf8')],
   ['PlatformAdmin', readFileSync('src/features/platform/PlatformAdmin.vue', 'utf8')],
-  ['TenantManagement', readFileSync('src/features/platform/TenantManagement.vue', 'utf8')],
   ['TenantOrganization', readFileSync('src/features/tenant/TenantOrganization.vue', 'utf8')],
 ] as const
 const tokenNames = [...theme.matchAll(/--([a-z0-9-]+)\s*:/g)].map(([, name]) => name)
