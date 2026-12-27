@@ -95,8 +95,8 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await page.getByRole('button', { name: '新建' }).click()
   await expect(page).toHaveURL(/\/platform\/tenants\/new$/)
   await expect(page.getByTestId('document-form')).toBeVisible()
-  await page.getByLabel('租户编码').fill('acme')
-  await page.getByLabel('租户名称').fill('Acme 制造')
+  await page.getByRole('textbox', { name: '租户编码' }).fill('acme')
+  await page.getByRole('textbox', { name: '租户名称' }).fill('Acme 制造')
   await page.getByTestId('document-save').click()
 
   // Then 通用表单展示一次性初始化凭据，并可展开查看数据库信息。
@@ -113,8 +113,8 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await page.getByTestId('document-save').click()
 
   // Then 编码和名称均已更新，数据库名和生命周期状态不变；标签标题使用新编码。
-  await expect(page.getByTestId('readonly-field-code')).toHaveText('acme-global')
-  await expect(page.getByTestId('readonly-field-name')).toHaveText('Acme 精密制造')
+  await expect(page.getByTestId('readonly-field-tenant_code')).toHaveText('acme-global')
+  await expect(page.getByTestId('readonly-field-tenant_name')).toHaveText('Acme 精密制造')
   await expect(page.getByText('租户 · acme-global', { exact: true })).toBeVisible()
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
@@ -127,7 +127,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await expect(page).toHaveURL(/\/platform\/tenants\/3408516e-0b8a-4d46-a4c2-7435c4c90f31(?:\?.*)?$/)
   await expect(page.getByTestId('readonly-field-code')).toHaveText('acme-global')
   await page.getByTestId('form-more-toggle').click()
-  await expect(page.getByText('ztx_3408516e')).toBeVisible()
+  await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
 
   // When 返回通用列表并停用租户。
   await page.goto('/platform/tenants')
