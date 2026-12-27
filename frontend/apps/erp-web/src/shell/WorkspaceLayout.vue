@@ -364,7 +364,7 @@ onBeforeUnmount(()=>{
 </script>
 <template>
   <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text">
-    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
+    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-popover)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <ZBrandMark />
         <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-1 leading-none">
