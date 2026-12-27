@@ -23,7 +23,6 @@ import java.util.UUID
 
 private const val DATASET = "ztx-demo-tenants"
 private const val VERSION = "v1"
-private val SYSTEM_USER = UUID.fromString("00000000-0000-0000-0000-000000000002")
 private val TENANTS = listOf(
     DemoTenant("demo-east", "ZTX 演示企业（华东）"),
     DemoTenant("demo-west", "ZTX 演示企业（华南）"),
@@ -108,7 +107,17 @@ fun main(args: Array<String>) {
                     ),
                     DocumentBehaviorRegistry.discover(metadata),
                 )
-                val context = RequestContext(tenant.id, SYSTEM_USER, UUID.randomUUID().toString())
+                val admin = tenantPool.preparedQuery(
+                    """
+                    SELECT id
+                    FROM iam.tenant_user
+                    WHERE role = 'TENANT_ADMIN' AND status = 'ACTIVE' AND disabled_at IS NULL
+                    ORDER BY created_at
+                    LIMIT 1
+                    """.trimIndent(),
+                ).execute().toCompletionStage().toCompletableFuture().join().firstOrNull()
+                    ?: error("演示租户缺少有效的 TENANT_ADMIN：${tenant.code}")
+                val context = RequestContext(tenant.id, admin.getUUID("id"), UUID.randomUUID().toString())
                 seed(tenantPool, runtime, context)
                 println("租户演示数据已准备：${tenant.code} / ${tenant.databaseName}")
             } finally {
@@ -140,10 +149,14 @@ private fun ensureDemoTenant(
         val tenantId = row.getUUID("tenant_id")
         val databaseName = row.getString("database_name")
         val status = platformPool.preparedQuery(
-            "SELECT status, code FROM platform.tenant WHERE id = $1",
+            "SELECT status, code, database_name FROM platform.tenant WHERE id = $1",
         ).execute(Tuple.of(tenantId)).toCompletionStage().toCompletableFuture().join()
             .firstOrNull() ?: error("演示租户登记记录指向不存在的租户：${spec.code}")
-        require(status.getString("code") == spec.code && status.getString("status") == "ACTIVE") {
+        require(
+            status.getString("code") == spec.code &&
+                status.getString("status") == "ACTIVE" &&
+                status.getString("database_name") == databaseName
+        ) {
             "演示租户状态异常：${spec.code}（${status.getString("status")}）"
         }
         return DemoTenantRecord(tenantId, spec.code, databaseName)
