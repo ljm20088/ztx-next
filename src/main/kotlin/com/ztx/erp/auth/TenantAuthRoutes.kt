@@ -346,7 +346,7 @@ internal class TenantAuthService(
         val statusCondition = if (activeOnly) "AND status = 'ACTIVE'" else ""
         return controlDatabase.preparedQuery(
             """
-            SELECT id, code, database_name
+            SELECT id, tenant_code AS code, database_name
             FROM platform.tenant
             WHERE id = $1 $statusCondition
             """.trimIndent(),
@@ -365,9 +365,9 @@ internal class TenantAuthService(
         val statusCondition = if (activeOnly) "AND status = 'ACTIVE'" else ""
         return controlDatabase.preparedQuery(
             """
-            SELECT id, code, database_name
+            SELECT id, tenant_code AS code, database_name
             FROM platform.tenant
-            WHERE code = $1 $statusCondition
+            WHERE tenant_code = $1 $statusCondition
             """.trimIndent(),
         ).execute(Tuple.of(code)).map { rows ->
             rows.firstOrNull()?.let { row ->
