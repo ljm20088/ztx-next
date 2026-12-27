@@ -7,7 +7,6 @@
   "fields": [
     {
       "name": "tenant_code",
-      "dbColumn": "code",
       "label": "租户编码",
       "type": "Text",
       "required": true,
@@ -15,7 +14,6 @@
     },
     {
       "name": "tenant_name",
-      "dbColumn": "name",
       "label": "租户名称",
       "type": "Text",
       "required": true
@@ -48,34 +46,14 @@
   ],
   "views": {
     "list": {
-      "fields": [
-        "tenant_code",
-        "tenant_name",
-        "status",
-        "database_name",
-        "last_error"
-      ],
-      "filters": [
-        "tenant_code",
-        "tenant_name",
-        "status"
-      ],
-      "sort": [
-        "tenant_code",
-        "tenant_name",
-        "status"
-      ],
+      "fields": ["tenant_code", "tenant_name", "status", "database_name", "last_error"],
+      "filters": ["tenant_code", "tenant_name", "status"],
+      "sort": ["tenant_code", "tenant_name", "status"],
       "search": {
-        "fields": [
-          "tenant_code",
-          "tenant_name"
-        ],
+        "fields": ["tenant_code", "tenant_name"],
         "defaultField": "tenant_code"
       },
-      "quickFilters": [
-        "tenant_code",
-        "tenant_name"
-      ],
+      "quickFilters": ["tenant_code", "tenant_name"],
       "actions": [
         {
           "name": "disable",
