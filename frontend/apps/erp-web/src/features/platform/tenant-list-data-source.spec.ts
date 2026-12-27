@@ -61,6 +61,27 @@ describe('租户 Metadata 列表数据源', () => {
     expect(result.items).toHaveLength(1)
     expect(result.items[0]?.last_error).toBe('迁移失败')
   })
+
+  it('平台租户列表请求遵守 Runtime 的分页上限', async () => {
+    const request = vi.fn(async () => ({
+      items: [{
+        id: '1',
+        tenant_code: 'acme',
+        tenant_name: 'Acme 精密',
+        status: 'ACTIVE',
+        database_name: 'ztx_3408516e',
+        last_error: null,
+      }],
+    }))
+    const source = createPlatformTenantDataSource(request)
+
+    await source.list('Platform Tenant', { page: 1, pageSize: 100 })
+
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=100',
+    )
+  })
+
   it('为通用表单返回租户 Document 和一次性初始化凭据', async () => {
     const request = vi.fn(async <T>(path: string, method = 'GET', payload?: unknown): Promise<T> => {
       expect(path).toBe('/api/v1/platform/documents/Platform%20Tenant/actions/create')
