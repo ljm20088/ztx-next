@@ -163,7 +163,7 @@ export function createTenantListDataSource(fetchTenants: TenantFetcher): ListDat
   }
 }
 
-type TenantApiRequest = <T>(path: string, method?: string, payload?: unknown) => Promise<T>
+type TenantApiRequest = (path: string, method?: string, payload?: unknown) => Promise<unknown>
 type TenantProvisioningResponse = { tenant: PlatformTenant; setupToken?: string }
 
 function setupCredential(token?: string): OneTimeCredential | undefined {
@@ -175,7 +175,7 @@ function setupCredential(token?: string): OneTimeCredential | undefined {
 /** 平台租户的控制面适配器：UI 使用通用表单/列表，租户生命周期仍通过受保护平台 API 执行。 */
 export function createPlatformTenantDataSource(request: TenantApiRequest): ListDataSource & DocumentDataSource {
   const listSource = createTenantListDataSource(
-    () => request<TenantListResponse>('/api/v1/platform/tenants'),
+    () => request('/api/v1/platform/tenants').then(response => response as TenantListResponse),
   )
 
   return {
@@ -184,17 +184,17 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       return { valid: true, metadata: tenantListMetadata, version: 1 }
     },
     async get(_doctype, id) {
-      const response = await request<TenantListResponse>('/api/v1/platform/tenants')
+      const response = await request('/api/v1/platform/tenants').then(result => result as TenantListResponse)
       const tenant = response.items.find(item => item.id === id)
       if (!tenant) throw new Error('租户不存在或已被移除')
       return toRecord(tenant)
     },
     async create(_doctype, document) {
-      const response = await request<TenantProvisioningResponse>(
+      const response = await request(
         '/api/v1/platform/tenants',
         'POST',
         { code: String(document.code ?? ''), name: String(document.name ?? '') },
-      )
+      ).then(result => result as TenantProvisioningResponse)
       return {
         kind: 'created',
         record: toRecord(response.tenant),
@@ -220,17 +220,17 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       const id = String(record.id ?? '')
       if (!id) throw new Error('租户 ID 缺失')
       if (action === 'enable' || action === 'disable') {
-        await request<PlatformTenant>(
+        await request(
           '/api/v1/platform/tenants/' + encodeURIComponent(id) + '/' + action,
           'POST',
         )
         return { message: action === 'enable' ? '租户已启用' : '租户已停用' }
       }
       if (action === 'retry') {
-        const response = await request<TenantProvisioningResponse>(
+        const response = await request(
           '/api/v1/platform/tenants/' + encodeURIComponent(id) + '/retry',
           'POST',
-        )
+        ).then(result => result as TenantProvisioningResponse)
         return {
           message: response.tenant.status === 'ACTIVE' ? '租户开通成功' : '租户开通任务已提交',
           oneTimeCredential: setupCredential(response.setupToken),
