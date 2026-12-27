@@ -57,3 +57,53 @@ test('未登录访问平台控制台跳转平台管理登录', async ({ page }) 
   await expect(page.getByRole('heading', { name: '平台管理员登录' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '工作区标签' })).toHaveCount(0)
 })
+
+
+// 场景：根入口在没有有效会话时进入企业登录。
+test('根入口在未登录时进入企业登录', async ({ page }) => {
+  await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' } }),
+  }))
+  await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'TENANT_AUTH_REQUIRED', message: '企业登录已失效' } }),
+  }))
+
+  // When：未登录用户打开系统根入口。
+  await page.goto('/')
+
+  // Then：进入企业登录，并保留登录后的默认工作区目标。
+  await expect(page).toHaveURL(/tenant\/login\?redirect=%2Fworkspace/)
+})
+
+
+// 场景：访问企业业务页面时保留原始 URL，登录成功后返回原页面。
+test('未登录访问企业业务页面应保留 redirect', async ({ page }) => {
+  await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'TENANT_AUTH_REQUIRED', message: '企业登录已失效' } }),
+  }))
+
+  // When：用户直接访问带查询条件的业务列表。
+  await page.goto('/developer/lists/purchase_order?status=Draft')
+
+  // Then：登录地址保留完整目标路径和查询参数。
+  await expect.poll(() => new URL(page.url()).searchParams.get('redirect'))
+    .toBe('/developer/lists/purchase_order?status=Draft')
+})
+
+
+// 场景：认证接口网络故障不能被误判为会话失效。
+test('认证接口网络错误时不应错误跳转登录页', async ({ page }) => {
+  await page.route('**/api/v1/tenant/auth/me', route => route.abort('failed'))
+
+  // When：用户访问企业工作区，但认证服务暂时无法连接。
+  await page.goto('/workspace')
+
+  // Then：保留当前路由，不把网络错误伪装成退出登录。
+  await expect(page).toHaveURL(/\/workspace$/)
+})

@@ -57,7 +57,8 @@ async function submit() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(payload),
     })
-    const target = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/platform/') ? route.query.redirect : '/platform/admin'
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const target = redirect.startsWith('/platform/') && redirect !== '/platform/login' ? redirect : '/platform/admin'
     await router.replace(target)
   } catch (cause) {
     error.value = formatApiError(cause)

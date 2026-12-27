@@ -26,7 +26,8 @@ async function submit(){
   await requestJson(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)})
   // 登录可能切换到另一个租户；不能复用上一个租户的字典标签缓存。
   invalidateOptionDictionaries()
-  const target=typeof route.query.redirect==='string'&&route.query.redirect.startsWith('/')&&!route.query.redirect.startsWith('//')&&!route.query.redirect.startsWith('/platform')?route.query.redirect:'/workspace'
+  const redirect=typeof route.query.redirect==='string'?route.query.redirect:''
+  const target=redirect.startsWith('/')&&!redirect.startsWith('//')&&!redirect.startsWith('/platform/')&&redirect!=='/platform'?redirect:'/workspace'
   await router.replace(target)
  }catch(cause){error.value=formatApiError(cause)}
  finally{busy.value=false}

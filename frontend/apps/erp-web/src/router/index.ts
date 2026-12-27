@@ -15,6 +15,7 @@ import ReportView from '../features/reports/ReportView.vue'
 import NumberingSettings from '../features/system/NumberingSettings.vue'
 import { createJsonRequesterWithAuthRedirect } from '../shared/api'
 import { createPlatformTenantDataSource } from '../features/platform/tenant-list-data-source'
+import { ApiRequestError, requestJson } from '../shared/api'
 
 const platformRequest = createJsonRequesterWithAuthRedirect(() => {
   if (window.location.pathname !== '/platform/login') window.location.replace('/platform/login')
@@ -24,7 +25,7 @@ const platformTenantDataSource = createPlatformTenantDataSource(platformRequest)
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/workspace' },
+    { path: '/', name: 'system-entry', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
     { path: '/tenant/login', name: 'tenant-login', component: TenantLogin, meta: { title: '企业登录', closable: false, public: true } },
     { path: '/tenant/account', name: 'tenant-account', component: TenantAccount, meta: { title: '账户与安全', closable: true } },
     { path: '/workspace', name: 'workspace', component: WorkspaceHome, meta: { title: '工作台', closable: false } },
@@ -81,11 +82,55 @@ export const router = createRouter({
 })
 
 
+type SessionState = 'authenticated' | 'unauthenticated' | 'unavailable'
+
+async function verifySession(endpoint: string): Promise<SessionState> {
+  try {
+    await requestJson(endpoint, { cache: 'no-store' })
+    return 'authenticated'
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) return 'unauthenticated'
+    // 网络错误、服务端错误和权限配置错误都不能被误判为“未登录”。
+    return 'unavailable'
+  }
+}
+
+// 路由守卫只负责入口体验；每个业务 API 仍必须由后端独立认证和授权。
+router.beforeEach(async to => {
+  if (to.meta.public === true) return true
+
+  if (to.path === '/') {
+    const platform = await verifySession('/api/v1/platform/auth/me')
+    if (platform === 'authenticated') return '/platform/admin'
+
+    const tenant = await verifySession('/api/v1/tenant/auth/me')
+    if (tenant === 'authenticated') return '/workspace'
+
+    if (platform === 'unauthenticated' && tenant === 'unauthenticated') {
+      return { path: '/tenant/login', query: { redirect: '/workspace' } }
+    }
+    // 任一认证服务不可用时停留在工作区入口，不把服务故障伪装成退出登录。
+    return true
+  }
+
+  const platformRoute = to.path.startsWith('/platform/') && to.path !== '/platform/login'
+  const endpoint = platformRoute ? '/api/v1/platform/auth/me' : '/api/v1/tenant/auth/me'
+  const state = await verifySession(endpoint)
+
+  if (state !== 'unauthenticated') return true
+
+  return {
+    path: platformRoute ? '/platform/login' : '/tenant/login',
+    query: { redirect: to.fullPath },
+  }
+})
+
 // 仅开发环境提供真实浏览器组件键盘验收入口，不进入生产路由。
 if (import.meta.env.DEV) {
   router.addRoute({
     path: '/__test/controls',
     name: 'control-accessibility-harness',
     component: () => import('../dev/ControlAccessibilityHarness.vue'),
+    meta: { public: true },
   })
 }
