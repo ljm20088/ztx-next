@@ -29,7 +29,7 @@ test('平台管理登录页独立显示并提供企业登录返回入口', async
   await page.goto('/tenant/login')
   await page.getByRole('link', { name: '平台管理登录' }).click()
 
-  await expect(page).toHaveURL(/platform\/admin$/)
+  await expect(page).toHaveURL(/platform\/login/)
   await expect(page.getByRole('heading', { name: '平台管理员登录' })).toBeVisible()
   // Then 保存独立平台登录页截图，覆盖桌面与 Pad 视口。
   if (testInfo.project.name === 'chromium' || testInfo.project.name.includes('pad')) await page.screenshot({ path: `artifacts/frontend-visual-captures/platform-login-${testInfo.project.name}.png`, fullPage: true })
@@ -170,7 +170,7 @@ test('根入口优先识别有效的平台管理员会话', async ({ page }) => 
   await page.goto('/')
 
   // Then：进入平台控制台。
-  await expect(page).toHaveURL(/platform\\/admin$/)
+  await expect(page).toHaveURL(/platform\/admin$/)
 })
 
 // 场景：平台未登录但企业会话有效时，根入口进入企业工作区。
@@ -195,7 +195,7 @@ test('根入口识别有效的企业会话', async ({ page }) => {
   await page.goto('/')
 
   // Then：进入企业工作区。
-  await expect(page).toHaveURL(/\\/workspace$/)
+  await expect(page).toHaveURL(/\/workspace$/)
 })
 
 // 场景：企业管理员初始化只通过普通登录路由的显式受控模式进入，旧公开路由不存在。
@@ -207,7 +207,7 @@ test('受控企业管理员初始化复用登录路由且旧独立路由移除',
   await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()
   await expect(page.getByLabel('一次性初始化凭据')).toBeVisible()
   await page.goto('/tenant/setup')
-  await expect(page).toHaveURL(/tenant\\/login/)
+  await expect(page).toHaveURL(/tenant\/login/)
 })
 
 // 场景：平台初始化状态服务不可用时，不能显示创建管理员或登录表单。
