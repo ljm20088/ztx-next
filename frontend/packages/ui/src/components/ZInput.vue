@@ -51,7 +51,7 @@ defineOptions({ inheritAttrs: false })
     @input="handleInput"
     @change="handleChange"
     @blur="handleChange"
-    @keydown.enter.prevent="emit('enter')"
+    @keydown.enter="emit('enter')"
   />
 </template>
 
