@@ -1,7 +1,7 @@
 package com.ztx.erp.demo
 
 /**
- * 演示数据只能显式运行在开发环境。
+ * 演示数据只能显式运行在开发环境，并且只能写入服务端生成的租户数据库。
  *
  * 这里采用 fail-closed：profile 缺失、拼写错误或任何非 dev 值均拒绝执行。
  */
@@ -9,6 +9,12 @@ object DemoDatasetSafety {
     fun requireDevelopmentProfile(profile: String) {
         require(profile == "dev") {
             "演示数据任务仅允许在 ZTX_PROFILE=dev 的开发环境执行；当前 profile：$profile"
+        }
+    }
+
+    fun requireTenantDatabaseName(databaseName: String) {
+        require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+            "演示数据只允许写入平台注册表中服务端生成的租户数据库"
         }
     }
 }
