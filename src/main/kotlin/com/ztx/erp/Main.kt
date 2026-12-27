@@ -380,6 +380,22 @@ internal fun createRouter(
             resolvedPlatformMetadataRegistry,
             additionalInstances = listOfNotNull(platformTenant),
         )
+        val reservedPlatformPrefixes = listOf(
+            "/api/v1/platform/auth",
+            "/api/v1/platform/documents",
+            "/api/v1/platform/number-rules",
+            "/api/v1/platform/references",
+            "/api/v1/platform/metadata",
+        )
+        platformBehaviors.routes.forEach { route ->
+            require(route.path.startsWith("/api/v1/platform/") &&
+                reservedPlatformPrefixes.none { prefix ->
+                    route.path == prefix || route.path.startsWith("$prefix/")
+                }
+            ) {
+                "平台 DocType 自定义 API 必须使用未占用的平台 API 路径：${route.method} ${route.path}"
+            }
+        }
         val platformDocumentRuntime = DocumentRuntime(
             resolvedPlatformMetadataRegistry,
             PgDocumentStore(controlPlane, resolvedPlatformMetadataRegistry),
@@ -435,8 +451,12 @@ internal fun createRouter(
         }
 
         registerDocumentRoutes(router, { platformDocumentRuntime }, "/api/v1/platform")
-
-
+        registerBusinessRoutes(
+            router,
+            platformBehaviors,
+            expectedScope = DocumentScope.PLATFORM,
+            requestContextProvider = platformAuthRoutes::authenticateDocumentRequest,
+        )
     }
     return router
 }
