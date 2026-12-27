@@ -1,5 +1,6 @@
 package com.ztx.erp
 
+import com.ztx.erp.auth.PlatformTenant
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.DocumentContext
 import com.ztx.erp.runtime.MetadataRegistry
@@ -82,6 +83,18 @@ class DocumentBehaviorRegistryTest {
         }
     }
 
+
+    @Test
+    fun platformTenantActionsAreDiscoveredByThePlatformBehaviorRegistry() {
+        val registry = DocumentBehaviorRegistry.discover(
+            MetadataRegistry.loadPlatformAll(),
+            additionalClasses = listOf(PlatformTenant::class.java),
+        )
+
+        assertTrue(registry.routes.any { it.method == "GET" && it.path == "/api/v1/platform/tenants" })
+        assertTrue(registry.routes.any { it.method == "POST" && it.path == "/api/v1/platform/tenants/:id/disable" })
+        assertTrue(registry.routes.any { it.method == "POST" && it.path == "/api/v1/platform/tenants/:id/retry" })
+    }
 
     private fun metadata(
         doctype: String,

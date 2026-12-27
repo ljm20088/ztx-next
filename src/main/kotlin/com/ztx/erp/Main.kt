@@ -7,6 +7,7 @@ import com.ztx.erp.auth.TenantAuthRoutes
 import com.ztx.erp.auth.TenantAuthService
 import com.ztx.erp.auth.TenantLifecycleRoutes
 import com.ztx.erp.auth.TenantLifecycleService
+import com.ztx.erp.auth.PlatformTenant
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.ExternalReferenceRegistry
@@ -378,9 +379,14 @@ internal fun createRouter(
         val platformAuthRoutes = PlatformAuthRoutes(platformAuthService, secureCookies)
         platformAuthRoutes.register(router)
 
+        val platformBehaviors = DocumentBehaviorRegistry.discover(
+            platformMetadataRegistry,
+            additionalClasses = listOf(PlatformTenant::class.java),
+        )
         val platformDocumentRuntime = DocumentRuntime(
             platformMetadataRegistry,
             PgDocumentStore(controlPlane, platformMetadataRegistry),
+            behaviors = platformBehaviors,
             expectedScope = DocumentScope.PLATFORM,
         )
 
@@ -391,7 +397,7 @@ internal fun createRouter(
             "/api/v1/platform/number-rules/*",
             "/api/v1/platform/references/*",
             "/api/v1/platform/metadata/*",
-        )
+        ) + platformBehaviors.routes.map { it.path }
         protectedPlatformPaths.forEach { path ->
             router.route(path).handler { context ->
                 platformAuthRoutes.authenticateDocumentRequest(context)
@@ -434,7 +440,14 @@ internal fun createRouter(
         registerDocumentRoutes(router, { platformDocumentRuntime }, "/api/v1/platform")
 
         tenantLifecycleService?.let { lifecycleService ->
-            TenantLifecycleRoutes(platformAuthService, lifecycleService).register(router)
+            registerBusinessRoutes(
+                router,
+                platformBehaviors,
+                expectedScope = DocumentScope.PLATFORM,
+                services = mapOf("tenantLifecycleService" to lifecycleService),
+            )
+            TenantLifecycleRoutes(platformAuthService, lifecycleService)
+                .register(router, registerLifecycleRoutes = false)
         }
     }
     return router

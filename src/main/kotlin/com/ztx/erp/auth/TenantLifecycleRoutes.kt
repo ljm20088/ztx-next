@@ -24,7 +24,8 @@ internal class TenantLifecycleRoutes(
     private val authService: PlatformAuthService,
     private val tenantService: TenantLifecycleService,
 ) {
-    fun register(router: Router) {
+    fun register(router: Router, registerLifecycleRoutes: Boolean = true) {
+        if (registerLifecycleRoutes) {
         router.get("/api/v1/platform/tenants").handler { context ->
             withAdmin(context) {
                 tenantService.list().onSuccess { tenants ->
@@ -43,7 +44,7 @@ internal class TenantLifecycleRoutes(
                 tenantService.create(
                     body.getString("code", ""),
                     body.getString("name", ""),
-                    admin,
+                    admin.id,
                 ).onSuccess { result ->
                     context.response()
                         .setStatusCode(201)
@@ -68,7 +69,7 @@ internal class TenantLifecycleRoutes(
         router.patch("/api/v1/platform/tenants/:id").handler { context ->
             withTenantAdmin(context) { admin, id ->
                 val body = context.body().asJsonObject() ?: JsonObject()
-                tenantService.updateDetails(id, body.getString("code", ""), body.getString("name", ""), admin).onSuccess { tenant ->
+                tenantService.updateDetails(id, body.getString("code", ""), body.getString("name", ""), admin.id).onSuccess { tenant ->
                     context.response()
                         .putHeader("cache-control", "no-store")
                         .putHeader("content-type", "application/json")
@@ -84,7 +85,7 @@ internal class TenantLifecycleRoutes(
         }
         router.post("/api/v1/platform/tenants/:id/enable").handler { context ->
             withTenantAdmin(context) { admin, id ->
-                tenantService.enable(id, admin).onSuccess { tenant ->
+                tenantService.enable(id, admin.id).onSuccess { tenant ->
                     context.response()
                         .putHeader("content-type", "application/json")
                         .end(toJson(tenant).encode())
@@ -93,7 +94,7 @@ internal class TenantLifecycleRoutes(
         }
         router.post("/api/v1/platform/tenants/:id/disable").handler { context ->
             withTenantAdmin(context) { admin, id ->
-                tenantService.disable(id, admin).onSuccess { tenant ->
+                tenantService.disable(id, admin.id).onSuccess { tenant ->
                     context.response()
                         .putHeader("content-type", "application/json")
                         .end(toJson(tenant).encode())
@@ -102,7 +103,7 @@ internal class TenantLifecycleRoutes(
         }
         router.post("/api/v1/platform/tenants/:id/retry").handler { context ->
             withTenantAdmin(context) { admin, id ->
-                tenantService.retry(id, admin).onSuccess { result ->
+                tenantService.retry(id, admin.id).onSuccess { result ->
                     context.response()
                         .putHeader("content-type", "application/json")
                         .end(
@@ -115,6 +116,7 @@ internal class TenantLifecycleRoutes(
                     fail(context, failure, if (failure.message?.startsWith("租户开通失败") == true) 503 else 409)
                 }
             }
+        }
         }
         router.post("/api/v1/tenant/setup").handler { context ->
             val body = context.body().asJsonObject() ?: JsonObject()

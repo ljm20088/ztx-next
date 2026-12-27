@@ -39,6 +39,7 @@ data class ApiContext(
     val body: JsonObject,
     val pathParameters: Map<String, String>,
     val queryParameters: Map<String, List<String>>,
+    val services: Map<String, Any> = emptyMap(),
 )
 
 internal data class RegisteredBusinessRoute(

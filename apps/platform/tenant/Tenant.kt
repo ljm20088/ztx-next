@@ -1,6 +1,10 @@
 package com.ztx.erp.auth
 
+import com.ztx.erp.runtime.ApiContext
+import com.ztx.erp.runtime.DocumentBehaviorExtension
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.ZExtend
+import com.ztx.erp.runtime.ZRoute
 import com.ztx.erp.runtime.SchemaSynchronizer
 import io.vertx.core.Future
 import io.vertx.core.Vertx
@@ -162,7 +166,7 @@ internal class TenantLifecycleService(
             """.trimIndent(),
         ).execute().map { rows -> rows.map(::toTenantRecord) }
 
-    fun create(code: String, name: String, actor: PlatformAdmin): Future<TenantProvisioningResult> {
+    fun create(code: String, name: String, actorId: UUID): Future<TenantProvisioningResult> {
         val normalizedCode = try {
             normalizeTenantCode(code)
         } catch (failure: IllegalArgumentException) {
@@ -182,7 +186,7 @@ internal class TenantLifecycleService(
                 VALUES ($1, $2, $3, 'PENDING', $4, $5, $5)
                 ON CONFLICT (tenant_code) DO NOTHING
                 """.trimIndent(),
-            ).execute(Tuple.of(id, normalizedCode, normalizedName, dbName, actor.id)).compose {
+            ).execute(Tuple.of(id, normalizedCode, normalizedName, dbName, actorId)).compose {
                 connection.preparedQuery(
                     """
                     SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
@@ -199,28 +203,28 @@ internal class TenantLifecycleService(
                 "ACTIVE", "INACTIVE" -> Future.succeededFuture<TenantProvisioningResult>(
                     TenantProvisioningResult(tenant),
                 )
-                else -> provision(tenant, actor)
+                else -> provision(tenant, actorId)
             }
         }
     }
 
-    fun retry(tenantId: UUID, actor: PlatformAdmin): Future<TenantProvisioningResult> =
+    fun retry(tenantId: UUID, actorId: UUID): Future<TenantProvisioningResult> =
         find(tenantId).compose { tenant ->
             if (tenant.status != "FAILED" && tenant.status != "PROVISIONING") {
                 return@compose Future.failedFuture<TenantProvisioningResult>(
                     IllegalStateException("只有开通失败或开通租约过期的租户可以重试"),
                 )
             }
-            provision(tenant, actor)
+            provision(tenant, actorId)
         }
 
-    fun enable(tenantId: UUID, actor: PlatformAdmin): Future<TenantRecord> =
+    fun enable(tenantId: UUID, actorId: UUID): Future<TenantRecord> =
         changeStatus(tenantId, expected = "INACTIVE", target = "ACTIVE", actor = actor)
 
-    fun disable(tenantId: UUID, actor: PlatformAdmin): Future<TenantRecord> =
+    fun disable(tenantId: UUID, actorId: UUID): Future<TenantRecord> =
         changeStatus(tenantId, expected = "ACTIVE", target = "INACTIVE", actor = actor)
 
-    fun updateDetails(tenantId: UUID, code: String, name: String, actor: PlatformAdmin): Future<TenantRecord> {
+    fun updateDetails(tenantId: UUID, code: String, name: String, actorId: UUID): Future<TenantRecord> {
         val normalizedCode = try {
             normalizeTenantCode(code)
         } catch (failure: IllegalArgumentException) {
@@ -397,8 +401,8 @@ internal class TenantLifecycleService(
         }
     }
 
-    private fun provision(tenant: TenantRecord, actor: PlatformAdmin): Future<TenantProvisioningResult> =
-        claim(tenant.id, actor).compose { claimed ->
+    private fun provision(tenant: TenantRecord, actorId: UUID): Future<TenantProvisioningResult> =
+        claim(tenant.id, actorId).compose { claimed ->
             if (!claimed) {
                 return@compose find(tenant.id).map { TenantProvisioningResult(it) }
             }
@@ -407,11 +411,11 @@ internal class TenantLifecycleService(
                 val provisionSupplier: () -> String = { provisionDatabase(tenant) }
                 val provisionFuture: Future<String> = vertx.executeBlocking(provisionSupplier, false)
                 provisionFuture.compose { setupToken ->
-                    finishTask(taskId, tenant.id, true, null, actor, "TENANT_PROVISIONED")
+                    finishTask(taskId, tenant.id, true, null, actorId, "TENANT_PROVISIONED")
                         .map { TenantProvisioningResult(it, setupToken) }
                 }.recover { failure ->
                     val message = (failure.message ?: failure.javaClass.simpleName).take(2000)
-                    finishTask(taskId, tenant.id, false, message, actor, "TENANT_PROVISION_FAILED")
+                    finishTask(taskId, tenant.id, false, message, actorId, "TENANT_PROVISION_FAILED")
                         .compose<TenantProvisioningResult> {
                             Future.failedFuture("租户开通失败：$message")
                         }
@@ -497,7 +501,7 @@ internal class TenantLifecycleService(
         }
     }
 
-    private fun claim(tenantId: UUID, actor: PlatformAdmin): Future<Boolean> =
+    private fun claim(tenantId: UUID, actorId: UUID): Future<Boolean> =
         controlDatabase.preparedQuery(
             """
             UPDATE platform.tenant
@@ -532,7 +536,7 @@ internal class TenantLifecycleService(
         tenantId: UUID,
         success: Boolean,
         error: String?,
-        actor: PlatformAdmin,
+        actorId: UUID,
         action: String,
     ): Future<TenantRecord> =
         controlDatabase.withTransaction<TenantRecord> { connection ->
@@ -689,4 +693,71 @@ internal class TenantLifecycleService(
     private companion object {
         val RANDOM = SecureRandom()
     }
+}
+
+
+/** 平台租户 DocType 的业务操作；通用 BusinessRoutes 负责认证上下文与路由分发。 */
+@ZExtend(doctype = "Platform Tenant")
+internal class PlatformTenant : DocumentBehaviorExtension {
+    @ZRoute("GET", "/api/v1/platform/tenants")
+    fun list(context: ApiContext): Future<JsonObject> =
+        lifecycle(context).list().map { tenants ->
+            val items = JsonArray()
+            tenants.forEach { items.add(toJson(it)) }
+            JsonObject().put("items", items)
+        }
+
+    @ZRoute("POST", "/api/v1/platform/tenants")
+    fun create(context: ApiContext): Future<JsonObject> {
+        val body = context.body
+        return lifecycle(context).create(
+            body.getString("code", ""),
+            body.getString("name", ""),
+            context.request.userId,
+        ).map { result ->
+            JsonObject().put("tenant", toJson(result.tenant)).put("setupToken", result.setupToken)
+        }
+    }
+
+    @ZRoute("PATCH", "/api/v1/platform/tenants/:id")
+    fun update(context: ApiContext): Future<JsonObject> {
+        val body = context.body
+        return lifecycle(context).updateDetails(
+            tenantId(context),
+            body.getString("code", ""),
+            body.getString("name", ""),
+            context.request.userId,
+        ).map(::toJson)
+    }
+
+    @ZRoute("POST", "/api/v1/platform/tenants/:id/enable")
+    fun enable(context: ApiContext): Future<JsonObject> =
+        lifecycle(context).enable(tenantId(context), context.request.userId).map(::toJson)
+
+    @ZRoute("POST", "/api/v1/platform/tenants/:id/disable")
+    fun disable(context: ApiContext): Future<JsonObject> =
+        lifecycle(context).disable(tenantId(context), context.request.userId).map(::toJson)
+
+    @ZRoute("POST", "/api/v1/platform/tenants/:id/retry")
+    fun retry(context: ApiContext): Future<JsonObject> =
+        lifecycle(context).retry(tenantId(context), context.request.userId).map { result ->
+            JsonObject().put("tenant", toJson(result.tenant)).put("setupToken", result.setupToken)
+        }
+
+    private fun lifecycle(context: ApiContext): TenantLifecycleService =
+        context.services["tenantLifecycleService"] as? TenantLifecycleService
+            ?: throw IllegalStateException("平台租户生命周期能力尚未就绪")
+
+    private fun tenantId(context: ApiContext): UUID =
+        runCatching { UUID.fromString(context.pathParameters["id"]) }
+            .getOrElse { throw IllegalArgumentException("租户 ID 格式不正确") }
+
+    private fun toJson(tenant: TenantRecord): JsonObject =
+        JsonObject()
+            .put("id", tenant.id.toString())
+            .put("code", tenant.code)
+            .put("name", tenant.name)
+            .put("status", tenant.status)
+            .put("databaseName", tenant.databaseName)
+            .put("lastError", tenant.lastError)
 }
