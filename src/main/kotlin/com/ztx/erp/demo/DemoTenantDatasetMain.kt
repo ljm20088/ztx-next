@@ -18,7 +18,6 @@ import io.vertx.sqlclient.PoolOptions
 import io.vertx.sqlclient.Tuple
 import org.flywaydb.core.Flyway
 import java.security.SecureRandom
-import java.sql.DriverManager
 import java.util.Base64
 import java.util.UUID
 
