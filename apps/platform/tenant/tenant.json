@@ -44,9 +44,7 @@
       ]
     },
     "form": {
-      "sections": [
-        { "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }
-      ],
+      "sections": [{ "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }],
       "statusField": "status"
     }
   }
