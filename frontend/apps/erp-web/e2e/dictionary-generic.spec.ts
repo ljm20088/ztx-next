@@ -316,7 +316,7 @@ test('平台管理员通过平台 Runtime 管理独立的控制面字典', async
     return route.fallback()
   })
 
-  // When 平台管理员从平台概览进入字典管理并创建一条字典记录。
+  // When 平台管理员从平台导航进入字典管理并创建一条字典记录。
   await page.goto('/platform/admin')
   await page.getByRole('button', { name: '字典管理', exact: true }).click()
   await expect(page).toHaveURL(/\/platform\/dictionaries$/)
