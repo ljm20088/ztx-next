@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DocumentClient } from './document-client'
 import {
   getFieldOptionOptions,
   getOptionLabel,
@@ -66,6 +67,35 @@ describe('tenant-maintained option dictionaries', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/documents/Option%20Dictionary?')
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/api/v1/documents/Option%20Dictionary/dictionary-1')
+  })
+
+  it('keeps platform and tenant dictionaries isolated even when their codes match', async () => {
+    // Given 平台与企业分别维护相同编码的字典，显示名称不同。
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        items: [{ id: 'tenant-dict', dictionary_code: 'shared_status' }], total: 1, page: 1, pageSize: 100,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'tenant-dict', items: [{ value: 'ACTIVE', label: '企业启用', status: 'Active' }],
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        items: [{ id: 'platform-dict', dictionary_code: 'shared_status' }], total: 1, page: 1, pageSize: 100,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'platform-dict', items: [{ value: 'ACTIVE', label: '平台启用', status: 'Active' }],
+      }))
+    vi.stubGlobal('fetch', fetchMock)
+    const platformClient = new DocumentClient('/api/v1/platform', 'platform')
+
+    // When 分别从两个作用域加载相同编码的字典。
+    await loadOptionDictionary('shared_status')
+    await loadOptionDictionary('shared_status', platformClient)
+
+    // Then 两个作用域各自请求自己的 Runtime，缓存和标签互不覆盖。
+    expect(getOptionLabel('shared_status', 'ACTIVE')).toBe('企业启用')
+    expect(getOptionLabel('shared_status', 'ACTIVE', 'platform')).toBe('平台启用')
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/documents/Option%20Dictionary?')
+    expect(String(fetchMock.mock.calls[2]?.[0])).toContain('/api/v1/platform/documents/Option%20Dictionary?')
   })
 
   it('does not let an in-flight request restore stale labels after a tenant cache reset', async () => {
