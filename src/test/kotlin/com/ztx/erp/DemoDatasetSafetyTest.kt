@@ -27,4 +27,28 @@ class DemoDatasetSafetyTest {
             }
         }
     }
+
+    // 场景：演示数据只能写入服务端生成的租户数据库
+    @Test
+    fun `演示数据拒绝写入默认或平台数据库`() {
+        // Given：数据库名不是服务端生成的租户数据库名
+        // When：检查目标数据库安全边界
+        // Then：拒绝写入
+        listOf("postgres", "ztx_erp", "ztx_platform", "ztx_t_bad-name;").forEach { databaseName ->
+            assertThrows(IllegalArgumentException::class.java) {
+                DemoDatasetSafety.requireTenantDatabaseName(databaseName)
+            }
+        }
+    }
+
+    // 场景：合法租户数据库名允许执行演示数据任务
+    @Test
+    fun `合法租户数据库名允许写入演示数据`() {
+        // Given：目标数据库名由租户开通服务生成
+        // When：检查目标数据库安全边界
+        // Then：允许写入
+        assertDoesNotThrow {
+            DemoDatasetSafety.requireTenantDatabaseName("ztx_t_acme_12345678")
+        }
+    }
 }
