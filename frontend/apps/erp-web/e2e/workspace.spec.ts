@@ -826,7 +826,9 @@ test('工作区内容区按统一字号令牌呈现层级', async ({ page }) => 
   // Then 根字号令牌与正文、辅助说明、区块标题和页面标题保持一致
   const contentTypography = await page.evaluate(() => {
     const measure = (selector: string) => {
-      const style = getComputedStyle(document.querySelector(selector)!)
+      const element = document.querySelector(selector)
+      if (!(element instanceof HTMLElement)) throw new Error(`未找到字号验收元素：${selector}`)
+      const style = getComputedStyle(element)
       return {
         fontSize: style.fontSize,
         lineHeightRatio: Number((parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toFixed(2)),
@@ -883,7 +885,7 @@ test('精简后的平台管理员登录页使用统一字号令牌', async ({ pa
       title: measure('[data-testid="auth-heading"] h1'),
       label: measure('[data-testid="auth-form"] label'),
       input: measure('[data-testid="auth-form"] input'),
-      submit: measure('[data-testid="platform-auth-submit"]'),
+      submit: measure('[data-testid="auth-form"] button[type="submit"]'),
     }
   })
   expect(typography).toEqual({
