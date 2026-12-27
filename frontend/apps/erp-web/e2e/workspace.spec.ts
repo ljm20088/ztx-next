@@ -665,7 +665,7 @@ test('平台管理员用户菜单仅提供修改密码和真实注销', async ({
 
   // Then：显示当前平台身份及平台专属入口，不出现企业账户入口。
   await expect(page.getByText('platform.admin', { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('平台管理员', { exact: true })).toBeVisible()
+  await expect(page.getByRole('menu', { name: '用户账户菜单' }).getByText('平台管理员', { exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '账户与安全' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: '平台控制台' })).toHaveCount(0)
