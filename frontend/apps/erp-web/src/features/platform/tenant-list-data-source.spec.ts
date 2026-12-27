@@ -12,12 +12,15 @@ describe('租户 Metadata 列表数据源', () => {
     const source = createTenantListDataSource(async () => ({ items: [] }))
     const result = await source.getMetadata()
     const metadata = result.metadata as {
-      fields: Array<{ name: string; readOnly?: boolean }>
+      fields: Array<{ name: string; readOnly?: boolean; dictionary?: string }>
       views: { form: { statusField?: string } }
     }
 
     expect(metadata.views.form.statusField).toBeUndefined()
     expect(metadata.fields.find(field => field.name === 'status')?.readOnly).toBe(true)
+    expect(metadata.fields.find(field => field.name === 'status')?.dictionary).toBe('platform_tenant_status')
+    expect(source.scopeKey).toBe('platform')
+    expect(source.dictionaryClient?.scopeKey).toBe('platform')
     expect(metadata.fields.find(field => field.name === 'tenant_code')?.readOnly).not.toBe(true)
     expect(metadata.fields.find(field => field.name === 'tenant_name')?.readOnly).not.toBe(true)
   })
