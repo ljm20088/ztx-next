@@ -191,7 +191,7 @@ class PgDocumentStore(
             if (field.type != "Link") return null
             val target = metadata.find(field.target.orEmpty()) ?: return null
             val displayField = target.displayField ?: return null
-            return "(SELECT link_target.${quoteIdentifier(displayField)} FROM ${tableName(target.table)} link_target " +
+            return "(SELECT link_target.${quoteIdentifier(columnName(target.field(displayField) ?: return null))} FROM ${tableName(target.table)} link_target " +
                 "WHERE link_target.id = t.${quoteIdentifier(columnName(field))})"
         }
         fun textExpression(fieldName: String): String {
@@ -453,7 +453,7 @@ class PgDocumentStore(
             val displayField = target.displayField ?: return@forEach
             val linkedId = document.getString(field.name) ?: return@forEach
             val sql =
-                "SELECT ${quoteIdentifier(displayField)} AS display_value " +
+                "SELECT ${quoteIdentifier(columnName(target.field(displayField) ?: return@forEach))} AS display_value " +
                     "FROM ${tableName(target.table)} WHERE id = $1"
             result =
                 result.compose { current ->
@@ -499,7 +499,8 @@ class PgDocumentStore(
     }
 
     private fun columnName(field: FieldDefinition): String =
-        if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
+        field.dbColumn
+            ?: if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
 
     private fun databaseValue(
         field: FieldDefinition,
