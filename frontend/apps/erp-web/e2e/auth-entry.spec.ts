@@ -130,6 +130,8 @@ test('平台未初始化时根入口进入平台管理员初始化', async ({ pa
   await expect(page.getByRole('heading', { name: '创建平台管理员' })).toBeVisible()
   await expect(page.getByLabel('用户名')).toBeVisible()
   await expect(page.getByLabel('确认密码')).toBeVisible()
+  // Then：平台管理员初始化期间不显示企业登录跳转，避免离开首次初始化流程。
+  await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveCount(0)
 })
 
 // 场景：企业登录不再提供任何公开自助设置入口，受控初始化仍可通过专用入口完成。
@@ -225,5 +227,5 @@ test('平台初始化状态不可用时不显示认证表单', async ({ page }) 
   // Then：平台入口明确显示错误，不把服务故障误判为首次启动。
   await expect(page).toHaveURL(/platform\/login/)
   await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByTestId('platform-auth-form')).toHaveCount(0)
+  await expect(page.getByTestId('auth-form')).toHaveCount(0)
 })

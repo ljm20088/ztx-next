@@ -187,7 +187,7 @@ async function submit() {
         请在服务器本机访问，或通过 SSH 本地端口转发访问后再初始化。
       </ZAlert>
 
-      <div v-if="isPlatform || !isTenantSetup" class="mt-5 flex justify-center gap-1.5 text-ztx-caption text-ztx-muted">
+      <div v-if="(isPlatform && mode === 'login') || (!isPlatform && !isTenantSetup)" class="mt-5 flex justify-center gap-1.5 text-ztx-caption text-ztx-muted">
         <span>{{ isPlatform ? '企业用户？' : '平台运营人员？' }}</span>
         <RouterLink class="text-ztx-primary-strong no-underline hover:underline" :to="isPlatform ? '/tenant/login' : '/platform/login'">
           {{ isPlatform ? '返回企业登录' : '平台管理登录' }}
