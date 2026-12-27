@@ -128,8 +128,14 @@ function clearAccountCloseTimer(){if(accountCloseTimer)clearTimeout(accountClose
 function scheduleAccountClose(){clearAccountCloseTimer();accountCloseTimer=setTimeout(()=>{accountMenuOpen.value=false},220)}
 function toggleAccountMenu(){clearAccountCloseTimer();accountMenuOpen.value=!accountMenuOpen.value}
 function onAccountMenuPointerLeave(event:PointerEvent){
- // Given 用户点击头像打开账户菜单，When 鼠标移出头像与菜单区域，Then 延迟关闭菜单；触屏上不因抬起关闭。
+ // Given 用户点击头像打开账户菜单，When 鼠标移出头像与菜单区域，Then 延迟关闭菜单；触屏上由外部点击关闭。
  if(event.pointerType!=='touch')scheduleAccountClose()
+}
+function onAccountOutsidePointerDown(event:PointerEvent){
+ if(!accountMenuOpen.value)return
+ const root=document.querySelector('.account-menu-root')
+ if(event.target instanceof Node && root?.contains(event.target))return
+ accountMenuOpen.value=false
 }
 function positionCollapsedMenu(id:string){
  void nextTick(()=>{
@@ -342,6 +348,7 @@ onMounted(()=>{
  document.addEventListener('fullscreenchange',syncFullscreenState)
  syncFullscreenState()
  window.addEventListener('keydown',onGlobalKeydown)
+ document.addEventListener('pointerdown',onAccountOutsidePointerDown)
  window.addEventListener('resize',onWindowResize)
  window.addEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
@@ -349,6 +356,7 @@ onBeforeUnmount(()=>{
  clearCloseTimer();clearAccountCloseTimer()
  document.removeEventListener('fullscreenchange',syncFullscreenState)
  window.removeEventListener('keydown',onGlobalKeydown)
+ document.removeEventListener('pointerdown',onAccountOutsidePointerDown)
  window.removeEventListener('resize',onWindowResize)
  window.removeEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
