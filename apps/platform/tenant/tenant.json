@@ -7,6 +7,7 @@
       "name": "code",
       "label": "租户编码",
       "type": "Text",
+      "readOnlyAfterCreate": true,
       "required": true,
       "minLength": 2,
       "maxLength": 40,
@@ -59,7 +60,7 @@
     "form": {
       "sections": [{ "label": "租户信息", "fields": ["code", "name"], "moreFields": ["status", "database_name", "last_error"] }],
       "statusField": "status",
-      "editableValues": ["NEW"]
+      "editableValues": ["NEW", "PENDING", "PROVISIONING", "ACTIVE", "INACTIVE", "FAILED"]
     }
   }
 }

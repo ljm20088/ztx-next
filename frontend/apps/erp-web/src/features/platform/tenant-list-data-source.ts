@@ -137,8 +137,13 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
         oneTimeCredential: setupCredential(response.setupToken),
       }
     },
-    async update() {
-      throw new Error('平台租户资料暂不支持普通表单编辑')
+    async update(_doctype, id, document) {
+      if (!id) throw new Error('租户 ID 缺失')
+      return request(
+        '/api/v1/platform/tenants/' + encodeURIComponent(id),
+        'PATCH',
+        { name: String(document.name ?? '') },
+      ).then(response => toRecord(response as PlatformTenant))
     },
     async delete() {
       throw new Error('平台租户不能通过普通删除操作移除')

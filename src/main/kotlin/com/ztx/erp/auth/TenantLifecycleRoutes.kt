@@ -34,6 +34,12 @@ internal data class TenantProvisioningResult(
     val setupToken: String? = null,
 )
 
+internal fun normalizeTenantName(name: String): String {
+    val normalized = name.trim()
+    require(normalized.length in 2..160) { "租户名称须为 2–160 个字符" }
+    return normalized
+}
+
 /**
  * 将 Flyway 为原型租户创建的基础数据归属到真实租户。
  *
@@ -212,6 +218,36 @@ internal class TenantLifecycleService(
 
     fun disable(tenantId: UUID, actor: PlatformAdmin): Future<TenantRecord> =
         changeStatus(tenantId, expected = "ACTIVE", target = "INACTIVE", actor = actor)
+
+    fun updateName(tenantId: UUID, name: String, actor: PlatformAdmin): Future<TenantRecord> {
+        val normalizedName = try {
+            normalizeTenantName(name)
+        } catch (failure: IllegalArgumentException) {
+            return Future.failedFuture(failure)
+        }
+        return controlDatabase.withTransaction<TenantRecord> { connection ->
+            connection.preparedQuery(
+                """
+                UPDATE platform.tenant
+                SET name = $1, updated_at = clock_timestamp()
+                WHERE id = $2
+                RETURNING id::text AS id, code, name, status, database_name, last_error
+                """.trimIndent(),
+            ).execute(Tuple.of(normalizedName, tenantId)).compose { rows ->
+                if (rows.size() != 1) {
+                    return@compose Future.failedFuture<TenantRecord>(IllegalArgumentException("租户不存在"))
+                }
+                val tenant = toTenantRecord(rows.first())
+                connection.preparedQuery(
+                    """
+                    INSERT INTO audit.tenant_event (id, tenant_id, actor_admin_id, action, details)
+                    VALUES ($1, $2, $3, 'TENANT_NAME_UPDATED', $4::jsonb)
+                    """.trimIndent(),
+                ).execute(Tuple.of(UUID.randomUUID(), tenantId, actor.id, JsonObject().put("name", normalizedName).encode()))
+                    .map { tenant }
+            }
+        }
+    }
 
     /** 为已开通但尚未初始化管理员的租户重新签发一次性初始化凭据，供失败恢复使用。 */
     fun issueTenantAdminSetupToken(code: String): Future<String> {
@@ -685,6 +721,19 @@ internal class TenantLifecycleRoutes(
                         else -> 409
                     }
                     fail(context, failure, status)
+                }
+            }
+        }
+        router.patch("/api/v1/platform/tenants/:id").handler { context ->
+            withTenantAdmin(context) { admin, id ->
+                val body = context.body().asJsonObject() ?: JsonObject()
+                tenantService.updateName(id, body.getString("name", ""), admin).onSuccess { tenant ->
+                    context.response()
+                        .putHeader("cache-control", "no-store")
+                        .putHeader("content-type", "application/json")
+                        .end(toJson(tenant).encode())
+                }.onFailure { failure ->
+                    fail(context, failure, if (failure is IllegalArgumentException) 400 else 409)
                 }
             }
         }

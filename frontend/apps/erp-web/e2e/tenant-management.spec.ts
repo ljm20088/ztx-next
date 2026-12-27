@@ -38,6 +38,14 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
       body: JSON.stringify({ tenant: tenants[0], setupToken: 'tenant-one-time-token' }),
     })
   })
+  await page.route('**/api/v1/platform/tenants/*', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    const payload = route.request().postDataJSON() as { name: string }
+    tenants = tenants.map(tenant => tenant.id === '00000000-0000-0000-0000-000000000006'
+      ? { ...tenant, name: payload.name }
+      : tenant)
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tenants[0]) })
+  })
   await page.route('**/api/v1/platform/tenants/*/disable', async route => {
     tenants = tenants.map(tenant => ({ ...tenant, status: 'INACTIVE' }))
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tenants[0]) })
@@ -69,8 +77,17 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await expect(page.getByTestId('one-time-credential')).toContainText('tenant-one-time-token')
   await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006(?:\?.*)?$/)
   await expect(page.getByTestId('document-edit')).toBeVisible()
-  await expect(page.getByTestId('document-edit')).toBeDisabled()
-  await expect(page.getByTestId('document-edit')).toHaveAttribute('title', '当前状态不允许编辑')
+  await expect(page.getByTestId('document-edit')).toBeEnabled()
+  await expect(page.getByText('租户 · acme', { exact: true })).toBeVisible()
+
+  // When 管理员编辑已开通租户的名称。
+  await page.getByTestId('document-edit').click()
+  await expect(page.getByTestId('readonly-field-code')).toHaveText('acme')
+  await page.getByLabel('租户名称').fill('Acme 精密制造')
+  await page.getByTestId('document-save').click()
+
+  // Then 只更新租户名称，编码和状态仍保持只读；标签标题仍使用业务编码。
+  await expect(page.getByTestId('readonly-field-name')).toHaveText('Acme 精密制造')
   await expect(page.getByText('租户 · acme', { exact: true })).toBeVisible()
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()

@@ -93,6 +93,18 @@ describe('normalizeMetadata', () => {
       .toEqual({ linkField: 'supplier', sourceField: 'payment_terms' })
   })
 
+  it('preserves readOnlyAfterCreate as a generic field rule', () => {
+    // Given 租户编码只允许在创建时填写，已有记录中不可修改。
+    const result = normalizeMetadata({
+      doctype: 'Platform Tenant',
+      fields: [{ name: 'code', type: 'Text', readOnlyAfterCreate: true }],
+    })
+
+    // Then Runtime 保留创建后只读声明，由表单加载已有记录时应用。
+    expect(result.fields[0]?.readOnlyAfterCreate).toBe(true)
+    expect(result.fields[0]?.readOnly).toBe(false)
+  })
+
   it('treats the field configured as statusField as read-only', () => {
     // Given 状态字段只通过 form.statusField 声明，没有重复配置 readOnly。
     const result = normalizeMetadata({

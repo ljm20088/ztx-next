@@ -448,6 +448,9 @@ async function load() {
       const loaded = await documentSource.value.get(identity.doctype, identity.id)
       if (!isCurrent(identity)) return
       Object.assign(document, loaded)
+      for (const field of definition.value.fields) {
+        if (field.readOnlyAfterCreate) field.readOnly = true
+      }
       workspace.updateTabTitle(identity.path, documentTabTitle(documentLabel, loaded as unknown as DocumentData, identity.id))
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
@@ -835,6 +838,11 @@ async function save() {
     }
     if (!isCurrent(identity)) return
     Object.assign(document, saved)
+    if (saved.id) {
+      for (const field of definition.value.fields) {
+        if (field.readOnlyAfterCreate) field.readOnly = true
+      }
+    }
     if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries()
     await hydrateLinkLabels(identity)
     if (!isCurrent(identity)) return

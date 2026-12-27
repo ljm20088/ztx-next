@@ -7,6 +7,22 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class TenantLifecycleServiceTest {
+    // 场景：租户名称更新应去除首尾空白并执行长度校验。
+    @Test
+    fun `租户名称规范化保留有效名称并拒绝无效长度`() {
+        // Given：管理员输入的租户名称可能包含首尾空格或长度不符合要求。
+        val validName = "  Acme 精密制造  "
+
+        // When：规范化租户名称。
+        val normalizedName = normalizeTenantName(validName)
+
+        // Then：保存名称去除首尾空格，空名称和超长名称均被拒绝。
+        assertEquals("Acme 精密制造", normalizedName)
+        assertTrue(runCatching { normalizeTenantName(" ") }.isFailure)
+        assertTrue(runCatching { normalizeTenantName("A") }.isFailure)
+        assertTrue(runCatching { normalizeTenantName("A".repeat(161)) }.isFailure)
+    }
+
     // 场景：租户数据库名称由服务端租户编码片段和记录 UUID 生成。
     @Test
     fun `数据库名只包含 PostgreSQL 安全标识符字符并保持唯一后缀`() {

@@ -21,6 +21,7 @@ export interface RuntimeField {
   placeholder?: string
   pattern?: string
   readOnly?: boolean
+  readOnlyAfterCreate?: boolean
   unique?: boolean
   target?: string
   showIdentifier?: boolean
@@ -152,6 +153,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     placeholder: typeof value.placeholder === 'string' ? value.placeholder : undefined,
     pattern: typeof value.pattern === 'string' ? value.pattern : undefined,
     readOnly: value.readOnly === true,
+    readOnlyAfterCreate: value.readOnlyAfterCreate === true,
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
     showIdentifier: value.showIdentifier === true,
