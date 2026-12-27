@@ -363,6 +363,6 @@ test('平台管理员通过平台 Runtime 管理独立的控制面字典', async
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button', { name: '删除', exact: true }).click()
   await deleteRequest
-  await expect(page).toHaveURL(/\\/platform\\/dictionaries$/)
+  await expect(page).toHaveURL(/\/platform\/dictionaries$/)
   await page.screenshot({ path: `artifacts/frontend-visual-captures/platform-dictionary-${testInfo.project.name}.png`, fullPage: true })
 })
