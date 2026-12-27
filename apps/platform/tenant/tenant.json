@@ -22,13 +22,7 @@
       "name": "status",
       "label": "状态",
       "type": "Select",
-      "options": [
-        "PENDING",
-        "PROVISIONING",
-        "ACTIVE",
-        "INACTIVE",
-        "FAILED"
-      ],
+      "options": ["PENDING", "PROVISIONING", "ACTIVE", "INACTIVE", "FAILED"],
       "readOnly": true
     },
     {
