@@ -13,15 +13,19 @@ fun registerDocumentRoutes(
 fun registerDocumentRoutes(
     router: Router,
     runtimeProvider: () -> DocumentRuntime?,
+    apiPrefix: String = "/api/v1",
 ) {
-    router.get("/api/v1/number-rules").handler { context ->
+    require(apiPrefix.startsWith("/") && !apiPrefix.endsWith("/")) {
+        "Document API 前缀必须以 / 开头且不能以 / 结尾"
+    }
+    router.get($apiPrefix + "/number-rules").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime.listNumberRules(requestContext)
                 .onSuccess { context.json(JsonObject().put("items", it)) }
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.put("/api/v1/number-rules/:doctype").handler { context ->
+    router.put($apiPrefix + "/number-rules/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body = context.body().asJsonObject()
                 ?: throw IllegalArgumentException("请求体必须是 JSON 对象")
@@ -33,7 +37,7 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/references/:target/:id/fetch").handler { context ->
+    router.get($apiPrefix + "/references/:target/:id/fetch").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""
             val id = context.pathParam("id") ?: ""
@@ -55,7 +59,7 @@ fun registerDocumentRoutes(
             }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/references/:target").handler { context ->
+    router.get($apiPrefix + "/references/:target").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""
             val id = context.queryParam("id").firstOrNull()
@@ -84,7 +88,7 @@ fun registerDocumentRoutes(
             }
         }
     }
-    router.post("/api/v1/documents/:doctype").handler { context ->
+    router.post($apiPrefix + "/documents/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
@@ -96,7 +100,7 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/documents/:doctype").handler { context ->
+    router.get($apiPrefix + "/documents/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val page = context.queryParam("page").firstOrNull()?.toIntOrNull() ?: 1
             val pageSize = context.queryParam("pageSize").firstOrNull()?.toIntOrNull() ?: 20
@@ -115,7 +119,7 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/documents/:doctype/:id/values/:field").handler { context ->
+    router.get($apiPrefix + "/documents/:doctype/:id/values/:field").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime
                 .getValue(
@@ -128,7 +132,7 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/documents/:doctype/:id").handler { context ->
+    router.get($apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime
                 .get(
@@ -140,7 +144,7 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.delete("/api/v1/documents/:doctype/:id").handler { context ->
+    router.delete($apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body = context.body().asJsonObject()
                 ?: throw IllegalArgumentException("DELETE 请求体必须包含 version")
@@ -157,7 +161,7 @@ fun registerDocumentRoutes(
             }.onFailure { writeFailure(context, it) }
         }
     }
-    router.put("/api/v1/documents/:doctype/:id").handler { context ->
+    router.put($apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
@@ -187,18 +191,31 @@ private fun withRuntime(
     action: (DocumentRuntime, RequestContext) -> Unit,
 ) {
     val resolvedRuntime = context.get<DocumentRuntime>("ztx.documentRuntime") ?: runtime
-    val requestContext = context.get<RequestContext>("ztx.requestContext") ?: RequestContext.prototype()
     if (resolvedRuntime == null) {
         context.response().setStatusCode(503).end(
             JsonObject().put("code", "RUNTIME_NOT_READY").put("message", "Document Runtime 尚未就绪").encode(),
         )
-    } else {
-        try {
-            context.put("ztx.requestId", requestContext.requestId)
-            action(resolvedRuntime, requestContext)
-        } catch (failure: Exception) {
-            writeFailure(context, failure)
-        }
+        return
+    }
+    val requestContext = context.get<RequestContext>("ztx.requestContext")
+        ?: if (resolvedRuntime.scope() == DocumentScope.TENANT) RequestContext.prototype() else null
+    if (requestContext == null) {
+        context.response().setStatusCode(401).end(
+            JsonObject().put("code", "AUTH_REQUIRED").put("message", "需要经过验证的平台管理员会话").encode(),
+        )
+        return
+    }
+    if (requestContext.scope != resolvedRuntime.scope()) {
+        context.response().setStatusCode(403).end(
+            JsonObject().put("code", "RUNTIME_SCOPE_MISMATCH").put("message", "请求身份与 Document Runtime 作用域不匹配").encode(),
+        )
+        return
+    }
+    try {
+        context.put("ztx.requestId", requestContext.requestId)
+        action(resolvedRuntime, requestContext)
+    } catch (failure: Exception) {
+        writeFailure(context, failure)
     }
 }
 
