@@ -23,17 +23,28 @@
           "name": "disable",
           "label": "停用",
           "visibleWhen": { "field": "status", "equals": "ACTIVE" },
-          "confirmation": { "title": "停用租户", "description": "停用后，该租户的后续请求将无法继续使用。是否停用？", "confirmLabel": "停用", "tone": "danger" }
+          "confirmation": {
+            "title": "停用租户",
+            "description": "停用后，该租户的后续请求将无法继续使用。是否停用？",
+            "confirmLabel": "停用",
+            "tone": "danger"
+          }
         },
         { "name": "enable", "label": "启用", "visibleWhen": { "field": "status", "equals": "INACTIVE" } },
         {
           "name": "retry",
           "label": "重试开通",
           "visibleWhen": { "field": "status", "values": ["FAILED", "PROVISIONING"] },
-          "confirmation": { "title": "重试租户开通", "description": "系统将重新执行租户数据库准备流程，并签发新的管理员初始化凭据。", "confirmLabel": "重试开通" }
+          "confirmation": {
+            "title": "重试租户开通",
+            "description": "系统将重新执行租户数据库准备流程，并签发新的管理员初始化凭据。",
+            "confirmLabel": "重试开通"
+          }
         }
       ]
     },
-    "form": { "sections": [{ "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }] }
+    "form": {
+      "sections": [{ "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }]
+    }
   }
 }
