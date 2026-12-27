@@ -2,6 +2,8 @@ package com.ztx.erp
 
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.loadFromDirectory
+import com.ztx.erp.runtime.loadPlatformFromDirectory
+import com.ztx.erp.runtime.MetadataException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -28,15 +30,33 @@ class MetadataDirectoryLoaderTest {
 
         Files.writeString(
             platform.resolve("tenant.json"),
-            """{"doctype":"Platform Tenant","table":"platform.tenant","fields":[{"name":"code","type":"Text"}]}""",
+            """{"doctype":"Platform Tenant","scope":"platform","table":"platform.tenant","fields":[{"name":"tenant_code","type":"Text"}]}""",
         )
 
         try {
             // When：直接从文件系统加载，而不是读取旧的 build/resources 输出。
             val registry = MetadataRegistry.loadFromDirectory(directory)
 
-            // Then：两个 DocType 均进入同一份经过校验的 Registry。
+            // Then：企业 Registry 不包含平台目录中的 DocType。
             assertEquals(setOf("Purchase Order", "Supplier"), registry.all().map { it.doctype }.toSet())
+
+            // When：通过显式平台入口加载同一目录。
+            val platformRegistry = MetadataRegistry.loadPlatformFromDirectory(directory)
+
+            // Then：平台 Registry 只包含平台 DocType。
+            assertEquals(setOf("Platform Tenant"), platformRegistry.all().map { it.doctype }.toSet())
+
+            // When：企业加载入口遇到声明为 PLATFORM 的企业目录文件。
+            val invalidTenant = directory.resolve("purchase/invalid_platform.json")
+            Files.writeString(
+                invalidTenant,
+                """{"doctype":"Invalid Platform","scope":"platform","table":"platform.invalid","fields":[{"name":"code","type":"Text"}]}""",
+            )
+
+            // Then：加载器拒绝目录与 scope 不匹配的元数据。
+            org.junit.jupiter.api.Assertions.assertThrows(MetadataException::class.java) {
+                MetadataRegistry.loadFromDirectory(directory)
+            }
         } finally {
             Files.walk(directory).use { paths ->
                 paths.sorted(java.util.Comparator.reverseOrder()).forEach(Files::deleteIfExists)
