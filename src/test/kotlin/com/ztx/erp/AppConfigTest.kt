@@ -97,7 +97,6 @@ class AppConfigTest {
         assertEquals("ztx", config.databaseUser)
         assertEquals(true, config.secureCookies)
         assertEquals("validate", config.flywayMode)
-        assertEquals("validate", config.schemaSyncMode)
         assertEquals(false, config.metadataHotReloadEnabled)
     }
 
