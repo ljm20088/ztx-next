@@ -19,6 +19,9 @@ import com.ztx.erp.runtime.PgExternalReferenceProvider
 import com.ztx.erp.runtime.SchemaSynchronizer
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
+import com.ztx.erp.runtime.loadPlatformFromDirectory
+import com.ztx.erp.runtime.DocumentScope
+import com.ztx.erp.runtime.RequestContext
 import com.ztx.erp.runtime.loadFromDirectory
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
@@ -65,6 +68,12 @@ fun main(args: Array<String>) {
             MetadataRegistry.loadFromDirectory(metadataDirectory)
         } else {
             MetadataRegistry.loadAll()
+        }
+    val platformMetadataRegistry =
+        if (config.metadataHotReloadEnabled) {
+            MetadataRegistry.loadPlatformFromDirectory(metadataDirectory)
+        } else {
+            MetadataRegistry.loadPlatformAll()
         }
 
     // --prepare 默认只准备平台控制面；指定租户数据库时才执行该租户的结构准备。
@@ -126,6 +135,7 @@ fun main(args: Array<String>) {
         config.secureCookies,
         tenantLifecycleService,
         tenantAuthService,
+        platformMetadataRegistry,
     )
     val metadataWatcher =
         if (config.metadataHotReloadEnabled) {
@@ -270,6 +280,7 @@ internal fun createRouter(
     secureCookies: Boolean = false,
     tenantLifecycleService: TenantLifecycleService? = null,
     tenantAuthService: TenantAuthService? = null,
+    platformMetadataRegistry: MetadataRegistry = MetadataRegistry.loadPlatformAll(),
 ): Router {
     val router = Router.router(vertx)
     // 请求体必须在租户认证等异步中间件之前解析；每个 API 请求只执行一次 BodyHandler。
@@ -364,7 +375,64 @@ internal fun createRouter(
     registerBusinessRoutes(router, behaviorRegistry)
     platformDatabase?.let { controlPlane ->
         val platformAuthService = PlatformAuthService(controlPlane, mfaEncryptionKey)
-        PlatformAuthRoutes(platformAuthService, secureCookies).register(router)
+        val platformAuthRoutes = PlatformAuthRoutes(platformAuthService, secureCookies)
+        platformAuthRoutes.register(router)
+
+        val platformDocumentRuntime = DocumentRuntime(
+            platformMetadataRegistry,
+            PgDocumentStore(controlPlane, platformMetadataRegistry),
+            expectedScope = DocumentScope.PLATFORM,
+        )
+
+        val protectedPlatformPaths = listOf(
+            "/api/v1/platform/documents",
+            "/api/v1/platform/documents/*",
+            "/api/v1/platform/number-rules",
+            "/api/v1/platform/number-rules/*",
+            "/api/v1/platform/references/*",
+            "/api/v1/platform/metadata/*",
+        )
+        protectedPlatformPaths.forEach { path ->
+            router.route(path).handler { context ->
+                platformAuthRoutes.authenticateDocumentRequest(context)
+                    .onSuccess { requestContext ->
+                        if (requestContext == null) {
+                            context.response().setStatusCode(401).end(
+                                JsonObject().put("code", "PLATFORM_AUTH_REQUIRED")
+                                    .put("message", "需要经过验证的平台管理员会话").encode(),
+                            )
+                        } else {
+                            context.put("ztx.requestContext", requestContext)
+                            context.next()
+                        }
+                    }
+                    .onFailure {
+                        context.response().setStatusCode(503).end(
+                            JsonObject().put("code", "PLATFORM_AUTH_UNAVAILABLE")
+                                .put("message", "平台认证服务暂不可用").encode(),
+                        )
+                    }
+            }
+        }
+
+        router.get("/api/v1/platform/metadata/:doctype").handler { context ->
+            val definition = runCatching {
+                platformMetadataRegistry.get(context.pathParam("doctype") ?: "")
+            }.getOrNull()
+            if (definition == null) {
+                context.response().setStatusCode(404).end()
+            } else {
+                context.json(
+                    JsonObject()
+                        .put("valid", true)
+                        .put("metadata", platformMetadataRegistry.raw(definition.doctype))
+                        .put("version", definition.version),
+                )
+            }
+        }
+
+        registerDocumentRoutes(router, { platformDocumentRuntime }, "/api/v1/platform")
+
         tenantLifecycleService?.let { lifecycleService ->
             TenantLifecycleRoutes(platformAuthService, lifecycleService).register(router)
         }
