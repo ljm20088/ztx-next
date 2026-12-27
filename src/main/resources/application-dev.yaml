@@ -4,7 +4,6 @@ server:
 database:
   host: 127.0.0.1
   port: 5432
-  name: ztx_erp
   user: ztx
   password: ztx_local_dev_only
 
