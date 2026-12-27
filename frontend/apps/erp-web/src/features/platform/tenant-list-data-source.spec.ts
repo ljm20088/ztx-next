@@ -8,6 +8,20 @@ const tenants: PlatformTenant[] = [
 ]
 
 describe('租户 Metadata 列表数据源', () => {
+  it('租户生命周期状态只读，但不限制租户编码和名称的创建与编辑', async () => {
+    const source = createTenantListDataSource(async () => ({ items: [] }))
+    const result = await source.getMetadata()
+    const metadata = result.metadata as {
+      fields: Array<{ name: string; readOnly?: boolean }>
+      views: { form: { statusField?: string } }
+    }
+
+    expect(metadata.views.form.statusField).toBeUndefined()
+    expect(metadata.fields.find(field => field.name === 'status')?.readOnly).toBe(true)
+    expect(metadata.fields.find(field => field.name === 'tenant_code')?.readOnly).not.toBe(true)
+    expect(metadata.fields.find(field => field.name === 'tenant_name')?.readOnly).not.toBe(true)
+  })
+
   it('从平台租户接口读取数据并归一化状态显示字段', async () => {
     const fetchTenants = vi.fn().mockResolvedValue({ items: tenants })
     const source = createTenantListDataSource(fetchTenants)
