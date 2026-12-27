@@ -12,32 +12,9 @@
 
 要求 JDK 21、Gradle 9.7.0 Wrapper、Node.js 26.13.1、pnpm 12.18.0 和 Docker Compose。
 
-### 一键启动（推荐）
+### 本地启动
 
-在仓库根目录执行：
-
-```bash
-./ztx dev
-```
-
-访问：
-
-- 前端：http://localhost:5173
-- 后端健康检查：http://localhost:8080/health/ready
-
-停止全部服务：
-
-```bash
-./ztx stop
-```
-
-查看服务状态：
-
-```bash
-./ztx status
-```
-
-### 手动分步启动（不使用 ztx 脚本）
+后端以 Gradle Wrapper 作为标准启动入口：`./gradlew run`。前端单独使用 Vite 启动。
 
 如果需要分别调试数据库、后端或前端，可以在三个独立终端中按以下顺序启动。以下命令均从仓库根目录开始，只有启动前端时才进入 `frontend` 目录。
 
@@ -45,8 +22,6 @@
 
 ```bash
 docker compose up -d --wait postgres
-# 已有 Docker 数据卷不会自动重跑 initdb 脚本，需显式幂等补建控制面数据库。
-docker compose exec -T postgres sh /docker-entrypoint-initdb.d/01-create-platform-database.sh
 ```
 
 **终端二：启动 Kotlin / Vert.x 后端**
@@ -55,7 +30,7 @@ docker compose exec -T postgres sh /docker-entrypoint-initdb.d/01-create-platfor
 ./gradlew run
 ```
 
-后端默认使用开发配置 `application.yaml` + `application-dev.yaml`，监听 8080 端口。也可以显式指定：
+后端默认使用开发配置 `application.yaml` + `application-dev.yaml`，监听 8080 端口。`./gradlew run` 启动时会自动检查并创建缺失的 `ztx_platform`，不需要额外执行数据库初始化脚本。也可以显式指定：
 
 ```bash
 ZTX_PROFILE=dev ./gradlew run
@@ -78,7 +53,7 @@ pnpm dev
 docker compose stop postgres
 ```
 
-平台控制面数据库与业务数据库分离：开发环境默认使用 `ztx_platform` 和 `ztx_erp`。Docker Compose 会在首次初始化时创建两个数据库；已有数据卷也会在 `./ztx dev` 启动时幂等补建控制面数据库。需要覆盖配置时，可通过 `ZTX_PLATFORM_POSTGRES_DB` 单独指定控制面数据库名；`POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 仍由当前 PostgreSQL 实例共享，业务数据库名通过 `POSTGRES_DB` 指定。
+平台控制面数据库与业务数据库分离：开发环境默认使用 `ztx_platform` 和 `ztx_erp`。Docker Compose 首次初始化时创建业务数据库；平台控制面数据库由开发环境的 `./gradlew run` 在启动时幂等补建。需要覆盖配置时，可通过 `ZTX_PLATFORM_POSTGRES_DB` 单独指定控制面数据库名；`POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 仍由当前 PostgreSQL 实例共享，业务数据库名通过 `POSTGRES_DB` 指定。
 
 ### 配置文件
 
