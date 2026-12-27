@@ -466,7 +466,7 @@ jobs:
           fi
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ix_purchase_order_line_parent_line_no UNIQUE (purchase_order_id, line_no);'
           # 外键存在但目标表错误时，也必须被视为结构漂移。
-          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT fk_purchase_order_line_parent;'
+          docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_fk;'
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" DATABASE_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-wrong-fk-plan.log
