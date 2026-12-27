@@ -45,4 +45,31 @@ class SchemaPlannerTest {
         assertTrue(plan.contains("\"subject\" TEXT NOT NULL"))
         assertTrue(plan.contains("\"description\" TEXT"))
     }
+
+    @Test
+    fun `租户 Schema Planner 不得生成平台控制面表结构`() {
+        // Given：注册一个映射既有控制面表的 PLATFORM DocType。
+        val registry = MetadataRegistry.from(
+            JsonObject(
+                """
+                {
+                  "doctype": "Platform Tenant",
+                  "scope": "platform",
+                  "table": "platform.tenant",
+                  "fields": [
+                    { "name": "tenant_code", "dbColumn": "code", "type": "Text" },
+                    { "name": "tenant_name", "dbColumn": "name", "type": "Text" }
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        // When：生成当前租户 Schema 计划。
+        val plan = SchemaPlanner().plan(registry).joinToString("\\n") { it.sql }
+
+        // Then：平台控制面表不应被租户 Schema Planner 管理。
+        assertFalse(plan.contains("\"platform\".\"tenant\""))
+    }
+
 }
