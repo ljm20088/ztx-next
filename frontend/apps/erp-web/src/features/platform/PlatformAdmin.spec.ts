@@ -49,6 +49,18 @@ describe('PlatformAdmin', () => {
     wrapper.unmount()
   })
 
+  it('平台概览提供通用字典管理入口', async () => {
+    vi.mocked(requestJsonWithAuthRedirect).mockResolvedValue({
+      id: 'admin-1', username: 'platform-admin', mfaEnabled: false,
+    } as never)
+    const wrapper = mount(PlatformAdmin)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('字典管理')
+    expect(wrapper.find('button').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('读取失败时显示错误空状态，并可重试恢复', async () => {
     vi.mocked(requestJsonWithAuthRedirect)
       .mockRejectedValueOnce(new Error('平台身份服务暂不可用'))
