@@ -23,12 +23,7 @@
           "name": "disable",
           "label": "停用",
           "visibleWhen": { "field": "status", "equals": "ACTIVE" },
-          "confirmation": {
-            "title": "停用租户",
-            "description": "停用后，该租户的后续请求将无法继续使用。是否停用？",
-            "confirmLabel": "停用",
-            "tone": "danger"
-          }
+          "confirmation": { "title": "停用租户", "description": "停用后，该租户的后续请求将无法继续使用。是否停用？", "confirmLabel": "停用", "tone": "danger" }
         },
         { "name": "enable", "label": "启用", "visibleWhen": { "field": "status", "equals": "INACTIVE" } },
         {
@@ -40,9 +35,7 @@
       ]
     },
     "form": {
-      "sections": [
-        { "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }
-      ]
+      "sections": [{ "label": "租户信息", "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"] }]
     }
   }
 }
