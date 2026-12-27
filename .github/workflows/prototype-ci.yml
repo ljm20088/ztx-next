@@ -697,9 +697,6 @@ jobs:
       - name: 安装前端依赖
         working-directory: frontend
         run: pnpm install --frozen-lockfile
-      - name: 输出租户 Metadata 的 Prettier 标准格式（临时诊断）
-        working-directory: frontend
-        run: pnpm exec prettier ../apps/platform/tenant/tenant.json
       - name: 前端统一检查（Metadata 格式、类型、ESLint、单元测试和生产构建）
         working-directory: frontend
         run: pnpm check
