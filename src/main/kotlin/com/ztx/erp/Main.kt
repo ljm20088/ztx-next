@@ -55,14 +55,6 @@ fun main(args: Array<String>) {
         }
     }
 
-    // --prepare 默认只准备平台控制面；指定租户数据库时才执行该租户的结构准备。
-    if (args.contains("--prepare")) {
-        System.getenv("ZTX_PREPARE_TENANT_DATABASE")?.let { databaseName ->
-            prepareTenantDatabase(config, databaseName)
-        }
-        return
-    }
-
     val metadataDirectory = Paths.get(config.metadataDirectory)
     val metadataRegistry =
         if (config.metadataHotReloadEnabled) {
@@ -70,6 +62,14 @@ fun main(args: Array<String>) {
         } else {
             MetadataRegistry.loadAll()
         }
+
+    // --prepare 默认只准备平台控制面；指定租户数据库时才执行该租户的结构准备。
+    if (args.contains("--prepare")) {
+        System.getenv("ZTX_PREPARE_TENANT_DATABASE")?.let { databaseName ->
+            prepareTenantDatabase(config, databaseName, metadataRegistry)
+        }
+        return
+    }
 
     val vertx = Vertx.vertx()
     val platformConnectOptions = PgConnectOptions()
@@ -151,7 +151,7 @@ fun main(args: Array<String>) {
  * 受控部署准备只允许操作控制面注册表中 ACTIVE 的租户数据库。
  * 目标数据库名不是普通应用配置，也不能由业务 HTTP 请求指定。
  */
-internal fun prepareTenantDatabase(config: AppConfig, databaseName: String) {
+internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, metadataRegistry: MetadataRegistry) {
     require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
         "租户数据库名称不合法"
     }
@@ -186,9 +186,9 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String) {
 
     val synchronizer = SchemaSynchronizer(jdbcUrl, config.databaseUser, config.databasePassword)
     when (config.schemaSyncMode) {
-        "apply" -> synchronizer.synchronize(MetadataRegistry.loadAll())
-        "validate" -> synchronizer.validate(MetadataRegistry.loadAll())
-        "plan" -> synchronizer.diff(MetadataRegistry.loadAll()).forEach { statement ->
+        "apply" -> synchronizer.synchronize(metadataRegistry)
+        "validate" -> synchronizer.validate(metadataRegistry)
+        "plan" -> synchronizer.diff(metadataRegistry).forEach { statement ->
             println("[${statement.description}]")
             if (statement.sql.isNotBlank()) println(statement.sql)
         }
