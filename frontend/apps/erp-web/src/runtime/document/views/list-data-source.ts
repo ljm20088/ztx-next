@@ -6,7 +6,8 @@ export type ListActionResult = {
   oneTimeCredential?: OneTimeCredential
 }
 
-export type ListDataSource = Pick<DocumentClient, 'getMetadata' | 'list' | 'searchReferences' | 'scopeKey'> & {
+export type ListDataSource = Pick<DocumentClient, 'getMetadata' | 'list' | 'searchReferences'> & {
+  scopeKey?: string
   dictionaryClient?: DictionaryDocumentClient
   runAction?: (
     doctype: string,
