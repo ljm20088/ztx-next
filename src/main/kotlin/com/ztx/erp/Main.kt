@@ -15,8 +15,6 @@ import com.ztx.erp.runtime.MetadataRuntimeSnapshot
 import com.ztx.erp.runtime.MetadataRuntimeSnapshots
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
-import com.ztx.erp.runtime.SchemaSynchronizer
-import com.ztx.erp.runtime.loadFromDirectory
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
 import io.vertx.core.Vertx
@@ -32,10 +30,9 @@ import java.nio.file.Paths
 fun main(args: Array<String>) {
     val config = AppConfig.load()
 
-    // gradlew run 是标准开发入口；开发环境启动时自动补建缺失的平台控制面数据库。
+    // 平台是唯一启动入口；开发环境只需自动补建控制面数据库。
     ensurePlatformDatabaseExists(config)
 
-    // 平台控制面使用独立数据库，租户注册表、平台管理员和平台审计不进入业务数据库。
     val platformMigration = Flyway.configure()
         .dataSource(
             "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.platformDatabaseName}",
@@ -46,50 +43,18 @@ fun main(args: Array<String>) {
         .schemas("platform", "iam", "audit")
         .defaultSchema("platform")
         .load()
-    if (config.schemaSyncMode == "plan") {
-        platformMigration.info().pending().forEach { pending ->
-            println("[平台控制面 Flyway 待执行] ${pending.version ?: "repeatable"} ${pending.description}")
-        }
+    if (config.flywayMode == "migrate") {
+        platformMigration.migrate()
     } else {
-        when (config.flywayMode) {
-            "migrate" -> platformMigration.migrate()
-            "validate" -> {
-                platformMigration.validate()
-                val pending = platformMigration.info().pending()
-                require(pending.isEmpty()) {
-                    "平台控制面数据库存在 ${pending.size} 个待执行迁移；请先执行受控部署准备"
-                }
-            }
+        platformMigration.validate()
+        val pending = platformMigration.info().pending()
+        require(pending.isEmpty()) {
+            "平台控制面数据库存在 ${pending.size} 个待执行迁移；请先执行受控部署准备"
         }
     }
 
-    val flyway = Flyway.configure()
-    flyway.dataSource(
-        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
-        config.databaseUser,
-        config.databasePassword,
-    )
-    flyway.locations("classpath:db/migration")
-    flyway.schemas("platform", "pur", "md", "mfg")
-    flyway.defaultSchema("platform")
-    val migration = flyway.load()
-    if (config.schemaSyncMode == "plan") {
-        // plan 必须保持只读；Flyway info 可在全新数据库上展示待执行迁移，不创建 Schema History。
-        migration.info().pending().forEach { pending ->
-            println("[Flyway 待执行] ${pending.version ?: "repeatable"} ${pending.description}")
-        }
-    } else {
-        when (config.flywayMode) {
-            "migrate" -> migration.migrate()
-            "validate" -> {
-                migration.validate()
-                val pending = migration.info().pending()
-                require(pending.isEmpty()) {
-                    "检测到 ${pending.size} 个待执行 Flyway 迁移；生产服务启动前请先执行受控部署准备"
-                }
-            }
-        }
-    }
+    // --prepare 只准备平台控制面；租户数据库在开通流程中独立创建并执行迁移。
+    if (args.contains("--prepare")) return
 
     val metadataDirectory = Paths.get(config.metadataDirectory)
     val metadataRegistry =
@@ -98,57 +63,29 @@ fun main(args: Array<String>) {
         } else {
             MetadataRegistry.loadAll()
         }
-    val schemaSynchronizer = SchemaSynchronizer(
-        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
-        config.databaseUser,
-        config.databasePassword,
-    )
-    when (config.schemaSyncMode) {
-        "apply" -> schemaSynchronizer.synchronize(metadataRegistry)
-        "validate" -> schemaSynchronizer.validate(metadataRegistry)
-        "plan" -> schemaSynchronizer.diff(metadataRegistry).forEach { statement ->
-            println("[${statement.description}]")
-            if (statement.sql.isNotBlank()) println(statement.sql)
-        }
-    }
-
-    require(config.schemaSyncMode != "plan" || args.contains("--prepare")) {
-        "plan 模式只允许通过 --prepare 执行，不会启动应用服务"
-    }
-
-    // 部署任务只执行平台控制面、业务数据库的 Flyway 与 DocType Schema 准备，不启动 HTTP Server。
-    if (args.contains("--prepare")) return
 
     val vertx = Vertx.vertx()
-    val connectOptions = PgConnectOptions()
-    connectOptions.setHost(config.databaseHost)
-    connectOptions.setPort(config.databasePort)
-    connectOptions.setDatabase(config.databaseName)
-    connectOptions.setUser(config.databaseUser)
-    connectOptions.setPassword(config.databasePassword)
-
-    val poolBuilder = PgBuilder.pool()
-    poolBuilder.with(PoolOptions().setMaxSize(5))
-    val configuredPool = poolBuilder.connectingTo(connectOptions)
-    val database = configuredPool.using(vertx).build()
-
-    // 平台管理员、租户注册表与平台审计只连接控制面数据库。
     val platformConnectOptions = PgConnectOptions()
-    platformConnectOptions.setHost(config.databaseHost)
-    platformConnectOptions.setPort(config.databasePort)
-    platformConnectOptions.setDatabase(config.platformDatabaseName)
-    platformConnectOptions.setUser(config.databaseUser)
-    platformConnectOptions.setPassword(config.databasePassword)
+        .setHost(config.databaseHost)
+        .setPort(config.databasePort)
+        .setDatabase(config.platformDatabaseName)
+        .setUser(config.databaseUser)
+        .setPassword(config.databasePassword)
 
-    val platformPoolBuilder = PgBuilder.pool()
-    platformPoolBuilder.with(PoolOptions().setMaxSize(3))
-    val platformDatabase = platformPoolBuilder.connectingTo(platformConnectOptions).using(vertx).build()
+    val platformDatabase = PgBuilder.pool()
+        .with(PoolOptions().setMaxSize(5))
+        .connectingTo(platformConnectOptions)
+        .using(vertx)
+        .build()
 
-    val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
+    // 启动时不连接任何租户业务库；每个请求通过租户会话解析出独立 Runtime。
+    val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, null))
+    val maintenanceJdbcUrl =
+        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/postgres"
     val tenantLifecycleService = TenantLifecycleService(
         vertx,
         platformDatabase,
-        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}",
+        maintenanceJdbcUrl,
         config.databaseUser,
         config.databasePassword,
         metadataRegistry,
@@ -169,7 +106,7 @@ fun main(args: Array<String>) {
     )
     val router = createRouter(
         vertx,
-        database,
+        null,
         config.serviceName,
         metadataRegistry,
         snapshots,
@@ -182,8 +119,7 @@ fun main(args: Array<String>) {
     val metadataWatcher =
         if (config.metadataHotReloadEnabled) {
             MetadataFileWatcher(metadataDirectory, snapshots) { updatedMetadata, previous ->
-                // 业务 Kotlin 行为与路由属于代码部署；仅重建使用新 Metadata 的 Runtime / Store。
-                createRuntimeSnapshot(updatedMetadata, database, previous.behaviors)
+                createRuntimeSnapshot(updatedMetadata, null, previous.behaviors)
             }.start()
         } else {
             null
@@ -206,7 +142,7 @@ fun main(args: Array<String>) {
 
 /**
  * 每个 Runtime Snapshot 持有相互匹配的 Metadata、DocumentRuntime、Store 和业务行为注册表。
- * Metadata 热更新时复用代码行为实例，只替换由新 Metadata 构建的 Runtime / Store。
+ * 租户请求的 DocumentRuntime 由 TenantAuthService 根据已验证的租户数据库连接动态创建。
  */
 internal fun createRuntimeSnapshot(
     metadataRegistry: MetadataRegistry,
@@ -268,42 +204,29 @@ internal fun createRouter(
         ctx.json(JsonObject().put("status", "UP").put("service", serviceName))
     }
     router.get("/health/ready").handler { ctx ->
-        if (database == null) {
+        val readinessPools = listOfNotNull(database, platformDatabase)
+        if (readinessPools.isEmpty()) {
             ctx.response().setStatusCode(503).end(
                 JsonObject().put("status", "NOT_READY").put("database", "NOT_CONFIGURED").encode(),
             )
         } else {
-            val connectionFuture = database.getConnection()
-            connectionFuture.onSuccess { connection ->
-                connection.close()
-                if (platformDatabase == null) {
-                    ctx.json(JsonObject().put("status", "READY").put("database", "UP"))
-                } else {
-                    platformDatabase.getConnection().onSuccess { platformConnection ->
-                        platformConnection.close()
-                        ctx.json(
-                            JsonObject()
-                                .put("status", "READY")
-                                .put("database", "UP")
-                                .put("platformDatabase", "UP"),
-                        )
-                    }.onFailure { failure ->
-                        ctx.response().setStatusCode(503).end(
-                            JsonObject()
-                                .put("status", "NOT_READY")
-                                .put("database", "UP")
-                                .put("platformDatabase", "DOWN")
-                                .put("message", failure.message ?: "平台控制面数据库连接失败")
-                                .encode(),
-                        )
-                    }
+            var checks: io.vertx.core.Future<Void> = io.vertx.core.Future.succeededFuture()
+            readinessPools.forEach { pool ->
+                checks = checks.compose {
+                    pool.getConnection().compose { connection -> connection.close() }
                 }
             }
-            connectionFuture.onFailure { failure ->
+            checks.onSuccess {
+                ctx.json(
+                    JsonObject()
+                        .put("status", "READY")
+                        .put("database", if (database == null) "TENANT_ROUTED" else "UP")
+                        .put("platformDatabase", if (platformDatabase == null) "NOT_CONFIGURED" else "UP"),
+                )
+            }.onFailure { failure ->
                 ctx.response().setStatusCode(503).end(
                     JsonObject()
                         .put("status", "NOT_READY")
-                        .put("database", "DOWN")
                         .put("message", failure.message ?: "数据库连接失败")
                         .encode(),
                 )
@@ -345,7 +268,6 @@ internal fun createRouter(
         )
     }
     registerDocumentRoutes(router) { snapshots.current().documentRuntime }
-    // 业务路由来自 Kotlin 代码，热更新仅允许保持 DocType 集合 / module 不变的 Metadata 调整。
     registerBusinessRoutes(router, behaviorRegistry)
     platformDatabase?.let { controlPlane ->
         val platformAuthService = PlatformAuthService(controlPlane, mfaEncryptionKey)
