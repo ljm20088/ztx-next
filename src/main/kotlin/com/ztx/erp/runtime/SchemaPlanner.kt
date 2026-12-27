@@ -315,9 +315,9 @@ class SchemaPlanner {
         listOf(
             SchemaColumn("id", "UUID", true),
             SchemaColumn("version", "BIGINT", true, "1"),
-            SchemaColumn("created_by", "UUID", true, tenantDefault),
+            SchemaColumn("created_by", "UUID", true),
             SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
-            SchemaColumn("modified_by", "UUID", true, tenantDefault),
+            SchemaColumn("modified_by", "UUID", true),
             SchemaColumn("modified_at", "TIMESTAMPTZ", true, "now()"),
         )
 
