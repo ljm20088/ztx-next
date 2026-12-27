@@ -51,4 +51,32 @@ class DemoDatasetSafetyTest {
             DemoDatasetSafety.requireTenantDatabaseName("ztx_t_acme_12345678")
         }
     }
+    // 场景：租户演示数据只允许连接本机 PostgreSQL
+    @Test
+    fun `租户演示数据拒绝远程数据库主机`() {
+        // Given：数据库主机不是本机回环地址
+        // When：检查演示数据安全边界
+        // Then：必须拒绝连接
+        listOf("db.example.com", "192.168.1.10", "").forEach { host ->
+            assertThrows(IllegalArgumentException::class.java) {
+                DemoDatasetSafety.requireLocalDatabaseHost(host)
+            }
+        }
+        assertDoesNotThrow { DemoDatasetSafety.requireLocalDatabaseHost("127.0.0.1") }
+    }
+
+    // 场景：租户演示数据只允许操作指定的本机控制面数据库
+    @Test
+    fun `租户演示数据拒绝其他控制面数据库`() {
+        // Given：控制面数据库不是本机开发专用数据库
+        // When：检查演示数据安全边界
+        // Then：必须拒绝执行
+        listOf("postgres", "ztx_erp", "ztx_platform_prod", "ztx_platform_test").forEach { name ->
+            assertThrows(IllegalArgumentException::class.java) {
+                DemoDatasetSafety.requirePlatformDatabaseName(name)
+            }
+        }
+        assertDoesNotThrow { DemoDatasetSafety.requirePlatformDatabaseName("ztx_platform") }
+    }
+
 }

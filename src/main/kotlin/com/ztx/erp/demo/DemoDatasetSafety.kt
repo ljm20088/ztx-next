@@ -12,6 +12,18 @@ object DemoDatasetSafety {
         }
     }
 
+    fun requireLocalDatabaseHost(host: String) {
+        require(host in setOf("localhost", "127.0.0.1", "::1")) {
+            "演示数据仅允许连接本机 PostgreSQL，拒绝远程数据库：$host"
+        }
+    }
+
+    fun requirePlatformDatabaseName(databaseName: String) {
+        require(databaseName == "ztx_platform") {
+            "租户演示数据仅允许用于 ztx_platform 控制面数据库"
+        }
+    }
+
     fun requireTenantDatabaseName(databaseName: String) {
         require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
             "演示数据只允许写入平台注册表中服务端生成的租户数据库"

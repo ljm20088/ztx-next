@@ -34,12 +34,8 @@ fun main(args: Array<String>) {
     require(args.singleOrNull() == "seed") { "用法：./gradlew demoTenantSeed" }
     val config = AppConfig.load()
     DemoDatasetSafety.requireDevelopmentProfile(config.profile)
-    require(config.databaseHost in setOf("localhost", "127.0.0.1", "::1")) {
-        "租户演示数据仅允许连接本机数据库，拒绝远程数据库：${config.databaseHost}"
-    }
-    require(config.platformDatabaseName == "ztx_platform") {
-        "租户演示数据仅允许用于 ztx_platform 控制面数据库"
-    }
+    DemoDatasetSafety.requireLocalDatabaseHost(config.databaseHost)
+    DemoDatasetSafety.requirePlatformDatabaseName(config.platformDatabaseName)
 
     Flyway.configure()
         .dataSource(
