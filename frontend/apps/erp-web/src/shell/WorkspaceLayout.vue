@@ -80,7 +80,7 @@ async function loadAccount(){
   if(requestVersion===accountRequestVersion)accountLoading.value=false
  }
 }
-watch(isPlatformWorkspace,()=>{void loadAccount()},{immediate:true})
+watch(isPlatformWorkspace,()=>{void loadAccount()})
 async function navigateAccount(path:string){
  accountMenuOpen.value=false
  await router.push(path)
@@ -115,7 +115,7 @@ function onGlobalMenuPointerMove(event:PointerEvent){
  }
  scheduleClose()
 }
-onMounted(()=>document.addEventListener('pointermove',onGlobalMenuPointerMove))
+onMounted(()=>{document.addEventListener('pointermove',onGlobalMenuPointerMove);void loadAccount()})
 onBeforeUnmount(()=>document.removeEventListener('pointermove',onGlobalMenuPointerMove))
 function onMenuPointerLeave(event:PointerEvent){
  // Given 导航弹层通过 Teleport 挂载到 body，When 指针从触发区移入任一关联弹层，Then 不应误判为离开导航。
