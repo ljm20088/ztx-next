@@ -149,7 +149,7 @@ test('企业登录移除自助设置入口并保留凭据初始化入口', async
   await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()
   await expect(page.getByLabel('一次性初始化凭据')).toBeVisible()
   await expect(page.getByRole('button', { name: '完成账号设置' })).toBeVisible()
-  await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveAttribute('href', '/tenant/login')
+  await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveCount(0)
   await expect(page).toHaveURL(/tenant\/login\?setup=1/)
 })
 
@@ -206,6 +206,7 @@ test('受控企业管理员初始化复用登录路由且旧独立路由移除',
   // Then：需要一次性凭据，不存在独立的旧设置路由。
   await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()
   await expect(page.getByLabel('一次性初始化凭据')).toBeVisible()
+  await expect(page.getByRole('link', { name: '返回企业登录' })).toHaveCount(0)
   await page.goto('/tenant/setup')
   await expect(page).toHaveURL(/tenant\/login/)
 })
