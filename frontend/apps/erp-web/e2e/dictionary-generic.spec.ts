@@ -256,11 +256,14 @@ test('平台管理员通过平台 Runtime 管理独立的控制面字典', async
   let created: Record<string, unknown> | null = null
   await page.route('**/api/v1/platform/documents/Option%20Dictionary*', async route => {
     const url = new URL(route.request().url())
+    if (route.request().method() === 'GET' && created && url.pathname.endsWith('/' + String(created.id))) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(created) })
+    }
     if (route.request().method() === 'GET' && url.pathname.endsWith('/' + dictionaryId)) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(created ?? {
+        body: JSON.stringify({
           id: dictionaryId,
           dictionary_code: 'platform_tenant_status',
           dictionary_name: '平台租户状态',
