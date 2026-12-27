@@ -61,7 +61,13 @@ ZTX 只保留平台控制面数据库作为启动依赖，开发环境默认名�
 ZTX_PROFILE=prod ZTX_FLYWAY_MODE=migrate ./gradlew run --args='--prepare'
 ```
 
-准备任务只执行平台控制面 Flyway 迁移，不启动 HTTP Server。租户数据库在租户开通流程中创建，并由开通流程执行 Flyway 和 Metadata Schema Synchronizer。准备成功后，正常启动生产服务：
+准备任务默认只执行平台控制面 Flyway 迁移，不启动 HTTP Server。租户数据库在租户开通流程中创建，并由开通流程执行 Flyway 和 Metadata Schema Synchronizer。需要对已登记的 ACTIVE 租户单独执行结构预览或校验时，可显式指定租户数据库名；程序会先向控制面注册表核验该数据库确属 ACTIVE 租户：
+
+```bash
+ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE=ztx_t_acme_12345678 ZTX_SCHEMA_SYNC_MODE=plan ./gradlew run --args='--prepare'
+```
+
+只有在受控部署任务中，才将 `ZTX_SCHEMA_SYNC_MODE` 设置为 `apply`，并按需将 `ZTX_FLYWAY_MODE` 设置为 `migrate`。准备成功后，正常启动生产服务：
 
 ```bash
 ZTX_PROFILE=prod ./gradlew run
