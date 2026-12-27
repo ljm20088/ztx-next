@@ -5,19 +5,8 @@
   "label": "租户",
   "identifierField": "tenant_code",
   "fields": [
-    {
-      "name": "tenant_code",
-      "label": "租户编码",
-      "type": "Text",
-      "required": true,
-      "unique": true
-    },
-    {
-      "name": "tenant_name",
-      "label": "租户名称",
-      "type": "Text",
-      "required": true
-    },
+    { "name": "tenant_code", "label": "租户编码", "type": "Text", "required": true, "unique": true },
+    { "name": "tenant_name", "label": "租户名称", "type": "Text", "required": true },
     {
       "name": "status",
       "label": "状态",
@@ -25,18 +14,8 @@
       "options": ["PENDING", "PROVISIONING", "ACTIVE", "INACTIVE", "FAILED"],
       "readOnly": true
     },
-    {
-      "name": "database_name",
-      "label": "数据库",
-      "type": "Text",
-      "readOnly": true
-    },
-    {
-      "name": "last_error",
-      "label": "最近错误",
-      "type": "Text",
-      "readOnly": true
-    }
+    { "name": "database_name", "label": "数据库", "type": "Text", "readOnly": true },
+    { "name": "last_error", "label": "最近错误", "type": "Text", "readOnly": true }
   ],
   "views": {
     "list": {
@@ -44,18 +23,14 @@
       "filters": ["tenant_code", "tenant_name", "status"],
       "sort": ["tenant_code", "tenant_name", "status"],
       "search": {
-        "fields": ["tenant_code", "tenant_name"],
-        "defaultField": "tenant_code"
+        "fields": ["tenant_code", "tenant_name"], "defaultField": "tenant_code"
       },
       "quickFilters": ["tenant_code", "tenant_name"],
       "actions": [
         {
           "name": "disable",
           "label": "停用",
-          "visibleWhen": {
-            "field": "status",
-            "equals": "ACTIVE"
-          },
+          "visibleWhen": { "field": "status", "equals": "ACTIVE" },
           "confirmation": {
             "title": "停用租户",
             "description": "停用后，该租户的后续请求将无法继续使用。是否停用？",
@@ -66,10 +41,7 @@
         {
           "name": "enable",
           "label": "启用",
-          "visibleWhen": {
-            "field": "status",
-            "equals": "INACTIVE"
-          }
+          "visibleWhen": { "field": "status", "equals": "INACTIVE" }
         },
         {
           "name": "retry",
@@ -90,8 +62,7 @@
       "sections": [
         {
           "label": "租户信息",
-          "fields": ["tenant_code", "tenant_name"],
-          "moreFields": ["status", "database_name", "last_error"]
+          "fields": ["tenant_code", "tenant_name"], "moreFields": ["status", "database_name", "last_error"]
         }
       ],
       "statusField": "status"
