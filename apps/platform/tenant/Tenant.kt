@@ -219,10 +219,10 @@ internal class TenantLifecycleService(
         }
 
     fun enable(tenantId: UUID, actorId: UUID): Future<TenantRecord> =
-        changeStatus(tenantId, expected = "INACTIVE", target = "ACTIVE", actor = actor)
+        changeStatus(tenantId, expected = "INACTIVE", target = "ACTIVE", actorId = actorId)
 
     fun disable(tenantId: UUID, actorId: UUID): Future<TenantRecord> =
-        changeStatus(tenantId, expected = "ACTIVE", target = "INACTIVE", actor = actor)
+        changeStatus(tenantId, expected = "ACTIVE", target = "INACTIVE", actorId = actorId)
 
     fun updateDetails(tenantId: UUID, code: String, name: String, actorId: UUID): Future<TenantRecord> {
         val normalizedCode = try {
@@ -244,7 +244,7 @@ internal class TenantLifecycleService(
                 WHERE id = $3
                 RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
                 """.trimIndent(),
-            ).execute(Tuple.of(normalizedCode, normalizedName, tenantId, actor.id)).compose { rows ->
+            ).execute(Tuple.of(normalizedCode, normalizedName, tenantId, actorId)).compose { rows ->
                 if (rows.size() != 1) {
                     return@compose Future.failedFuture<TenantRecord>(IllegalArgumentException("租户不存在"))
                 }
@@ -598,7 +598,7 @@ internal class TenantLifecycleService(
         tenantId: UUID,
         expected: String,
         target: String,
-        actor: PlatformAdmin,
+        actorId: UUID,
     ): Future<TenantRecord> =
         controlDatabase.withTransaction<TenantRecord> { connection ->
             connection.preparedQuery(
@@ -609,7 +609,7 @@ internal class TenantLifecycleService(
                 WHERE id = $2 AND status = $3
                 RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
                 """.trimIndent(),
-            ).execute(Tuple.of(target, tenantId, expected, actor.id)).compose { rows ->
+            ).execute(Tuple.of(target, tenantId, expected, actorId)).compose { rows ->
                 if (rows.size() != 1) {
                     return@compose Future.failedFuture<TenantRecord>(
                         IllegalStateException("租户状态已变化或当前状态不允许此操作"),
@@ -621,7 +621,7 @@ internal class TenantLifecycleService(
                     INSERT INTO audit.tenant_event (id, tenant_id, actor_admin_id, action)
                     VALUES ($1, $2, $3, $4)
                     """.trimIndent(),
-                ).execute(Tuple.of(UUID.randomUUID(), tenantId, actor.id, "TENANT_$target"))
+                ).execute(Tuple.of(UUID.randomUUID(), tenantId, actorId, "TENANT_$target"))
                     .map { tenant }
             }
         }
