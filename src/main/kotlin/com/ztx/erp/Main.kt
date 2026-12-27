@@ -18,6 +18,7 @@ import com.ztx.erp.runtime.PgExternalReferenceProvider
 import com.ztx.erp.runtime.SchemaSynchronizer
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
+import com.ztx.erp.runtime.loadFromDirectory
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
