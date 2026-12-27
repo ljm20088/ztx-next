@@ -55,7 +55,8 @@ async function submit(){
     <ZAlert v-if="error" tone="error" role="alert">{{error}}</ZAlert>
     <ZButton class="mt-0.5 w-full" type="submit" size="lg" :disabled="busy">{{busy?'正在处理…':mode==='login'?'安全登录':'完成账号设置'}}</ZButton>
    </form>
-   <div class="mt-3.5 flex justify-center gap-1.5 text-ztx-caption text-ztx-muted"><span>平台运营人员？</span><RouterLink class="text-ztx-primary-strong no-underline hover:underline" to="/platform/login">平台管理登录</RouterLink></div>
+   <div v-if="mode === 'setup'" class="mt-3 flex justify-center text-ztx-caption text-ztx-muted"><RouterLink class="text-ztx-primary-strong no-underline hover:underline" to="/tenant/login">返回企业登录</RouterLink></div>
+  <div class="mt-3.5 flex justify-center gap-1.5 text-ztx-caption text-ztx-muted"><span>平台运营人员？</span><RouterLink class="text-ztx-primary-strong no-underline hover:underline" to="/platform/login">平台管理登录</RouterLink></div>
   </section>
  </main>
 </template>
