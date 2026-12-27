@@ -7,13 +7,7 @@
   "fields": [
     { "name": "tenant_code", "label": "租户编码", "type": "Text", "required": true, "unique": true },
     { "name": "tenant_name", "label": "租户名称", "type": "Text", "required": true },
-    {
-      "name": "status",
-      "label": "状态",
-      "type": "Select",
-      "options": ["PENDING", "PROVISIONING", "ACTIVE", "INACTIVE", "FAILED"],
-      "readOnly": true
-    },
+    { "name": "status", "label": "状态", "type": "Select", "options": ["PENDING", "PROVISIONING", "ACTIVE", "INACTIVE", "FAILED"], "readOnly": true },
     { "name": "database_name", "label": "数据库", "type": "Text", "readOnly": true },
     { "name": "last_error", "label": "最近错误", "type": "Text", "readOnly": true }
   ],
