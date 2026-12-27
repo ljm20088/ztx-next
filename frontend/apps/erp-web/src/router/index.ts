@@ -15,6 +15,7 @@ import ReportView from '../features/reports/ReportView.vue'
 import NumberingSettings from '../features/system/NumberingSettings.vue'
 import { createJsonRequesterWithAuthRedirect } from '../shared/api'
 import { createPlatformTenantDataSource } from '../features/platform/tenant-list-data-source'
+import { platformDocumentClient } from '../runtime/document/document-client'
 import { ApiRequestError, requestJson } from '../shared/api'
 
 const platformRequest = createJsonRequesterWithAuthRedirect(() => {
@@ -69,6 +70,39 @@ export const router = createRouter({
         allowDelete: false,
       },
       meta: { title: '租户', closable: true },
+    },
+    {
+      path: '/platform/dictionaries',
+      name: 'platform-dictionaries',
+      component: ListView,
+      props: {
+        doctype: 'Option Dictionary',
+        dataSource: platformDocumentClient,
+        documentRouteBase: '/platform/dictionaries',
+      },
+      meta: { title: '字典管理', closable: true },
+    },
+    {
+      path: '/platform/dictionaries/new',
+      name: 'platform-dictionary-create',
+      component: FormView,
+      props: {
+        doctype: 'Option Dictionary',
+        dataSource: platformDocumentClient,
+        documentRouteBase: '/platform/dictionaries',
+      },
+      meta: { title: '新建字典', closable: true },
+    },
+    {
+      path: '/platform/dictionaries/:id',
+      name: 'platform-dictionary-detail',
+      component: FormView,
+      props: {
+        doctype: 'Option Dictionary',
+        dataSource: platformDocumentClient,
+        documentRouteBase: '/platform/dictionaries',
+      },
+      meta: { title: '字典', closable: true },
     },
     { path: '/platform/operations', name: 'platform-operations', component: PlatformOperations, meta: { title: '运维管理', closable: true } },
     { path: '/platform/audit', name: 'platform-audit', component: PlatformAudit, meta: { title: '安全审计', closable: true } },
