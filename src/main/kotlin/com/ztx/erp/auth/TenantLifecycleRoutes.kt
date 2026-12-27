@@ -521,7 +521,7 @@ internal class TenantLifecycleRoutes(
     fun register(router: Router) {
         router.route("/api/v1/platform/tenants/*")
             .handler(BodyHandler.create().setBodyLimit(16 * 1024))
-        router.route("/api/v1/tenant/*")
+        router.post("/api/v1/tenant/setup")
             .handler(BodyHandler.create().setBodyLimit(16 * 1024))
 
         router.get("/api/v1/platform/tenants").handler { context ->
