@@ -25,11 +25,11 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
     }
     const payload = route.request().postDataJSON() as { code: string; name: string }
     tenants = [{
-      id: '00000000-0000-0000-0000-000000000006',
+      id: '3408516e-0b8a-4d46-a4c2-7435c4c90f31',
       code: payload.code,
       name: payload.name,
       status: 'ACTIVE',
-      databaseName: 'ztx_t_00000000000000000000000000000006',
+      databaseName: 'ztx_t_3408516e',
       lastError: null,
     }]
     await route.fulfill({
@@ -41,7 +41,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await page.route('**/api/v1/platform/tenants/*', async route => {
     if (route.request().method() !== 'PATCH') return route.fallback()
     const payload = route.request().postDataJSON() as { code: string; name: string }
-    tenants = tenants.map(tenant => tenant.id === '00000000-0000-0000-0000-000000000006'
+    tenants = tenants.map(tenant => tenant.id === '3408516e-0b8a-4d46-a4c2-7435c4c90f31'
       ? { ...tenant, code: payload.code, name: payload.name }
       : tenant)
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tenants[0]) })
@@ -75,7 +75,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
 
   // Then 通用表单展示一次性初始化凭据，并可展开查看数据库信息。
   await expect(page.getByTestId('one-time-credential')).toContainText('tenant-one-time-token')
-  await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006(?:\?.*)?$/)
+  await expect(page).toHaveURL(/\/platform\/tenants\/3408516e-0b8a-4d46-a4c2-7435c4c90f31(?:\?.*)?$/)
   await expect(page.getByTestId('document-edit')).toBeVisible()
   await expect(page.getByTestId('document-edit')).toBeEnabled()
   await expect(page.getByText('租户 · acme', { exact: true })).toBeVisible()
@@ -91,17 +91,17 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await expect(page.getByTestId('readonly-field-name')).toHaveText('Acme 精密制造')
   await expect(page.getByText('租户 · acme-global', { exact: true })).toBeVisible()
   await page.getByTestId('form-more-toggle').click()
-  await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
+  await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
 
   // When 返回通用列表并打开租户编码对应的通用详情表单。
   await page.goto('/platform/tenants')
   await page.getByRole('button', { name: 'acme-global', exact: true }).click()
 
   // Then 通过标识字段导航到该租户详情，数据库与生命周期状态仍由 Metadata 表单展示。
-  await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006(?:\?.*)?$/)
-  await expect(page.getByRole('textbox', { name: '租户编码' })).toHaveText('acme-global')
+  await expect(page).toHaveURL(/\/platform\/tenants\/3408516e-0b8a-4d46-a4c2-7435c4c90f31(?:\?.*)?$/)
+  await expect(page.getByRole('textbox', { name: '租户编码' })).toHaveValue('acme-global')
   await page.getByTestId('form-more-toggle').click()
-  await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
+  await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
 
   // When 返回通用列表并停用租户。
   await page.goto('/platform/tenants')
@@ -119,11 +119,11 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
 test('通用租户列表为失败租户提供重试操作和新凭据', async ({ page }) => {
   // Given 平台管理员登录，租户数据库初始化失败。
   let tenant: Record<string, unknown> = {
-    id: '00000000-0000-0000-0000-000000000007',
+    id: '9e91e0a7-0b8a-4d46-a4c2-7435c4c90f31',
     code: 'failed-customer',
     name: '初始化失败的客户',
     status: 'FAILED',
-    databaseName: 'ztx_t_failed_customer_12345678',
+    databaseName: 'ztx_t_9e91e0a7',
     lastError: '迁移失败',
   }
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
