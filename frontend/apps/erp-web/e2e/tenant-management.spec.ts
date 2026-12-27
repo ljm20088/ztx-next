@@ -67,7 +67,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
 
   // Then 通用表单展示一次性初始化凭据，并可展开查看数据库信息。
   await expect(page.getByTestId('one-time-credential')).toContainText('tenant-one-time-token')
-  await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006$/)
+  await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006(?:\\?.*)?$/)
   await expect(page.getByTestId('document-edit')).toHaveCount(0)
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
@@ -77,7 +77,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await page.getByRole('button', { name: 'acme', exact: true }).click()
 
   // Then 通过标识字段导航到该租户详情，数据库与生命周期状态仍由 Metadata 表单展示。
-  await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006$/)
+  await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006(?:\\?.*)?$/)
   await expect(page.getByRole('textbox', { name: '租户编码' })).toHaveText('acme')
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()

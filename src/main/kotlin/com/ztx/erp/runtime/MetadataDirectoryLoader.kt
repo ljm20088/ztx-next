@@ -14,7 +14,10 @@ fun MetadataRegistry.Companion.loadFromDirectory(directory: Path): MetadataRegis
 
     val resources = Files.walk(root).use { paths ->
         paths
-            .filter { path -> Files.isRegularFile(path) && path.fileName.toString().endsWith(".json") }
+            .filter { path ->
+                val relative = root.relativize(path).toString().replace('\\', '/')
+                Files.isRegularFile(path) && path.fileName.toString().endsWith(".json") && !relative.startsWith("platform/")
+            }
             .sorted()
             .map { file ->
                 val relative = root.relativize(file).toString().replace('\\', '/')

@@ -1,3 +1,4 @@
+import platformTenantMetadata from '../../../../../../apps/platform/tenant/tenant.json'
 import type { DocumentDataSource, DocumentNumberRule, DocumentRecord, OneTimeCredential } from '../../runtime/document/document-client'
 import type { ListActionResult, ListDataSource } from '../../runtime/document/views/list-data-source'
 import type { FilterCondition, FilterGroup, FilterNode } from '../../runtime/document/filter-query'
@@ -22,74 +23,8 @@ const statusLabels: Record<PlatformTenant['status'], string> = {
   FAILED: '开通失败',
 }
 
-/** 平台租户注册表的列表与创建字段元数据；生命周期命令不通过普通表单保存。 */
-export const tenantListMetadata: Record<string, unknown> = {
-  doctype: 'Platform Tenant',
-  label: '租户',
-  identifierField: 'code',
-  fields: [
-    {
-      name: 'code',
-      label: '租户编码',
-      type: 'Text',
-      required: true,
-      minLength: 2,
-      maxLength: 40,
-      pattern: '^[a-z][a-z0-9_-]{1,39}$',
-      placeholder: '例如：acme',
-    },
-    {
-      name: 'name',
-      label: '租户名称',
-      type: 'Text',
-      required: true,
-      minLength: 2,
-      maxLength: 160,
-      placeholder: '企业或客户名称',
-    },
-    { name: 'status', label: '状态', type: 'Select', options: ['NEW', 'PENDING', 'PROVISIONING', 'ACTIVE', 'INACTIVE', 'FAILED'], defaultValue: 'NEW' },
-    { name: 'database_name', label: '数据库', type: 'Text', readOnly: true },
-    { name: 'last_error', label: '最近错误', type: 'Text', readOnly: true },
-  ],
-  views: {
-    list: {
-      fields: ['code', 'name', 'status', 'database_name', 'last_error'],
-      filters: ['code', 'name', 'status'],
-      sort: ['code', 'name', 'status'],
-      search: { fields: ['code', 'name'], defaultField: 'code' },
-      quickFilters: ['code', 'name'],
-      actions: [
-        {
-          name: 'disable',
-          label: '停用',
-          visibleWhen: { field: 'status', equals: 'ACTIVE' },
-          confirmation: {
-            title: '停用租户',
-            description: '停用后，该租户的后续请求将无法继续使用。是否停用？',
-            confirmLabel: '停用',
-            tone: 'danger',
-          },
-        },
-        { name: 'enable', label: '启用', visibleWhen: { field: 'status', equals: 'INACTIVE' } },
-        {
-          name: 'retry',
-          label: '重试开通',
-          visibleWhen: { field: 'status', values: ['FAILED', 'PROVISIONING'] },
-          confirmation: {
-            title: '重试租户开通',
-            description: '系统将重新执行租户数据库准备流程，并签发新的管理员初始化凭据。',
-            confirmLabel: '重试开通',
-          },
-        },
-      ],
-    },
-    form: {
-      sections: [{ label: '租户信息', fields: ['code', 'name'], moreFields: ['status', 'database_name', 'last_error'] }],
-      statusField: 'status',
-      editableValues: ['NEW'],
-    },
-  },
-}
+/** 平台作用域 DocType 元数据由 apps/platform/tenant/tenant.json 提供。 */
+export const tenantListMetadata: Record<string, unknown> = platformTenantMetadata
 
 function toRecord(tenant: PlatformTenant): DocumentRecord {
   return {

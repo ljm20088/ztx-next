@@ -41,6 +41,8 @@ internal object MetadataResourceLoader {
                                     val file = iterator.next()
                                     if (Files.isRegularFile(file) && file.fileName.toString().endsWith(".json")) {
                                         val relative = directory.relativize(file).toString().replace('\\', '/')
+                                        if (relative.startsWith("platform/")) continue
+                                        val relative = directory.relativize(file).toString().replace('\\', '/')
                                         val resourcePath = directoryKey + "!/" + relative
                                         discovered[resourcePath] =
                                             parse(resourcePath, Files.readString(file))
@@ -64,6 +66,7 @@ internal object MetadataResourceLoader {
                                     if (entry.isDirectory) continue
                                     if (!entry.name.startsWith(MODULE_RESOURCE_ROOT + "/")) continue
                                     if (!entry.name.endsWith(".json")) continue
+                                    if (entry.name.startsWith("apps/platform/")) continue
                                     val resourcePath = jarKey + "!/" + entry.name
                                     val content = jar.getInputStream(entry).bufferedReader().use { it.readText() }
                                     discovered[resourcePath] = parse(resourcePath, content)

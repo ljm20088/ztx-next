@@ -13,8 +13,10 @@ class MetadataDirectoryLoaderTest {
         val directory = Files.createTempDirectory("ztx-metadata-directory")
         val purchase = directory.resolve("purchase")
         val supplier = directory.resolve("masterdata/supplier")
+        val platform = directory.resolve("platform/tenant")
         Files.createDirectories(purchase)
         Files.createDirectories(supplier)
+        Files.createDirectories(platform)
         Files.writeString(
             purchase.resolve("purchase_order.json"),
             """{"doctype":"Purchase Order","table":"pur.purchase_order","fields":[{"name":"subject","type":"Text"}]}""",
@@ -22,6 +24,11 @@ class MetadataDirectoryLoaderTest {
         Files.writeString(
             supplier.resolve("supplier.json"),
             """{"doctype":"Supplier","table":"md.supplier","fields":[{"name":"supplier_name","type":"Text"}]}""",
+        )
+
+        Files.writeString(
+            platform.resolve("tenant.json"),
+            """{"doctype":"Platform Tenant","table":"platform.tenant","fields":[{"name":"code","type":"Text"}]}""",
         )
 
         try {

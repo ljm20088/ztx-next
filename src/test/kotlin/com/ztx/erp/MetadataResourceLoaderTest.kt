@@ -24,12 +24,15 @@ class MetadataResourceLoaderTest {
 
         try {
             JarOutputStream(Files.newOutputStream(jarPath), manifest).use { jar ->
-                listOf("apps/", "apps/custom/").forEach { directory ->
+                listOf("apps/", "apps/custom/", "apps/platform/", "apps/platform/tenant/").forEach { directory ->
                     jar.putNextEntry(JarEntry(directory))
                     jar.closeEntry()
                 }
                 jar.putNextEntry(JarEntry("apps/custom/sample.json"))
                 jar.write("""{"doctype":"Sample","name":"sample"}""".toByteArray())
+                jar.closeEntry()
+                jar.putNextEntry(JarEntry("apps/platform/tenant/tenant.json"))
+                jar.write("""{"doctype":"Platform Tenant","table":"platform.tenant","fields":[{"name":"code","type":"Text"}]}""".toByteArray())
                 jar.closeEntry()
             }
 
