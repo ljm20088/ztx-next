@@ -156,7 +156,7 @@ internal class TenantLifecycleService(
     fun list(): Future<List<TenantRecord>> =
         controlDatabase.preparedQuery(
             """
-            SELECT id::text AS id, code, name, status, database_name, last_error
+            SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
             FROM platform.tenant
             ORDER BY created_at DESC
             """.trimIndent(),
@@ -178,16 +178,16 @@ internal class TenantLifecycleService(
         return controlDatabase.withTransaction<TenantRecord> { connection ->
             connection.preparedQuery(
                 """
-                INSERT INTO platform.tenant (id, code, name, status, database_name)
-                VALUES ($1, $2, $3, 'PENDING', $4)
-                ON CONFLICT (code) DO NOTHING
+                INSERT INTO platform.tenant (id, tenant_code, tenant_name, status, database_name, created_by, modified_by)
+                VALUES ($1, $2, $3, 'PENDING', $4, $5, $5)
+                ON CONFLICT (tenant_code) DO NOTHING
                 """.trimIndent(),
-            ).execute(Tuple.of(id, normalizedCode, normalizedName, dbName)).compose {
+            ).execute(Tuple.of(id, normalizedCode, normalizedName, dbName, actor.id)).compose {
                 connection.preparedQuery(
                     """
-                    SELECT id::text AS id, code, name, status, database_name, last_error
+                    SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
                     FROM platform.tenant
-                    WHERE code = $1
+                    WHERE tenant_code = $1
                     """.trimIndent(),
                 ).execute(Tuple.of(normalizedCode)).map { rows ->
                     require(rows.size() == 1) { "租户注册失败" }
@@ -235,11 +235,12 @@ internal class TenantLifecycleService(
             connection.preparedQuery(
                 """
                 UPDATE platform.tenant
-                SET code = $1, name = $2, updated_at = clock_timestamp()
+                SET tenant_code = $1, tenant_name = $2, modified_at = clock_timestamp(),
+                    modified_by = $4, version = version + 1
                 WHERE id = $3
-                RETURNING id::text AS id, code, name, status, database_name, last_error
+                RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
                 """.trimIndent(),
-            ).execute(Tuple.of(normalizedCode, normalizedName, tenantId)).compose { rows ->
+            ).execute(Tuple.of(normalizedCode, normalizedName, tenantId, actor.id)).compose { rows ->
                 if (rows.size() != 1) {
                     return@compose Future.failedFuture<TenantRecord>(IllegalArgumentException("租户不存在"))
                 }
@@ -397,7 +398,7 @@ internal class TenantLifecycleService(
     }
 
     private fun provision(tenant: TenantRecord, actor: PlatformAdmin): Future<TenantProvisioningResult> =
-        claim(tenant.id).compose { claimed ->
+        claim(tenant.id, actor).compose { claimed ->
             if (!claimed) {
                 return@compose find(tenant.id).map { TenantProvisioningResult(it) }
             }
@@ -496,14 +497,16 @@ internal class TenantLifecycleService(
         }
     }
 
-    private fun claim(tenantId: UUID): Future<Boolean> =
+    private fun claim(tenantId: UUID, actor: PlatformAdmin): Future<Boolean> =
         controlDatabase.preparedQuery(
             """
             UPDATE platform.tenant
             SET status = 'PROVISIONING',
                 last_error = NULL,
                 provisioning_lease_until = clock_timestamp() + INTERVAL '30 minutes',
-                updated_at = clock_timestamp()
+                modified_at = clock_timestamp(),
+                modified_by = $2,
+                version = version + 1
             WHERE id = $1
               AND (
                 status IN ('PENDING', 'FAILED')
@@ -511,7 +514,7 @@ internal class TenantLifecycleService(
               )
             RETURNING id
             """.trimIndent(),
-        ).execute(Tuple.of(tenantId)).map { rows -> rows.size() == 1 }
+        ).execute(Tuple.of(tenantId, actor.id)).map { rows -> rows.size() == 1 }
 
     private fun createTask(taskId: UUID, tenantId: UUID): Future<Void> =
         controlDatabase.preparedQuery(
@@ -552,10 +555,12 @@ internal class TenantLifecycleService(
                             WHEN $4 THEN clock_timestamp()
                             ELSE provisioned_at
                         END,
-                        updated_at = clock_timestamp()
+                        modified_at = clock_timestamp(),
+                        modified_by = $5,
+                        version = version + 1
                     WHERE id = $3
                     """.trimIndent(),
-                ).execute(Tuple.of(status, error, tenantId, success))
+                ).execute(Tuple.of(status, error, tenantId, success, actor.id))
             }.compose {
                 connection.preparedQuery(
                     """
@@ -574,7 +579,7 @@ internal class TenantLifecycleService(
             }.compose {
                 connection.preparedQuery(
                     """
-                    SELECT id::text AS id, code, name, status, database_name, last_error
+                    SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
                     FROM platform.tenant
                     WHERE id = $1
                     """.trimIndent(),
@@ -595,11 +600,12 @@ internal class TenantLifecycleService(
             connection.preparedQuery(
                 """
                 UPDATE platform.tenant
-                SET status = $1, updated_at = clock_timestamp()
+                SET status = $1, modified_at = clock_timestamp(),
+                    modified_by = $4, version = version + 1
                 WHERE id = $2 AND status = $3
-                RETURNING id::text AS id, code, name, status, database_name, last_error
+                RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
                 """.trimIndent(),
-            ).execute(Tuple.of(target, tenantId, expected)).compose { rows ->
+            ).execute(Tuple.of(target, tenantId, expected, actor.id)).compose { rows ->
                 if (rows.size() != 1) {
                     return@compose Future.failedFuture<TenantRecord>(
                         IllegalStateException("租户状态已变化或当前状态不允许此操作"),
@@ -619,7 +625,7 @@ internal class TenantLifecycleService(
     private fun find(tenantId: UUID): Future<TenantRecord> =
         controlDatabase.preparedQuery(
             """
-            SELECT id::text AS id, code, name, status, database_name, last_error
+            SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
             FROM platform.tenant
             WHERE id = $1
             """.trimIndent(),
@@ -633,7 +639,7 @@ internal class TenantLifecycleService(
             """
             SELECT database_name
             FROM platform.tenant
-            WHERE code = $1 AND status = 'ACTIVE'
+            WHERE tenant_code = $1 AND status = 'ACTIVE'
             """.trimIndent(),
         ).execute(Tuple.of(code)).map { rows ->
             require(rows.size() == 1) { "租户不存在或已停用" }
