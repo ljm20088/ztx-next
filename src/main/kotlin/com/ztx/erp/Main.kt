@@ -15,6 +15,7 @@ import com.ztx.erp.runtime.MetadataRuntimeSnapshot
 import com.ztx.erp.runtime.MetadataRuntimeSnapshots
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
+import com.ztx.erp.runtime.SchemaSynchronizer
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
 import io.vertx.core.Vertx
@@ -26,6 +27,7 @@ import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PoolOptions
 import org.flywaydb.core.Flyway
 import java.nio.file.Paths
+import java.sql.DriverManager
 
 fun main(args: Array<String>) {
     val config = AppConfig.load()
@@ -53,8 +55,13 @@ fun main(args: Array<String>) {
         }
     }
 
-    // --prepare 只准备平台控制面；租户数据库在开通流程中独立创建并执行迁移。
-    if (args.contains("--prepare")) return
+    // --prepare 默认只准备平台控制面；指定租户数据库时才执行该租户的结构准备。
+    if (args.contains("--prepare")) {
+        System.getenv("ZTX_PREPARE_TENANT_DATABASE")?.let { databaseName ->
+            prepareTenantDatabase(config, databaseName)
+        }
+        return
+    }
 
     val metadataDirectory = Paths.get(config.metadataDirectory)
     val metadataRegistry =
@@ -137,6 +144,54 @@ fun main(args: Array<String>) {
         metadataWatcher?.close()
         System.err.println("Unable to start ${config.applicationName} Server: ${it.message}")
         vertx.close()
+    }
+}
+
+/**
+ * 受控部署准备只允许操作控制面注册表中 ACTIVE 的租户数据库。
+ * 目标数据库名不是普通应用配置，也不能由业务 HTTP 请求指定。
+ */
+internal fun prepareTenantDatabase(config: AppConfig, databaseName: String) {
+    require(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}"))) {
+        "租户数据库名称不合法"
+    }
+    val platformJdbcUrl =
+        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.platformDatabaseName}"
+    DriverManager.getConnection(platformJdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
+        val registered = connection.prepareStatement(
+            "SELECT EXISTS (SELECT 1 FROM platform.tenant WHERE database_name = ? AND status = 'ACTIVE')",
+        ).use { statement ->
+            statement.setString(1, databaseName)
+            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+        }
+        require(registered) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
+    }
+
+    val jdbcUrl = "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/$databaseName"
+    val migration = Flyway.configure()
+        .dataSource(jdbcUrl, config.databaseUser, config.databasePassword)
+        .locations("classpath:db/migration")
+        .schemas("platform", "pur", "md", "mfg")
+        .defaultSchema("platform")
+        .load()
+    if (config.flywayMode == "migrate") {
+        migration.migrate()
+    } else {
+        migration.validate()
+        val pending = migration.info().pending()
+        require(pending.isEmpty()) {
+            "租户数据库存在 ${pending.size} 个待执行 Flyway 迁移：$databaseName"
+        }
+    }
+
+    val synchronizer = SchemaSynchronizer(jdbcUrl, config.databaseUser, config.databasePassword)
+    when (config.schemaSyncMode) {
+        "apply" -> synchronizer.synchronize(MetadataRegistry.loadAll())
+        "validate" -> synchronizer.validate(MetadataRegistry.loadAll())
+        "plan" -> synchronizer.diff(MetadataRegistry.loadAll()).forEach { statement ->
+            println("[${statement.description}]")
+            if (statement.sql.isNotBlank()) println(statement.sql)
+        }
     }
 }
 
