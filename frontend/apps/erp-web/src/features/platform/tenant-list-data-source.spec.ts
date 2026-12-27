@@ -30,19 +30,19 @@ describe('租户 Metadata 列表数据源', () => {
     const result = await source.list('platform_tenant', {
       page: 1,
       pageSize: 1,
-      sortField: 'code',
+      sortField: 'tenant_code',
       sortDirection: 'asc',
       filters: {
         type: 'group',
         logic: 'and',
-        children: [{ type: 'condition', field: 'code', operator: 'contains', value: 'acme' }],
+        children: [{ type: 'condition', field: 'tenant_code', operator: 'contains', value: 'acme' }],
       },
     })
 
     expect(result.total).toBe(2)
     expect(result.page).toBe(1)
     expect(result.pageSize).toBe(1)
-    expect(result.items.map(item => item.code)).toEqual(['acme'])
+    expect(result.items.map(item => item.tenant_code)).toEqual(['acme'])
   })
 
   it('全量分页大小为零时返回完整筛选结果', async () => {
@@ -91,11 +91,11 @@ describe('租户 Metadata 列表数据源', () => {
     })
     const source = createPlatformTenantDataSource(request)
 
-    const result = await source.create('Platform Tenant', { code: 'acme', name: 'Acme 精密' })
+    const result = await source.create('Platform Tenant', { tenant_code: 'acme', tenant_name: 'Acme 精密' })
 
     expect(result).toMatchObject({
       kind: 'created',
-      record: { id: '1', code: 'acme', name: 'Acme 精密', status: 'ACTIVE' },
+      record: { id: '1', tenant_code: 'acme', tenant_name: 'Acme 精密', status: 'ACTIVE' },
       oneTimeCredential: {
         label: '租户管理员一次性初始化凭据（24 小时有效）；请打开 /tenant/login?setup=1 完成设置',
         value: 'one-time-setup-token',
@@ -114,10 +114,10 @@ describe('租户 Metadata 列表数据源', () => {
     const source = createPlatformTenantDataSource(request)
 
     const result = await source.update('Platform Tenant', '1', {
-      id: '1', code: 'acme-global', name: 'Acme 精密制造', status: 'INACTIVE',
+      id: '1', tenant_code: 'acme-global', tenant_name: 'Acme 精密制造', status: 'INACTIVE',
     })
 
-    expect(result).toMatchObject({ id: '1', code: 'acme-global', name: 'Acme 精密制造', status: 'ACTIVE', database_name: 'ztx_acme' })
+    expect(result).toMatchObject({ id: '1', tenant_code: 'acme-global', tenant_name: 'Acme 精密制造', status: 'ACTIVE', database_name: 'ztx_acme' })
   })
 
   it('通过通用列表动作适配启用、停用和重试开通 API', async () => {
