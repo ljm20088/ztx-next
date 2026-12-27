@@ -110,6 +110,8 @@ class DocumentRuntime(
 ) {
     private val dictionaryRuntime = DocumentDictionaryRuntime(metadata, store)
 
+    fun scope(): DocumentScope = expectedScope
+
     init {
         require(metadata.scope() == expectedScope) {
             "Document Runtime scope 不匹配：期望 $expectedScope，实际 ${metadata.scope()}"
