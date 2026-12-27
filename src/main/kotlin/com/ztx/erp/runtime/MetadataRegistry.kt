@@ -28,7 +28,6 @@ data class FieldDefinition(
     val showIdentifier: Boolean = false,
     val filters: List<LinkFilterDefinition> = emptyList(),
     val fetchFrom: FetchFromDefinition? = null,
-    val dbColumn: String? = null,
 )
 
 data class ChildDefinition(
@@ -328,6 +327,9 @@ class MetadataRegistry private constructor(
                 val field =
                     value as? JsonObject
                         ?: throw MetadataException("字段定义必须是对象", "$location[$index]")
+                if (field.fieldNames().contains("dbColumn")) {
+                    throw MetadataException("字段名必须与数据库列名一致，不支持 dbColumn", "$location[$index].dbColumn")
+                }
                 val name = field.getString("name") ?: throw MetadataException("缺少字段名称", "$location[$index].name")
                 val fetchFrom = when (val configured = field.getValue("fetchFrom")) {
                     is JsonObject -> {
@@ -372,7 +374,6 @@ class MetadataRegistry private constructor(
                         }
                     } ?: emptyList(),
                     fetchFrom = fetchFrom,
-                    dbColumn = field.getString("dbColumn"),
                 )
             } ?: emptyList()
     }
