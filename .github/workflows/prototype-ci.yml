@@ -359,7 +359,7 @@ jobs:
           ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew --rerun-tasks run --args='--prepare'
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 第二次 apply 不应重复创建列或改变结构。
-          ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
+          ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew --rerun-tasks run --args='--prepare'
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 移除已部署字段必须在 plan 中明确提示，并被 apply 阻断。
           cp /tmp/supplier.original.json "$metadata_file"
@@ -384,7 +384,7 @@ jobs:
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
           # 数据库字段类型低于 Metadata 声明的 Text 时，受控 apply 可无损扩容为 TEXT；不兼容变化仍由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
           grep -Fq '安全扩容为 TEXT：md.supplier.supplier_code' /tmp/ztx-varchar-widen-plan.log
           ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew run --args='--prepare'
           supplier_code_type=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT data_type FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code';")
@@ -392,7 +392,7 @@ jobs:
           test "$(printf '%s' "$supplier_code_type" | tr -d '[:space:]')" = "text"
           # 将数据库小数位从 6 人为缩小到 4，模拟可能丢失精度的结构漂移。
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,4);'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
           grep -Fq '需要显式迁移：列结构不兼容 pur.purchase_order_line.amount' /tmp/ztx-numeric-shrink-plan.log
           if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产校验未发现 NUMERIC 精度缩小"
@@ -407,7 +407,7 @@ jobs:
             echo "生产校验未发现缺失唯一约束"
             exit 1
           fi
-          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew run --args='--prepare'; then
             echo "Schema Synchronizer 不应自动重建缺失的唯一约束"
             exit 1
           fi
