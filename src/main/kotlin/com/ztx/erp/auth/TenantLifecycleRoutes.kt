@@ -135,7 +135,7 @@ internal fun assignTenantDefaultData(connection: Connection, tenantId: UUID): In
     return moved
 }
 
-/** 只在服务端生成租户数据库名；数据库名永远不接受请求参数。 */
+/** 数据库名只由不可变租户 UUID 生成；业务编码不参与基础设施身份命名。 */
 internal fun tenantDatabaseName(id: UUID): String =
     "ztx_t_${id.toString().replace("-", "")}"
 
@@ -739,7 +739,11 @@ internal class TenantLifecycleRoutes(
                         .putHeader("content-type", "application/json")
                         .end(toJson(tenant).encode())
                 }.onFailure { failure ->
-                    fail(context, failure, if (failure is IllegalArgumentException) 400 else 409)
+                    if (failure is SQLException && failure.sqlState == "23505") {
+                        fail(context, IllegalStateException("租户编码已被使用"), 409)
+                    } else {
+                        fail(context, failure, if (failure is IllegalArgumentException) 400 else 409)
+                    }
                 }
             }
         }

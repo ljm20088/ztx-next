@@ -1,7 +1,6 @@
 package com.ztx.erp.auth
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -63,17 +62,20 @@ class TenantLifecycleServiceTest {
         assertNotEquals(databaseName, otherTenantName)
     }
 
-    // 场景：数据库名生成不允许保留 SQL 标识符控制字符。
+    // 场景：租户编码是可修改的业务标识，数据库名只依赖不可变租户 ID。
     @Test
-    fun `数据库名生成会将特殊字符转换为下划线`() {
-        // Given：外部输入片段包含空格、引号和 SQL 标点。
-        val tenantId = UUID.fromString("b60c2a8d-6c6e-4501-9e38-cfbd0b511dca")
+    fun `租户编码与数据库身份相互独立`() {
+        // Given：同一租户使用不同业务编码。
+        val tenantId = UUID.fromString("00000000-0000-0000-0000-000000000006")
 
-        // When：服务端从编码片段生成数据库名。
-        val databaseName = tenantDatabaseName("ACME'; DROP DATABASE ztx_erp;--", tenantId)
+        // When：生成数据库名并规范化新编码。
+        val databaseName = tenantDatabaseName(tenantId)
+        val normalizedCode = normalizeTenantCode(" Acme-Global ")
 
-        // Then：数据库名只包含允许的字符，不能形成 SQL 语句片段。
-        assertTrue(databaseName.matches(Regex("ztx_t_[a-z0-9_]{1,48}")))
-        assertTrue(databaseName.none { it == '\'' || it == ';' || it == '-' || it == ' ' })
+        // Then：数据库名不包含业务编码，编码可独立修改。
+        assertEquals("ztx_t_00000000000000000000000000000006", databaseName)
+        assertEquals("acme-global", normalizedCode)
+        assertEquals(databaseName, tenantDatabaseName(tenantId))
+        assertTrue(runCatching { normalizeTenantCode("!") }.isFailure)
     }
 }
