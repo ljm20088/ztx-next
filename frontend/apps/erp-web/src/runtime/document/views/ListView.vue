@@ -5,10 +5,10 @@ import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/works
 import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
-import { notify } from '../../../shared/overlays'
-import type { DocumentRecord, LinkOption } from '../document-client'
+import { confirmAction, notify } from '../../../shared/overlays'
+import type { DocumentRecord, LinkOption, OneTimeCredential } from '../document-client'
 import { documentListDataSource, type ListDataSource } from './list-data-source'
-import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
+import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField, type RuntimeListAction } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
@@ -17,6 +17,7 @@ import { createXlsxWorkbook } from './xlsx-export'
 const props = withDefaults(defineProps<{
   doctype?: string
   dataSource?: ListDataSource
+  documentRouteBase?: string
   showCreate?: boolean
 }>(), {
   showCreate: true,
@@ -31,6 +32,7 @@ const router = useRouter()
 const workspace = useWorkspaceStore()
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const listDataSource = computed(() => props.dataSource ?? documentListDataSource)
+const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 function readSavedListState(key: string): WorkspaceListState | undefined {
   const inMemory = workspace.getListState(key)
   if (inMemory) return inMemory
@@ -81,6 +83,8 @@ const combinedFilters = computed<FilterGroup>(() =>
   combineFilters(quickFilterConditions.value, appliedFilters.value),
 )
 const busy = ref(false)
+const actionBusyKey = ref('')
+const actionCredential = ref<OneTimeCredential | null>(null)
 const error = ref('')
 const selectedRows = ref<DocumentRecord[]>([])
 const preserveSelectionOnActivation = ref(false)
@@ -237,16 +241,31 @@ const columns = computed(() => {
         } : undefined,
   }
   })
-  if (!slots['row-actions']) return fieldColumns
+  const configuredActions = definition.value?.list.actions ?? []
+  if (!slots['row-actions'] && (!configuredActions.length || !listDataSource.value.runAction)) return fieldColumns
   return [...fieldColumns, {
     id: '__row_actions',
     header: '操作',
     size: 176,
     minSize: 148,
-    maxSize: 240,
+    maxSize: 280,
     enableSorting: false,
-    cell: ({ row }: { row: { original: DocumentRecord } }) =>
-      h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, slots['row-actions']?.({ record: row.original }) ?? []),
+    cell: ({ row }: { row: { original: DocumentRecord } }) => {
+      if (slots['row-actions']) {
+        return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, slots['row-actions']?.({ record: row.original }) ?? [])
+      }
+      return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' },
+        configuredActions
+          .filter(action => isListActionVisible(action, row.original))
+          .map(action => h(ZButton, {
+            key: action.name,
+            variant: 'ghost',
+            size: 'sm',
+            disabled: busy.value || !!actionBusyKey.value,
+            onClick: () => void runListAction(action, row.original),
+          }, () => action.label)),
+      )
+    },
   }]
 })
 
@@ -353,10 +372,63 @@ async function searchQuickLink(field: RuntimeField, query: string) {
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
   }
 }
+function isListActionVisible(action: RuntimeListAction, record: DocumentRecord): boolean {
+  const condition = action.visibleWhen
+  if (!condition) return true
+  const value = String(record[condition.field] ?? '')
+  if (condition.equals !== undefined && value !== condition.equals) return false
+  if (condition.values?.length && !condition.values.includes(value)) return false
+  return true
+}
+
+async function runListAction(action: RuntimeListAction, record: DocumentRecord) {
+  const runAction = listDataSource.value.runAction
+  if (!runAction || actionBusyKey.value) return
+  if (action.confirmation) {
+    const confirmed = await confirmAction({
+      title: action.confirmation.title,
+      description: action.confirmation.description,
+      confirmLabel: action.confirmation.confirmLabel ?? action.label,
+      tone: action.confirmation.tone ?? 'primary',
+    })
+    if (!confirmed) return
+  }
+  actionBusyKey.value = String(record.id ?? action.name)
+  actionCredential.value = null
+  error.value = ''
+  try {
+    const result = await runAction(doctype.value, action.name, record)
+    if (result?.oneTimeCredential) actionCredential.value = result.oneTimeCredential
+    notify({ title: result?.message ?? action.label, tone: 'success' })
+    await load()
+  } catch (cause) {
+    error.value = formatApiError(cause)
+  } finally {
+    actionBusyKey.value = ''
+  }
+}
+
+async function copyActionCredential() {
+  if (!actionCredential.value) return
+  try {
+    await navigator.clipboard.writeText(actionCredential.value.value)
+    notify({ title: '凭据已复制', tone: 'success' })
+  } catch {
+    error.value = '无法访问剪贴板，请手动复制凭据。'
+  }
+}
+
+function documentPath(targetDoctype: string, id?: string) {
+  const customBase = targetDoctype === doctype.value ? documentRouteBase.value : ''
+  if (!id && customBase) return customBase + '/new'
+  const base = customBase || '/developer/documents/' + encodeURIComponent(targetDoctype)
+  return id ? base + '/' + encodeURIComponent(id) : base
+}
+
 function openDocument(targetDoctype: string, id: string) {
   // Given 用户从列表打开单据，When 路由切换可能触发整页历史恢复，Then 先同步保存当前列表查询状态。
   persistListState()
-  void router.push('/developer/documents/' + encodeURIComponent(targetDoctype) + '/' + encodeURIComponent(id))
+  void router.push(documentPath(targetDoctype, id))
 }
 
 function exportRows(
@@ -619,12 +691,20 @@ onUnmounted(() => {
           <template #trigger><MoreHorizontal :size="17" /></template>
           <ZDropdownMenuItem @select="clearQuery()">清除查询条件</ZDropdownMenuItem>
         </ZDropdownMenu>
-        <ZButton v-if="props.showCreate" size="sm" @click="router.push('/developer/documents/' + encodeURIComponent(doctype))">
+        <ZButton v-if="props.showCreate" size="sm" @click="router.push(documentPath(doctype))">
           <Plus :size="16" /> 新建
         </ZButton>
       </div>
     </header>
 
+    <div v-if="actionCredential" class="flex min-w-0 flex-wrap items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface-warm p-3" role="status">
+      <div class="min-w-0 flex-1">
+        <strong class="block text-ztx-body">{{ actionCredential.label }}</strong>
+        <code class="mt-1 block break-all font-mono text-ztx-caption">{{ actionCredential.value }}</code>
+        <p class="mt-1 text-ztx-caption text-ztx-muted">此凭据仅显示本次结果，请立即复制并安全交付。</p>
+      </div>
+      <ZButton variant="secondary" size="sm" @click="copyActionCredential">复制凭据</ZButton>
+    </div>
     <ZAlert v-if="error && rows.length" tone="error" role="alert">{{ error }}</ZAlert>
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createTenantListDataSource, type PlatformTenant } from './tenant-list-data-source'
+import { createPlatformTenantDataSource, createTenantListDataSource, type PlatformTenant } from './tenant-list-data-source'
 
 const tenants: PlatformTenant[] = [
   { id: '2', code: 'beta', name: 'Beta 工业', status: 'INACTIVE', databaseName: 'ztx_beta', lastError: null },
@@ -60,5 +60,48 @@ describe('租户 Metadata 列表数据源', () => {
 
     expect(result.items).toHaveLength(1)
     expect(result.items[0]?.last_error).toBe('迁移失败')
+  })
+  it('为通用表单返回租户 Document 和一次性初始化凭据', async () => {
+    const request = vi.fn(async <T>(path: string, method = 'GET', payload?: unknown): Promise<T> => {
+      expect(path).toBe('/api/v1/platform/tenants')
+      expect(method).toBe('POST')
+      expect(payload).toEqual({ code: 'acme', name: 'Acme 精密' })
+      return { tenant: tenants[1], setupToken: 'one-time-setup-token' } as T
+    })
+    const source = createPlatformTenantDataSource(request)
+
+    const result = await source.create('Platform Tenant', { code: 'acme', name: 'Acme 精密' })
+
+    expect(result).toMatchObject({
+      kind: 'created',
+      record: { id: '1', code: 'acme', name: 'Acme 精密', status: 'ACTIVE' },
+      oneTimeCredential: {
+        label: '租户管理员一次性初始化凭据（24 小时有效）',
+        value: 'one-time-setup-token',
+      },
+    })
+  })
+
+  it('通过通用列表动作适配启用、停用和重试开通 API', async () => {
+    const request = vi.fn(async <T>(path: string): Promise<T> => {
+      if (path.endsWith('/retry')) {
+        return { tenant: tenants[2], setupToken: 'retry-setup-token' } as T
+      }
+      return tenants[1] as T
+    })
+    const source = createPlatformTenantDataSource(request)
+
+    const disabled = await source.runAction?.('Platform Tenant', 'disable', { id: '1' })
+    const enabled = await source.runAction?.('Platform Tenant', 'enable', { id: '1' })
+    const retried = await source.runAction?.('Platform Tenant', 'retry', { id: '3' })
+
+    expect(disabled?.message).toBe('租户已停用')
+    expect(enabled?.message).toBe('租户已启用')
+    expect(retried?.oneTimeCredential?.value).toBe('retry-setup-token')
+    expect(request.mock.calls.map(call => call[0])).toEqual([
+      '/api/v1/platform/tenants/1/disable',
+      '/api/v1/platform/tenants/1/enable',
+      '/api/v1/platform/tenants/3/retry',
+    ])
   })
 })

@@ -358,3 +358,43 @@ describe('normalizeMetadata', () => {
   })
 
 })
+
+
+describe('通用列表操作 Metadata', () => {
+  it('解析行操作可见条件与确认信息', () => {
+    const result = normalizeMetadata({
+      doctype: 'Platform Tenant',
+      fields: [{ name: 'status', type: 'Text' }],
+      views: {
+        list: {
+          fields: ['status'],
+          actions: [
+            {
+              name: 'disable',
+              label: '停用',
+              visibleWhen: { field: 'status', equals: 'ACTIVE' },
+              confirmation: {
+                title: '停用租户',
+                description: '停用后租户无法继续访问。',
+                confirmLabel: '停用',
+                tone: 'danger',
+              },
+            },
+          ],
+        },
+      },
+    })
+
+    expect(result.list.actions).toEqual([{
+      name: 'disable',
+      label: '停用',
+      visibleWhen: { field: 'status', equals: 'ACTIVE', values: undefined },
+      confirmation: {
+        title: '停用租户',
+        description: '停用后租户无法继续访问。',
+        confirmLabel: '停用',
+        tone: 'danger',
+      },
+    }])
+  })
+})

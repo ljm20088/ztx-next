@@ -2,6 +2,20 @@ import { requestJson } from '../../shared/api'
 import type { FilterGroup } from './filter-query'
 
 export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number }
+export type OneTimeCredential = { label: string; value: string }
+export type DocumentCreateResult = {
+  kind: 'created'
+  record: DocumentRecord
+  oneTimeCredential?: OneTimeCredential
+}
+export type DocumentNumberRule = {
+  doctype: string
+  numberField: string
+  mode: 'AUTO' | 'MANUAL'
+  pattern: string | null
+  resetPeriod: 'NEVER' | 'YEARLY'
+  allowEditAfterCreate: boolean
+}
 export type LinkOption = { id: string; label: string; description?: string }
 export type LinkSearchContext = {
   sourceDoctype: string
@@ -99,6 +113,13 @@ export class DocumentClient {
     return requestJson('/api/v1/references/' + encodeURIComponent(target) + '?' + params)
   }
 
+  getNumberRule(doctype: string): Promise<DocumentNumberRule | null> {
+    return requestJson<{ items: Array<{ doctype: string; rule: DocumentNumberRule | null }> }>(
+      '/api/v1/number-rules',
+      { cache: 'no-store' },
+    ).then(result => result.items.find(item => item.doctype === doctype)?.rule ?? null)
+  }
+
   fetchReferenceValues(
     target: string,
     id: string,
@@ -116,3 +137,12 @@ export class DocumentClient {
 }
 
 export const documentClient = new DocumentClient()
+
+/** 表单 Runtime 可接入不同受控数据域；普通租户单据仍使用 DocumentClient。 */
+export type DocumentDataSource = Pick<
+  DocumentClient,
+  'getMetadata' | 'get' | 'update' | 'delete' | 'searchReferences' |
+  'getReference' | 'fetchReferenceValues' | 'getNumberRule'
+> & {
+  create(doctype: string, document: Record<string, unknown>): Promise<DocumentRecord | DocumentCreateResult>
+}

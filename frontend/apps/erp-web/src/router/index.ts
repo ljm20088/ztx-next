@@ -3,7 +3,6 @@ import WorkspaceHome from '../features/workspace/WorkspaceHome.vue'
 import PlaceholderView from '../features/system/PlaceholderView.vue'
 import PlatformLogin from '../features/platform/PlatformLogin.vue'
 import PlatformAdmin from '../features/platform/PlatformAdmin.vue'
-import TenantManagement from '../features/platform/TenantManagement.vue'
 import TenantLogin from '../features/tenant/TenantLogin.vue'
 import PlatformOperations from '../features/platform/PlatformOperations.vue'
 import PlatformAudit from '../features/platform/PlatformAudit.vue'
@@ -14,6 +13,13 @@ import ListView from '../runtime/document/views/ListView.vue'
 import FormView from '../runtime/document/views/FormView.vue'
 import ReportView from '../features/reports/ReportView.vue'
 import NumberingSettings from '../features/system/NumberingSettings.vue'
+import { createJsonRequesterWithAuthRedirect } from '../shared/api'
+import { createPlatformTenantDataSource } from '../features/platform/tenant-list-data-source'
+
+const platformRequest = createJsonRequesterWithAuthRedirect(() => {
+  if (window.location.pathname !== '/platform/login') window.location.replace('/platform/login')
+})
+const platformTenantDataSource = createPlatformTenantDataSource(platformRequest)
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -27,7 +33,39 @@ export const router = createRouter({
     { path: '/purchase/items', redirect: '/developer/lists/item' },
     { path: '/platform/login', name: 'platform-login', component: PlatformLogin, meta: { title: '平台管理登录', closable: false, public: true } },
     { path: '/platform/admin', name: 'platform-admin', component: PlatformAdmin, meta: { title: '平台概览', closable: true } },
-    { path: '/platform/tenants', name: 'platform-tenants', component: TenantManagement, meta: { title: '租户管理', closable: true } },
+    {
+      path: '/platform/tenants',
+      name: 'platform-tenants',
+      component: ListView,
+      props: {
+        doctype: 'Platform Tenant',
+        dataSource: platformTenantDataSource,
+        documentRouteBase: '/platform/tenants',
+      },
+      meta: { title: '租户管理', closable: true },
+    },
+    {
+      path: '/platform/tenants/new',
+      name: 'platform-tenant-create',
+      component: FormView,
+      props: {
+        doctype: 'Platform Tenant',
+        dataSource: platformTenantDataSource,
+        documentRouteBase: '/platform/tenants',
+      },
+      meta: { title: '新建租户', closable: true },
+    },
+    {
+      path: '/platform/tenants/:id',
+      name: 'platform-tenant-detail',
+      component: FormView,
+      props: {
+        doctype: 'Platform Tenant',
+        dataSource: platformTenantDataSource,
+        documentRouteBase: '/platform/tenants',
+      },
+      meta: { title: '租户', closable: true },
+    },
     { path: '/platform/operations', name: 'platform-operations', component: PlatformOperations, meta: { title: '运维管理', closable: true } },
     { path: '/platform/audit', name: 'platform-audit', component: PlatformAudit, meta: { title: '安全审计', closable: true } },
     { path: '/enterprise/:feature', name: 'tenant-organization', component: TenantOrganization, meta: { title: '企业与组织管理', closable: true } },

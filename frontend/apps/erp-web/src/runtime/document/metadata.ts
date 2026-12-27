@@ -38,6 +38,18 @@ export interface RuntimeField {
   showStepper?: boolean
 }
 
+export interface RuntimeListAction {
+  name: string
+  label: string
+  visibleWhen?: { field: string; equals?: string; values?: string[] }
+  confirmation?: {
+    title: string
+    description: string
+    confirmLabel?: string
+    tone?: 'primary' | 'danger'
+  }
+}
+
 export interface RuntimeSection {
   label: string
   fields: string[]
@@ -68,6 +80,7 @@ export interface RuntimeDefinition {
     search: string[]
     defaultSearchField?: string
     quickFilters: string[]
+    actions?: RuntimeListAction[]
   }
   form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[] }
 }
@@ -243,6 +256,38 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
         }
       }).filter(section => section.fields.length > 0 || section.moreFields.length > 0)
     : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name), moreFields: [] }] : []
+  const actions: RuntimeListAction[] = Array.isArray(list.actions)
+    ? list.actions.flatMap(item => {
+        if (!item || typeof item !== 'object') return []
+        const action = item as Record<string, unknown>
+        if (typeof action.name !== 'string' || typeof action.label !== 'string') return []
+        const condition = action.visibleWhen && typeof action.visibleWhen === 'object'
+          ? action.visibleWhen as Record<string, unknown>
+          : undefined
+        const confirmation = action.confirmation && typeof action.confirmation === 'object'
+          ? action.confirmation as Record<string, unknown>
+          : undefined
+        return [{
+          name: action.name,
+          label: action.label,
+          visibleWhen: condition && typeof condition.field === 'string'
+            ? {
+                field: condition.field,
+                equals: typeof condition.equals === 'string' ? condition.equals : undefined,
+                values: Array.isArray(condition.values) ? condition.values.filter((value): value is string => typeof value === 'string') : undefined,
+              }
+            : undefined,
+          confirmation: confirmation && typeof confirmation.title === 'string' && typeof confirmation.description === 'string'
+            ? {
+                title: confirmation.title,
+                description: confirmation.description,
+                confirmLabel: typeof confirmation.confirmLabel === 'string' ? confirmation.confirmLabel : undefined,
+                tone: confirmation.tone === 'danger' ? 'danger' : 'primary',
+              }
+            : undefined,
+        }]
+      })
+    : []
   const formFields = sections.flatMap(section => [...section.fields, ...section.moreFields])
   return {
     doctype: String(value.doctype ?? ''),
@@ -267,6 +312,7 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
       quickFilters: Array.isArray(list.quickFilters)
         ? list.quickFilters.filter((item): item is string => typeof item === 'string')
         : [],
+      actions,
     },
     form: {
       fields: formFields,

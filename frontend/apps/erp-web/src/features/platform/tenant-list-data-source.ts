@@ -1,5 +1,5 @@
-import type { DocumentRecord } from '../../runtime/document/document-client'
-import type { ListDataSource } from '../../runtime/document/views/list-data-source'
+import type { DocumentDataSource, DocumentNumberRule, DocumentRecord, OneTimeCredential } from '../../runtime/document/document-client'
+import type { ListActionResult, ListDataSource } from '../../runtime/document/views/list-data-source'
 import type { FilterCondition, FilterGroup, FilterNode } from '../../runtime/document/filter-query'
 
 export type PlatformTenant = {
@@ -46,9 +46,9 @@ export const tenantListMetadata: Record<string, unknown> = {
       maxLength: 160,
       placeholder: '企业或客户名称',
     },
-    { name: 'status', label: '状态', type: 'Text' },
-    { name: 'database_name', label: '数据库', type: 'Text' },
-    { name: 'last_error', label: '最近错误', type: 'Text' },
+    { name: 'status', label: '状态', type: 'Select', options: ['NEW', 'PENDING', 'PROVISIONING', 'ACTIVE', 'INACTIVE', 'FAILED'], defaultValue: 'NEW' },
+    { name: 'database_name', label: '数据库', type: 'Text', readOnly: true },
+    { name: 'last_error', label: '最近错误', type: 'Text', readOnly: true },
   ],
   views: {
     list: {
@@ -57,9 +57,35 @@ export const tenantListMetadata: Record<string, unknown> = {
       sort: ['code', 'name', 'status'],
       search: { fields: ['code', 'name'], defaultField: 'code' },
       quickFilters: ['code', 'name'],
+      actions: [
+        {
+          name: 'disable',
+          label: '停用',
+          visibleWhen: { field: 'status', equals: 'ACTIVE' },
+          confirmation: {
+            title: '停用租户',
+            description: '停用后，该租户的后续请求将无法继续使用。是否停用？',
+            confirmLabel: '停用',
+            tone: 'danger',
+          },
+        },
+        { name: 'enable', label: '启用', visibleWhen: { field: 'status', equals: 'INACTIVE' } },
+        {
+          name: 'retry',
+          label: '重试开通',
+          visibleWhen: { field: 'status', values: ['FAILED', 'PROVISIONING'] },
+          confirmation: {
+            title: '重试租户开通',
+            description: '系统将重新执行租户数据库准备流程，并签发新的管理员初始化凭据。',
+            confirmLabel: '重试开通',
+          },
+        },
+      ],
     },
     form: {
-      sections: [{ label: '开通租户', fields: ['code', 'name'] }],
+      sections: [{ label: '租户信息', fields: ['code', 'name'], moreFields: ['status', 'database_name', 'last_error'] }],
+      statusField: 'status',
+      editableValues: ['NEW'],
     },
   },
 }
@@ -133,6 +159,84 @@ export function createTenantListDataSource(fetchTenants: TenantFetcher): ListDat
     },
     async searchReferences() {
       return { items: [] }
+    },
+  }
+}
+
+type TenantApiRequest = <T>(path: string, method?: string, payload?: unknown) => Promise<T>
+type TenantProvisioningResponse = { tenant: PlatformTenant; setupToken?: string }
+
+function setupCredential(token?: string): OneTimeCredential | undefined {
+  return token
+    ? { label: '租户管理员一次性初始化凭据（24 小时有效）', value: token }
+    : undefined
+}
+
+/** 平台租户的控制面适配器：UI 使用通用表单/列表，租户生命周期仍通过受保护平台 API 执行。 */
+export function createPlatformTenantDataSource(request: TenantApiRequest): ListDataSource & DocumentDataSource {
+  const listSource = createTenantListDataSource(
+    () => request<TenantListResponse>('/api/v1/platform/tenants'),
+  )
+
+  return {
+    ...listSource,
+    async getMetadata() {
+      return { valid: true, metadata: tenantListMetadata, version: 1 }
+    },
+    async get(_doctype, id) {
+      const response = await request<TenantListResponse>('/api/v1/platform/tenants')
+      const tenant = response.items.find(item => item.id === id)
+      if (!tenant) throw new Error('租户不存在或已被移除')
+      return toRecord(tenant)
+    },
+    async create(_doctype, document) {
+      const response = await request<TenantProvisioningResponse>(
+        '/api/v1/platform/tenants',
+        'POST',
+        { code: String(document.code ?? ''), name: String(document.name ?? '') },
+      )
+      return {
+        kind: 'created',
+        record: toRecord(response.tenant),
+        oneTimeCredential: setupCredential(response.setupToken),
+      }
+    },
+    async update() {
+      throw new Error('平台租户资料暂不支持普通表单编辑')
+    },
+    async delete() {
+      throw new Error('平台租户不能通过普通删除操作移除')
+    },
+    async getNumberRule(_doctype: string): Promise<DocumentNumberRule | null> {
+      return null
+    },
+    async getReference() {
+      throw new Error('平台租户数据源不提供关联档案')
+    },
+    async fetchReferenceValues() {
+      return { values: {} }
+    },
+    async runAction(_doctype, action, record): Promise<ListActionResult> {
+      const id = String(record.id ?? '')
+      if (!id) throw new Error('租户 ID 缺失')
+      if (action === 'enable' || action === 'disable') {
+        await request<PlatformTenant>(
+          '/api/v1/platform/tenants/' + encodeURIComponent(id) + '/' + action,
+          'POST',
+        )
+        return { message: action === 'enable' ? '租户已启用' : '租户已停用' }
+      }
+      if (action === 'retry') {
+        const response = await request<TenantProvisioningResponse>(
+          '/api/v1/platform/tenants/' + encodeURIComponent(id) + '/retry',
+          'POST',
+        )
+        return {
+          message: response.tenant.status === 'ACTIVE' ? '租户开通成功' : '租户开通任务已提交',
+          oneTimeCredential: setupCredential(response.setupToken),
+        }
+      }
+      throw new Error('不支持的租户操作：' + action)
     },
   }
 }

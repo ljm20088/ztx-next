@@ -2,15 +2,22 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
-import { ApiRequestError, formatApiError, requestJson } from '../../../shared/api'
+import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { documentClient, type DocumentRecord } from '../document-client'
+import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
+const props = defineProps<{
+  doctype?: string
+  dataSource?: DocumentDataSource
+  documentRouteBase?: string
+}>()
+const documentSource = computed(() => props.dataSource ?? documentClient)
+const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
 type FormSection = {
   key: string
@@ -23,9 +30,8 @@ const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspaceStore()
 const definition = ref<RuntimeDefinition | null>(null)
-type NumberRule = { doctype: string; numberField: string; mode: 'AUTO' | 'MANUAL'; pattern: string | null; resetPeriod: 'NEVER' | 'YEARLY'; allowEditAfterCreate: boolean }
-type NumberRuleEntry = { doctype: string; numberFields: Array<{ name: string; label: string }>; rule: NumberRule | null }
-const numberRule = ref<NumberRule | null>(null)
+const numberRule = ref<DocumentNumberRule | null>(null)
+const oneTimeCredential = ref<OneTimeCredential | null>(null)
 const document = reactive<DocumentData>({})
 const linkOptions = reactive<Record<string, ZLinkOption[]>>({})
 const linkLabels = reactive<Record<string, string>>({})
@@ -59,7 +65,7 @@ const fetchRequestGeneration: Record<string, number> = {}
 const manualFetchFieldGenerations = new WeakMap<DocumentData, Map<string, number>>()
 const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels, linkDescriptions }))
 const isDirty = computed(() => savedSnapshot.value !== '' && (savedSnapshot.value !== currentSnapshot.value || Object.keys(invalidDateFields).length > 0))
-const doctype = computed(() => String(route.params.doctype ?? ''))
+const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
   const field = definition.value?.form.statusField
@@ -371,7 +377,7 @@ async function hydrateLinkLabels(identity: { generation: number; path: string; d
     if (field.type !== 'link' || typeof value !== 'string' || !value) return
     if (typeof display === 'string' && display) linkLabels[key] = display
     if (!field.target || (display && !field.showIdentifier)) return
-    tasks.push(documentClient.getReference(field.target, value).then(option => {
+    tasks.push(documentSource.value.getReference(field.target, value).then(option => {
       if (!isCurrent(identity)) return
       if (!linkLabels[key] && option?.label) linkLabels[key] = option.label
       if (field.showIdentifier && option?.description) linkDescriptions[key] = option.description
@@ -408,17 +414,16 @@ async function load() {
   autoFetchedValues.clear()
   Object.keys(fetchRequestGeneration).forEach(key => { fetchRequestGeneration[key] += 1 })
   try {
-    const meta = await documentClient.getMetadata(identity.doctype)
+    const meta = await documentSource.value.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
     isEditing.value = !identity.id
     await loadFieldOptionDictionaries(definition.value.fields)
     if (!isCurrent(identity)) return
-    // 编号规则是独立系统配置；离线 Metadata / UI 测试及规则 API 暂不可用时，不阻断普通文档打开。
+    // 编号规则由当前数据源提供；平台控制面租户记录不属于普通业务单据编号体系。
     numberRule.value = null
     try {
-      const numbering = await requestJson<{ items: NumberRuleEntry[] }>('/api/v1/number-rules', { cache: 'no-store' })
-      numberRule.value = numbering.items.find(item => item.doctype === identity.doctype)?.rule ?? null
+      numberRule.value = await documentSource.value.getNumberRule(identity.doctype)
     } catch {
       numberRule.value = null
     }
@@ -435,7 +440,7 @@ async function load() {
     workspace.updateTabTitle(identity.path, identity.id ? `${documentLabel} · ${identity.id.slice(0, 8)}` : `${documentLabel} · 新建`)
     initializeDefaults()
     if (identity.id) {
-      const loaded = await documentClient.get(identity.doctype, identity.id)
+      const loaded = await documentSource.value.get(identity.doctype, identity.id)
       if (!isCurrent(identity)) return
       Object.assign(document, loaded)
       workspace.updateTabTitle(identity.path, documentTabTitle(documentLabel, loaded as unknown as DocumentData, identity.id))
@@ -561,7 +566,7 @@ async function fetchFromLink(
     manualFetchFieldGeneration(record, mapping.name),
   ] as const))
   try {
-    const result = await documentClient.fetchReferenceValues(field.target, option.id, {
+    const result = await documentSource.value.fetchReferenceValues(field.target, option.id, {
       sourceDoctype: currentDefinition.doctype,
       sourceField: sourceFieldPath,
       sourceValues: filterContext?.sourceValues ?? {},
@@ -661,7 +666,7 @@ async function searchLink(
   linkRequestGeneration[key] = generation
   linkLoading[key] = true
   try {
-    const result = await documentClient.searchReferences(target, query, 20, context)
+    const result = await documentSource.value.searchReferences(target, query, 20, context)
     if (linkRequestGeneration[key] === generation) linkOptions[key] = result.items
   } catch (cause) {
     if (linkRequestGeneration[key] === generation) error.value = formatApiError(cause)
@@ -782,6 +787,16 @@ function handleSaveError(cause: unknown) {
   }
   error.value = formatApiError(cause)
 }
+async function copyOneTimeCredential() {
+  if (!oneTimeCredential.value) return
+  try {
+    await navigator.clipboard.writeText(oneTimeCredential.value.value)
+    notify({ title: '凭据已复制', tone: 'success' })
+  } catch {
+    error.value = '无法访问剪贴板，请手动复制凭据。'
+  }
+}
+
 async function save() {
   if (busy.value || !definition.value) return
   const identity = { generation: loadGeneration, path: route.path, doctype: doctype.value, id: documentId.value }
@@ -800,9 +815,19 @@ async function save() {
   writePending.value = true
   try {
     const payload = preparePayload()
-    const saved: DocumentRecord = identity.id
-      ? await documentClient.update(identity.doctype, identity.id, payload)
-      : await documentClient.create(identity.doctype, payload)
+    let saved: DocumentRecord
+    if (identity.id) {
+      saved = await documentSource.value.update(identity.doctype, identity.id, payload)
+    } else {
+      const created = await documentSource.value.create(identity.doctype, payload)
+      if ((created as DocumentCreateResult).kind === 'created') {
+        const result = created as DocumentCreateResult
+        saved = result.record
+        oneTimeCredential.value = result.oneTimeCredential ?? null
+      } else {
+        saved = created as DocumentRecord
+      }
+    }
     if (!isCurrent(identity)) return
     Object.assign(document, saved)
     if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries()
@@ -813,7 +838,7 @@ async function save() {
     isEditing.value = false
     writePending.value = false
     if (!identity.id && saved.id) {
-      const targetPath = '/developer/documents/' + encodeURIComponent(identity.doctype) + '/' + encodeURIComponent(saved.id)
+      const targetPath = (documentRouteBase.value || '/developer/documents/' + encodeURIComponent(identity.doctype)) + '/' + encodeURIComponent(saved.id)
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
       if (!failure && route.path === targetPath) {
         workspace.replaceTabPath(identity.path, targetPath)
@@ -850,11 +875,11 @@ async function deleteDocument() {
   busy.value = true
   error.value = ''
   try {
-    await documentClient.delete(doctype.value, documentId.value, Number(document.version))
+    await documentSource.value.delete(doctype.value, documentId.value, Number(document.version))
     if (definition.value?.doctype === 'Option Dictionary') invalidateOptionDictionaries()
     notify({ title: label + '已删除', tone: 'success' })
     workspace.closeTab(tabPath)
-    await router.replace('/developer/lists/' + encodeURIComponent(doctype.value))
+    await router.replace(documentRouteBase.value || '/developer/lists/' + encodeURIComponent(doctype.value))
   } catch (cause) {
     error.value = formatApiError(cause)
   } finally {
@@ -920,6 +945,14 @@ onActivated(() => {
       <ZButton variant="secondary" size="sm" :disabled="busy" @click="reloadLatest">重新加载最新版本</ZButton>
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
+    <div v-if="oneTimeCredential" class="flex min-w-0 flex-wrap items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface-warm p-3" role="status">
+      <div class="min-w-0 flex-1">
+        <strong class="block text-ztx-body">{{ oneTimeCredential.label }}</strong>
+        <code class="mt-1 block break-all font-mono text-ztx-caption">{{ oneTimeCredential.value }}</code>
+        <p class="mt-1 text-ztx-caption text-ztx-muted">此凭据仅显示本次结果，请立即复制并安全交付；离开页面后无法再次查看。</p>
+      </div>
+      <ZButton variant="secondary" size="sm" @click="copyOneTimeCredential">复制凭据</ZButton>
+    </div>
 
     <div v-for="(section, sectionIndex) in formSections" :key="section.label" class="form-field-section rounded-ztx-md border border-ztx-border bg-ztx-surface py-4 px-2">
       <div data-testid="form-section-header" class="mb-3 flex items-center justify-between gap-3 border-b border-ztx-border pb-2">
@@ -939,7 +972,7 @@ onActivated(() => {
           </button>
         </div>
         <ZButton
-          v-if="sectionIndex === 0 && statusAllowsEditing"
+          v-if="sectionIndex === 0 && statusAllowsEditing && (isEditing || documentId)"
           :data-testid="isEditing ? 'document-save' : 'document-edit'"
           size="sm"
           :disabled="busy || writePending || (isEditing && !isDirty)"
