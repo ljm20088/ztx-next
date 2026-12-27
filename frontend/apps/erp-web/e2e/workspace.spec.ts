@@ -649,16 +649,78 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   expect(adminTypography).toEqual({ pageTitle: '22px', lineHeightRatio: 1.3, fontWeight: '600' })
 })
 
-test('原型模式明确提示身份认证尚未接入', async ({ page }) => {
-  // Given 用户进入当前 Document Runtime 验证原型的平台工作区
+test('平台管理员用户菜单提供平台控制台、账户安全和真实注销', async ({ page }) => {
+  // Given：当前浏览器持有有效的平台管理员会话。
+  await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'admin-1', username: 'platform.admin', mfaEnabled: false }),
+  }))
+  await page.route('**/api/v1/platform/auth/logout', route => route.fulfill({ status: 204 }))
   await page.goto('/platform/admin')
 
-  // When 打开账户菜单
+  // When：打开右上角账户菜单。
   await page.getByRole('button', { name: '用户账户菜单' }).click()
 
-  // Then 明确提示认证服务尚未接入，不展示伪造的登录态或退出操作
-  await expect(page.getByText('当前原型尚未接入身份认证服务')).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '退出登录' })).toHaveCount(0)
+  // Then：显示当前平台身份及平台专属入口，不出现企业账户入口。
+  await expect(page.getByText('platform.admin')).toBeVisible()
+  await expect(page.getByText('平台管理员')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '平台控制台' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '账户与安全' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '账户与安全' })).toHaveCount(1)
+
+  // When：选择账户安全与修改密码入口。
+  await page.getByRole('menuitem', { name: '账户与安全' }).click()
+  await expect(page).toHaveURL(/#account-security$/)
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  await page.getByRole('menuitem', { name: '修改密码' }).click()
+
+  // Then：跳转到平台密码设置区域。
+  await expect(page).toHaveURL(/#password-settings$/)
+  await expect(page.locator('#password-settings')).toBeVisible()
+
+  // When：再次打开账户菜单并执行退出登录。
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  await page.getByRole('menuitem', { name: '退出登录' }).click()
+
+  // Then：调用平台注销接口并返回平台登录页。
+  await expect(page).toHaveURL(/\/platform\/login$/)
+})
+
+test('企业用户账户菜单提供账户安全、修改密码和真实注销', async ({ page }) => {
+  // Given：当前浏览器持有有效的企业用户会话。
+  await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ userId: 'tenant-user-1', username: 'tenant.admin', tenantId: 'tenant-1', tenantCode: 'demo', role: 'TENANT_ADMIN' }),
+  }))
+  await page.route('**/api/v1/tenant/auth/logout', route => route.fulfill({ status: 204 }))
+  await page.goto('/workspace')
+
+  // When：打开右上角账户菜单。
+  await expect(page.getByText('tenant.admin')).toBeVisible()
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+
+  // Then：显示企业身份和企业账户入口，不显示平台控制台。
+  await expect(page.getByText('企业：demo')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '账户与安全' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '平台控制台' })).toHaveCount(0)
+
+  // When：进入企业账户安全页面。
+  await page.getByRole('menuitem', { name: '账户与安全' }).click()
+
+  // Then：进入当前企业账户的密码管理页面。
+  await expect(page).toHaveURL(/\/tenant\/account$/)
+  await expect(page.getByRole('heading', { name: '修改密码' })).toBeVisible()
+
+  // When：打开账户菜单并执行退出登录。
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  await page.getByRole('menuitem', { name: '退出登录' }).click()
+
+  // Then：调用企业注销接口并返回企业登录页。
+  await expect(page).toHaveURL(/\/tenant\/login$/)
 })
 
 
