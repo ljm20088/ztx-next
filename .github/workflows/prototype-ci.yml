@@ -100,11 +100,8 @@ jobs:
             }
           }
           EOF
-          # 首次部署的 plan 必须可在空库上运行，且不能创建任何数据库对象。
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB=ztx_erp POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-initial-schema-plan.log
-          grep -Fq 'CREATE TABLE IF NOT EXISTS "pur"."purchase_order"' /tmp/ztx-initial-schema-plan.log
-          grep -Fq 'CREATE TABLE IF NOT EXISTS "ci"."ci_metadata_probe"' /tmp/ztx-initial-schema-plan.log
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('platform.ztx_schema_state') IS NULL AND to_regclass('pur.purchase_order') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
+          # 首次启动只准备平台控制面；业务结构将在第一个租户开通时初始化。
+          ./gradlew run --args='--prepare'
           ./gradlew run > /tmp/ztx-server.log 2>&1 &
           echo $! > /tmp/ztx-server.pid
           for attempt in $(seq 1 60); do
@@ -211,7 +208,7 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM iam.platform_admin WHERE username='ci.platform';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM iam.platform_admin_session WHERE revoked_at IS NOT NULL;" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM audit.platform_security_event WHERE event_type IN ('ADMIN_INITIALIZED','LOGIN','LOGOUT');" | python -c 'import sys; assert int(sys.stdin.read()) >= 4'
-          docker compose exec -T postgres psql -U ztx -d ztx_erp -tAc "SELECT to_regclass('iam.platform_admin') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
+          docker compose exec -T postgres psql -U ztx -d postgres -tAc "SELECT NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='ztx_erp');" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
           # 仅增加 JSON Metadata 后，Runtime 必须自动建表并提供 create/get/update/list/getValue。
           curl() { command curl -b /tmp/ztx-tenant-login-cookie.txt "$@"; }
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -q '^t$'
@@ -359,7 +356,7 @@ jobs:
           python -c 'import json; p="apps/master_data/supplier/supplier.json"; d=json.load(open(p)); d["fields"].append({"name":"ci_schema_probe","label":"CI Schema Probe","type":"Text"}); open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2))'
           touch "$metadata_file"
           python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
-          ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
+          ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew --rerun-tasks run --args='--prepare'
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='ci_schema_probe' AND data_type='text' AND is_nullable='YES';" | python -c 'import sys; assert sys.stdin.read().strip() == "1"'
           # 第二次 apply 不应重复创建列或改变结构。
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
@@ -368,7 +365,7 @@ jobs:
           cp /tmp/supplier.original.json "$metadata_file"
           touch "$metadata_file"
           python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert not any(f["name"] == "ci_schema_probe" for f in d["fields"])'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
           grep -Fq '需要显式迁移：Supplier' /tmp/ztx-delete-field-plan.log
           set +e
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare' > /tmp/ztx-delete-field-apply.log 2>&1
@@ -387,9 +384,9 @@ jobs:
           ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
           # 数据库字段类型低于 Metadata 声明的 Text 时，受控 apply 可无损扩容为 TEXT；不兼容变化仍由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
           grep -Fq '安全扩容为 TEXT：md.supplier.supplier_code' /tmp/ztx-varchar-widen-plan.log
-          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew run --args='--prepare'
           supplier_code_type=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT data_type FROM information_schema.columns WHERE table_schema='md' AND table_name='supplier' AND column_name='supplier_code';")
           printf 'supplier_code data type after apply: <%s>\\n' "$supplier_code_type"
           test "$(printf '%s' "$supplier_code_type" | tr -d '[:space:]')" = "text"
@@ -506,7 +503,7 @@ jobs:
           test "$(printf '%s' "$demo_bad_item_links" | tr -d '[:space:]')" = "0"
           test "$(printf '%s' "$demo_bad_amounts" | tr -d '[:space:]')" = "0"
           # 生产 profile 必须在执行生成任务前拒绝。
-          if ZTX_PROFILE=prod POSTGRES_DB="$POSTGRES_DB" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --no-daemon demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
+          if ZTX_PROFILE=prod POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --no-daemon demoDataSeed > /tmp/ztx-demo-prod.log 2>&1; then
             echo "生产 profile 不应允许生成演示数据"
             exit 1
           fi
