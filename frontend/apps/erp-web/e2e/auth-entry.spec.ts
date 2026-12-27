@@ -257,7 +257,7 @@ test('企业登录输入完成后按 Enter 提交登录', async ({ page }) => {
     username: 'tenant.admin',
     password: 'TenantAdmin123',
   })
-  await expect(page).toHaveURL(/\\/workspace$/)
+  await expect(page).toHaveURL(/\/workspace$/)
 })
 
 
@@ -291,6 +291,6 @@ test('平台管理员登录输入完成后按 Enter 提交登录', async ({ page
     username: 'platform.admin',
     password: 'PlatformAdmin123',
   })
-  await expect(page).toHaveURL(/\\/platform\\/admin$/)
+  await expect(page).toHaveURL(/\/platform\/admin$/)
 })
 
