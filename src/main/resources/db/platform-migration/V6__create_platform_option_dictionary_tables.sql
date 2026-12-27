@@ -33,9 +33,6 @@ CREATE TABLE platform.option_dictionary_item (
     CONSTRAINT ck_platform_option_dictionary_item_status CHECK (status IN ('Active', 'Disabled'))
 );
 
-CREATE INDEX ix_platform_option_dictionary_item_parent_line_no
-    ON platform.option_dictionary_item (option_dictionary_id, line_no);
-
 INSERT INTO platform.option_dictionary
     (id, dictionary_code, dictionary_name, description)
 VALUES
