@@ -67,14 +67,17 @@ describe('DocumentClient', () => {
 
   // 场景：平台字典请求必须使用平台 Runtime 前缀，并保持独立作用域标识。
   it('为平台控制面使用独立的 Document Runtime API 前缀', async () => {
+    // Given 一个指向平台控制面的 DocumentClient。
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       items: [], total: 0, page: 1, pageSize: 20,
     }), { status: 200, headers: { 'content-type': 'application/json' } }))
     vi.stubGlobal('fetch', fetchMock)
     const client = new DocumentClient('/api/v1/platform', 'platform')
 
+    // When 读取平台字典列表。
     await client.list('Option Dictionary', { page: 1, pageSize: 20 })
 
+    // Then 请求进入平台 Runtime，且客户端保留平台作用域标识。
     expect(client.scopeKey).toBe('platform')
     expect(String(fetchMock.mock.calls[0]?.[0]))
       .toContain('/api/v1/platform/documents/Option%20Dictionary?')
