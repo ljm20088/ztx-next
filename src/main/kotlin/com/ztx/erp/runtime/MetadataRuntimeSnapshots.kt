@@ -68,6 +68,12 @@ internal object MetadataSnapshotCompatibility {
                     "$doctype.table",
                 )
             }
+            if (oldDefinition.scope != newDefinition.scope) {
+                throw MetadataException(
+                    "热更新不支持修改 DocType 作用域；平台/企业数据边界变化需要重新构建部署",
+                    "$doctype.scope",
+                )
+            }
             if (oldDefinition.module != newDefinition.module) {
                 throw MetadataException(
                     "热更新不支持修改 module；业务 Kotlin 类和路由需要重新构建部署",
