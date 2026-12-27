@@ -53,7 +53,7 @@ fun main(args: Array<String>) {
         val tenantQuery = if (requestedCode == null) {
             platformPool.preparedQuery(
                 """
-                SELECT code, database_name
+                SELECT tenant_code AS code, database_name
                 FROM platform.tenant
                 WHERE status = 'ACTIVE'
                 ORDER BY created_at
@@ -63,9 +63,9 @@ fun main(args: Array<String>) {
             require(requestedCode.matches(Regex("[a-z][a-z0-9_-]{1,39}"))) { "租户编码格式不正确" }
             platformPool.preparedQuery(
                 """
-                SELECT code, database_name
+                SELECT tenant_code AS code, database_name
                 FROM platform.tenant
-                WHERE status = 'ACTIVE' AND code = $1
+                WHERE status = 'ACTIVE' AND tenant_code = $1
                 """.trimIndent(),
             ).execute(Tuple.of(requestedCode))
         }
