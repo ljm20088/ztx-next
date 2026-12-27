@@ -75,10 +75,10 @@ describe('租户 Metadata 列表数据源', () => {
     }))
     const source = createPlatformTenantDataSource(request)
 
-    await source.list('Platform Tenant', { page: 1, pageSize: 100 })
+    await source.list('Platform Tenant', { page: 1, pageSize: 0 })
 
     expect(request).toHaveBeenCalledWith(
-      '/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=100',
+      '/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=0',
     )
   })
 
