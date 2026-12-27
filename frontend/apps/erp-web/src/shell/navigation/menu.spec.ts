@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findFeature, findNavigationTarget, menuModules } from './menu'
+import { findFeature, findNavigationTarget, menuModules, platformMenuModules } from './menu'
 describe('三级导航菜单元数据',()=>{
  it('每个一级模块都包含二级分类和三级功能入口',()=>{
   // Given 平台工作区的菜单配置
