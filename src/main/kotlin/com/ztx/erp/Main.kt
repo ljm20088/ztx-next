@@ -1,5 +1,6 @@
 package com.ztx.erp
 
+import com.ztx.erp.auth.seedTenantDefaultNumberRules
 import com.ztx.erp.auth.PlatformAuthRoutes
 import com.ztx.erp.auth.PlatformAuthService
 import com.ztx.erp.auth.TenantAuthRoutes
@@ -30,6 +31,7 @@ import io.vertx.sqlclient.PoolOptions
 import org.flywaydb.core.Flyway
 import java.nio.file.Paths
 import java.sql.DriverManager
+import java.util.UUID
 
 fun main(args: Array<String>) {
     val config = AppConfig.load()
@@ -159,15 +161,17 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
     }
     val platformJdbcUrl =
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.platformDatabaseName}"
-    DriverManager.getConnection(platformJdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
-        val registered = connection.prepareStatement(
-            "SELECT EXISTS (SELECT 1 FROM platform.tenant WHERE database_name = ? AND status = 'ACTIVE')",
+    val tenantId = DriverManager.getConnection(platformJdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
+        connection.prepareStatement(
+            "SELECT id FROM platform.tenant WHERE database_name = ? AND status = 'ACTIVE'",
         ).use { statement ->
             statement.setString(1, databaseName)
-            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+            statement.executeQuery().use { rows ->
+                if (rows.next()) rows.getObject("id", UUID::class.java) else null
+            }
         }
-        require(registered) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
     }
+    requireNotNull(tenantId) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
 
     val jdbcUrl = "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/$databaseName"
     val migration = Flyway.configure()
@@ -188,7 +192,21 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
 
     val synchronizer = SchemaSynchronizer(jdbcUrl, config.databaseUser, config.databasePassword)
     when (config.schemaSyncMode) {
-        "apply" -> synchronizer.synchronize(metadataRegistry)
+        "apply" -> {
+            synchronizer.synchronize(metadataRegistry)
+            val seededRules = DriverManager.getConnection(jdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
+                connection.autoCommit = false
+                try {
+                    val count = seedTenantDefaultNumberRules(connection, tenantId)
+                    connection.commit()
+                    count
+                } catch (failure: Throwable) {
+                    connection.rollback()
+                    throw failure
+                }
+            }
+            if (seededRules > 0) println("[编号规则初始化] 已为租户补齐 $seededRules 条默认规则")
+        }
         "validate" -> synchronizer.validate(metadataRegistry)
         "plan" -> synchronizer.diff(metadataRegistry).forEach { statement ->
             println("[${statement.description}]")

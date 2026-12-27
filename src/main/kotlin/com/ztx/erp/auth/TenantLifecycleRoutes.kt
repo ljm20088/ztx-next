@@ -15,6 +15,7 @@ import org.flywaydb.core.Flyway
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.sql.DriverManager
+import java.sql.Connection
 import java.sql.SQLException
 import java.util.Base64
 import java.util.UUID
@@ -32,6 +33,25 @@ internal data class TenantProvisioningResult(
     val tenant: TenantRecord,
     val setupToken: String? = null,
 )
+
+/**
+ * 将迁移 V10 中的原型默认编号规则复制到真实租户 ID。
+ * 原型上下文仍使用固定 ID；正式租户必须使用控制面注册表中的 UUID。
+ */
+internal fun seedTenantDefaultNumberRules(connection: Connection, tenantId: UUID): Int =
+    connection.prepareStatement(
+        """
+        INSERT INTO platform.document_number_rule
+            (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
+        SELECT ?, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
+        FROM platform.document_number_rule
+        WHERE tenant_id = '00000000-0000-0000-0000-000000000001'
+        ON CONFLICT (tenant_id, doctype) DO NOTHING
+        """.trimIndent(),
+    ).use { statement ->
+        statement.setObject(1, tenantId)
+        statement.executeUpdate()
+    }
 
 /** 只在服务端生成租户数据库名；数据库名永远不接受请求参数。 */
 internal fun tenantDatabaseName(code: String, id: UUID): String {
@@ -277,6 +297,7 @@ internal class TenantLifecycleService(
                     statement.setString(3, tenant.name)
                     statement.executeUpdate()
                 }
+                seedTenantDefaultNumberRules(connection, tenant.id)
                 connection.createStatement().use { statement ->
                     statement.executeUpdate(
                         "DELETE FROM iam.tenant_admin_setup_token WHERE consumed_at IS NULL",
