@@ -116,7 +116,7 @@ class SchemaPlanner {
         connection: Connection,
         registry: MetadataRegistry,
     ) {
-        registry.all().forEach { definition ->
+        registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
             tableSpecs(definition).forEach { table ->
                 require(tableExists(connection, table.schema, table.table)) {
                     "缺少 DocType 数据表 ${table.schema}.${table.table}；请先执行受控 Schema 部署"
