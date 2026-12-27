@@ -22,6 +22,7 @@ import java.net.http.HttpResponse
 import java.util.UUID
 
 class PlatformBusinessRoutesTest {
+    // 场景：平台自定义路由使用平台认证注入的可信上下文。
     @Test
     fun `平台 DocType 自定义路由使用已验证的平台管理员上下文`() {
         // Given：平台 DocType 声明一个自定义 API，并由平台认证提供可信上下文。
@@ -70,6 +71,7 @@ class PlatformBusinessRoutesTest {
         }
     }
 
+    // 场景：平台自定义路由不允许缺少认证上下文的请求访问。
     @Test
     fun `平台 DocType 自定义路由拒绝缺少认证上下文的请求`() {
         // Given：平台 DocType 自定义路由没有配置认证上下文。
