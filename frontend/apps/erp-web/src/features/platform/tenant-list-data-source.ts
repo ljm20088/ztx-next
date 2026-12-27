@@ -29,8 +29,8 @@ export const tenantListMetadata: Record<string, unknown> = platformTenantMetadat
 function toRecord(tenant: PlatformTenant): DocumentRecord {
   return {
     id: tenant.id,
-    code: tenant.code,
-    name: tenant.name,
+    tenant_code: tenant.code,
+    tenant_name: tenant.name,
     status: tenant.status,
     status_display: statusLabels[tenant.status],
     database_name: tenant.databaseName,
@@ -148,7 +148,7 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       const response = await request(
         documentPath + '/actions/create',
         'POST',
-        { code: String(document.code ?? ''), name: String(document.name ?? '') },
+        { code: String(document.tenant_code ?? ''), name: String(document.tenant_name ?? '') },
       ).then(result => result as TenantProvisioningResponse)
       return {
         kind: 'created',
