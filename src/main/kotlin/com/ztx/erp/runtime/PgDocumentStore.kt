@@ -24,8 +24,8 @@ class PgDocumentStore(
         id: UUID,
         context: RequestContext,
     ): Future<Boolean> {
-        val sql = "SELECT 1 FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId)).map { rows -> rows.size() > 0 }
+        val sql = "SELECT 1 FROM ${tableName(definition.table)} WHERE id = $1"
+        return pool.preparedQuery(sql).execute(Tuple.of(id)).map { rows -> rows.size() > 0 }
     }
 
     override fun create(
@@ -40,7 +40,6 @@ class PgDocumentStore(
         val columns =
             listOf(
                 "id",
-                "tenant_id",
                 "version",
                 "created_by",
                 "created_at",
@@ -51,7 +50,6 @@ class PgDocumentStore(
             Tuple
                 .tuple()
                 .addValue(id)
-                .addValue(context.tenantId)
                 .addValue(1L)
                 .addValue(context.userId)
                 .addValue(now)
@@ -86,8 +84,8 @@ class PgDocumentStore(
         id: UUID,
         context: RequestContext,
     ): Future<JsonObject?> {
-        val sql = "SELECT * FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId)).compose { rows ->
+        val sql = "SELECT * FROM ${tableName(definition.table)} WHERE id = $1"
+        return pool.preparedQuery(sql).execute(Tuple.of(id)).compose { rows ->
             val row = rows.firstOrNull()
             if (row == null) {
                 Future.succeededFuture<JsonObject?>(null)
@@ -116,7 +114,6 @@ class PgDocumentStore(
             .addValue(context.userId)
             .addValue(OffsetDateTime.now())
             .addValue(id)
-            .addValue(context.tenantId)
             .addValue(version)
         val assignments =
             fields.mapIndexed { index, field ->
@@ -130,8 +127,7 @@ class PgDocumentStore(
         val sql =
             "UPDATE ${tableName(definition.table)} SET ${assignments.joinToString(", ")} " +
                 "WHERE id = ${placeholder(fields.size + 3)} " +
-                "AND tenant_id = ${placeholder(fields.size + 4)} " +
-                "AND version = ${placeholder(fields.size + 5)} RETURNING *"
+                "AND version = ${placeholder(fields.size + 4)} RETURNING *"
         val transaction =
             pool.withTransaction<JsonObject?> { connection ->
                 connection.preparedQuery(sql).execute(values).compose { rows ->
@@ -165,8 +161,8 @@ class PgDocumentStore(
     ): Future<Boolean> {
         val sql =
             "DELETE FROM ${tableName(definition.table)} " +
-                "WHERE id = $1 AND tenant_id = $2 AND version = $3"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId, version))
+                "WHERE id = $1 AND version = $2"
+        return pool.preparedQuery(sql).execute(Tuple.of(id, version))
             .map { it.rowCount() > 0 }
     }
 
@@ -186,7 +182,7 @@ class PgDocumentStore(
         query: DocumentListQuery,
         context: RequestContext,
     ): Future<JsonObject> {
-        val parameters = mutableListOf<Any?>(context.tenantId)
+        val parameters = mutableListOf<Any?>()
         fun bind(value: Any?): String {
             parameters.add(value)
             return "$" + parameters.size
@@ -196,7 +192,7 @@ class PgDocumentStore(
             val target = metadata.find(field.target.orEmpty()) ?: return null
             val displayField = target.displayField ?: return null
             return "(SELECT link_target.${quoteIdentifier(displayField)} FROM ${tableName(target.table)} link_target " +
-                "WHERE link_target.id = t.${quoteIdentifier(columnName(field))} AND link_target.tenant_id = t.tenant_id)"
+                "WHERE link_target.id = t.${quoteIdentifier(columnName(field))})"
         }
         fun textExpression(fieldName: String): String {
             val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
@@ -208,7 +204,7 @@ class PgDocumentStore(
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}"
         }
 
-        val conditions = mutableListOf("t.tenant_id = $1")
+        val conditions = mutableListOf<String>()
         if (!query.search.isNullOrBlank()) {
             val fields = query.searchFields.ifEmpty { definition.searchFields.ifEmpty { definition.listFields } }
                 .filter { definition.field(it) != null }
@@ -363,8 +359,8 @@ class PgDocumentStore(
             if (preserveIds) {
                 val selectSql =
                     "SELECT id FROM " + childTable + " WHERE " +
-                        quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
-                connection.preparedQuery(selectSql).execute(Tuple.of(parentId, context.tenantId)).map { rows ->
+                        quoteIdentifier(parentColumn) + " = $1"
+                connection.preparedQuery(selectSql).execute(Tuple.of(parentId)).map { rows ->
                     rows.map { it.getUUID("id") }.toSet()
                 }
             } else {
@@ -373,8 +369,8 @@ class PgDocumentStore(
         return existingIds.compose { ids ->
             val deleteSql =
                 "DELETE FROM " + childTable + " WHERE " +
-                    quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
-            connection.preparedQuery(deleteSql).execute(Tuple.of(parentId, context.tenantId)).compose {
+                    quoteIdentifier(parentColumn) + " = $1"
+            connection.preparedQuery(deleteSql).execute(Tuple.of(parentId)).compose {
                 var chain: Future<Void> = Future.succeededFuture()
                 val savedLines = JsonArray()
                 lines.forEachIndexed { index, value ->
@@ -382,12 +378,11 @@ class PgDocumentStore(
                     val requestedId = line.getString("id")?.let(UUID::fromString)
                     val id = requestedId?.takeIf { it in ids } ?: UUID.randomUUID()
                     val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
-                    val columns = listOf("id", "tenant_id", parentColumn, "line_no") + fields.map(::columnName)
+                    val columns = listOf("id", parentColumn, "line_no") + fields.map(::columnName)
                     val values =
                         Tuple
                             .tuple()
                             .addValue(id)
-                            .addValue(context.tenantId)
                             .addValue(parentId)
                             .addValue(index + 1)
                     fields.forEach { field ->
@@ -423,10 +418,10 @@ class PgDocumentStore(
             val parentColumn = definition.name + "_id"
             val sql =
                 "SELECT * FROM ${tableName(child.table)} " +
-                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no ASC"
+                    "WHERE ${quoteIdentifier(parentColumn)} = $1 ORDER BY line_no ASC"
             result =
                 result.compose { current ->
-                    pool.preparedQuery(sql).execute(Tuple.of(parentId, context.tenantId)).compose { rows ->
+                    pool.preparedQuery(sql).execute(Tuple.of(parentId)).compose { rows ->
                         loadChildDocuments(child, rows, context).map { lines -> current.put(child.name, lines) }
                     }
                 }
@@ -461,10 +456,10 @@ class PgDocumentStore(
             val linkedId = document.getString(field.name) ?: return@forEach
             val sql =
                 "SELECT ${quoteIdentifier(displayField)} AS display_value " +
-                    "FROM ${tableName(target.table)} WHERE id = $1 AND tenant_id = $2"
+                    "FROM ${tableName(target.table)} WHERE id = $1"
             result =
                 result.compose { current ->
-                    pool.preparedQuery(sql).execute(Tuple.of(UUID.fromString(linkedId), context.tenantId)).map { rows ->
+                    pool.preparedQuery(sql).execute(Tuple.of(UUID.fromString(linkedId))).map { rows ->
                         rows.firstOrNull()?.getValue("display_value")?.let { value ->
                             current.put(field.name + "_display", value)
                         }
@@ -612,14 +607,14 @@ class PgDocumentStore(
             ?: return Future.failedFuture("编号规则引用的字段不存在：${rule.numberField}")
         val column = quoteIdentifier(columnName(field))
         val sql = if (excludeId == null) {
-            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2)"
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE $column = $1)"
         } else {
-            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2 AND id <> $3)"
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE $column = $1 AND id <> $2)"
         }
         val values = if (excludeId == null) {
-            Tuple.of(context.tenantId, value)
+            Tuple.of(value)
         } else {
-            Tuple.of(context.tenantId, value, excludeId)
+            Tuple.of(value, excludeId)
         }
         return pool.preparedQuery(sql).execute(values).map { rows -> rows.first().getBoolean(0) }
     }
