@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ZAlert, ZBrandMark, ZButton, ZFormField, ZInput, ZPasswordInput } from '@ztx/ui'
 import { requestJson, formatApiError } from '../../shared/api'
 import { invalidateOptionDictionaries } from '../../runtime/document/option-dictionaries'
 
 const route=useRoute(),router=useRouter()
-const mode=ref<'login'|'setup'>(route.query.setup === '1' ? 'setup' : 'login')
+const mode = computed(() => route.query.setup === '1' ? 'setup' : 'login')
 const tenantCode=ref(''),username=ref(''),password=ref(''),confirmPassword=ref(''),setupToken=ref('')
 const busy=ref(false),error=ref('')
 
