@@ -112,7 +112,7 @@ function setupCredential(token?: string): OneTimeCredential | undefined {
 export function createPlatformTenantDataSource(request: TenantApiRequest): ListDataSource & DocumentDataSource {
   const documentPath = '/api/v1/platform/documents/Platform%20Tenant'
   const fetchTenants = async (): Promise<TenantListResponse> => {
-    const response = await request(documentPath + '?page=1&pageSize=100') as {
+    const response = await request(documentPath + '?page=1&pageSize=0') as {
       items: Record<string, unknown>[]
     }
     return {
