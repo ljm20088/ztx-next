@@ -893,7 +893,7 @@ async function deleteDocument() {
   error.value = ''
   try {
     await documentSource.value.delete(doctype.value, documentId.value, Number(document.version))
-    if (definition.value?.doctype === 'Option Dictionary') invalidateOptionDictionaries()
+    if (definition.value?.doctype === 'Option Dictionary') invalidateOptionDictionaries(undefined, dictionaryScopeKey.value)
     notify({ title: label + '已删除', tone: 'success' })
     workspace.closeTab(tabPath)
     await router.replace(documentRouteBase.value || '/developer/lists/' + encodeURIComponent(doctype.value))
