@@ -25,7 +25,7 @@ describe('租户 Metadata 列表数据源', () => {
     expect(metadata.fields.find(field => field.name === 'tenant_name')?.readOnly).not.toBe(true)
   })
 
-  it('从平台租户接口读取数据并归一化状态显示字段', async () => {
+  it('保留平台租户状态编码，由平台字典提供显示名称', async () => {
     const fetchTenants = vi.fn().mockResolvedValue({ items: tenants })
     const source = createTenantListDataSource(fetchTenants)
 
@@ -36,8 +36,9 @@ describe('租户 Metadata 列表数据源', () => {
     expect(result.items[0]).toMatchObject({
       id: '2',
       database_name: 'ztx_beta',
-      status_display: '已停用',
+      status: 'INACTIVE',
     })
+    expect(result.items[0]?.status_display).toBeUndefined()
     expect(result.items[2]?.last_error).toBe('迁移失败')
   })
 
