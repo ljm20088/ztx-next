@@ -39,6 +39,11 @@ data class ChildDefinition(
     val fields: List<FieldDefinition>,
 )
 
+enum class DocumentScope {
+    PLATFORM,
+    TENANT,
+}
+
 data class DocumentDefinition(
     val doctype: String,
     val name: String,
@@ -50,6 +55,7 @@ data class DocumentDefinition(
     val displayField: String? = null,
     val identifierField: String? = null,
     val module: String = "",
+    val scope: DocumentScope = DocumentScope.TENANT,
     val filterFields: List<String> = listFields,
     val sortFields: List<String> = listFields,
     val searchFields: List<String> = listFields,
@@ -115,6 +121,13 @@ class MetadataRegistry private constructor(
 
         private fun moduleFromResourcePath(path: String): String? =
             Regex("(?:^|[/!])apps!?/([^/]+)/").find(path)?.groupValues?.get(1)
+
+        private fun parseScope(value: String?, doctype: String): DocumentScope =
+            when (value?.lowercase() ?: "tenant") {
+                "platform" -> DocumentScope.PLATFORM
+                "tenant" -> DocumentScope.TENANT
+                else -> throw MetadataException("scope 只能是 platform 或 tenant", "$doctype.scope")
+            }
 
         private fun technicalName(doctype: String): String {
             val normalized = doctype.trim()
@@ -292,6 +305,7 @@ class MetadataRegistry private constructor(
                     .filter { it.type == "Text" && it.unique && (it.name.endsWith("_no") || it.name.endsWith("_code")) }
                     .singleOrNull()?.name,
                 module = json.getString("module") ?: "",
+                scope = parseScope(json.getString("scope"), json.getString("doctype") ?: "doctype"),
                 listFields = resolvedListFields,
                 filterFields = configuredFields("filters").ifEmpty { resolvedListFields },
                 sortFields = configuredFields("sort").ifEmpty { (resolvedListFields + (defaultSort?.getString("field") ?: "modified_at")).distinct() },
