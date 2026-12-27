@@ -42,7 +42,6 @@ internal object MetadataResourceLoader {
                                     if (Files.isRegularFile(file) && file.fileName.toString().endsWith(".json")) {
                                         val relative = directory.relativize(file).toString().replace('\\', '/')
                                         if (relative.startsWith("platform/")) continue
-                                        val relative = directory.relativize(file).toString().replace('\\', '/')
                                         val resourcePath = directoryKey + "!/" + relative
                                         discovered[resourcePath] =
                                             parse(resourcePath, Files.readString(file))
