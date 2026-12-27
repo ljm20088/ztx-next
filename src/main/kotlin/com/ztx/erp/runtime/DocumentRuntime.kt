@@ -106,10 +106,14 @@ class DocumentRuntime(
     private val store: DocumentStore,
     private val externalReferences: ExternalReferenceRegistry = ExternalReferenceRegistry.empty(),
     private val behaviors: DocumentBehaviorRegistry = DocumentBehaviorRegistry.discover(metadata),
+    private val expectedScope: DocumentScope = DocumentScope.TENANT,
 ) {
     private val dictionaryRuntime = DocumentDictionaryRuntime(metadata, store)
 
     init {
+        require(metadata.scope() == expectedScope) {
+            "Document Runtime scope 不匹配：期望 $expectedScope，实际 ${metadata.scope()}"
+        }
         val missingProviders = metadata.externalReferenceTargets() - externalReferences.targets()
         require(missingProviders.isEmpty()) {
             "缺少外部 Link 提供者：" + missingProviders.sorted().joinToString()
