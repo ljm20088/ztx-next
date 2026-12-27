@@ -1089,8 +1089,8 @@ test('通用表单只允许 Metadata 指定的状态进入编辑模式', async (
   await expect(statusValue).toContainText('打开')
   await expect(statusValue).toHaveAttribute('aria-readonly', 'true')
 
-  // Then 通用 FormView 不显示编辑入口，业务字段保持静态只读并可复制。
-  await expect(form.getByTestId('document-edit')).toHaveCount(0)
+  // Then 通用 FormView 保留统一编辑入口，但当前状态不可编辑时必须禁用。
+  await expect(form.getByTestId('document-edit')).toBeDisabled()
   await expect(form.locator('#doc-subject')).toHaveAttribute('aria-readonly', 'true')
   await expect(form.locator('#doc-subject')).toContainText('状态不可编辑测试')
 })
