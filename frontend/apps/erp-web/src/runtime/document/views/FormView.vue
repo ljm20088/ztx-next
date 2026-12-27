@@ -74,13 +74,13 @@ const status = computed(() => {
   const field = definition.value?.form.statusField
   return field ? String(document[field] ?? '') : ''
 })
-const numberField = computed(() => definition.value?.fields.find(field => field.name === numberRule.value?.numberField) ?? definition.value?.fields.find(field => field.unique))
+const numberField = computed(() => definition.value?.fields.find(field => field.name === numberRule.value?.numberField) ?? definition.value?.fields.find(field => field.name === definition.value?.identifierField) ?? definition.value?.fields.find(field => field.unique))
 const displayNumber = computed(() => {
   const field = numberField.value
   return field ? String(document[field.name] ?? '') : ''
 })
 function documentTabTitle(documentLabel: string, record: DocumentData, fallbackId: string) {
-  const fieldName = numberRule.value?.numberField ?? numberField.value?.name
+  const fieldName = numberRule.value?.numberField ?? definition.value?.identifierField ?? numberField.value?.name
   const documentNumber = fieldName ? String(record[fieldName] ?? '') : ''
   if (numberRule.value?.mode === 'AUTO' && documentNumber) return `${documentNumber}属性`
   const identifier = documentNumber || fallbackId
@@ -979,10 +979,11 @@ onActivated(() => {
           </button>
         </div>
         <ZButton
-          v-if="sectionIndex === 0 && statusAllowsEditing && (isEditing || documentId)"
+          v-if="sectionIndex === 0 && (isEditing || documentId)"
           :data-testid="isEditing ? 'document-save' : 'document-edit'"
           size="sm"
-          :disabled="busy || writePending || (isEditing && !isDirty)"
+          :disabled="busy || writePending || !statusAllowsEditing || (isEditing && !isDirty)"
+          :title="!statusAllowsEditing ? '当前状态不允许编辑' : undefined"
           @click="isEditing ? save() : beginEditing()"
         >{{ isEditing ? (busy ? '保存中…' : '保存') : '编辑' }}</ZButton>
       </div>

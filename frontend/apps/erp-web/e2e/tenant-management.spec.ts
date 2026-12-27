@@ -68,7 +68,10 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   // Then 通用表单展示一次性初始化凭据，并可展开查看数据库信息。
   await expect(page.getByTestId('one-time-credential')).toContainText('tenant-one-time-token')
   await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006(?:\?.*)?$/)
-  await expect(page.getByTestId('document-edit')).toHaveCount(0)
+  await expect(page.getByTestId('document-edit')).toBeVisible()
+  await expect(page.getByTestId('document-edit')).toBeDisabled()
+  await expect(page.getByTestId('document-edit')).toHaveAttribute('title', '当前状态不允许编辑')
+  await expect(page.getByText('租户 · acme', { exact: true })).toBeVisible()
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
 
