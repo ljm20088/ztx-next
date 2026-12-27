@@ -1,4 +1,4 @@
-import { requestJson } from '../../shared/api'
+import { requestJson, requestJsonWithAuthRedirect } from '../../shared/api'
 import type { FilterGroup } from './filter-query'
 
 export type DocumentRecord = Record<string, unknown> & { id?: string; version?: number }
@@ -45,6 +45,7 @@ type DocumentListResult = {
   pageSize: number
 }
 type MetadataResult = { valid: boolean; metadata: Record<string, unknown>; version: number }
+type JsonRequester = <T = unknown>(input: RequestInfo | URL, init?: RequestInit) => Promise<T>
 
 function queryString(values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams()
@@ -54,10 +55,20 @@ function queryString(values: Record<string, string | number | undefined>) {
   return params.toString()
 }
 
-/** UI Runtime 的单据 API 门面；页面只描述业务意图，不拼接 HTTP 请求细节。 */
+/** UI Runtime 的单据 API 门面；不同受信作用域使用独立 API 前缀与认证处理。 */
 export class DocumentClient {
+  constructor(
+    readonly apiPrefix = '/api/v1',
+    readonly scopeKey = 'tenant',
+    private readonly request: JsonRequester = requestJson,
+  ) {}
+
+  private endpoint(path: string) {
+    return this.apiPrefix + path
+  }
+
   getMetadata(doctype: string): Promise<MetadataResult> {
-    return requestJson('/api/v1/metadata/' + encodeURIComponent(doctype))
+    return this.request(this.endpoint('/metadata/' + encodeURIComponent(doctype)))
   }
 
   list(doctype: string, query: DocumentListQuery): Promise<DocumentListResult> {
@@ -66,15 +77,15 @@ export class DocumentClient {
       searchFields: query.searchFields?.join(','),
       filters: query.filters ? JSON.stringify(query.filters) : undefined,
     })
-    return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '?' + params)
+    return this.request(this.endpoint('/documents/' + encodeURIComponent(doctype) + '?' + params))
   }
 
   get(doctype: string, id: string): Promise<DocumentRecord> {
-    return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id))
+    return this.request(this.endpoint('/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id)))
   }
 
   create(doctype: string, document: Record<string, unknown>): Promise<DocumentRecord> {
-    return requestJson('/api/v1/documents/' + encodeURIComponent(doctype), {
+    return this.request(this.endpoint('/documents/' + encodeURIComponent(doctype)), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(document),
@@ -82,7 +93,7 @@ export class DocumentClient {
   }
 
   update(doctype: string, id: string, document: Record<string, unknown>): Promise<DocumentRecord> {
-    return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id), {
+    return this.request(this.endpoint('/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id)), {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(document),
@@ -90,7 +101,7 @@ export class DocumentClient {
   }
 
   delete(doctype: string, id: string, version: number): Promise<void> {
-    return requestJson('/api/v1/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id), {
+    return this.request(this.endpoint('/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id)), {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ version }),
@@ -105,17 +116,17 @@ export class DocumentClient {
       sourceField: context?.sourceField,
       sourceValues: context ? JSON.stringify(context.sourceValues) : undefined,
     })
-    return requestJson('/api/v1/references/' + encodeURIComponent(target) + '?' + params)
+    return this.request(this.endpoint('/references/' + encodeURIComponent(target) + '?' + params))
   }
 
   getReference(target: string, id: string): Promise<LinkOption> {
     const params = queryString({ id })
-    return requestJson('/api/v1/references/' + encodeURIComponent(target) + '?' + params)
+    return this.request(this.endpoint('/references/' + encodeURIComponent(target) + '?' + params))
   }
 
   getNumberRule(doctype: string): Promise<DocumentNumberRule | null> {
-    return requestJson<{ items: Array<{ doctype: string; rule: DocumentNumberRule | null }> }>(
-      '/api/v1/number-rules',
+    return this.request<{ items: Array<{ doctype: string; rule: DocumentNumberRule | null }> }>(
+      this.endpoint('/number-rules'),
       { cache: 'no-store' },
     ).then(result => result.items.find(item => item.doctype === doctype)?.rule ?? null)
   }
@@ -130,19 +141,33 @@ export class DocumentClient {
       sourceField: context.sourceField,
       sourceValues: JSON.stringify(context.sourceValues),
     })
-    return requestJson(
-      '/api/v1/references/' + encodeURIComponent(target) + '/' + encodeURIComponent(id) + '/fetch?' + params,
+    return this.request(
+      this.endpoint('/references/' + encodeURIComponent(target) + '/' + encodeURIComponent(id) + '/fetch?' + params),
     )
   }
 }
 
 export const documentClient = new DocumentClient()
 
-/** 表单 Runtime 可接入不同受控数据域；普通租户单据仍使用 DocumentClient。 */
+const platformRequest: JsonRequester = <T>(input: RequestInfo | URL, init?: RequestInit) =>
+  requestJsonWithAuthRedirect<T>(input, init, () => {
+    if (typeof window !== 'undefined' && window.location.pathname !== '/platform/login') {
+      window.location.replace('/platform/login')
+    }
+  })
+
+/** 平台控制面客户端；只访问平台 Runtime API，不携带或推导租户身份。 */
+export const platformDocumentClient = new DocumentClient('/api/v1/platform', 'platform', platformRequest)
+
+export type DictionaryDocumentClient = Pick<DocumentClient, 'list' | 'get' | 'scopeKey'>
+
+/** 表单 Runtime 可接入不同受控数据域；字典读取可显式绑定到相同作用域。 */
 export type DocumentDataSource = Pick<
   DocumentClient,
   'getMetadata' | 'get' | 'update' | 'delete' | 'searchReferences' |
   'getReference' | 'fetchReferenceValues' | 'getNumberRule'
 > & {
   create(doctype: string, document: Record<string, unknown>): Promise<DocumentRecord | DocumentCreateResult>
+  scopeKey?: string
+  dictionaryClient?: DictionaryDocumentClient
 }
