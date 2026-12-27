@@ -108,8 +108,8 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
 
   // When 管理员编辑已开通租户的名称。
   await page.getByTestId('document-edit').click()
-  await page.getByLabel('租户编码').fill('acme-global')
-  await page.getByLabel('租户名称').fill('Acme 精密制造')
+  await page.getByRole('textbox', { name: '租户编码' }).fill('acme-global')
+  await page.getByRole('textbox', { name: '租户名称' }).fill('Acme 精密制造')
   await page.getByTestId('document-save').click()
 
   // Then 编码和名称均已更新，数据库名和生命周期状态不变；标签标题使用新编码。
@@ -125,7 +125,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
 
   // Then 通过标识字段导航到该租户详情，数据库与生命周期状态仍由 Metadata 表单展示。
   await expect(page).toHaveURL(/\/platform\/tenants\/3408516e-0b8a-4d46-a4c2-7435c4c90f31(?:\?.*)?$/)
-  await expect(page.getByTestId('readonly-field-code')).toHaveText('acme-global')
+  await expect(page.getByTestId('readonly-field-tenant_code')).toHaveText('acme-global')
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_3408516e')).toBeVisible()
 
