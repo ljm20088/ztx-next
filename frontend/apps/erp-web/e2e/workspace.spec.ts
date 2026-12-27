@@ -868,7 +868,7 @@ test('精简后的平台管理员登录页使用统一字号令牌', async ({ pa
     body: JSON.stringify({ initialized: false, canInitialize: true, mfaEnabled: false }),
   }))
   await page.goto('/platform/login')
-  await expect(page.getByTestId('platform-auth-form')).toBeVisible()
+  await expect(page.getByTestId('auth-form')).toBeVisible()
 
   // Then 页面标题、表单标签、输入框和按钮使用统一字号
   const typography = await page.evaluate(() => {
@@ -880,9 +880,9 @@ test('精简后的平台管理员登录页使用统一字号令牌', async ({ pa
       }
     }
     return {
-      title: measure('[data-testid="platform-auth-heading"] h1'),
-      label: measure('[data-testid="platform-auth-form"] label'),
-      input: measure('[data-testid="platform-auth-form"] input'),
+      title: measure('[data-testid="auth-heading"] h1'),
+      label: measure('[data-testid="auth-form"] label'),
+      input: measure('[data-testid="auth-form"] input'),
       submit: measure('[data-testid="platform-auth-submit"]'),
     }
   })
