@@ -76,7 +76,7 @@ describe('租户 Metadata 列表数据源', () => {
       kind: 'created',
       record: { id: '1', code: 'acme', name: 'Acme 精密', status: 'ACTIVE' },
       oneTimeCredential: {
-        label: '租户管理员一次性初始化凭据（24 小时有效）',
+        label: '租户管理员一次性初始化凭据（24 小时有效）；请打开 /tenant/login?setup=1 完成设置',
         value: 'one-time-setup-token',
       },
     })
