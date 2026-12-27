@@ -18,41 +18,67 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(platformAdmin),
   }))
-  await page.route('**/api/v1/platform/tenants', async route => {
-    if (route.request().method() === 'GET') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: tenants }) })
+  const documentPath = '/api/v1/platform/documents/Platform%20Tenant'
+  const tenantDocument = (tenant: Record<string, unknown>) => ({
+    id: tenant.id,
+    tenant_code: tenant.code,
+    tenant_name: tenant.name,
+    status: tenant.status,
+    database_name: tenant.databaseName,
+    last_error: tenant.lastError,
+  })
+  await page.route('**/api/v1/platform/documents/Platform%20Tenant**', async route => {
+    const method = route.request().method()
+    const pathname = decodeURIComponent(new URL(route.request().url()).pathname)
+    if (method === 'GET' && pathname === decodeURIComponent(documentPath)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: tenants.map(tenantDocument), total: tenants.length, page: 1, pageSize: 0 }),
+      })
       return
     }
-    const payload = route.request().postDataJSON() as { code: string; name: string }
-    tenants = [{
-      id: '3408516e-0b8a-4d46-a4c2-7435c4c90f31',
-      code: payload.code,
-      name: payload.name,
-      status: 'ACTIVE',
-      databaseName: 'ztx_3408516e',
-      lastError: null,
-    }]
-    await route.fulfill({
-      status: 201,
-      contentType: 'application/json',
-      body: JSON.stringify({ tenant: tenants[0], setupToken: 'tenant-one-time-token' }),
+    if (method === 'GET' && pathname.startsWith(decodeURIComponent(documentPath) + '/')) {
+      const tenant = tenants.find(item => item.id === pathname.split('/').at(-1))
+      await route.fulfill({
+        status: tenant ? 200 : 404,
+        contentType: 'application/json',
+        body: JSON.stringify(tenant ? tenantDocument(tenant) : {}),
+      })
+      return
+    }
+    if (method !== 'POST') return route.fallback()
+    const action = pathname.split('/').at(-1)
+    const payload = route.request().postDataJSON() as { id?: string; code?: string; name?: string }
+    if (action === 'create') {
+      tenants = [{
+        id: '3408516e-0b8a-4d46-a4c2-7435c4c90f31',
+        code: payload.code ?? '',
+        name: payload.name ?? '',
+        status: 'ACTIVE',
+        databaseName: 'ztx_t_3408516e',
+        lastError: null,
+      }]
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ tenant: tenants[0], setupToken: 'tenant-one-time-token' }),
+      })
+      return
+    }
+    tenants = tenants.map(tenant => {
+      if (tenant.id !== payload.id) return tenant
+      if (action === 'update') return { ...tenant, code: payload.code, name: payload.name }
+      if (action === 'disable') return { ...tenant, status: 'INACTIVE' }
+      if (action === 'enable') return { ...tenant, status: 'ACTIVE' }
+      return tenant
     })
-  })
-  await page.route('**/api/v1/platform/tenants/*', async route => {
-    if (route.request().method() !== 'PATCH') return route.fallback()
-    const payload = route.request().postDataJSON() as { code: string; name: string }
-    tenants = tenants.map(tenant => tenant.id === '3408516e-0b8a-4d46-a4c2-7435c4c90f31'
-      ? { ...tenant, code: payload.code, name: payload.name }
-      : tenant)
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tenants[0]) })
-  })
-  await page.route('**/api/v1/platform/tenants/*/disable', async route => {
-    tenants = tenants.map(tenant => ({ ...tenant, status: 'INACTIVE' }))
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tenants[0]) })
-  })
-  await page.route('**/api/v1/platform/tenants/*/enable', async route => {
-    tenants = tenants.map(tenant => ({ ...tenant, status: 'ACTIVE' }))
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tenants[0]) })
+    const tenant = tenants.find(item => item.id === payload.id)
+    await route.fulfill({
+      status: tenant ? 200 : 404,
+      contentType: 'application/json',
+      body: JSON.stringify(tenant ?? {}),
+    })
   })
 
   // When 平台管理员打开租户列表。
@@ -129,16 +155,36 @@ test('通用租户列表为失败租户提供重试操作和新凭据', async ({
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(platformAdmin),
   }))
-  await page.route('**/api/v1/platform/tenants', route => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ items: [tenant] }),
-  }))
-  await page.route('**/api/v1/platform/tenants/*/retry', async route => {
-    tenant = { ...tenant, status: 'ACTIVE', lastError: null }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ tenant, setupToken: 'retry-one-time-token' }),
-    })
+  const documentPath = '/api/v1/platform/documents/Platform%20Tenant'
+  const tenantDocument = () => ({
+    id: tenant.id,
+    tenant_code: tenant.code,
+    tenant_name: tenant.name,
+    status: tenant.status,
+    database_name: tenant.databaseName,
+    last_error: tenant.lastError,
+  })
+  await page.route('**/api/v1/platform/documents/Platform%20Tenant**', async route => {
+    const pathname = decodeURIComponent(new URL(route.request().url()).pathname)
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [tenantDocument()], total: 1, page: 1, pageSize: 0 }),
+      })
+      return
+    }
+    const action = pathname.split('/').at(-1)
+    if (route.request().method() === 'POST' && action === 'retry') {
+      tenant = { ...tenant, status: 'ACTIVE', lastError: null }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ tenant, setupToken: 'retry-one-time-token' }),
+      })
+      return
+    }
+    await route.fallback()
   })
 
   // When 平台管理员在通用列表中重试开通。
@@ -160,7 +206,7 @@ test('通用租户列表区分加载状态与真实空列表', async ({ page }) 
   }))
   let releaseLoad!: () => void
   const loadGate = new Promise<void>(resolve => { releaseLoad = resolve })
-  await page.route('**/api/v1/platform/tenants', async route => {
+  await page.route('**/api/v1/platform/documents/Platform%20Tenant*', async route => {
     await loadGate
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) })
   })
@@ -183,7 +229,7 @@ test('通用租户列表的长接口错误信息能够换行', async ({ page }) 
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(platformAdmin),
   }))
-  await page.route('**/api/v1/platform/tenants', route => route.fulfill({
+  await page.route('**/api/v1/platform/documents/Platform%20Tenant*', route => route.fulfill({
     status: 400,
     contentType: 'application/json',
     body: JSON.stringify({ error: { code: 'TENANT_LIST_FAILED', message: longMessage } }),
