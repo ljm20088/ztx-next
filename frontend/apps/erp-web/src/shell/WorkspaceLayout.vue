@@ -84,6 +84,11 @@ watch(isPlatformWorkspace,()=>{void loadAccount()},{immediate:true})
 async function navigateAccount(path:string){
  accountMenuOpen.value=false
  await router.push(path)
+ const anchor=path.split('#')[1]
+ if(anchor){
+  await nextTick()
+  document.getElementById(anchor)?.scrollIntoView({behavior:'smooth',block:'start'})
+ }
 }
 async function logout(){
  const kind=isPlatformWorkspace.value?'platform':'tenant'
