@@ -20,7 +20,12 @@ const props = withDefaults(defineProps<{
   allowDelete: true,
 })
 const documentSource = computed(() => props.dataSource ?? documentClient)
-const dictionarySource = computed(() => documentSource.value.dictionaryClient ?? documentSource.value as unknown as DictionaryDocumentClient)
+const dictionarySource = computed(() => {
+  const source = documentSource.value
+  return 'dictionaryClient' in source && source.dictionaryClient
+    ? source.dictionaryClient
+    : source as unknown as DictionaryDocumentClient
+})
 const dictionaryScopeKey = computed(() => documentSource.value.scopeKey ?? dictionarySource.value.scopeKey ?? 'tenant')
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
