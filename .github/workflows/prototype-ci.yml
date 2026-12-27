@@ -173,7 +173,7 @@ jobs:
           tenant_setup_payload=$(TENANT_TOKEN="$tenant_setup_token" python -c 'import json,os; print(json.dumps({"tenantCode":"ci-tenant","token":os.environ["TENANT_TOKEN"],"username":"tenant.admin","password":"TenantAdminCi123"}))')
           tenant_setup_status=$(curl --silent --show-error --max-time 30 -D /tmp/ztx-tenant-setup-headers.txt -c /tmp/ztx-tenant-setup-cookie.txt -o /tmp/ztx-tenant-setup.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
           test "$tenant_setup_status" = "201"
-          grep -Eiq '^set-cookie: ztx_tenant_session=${tenant_id}[.].*Path=/api/v1;.*HttpOnly; SameSite=Strict' /tmp/ztx-tenant-setup-headers.txt
+          grep -Eiq "^set-cookie: ztx_tenant_session=${tenant_id}[.].*Path=/api/v1;.*HttpOnly; SameSite=Strict" /tmp/ztx-tenant-setup-headers.txt
           python -c 'import json; d=json.load(open("/tmp/ztx-tenant-setup.json")); assert d["tenantCode"] == "ci-tenant"; assert d["username"] == "tenant.admin"; assert d["role"] == "TENANT_ADMIN"'
           curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["tenantCode"] == "ci-tenant"; assert d["username"] == "tenant.admin"'
           tenant_setup_replay_status=$(curl --silent --show-error --max-time 30 -o /tmp/ztx-tenant-setup-replay.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/setup -H 'content-type: application/json' -d "$tenant_setup_payload")
@@ -182,7 +182,7 @@ jobs:
           test "$tenant_bad_login_status" = "401"
           tenant_login_status=$(curl --silent --show-error --max-time 30 -D /tmp/ztx-tenant-login-headers.txt -c /tmp/ztx-tenant-login-cookie.txt -o /tmp/ztx-tenant-login.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/login -H 'content-type: application/json' -d '{"tenantCode":"ci-tenant","username":"tenant.admin","password":"TenantAdminCi123"}')
           test "$tenant_login_status" = "200"
-          grep -Eiq '^set-cookie: ztx_tenant_session=${tenant_id}[.].*Path=/api/v1;.*HttpOnly; SameSite=Strict' /tmp/ztx-tenant-login-headers.txt
+          grep -Eiq "^set-cookie: ztx_tenant_session=${tenant_id}[.].*Path=/api/v1;.*HttpOnly; SameSite=Strict" /tmp/ztx-tenant-login-headers.txt
           curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["username"] == "tenant.admin"'
           unauthenticated_document_status=$(curl --silent --output /tmp/ztx-tenant-unauthorized-document.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/documents/supplier)
           test "$unauthenticated_document_status" = "401"
