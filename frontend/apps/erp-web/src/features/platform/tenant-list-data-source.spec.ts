@@ -10,7 +10,7 @@ const tenants: PlatformTenant[] = [
 describe('租户 Metadata 列表数据源', () => {
   it('租户生命周期状态只读，但不限制租户编码和名称的创建与编辑', async () => {
     const source = createTenantListDataSource(async () => ({ items: [] }))
-    const result = await source.getMetadata()
+    const result = await source.getMetadata('Platform Tenant')
     const metadata = result.metadata as {
       fields: Array<{ name: string; readOnly?: boolean; dictionary?: string }>
       views: { form: { statusField?: string } }
