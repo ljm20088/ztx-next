@@ -49,13 +49,18 @@ describe('PlatformAdmin', () => {
     wrapper.unmount()
   })
 
+  // 场景：平台管理员可从平台概览进入通用字典管理。
   it('平台概览提供通用字典管理入口', async () => {
+    // Given 平台管理员会话有效。
     vi.mocked(requestJsonWithAuthRedirect).mockResolvedValue({
       id: 'admin-1', username: 'platform-admin', mfaEnabled: false,
     } as never)
+
+    // When 加载平台概览。
     const wrapper = mount(PlatformAdmin)
     await flushPromises()
 
+    // Then 显示字典管理入口。
     expect(wrapper.text()).toContain('字典管理')
     expect(wrapper.find('button').exists()).toBe(true)
     wrapper.unmount()
