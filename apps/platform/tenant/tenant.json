@@ -15,7 +15,7 @@
     "list": {
       "fields": ["tenant_code", "tenant_name", "status", "database_name", "last_error"],
       "filters": ["tenant_code", "tenant_name", "status"],
-      "sort": ["tenant_code", "tenant_name", "status"],
+      "sort": ["tenant_code", "tenant_name", "status", "modified_at"],
       "search": { "fields": ["tenant_code", "tenant_name"], "defaultField": "tenant_code" },
       "quickFilters": ["tenant_code", "tenant_name"],
       "actions": [
