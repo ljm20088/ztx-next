@@ -229,3 +229,68 @@ test('平台初始化状态不可用时不显示认证表单', async ({ page }) 
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByTestId('auth-form')).toHaveCount(0)
 })
+
+// 场景：企业登录表单按 Enter 与点击登录按钮具有相同提交行为。
+test('企业登录输入完成后按 Enter 提交登录', async ({ page }) => {
+  let loginPayload: unknown
+  await page.route('**/api/v1/tenant/auth/login', async route => {
+    loginPayload = route.request().postDataJSON()
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tenantCode: 'demo', username: 'tenant.admin', role: 'TENANT_ADMIN' }),
+    })
+  })
+
+  // Given：打开企业登录页并填写完整的登录信息。
+  await page.goto('/tenant/login')
+  await page.getByLabel('企业编码').fill('demo')
+  await page.getByLabel('用户名').fill('tenant.admin')
+  await page.locator('#tenant-password').fill('TenantAdmin123')
+
+  // When：在密码输入框按 Enter。
+  await page.locator('#tenant-password').press('Enter')
+
+  // Then：提交登录请求并进入企业工作区。
+  await expect.poll(() => loginPayload).toEqual({
+    tenantCode: 'demo',
+    username: 'tenant.admin',
+    password: 'TenantAdmin123',
+  })
+  await expect(page).toHaveURL(/\\/workspace$/)
+})
+
+
+// 场景：平台管理员登录表单按 Enter 与点击登录按钮具有相同提交行为。
+test('平台管理员登录输入完成后按 Enter 提交登录', async ({ page }) => {
+  let loginPayload: unknown
+  await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ initialized: true, canInitialize: false, mfaEnabled: false }),
+  }))
+  await page.route('**/api/v1/platform/auth/login', async route => {
+    loginPayload = route.request().postDataJSON()
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'platform-admin-1', username: 'platform.admin', mfaEnabled: false }),
+    })
+  })
+
+  // Given：打开平台管理员登录页并填写登录信息。
+  await page.goto('/platform/login')
+  await page.getByLabel('用户名').fill('platform.admin')
+  await page.locator('#platform-password').fill('PlatformAdmin123')
+
+  // When：在密码输入框按 Enter。
+  await page.locator('#platform-password').press('Enter')
+
+  // Then：提交平台登录请求并进入平台概览。
+  await expect.poll(() => loginPayload).toEqual({
+    username: 'platform.admin',
+    password: 'PlatformAdmin123',
+  })
+  await expect(page).toHaveURL(/\\/platform\\/admin$/)
+})
+
