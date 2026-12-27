@@ -79,4 +79,58 @@ class MetadataScopeTest {
         // Then：错误应明确指向作用域配置。
         org.junit.jupiter.api.Assertions.assertTrue(failure.message!!.contains(".scope"))
     }
+
+    // 平台字段名与控制面物理列名可以不同，避免把通用 name/code 暴露为业务字段。
+    @Test
+    fun `平台字段应解析显式物理列映射`() {
+        // Given：平台租户字段使用领域字段名映射既有控制面列。
+        val metadata = JsonObject(
+            """
+            {
+              "doctype": "Platform Tenant",
+              "scope": "platform",
+              "table": "platform.tenant",
+              "fields": [
+                { "name": "tenant_code", "dbColumn": "code", "label": "租户编码", "type": "Text", "unique": true },
+                { "name": "tenant_name", "dbColumn": "name", "label": "租户名称", "type": "Text" }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        // When：注册平台 DocType 元数据。
+        val definition = MetadataRegistry.from(metadata).get("Platform Tenant")
+
+        // Then：领域字段名与物理列名分别保留。
+        assertEquals("tenant_code", definition.fields[0].name)
+        assertEquals("code", definition.fields[0].dbColumn)
+        assertEquals("tenant_name", definition.fields[1].name)
+        assertEquals("name", definition.fields[1].dbColumn)
+    }
+
+    // 企业 DocType 不得借助 dbColumn 绕过业务字段命名约束。
+    @Test
+    fun `企业字段不得声明平台物理列映射`() {
+        // Given：企业 DocType 尝试声明物理列映射。
+        val metadata = JsonObject(
+            """
+            {
+              "doctype": "Supplier",
+              "table": "md.supplier",
+              "fields": [
+                { "name": "supplier_name", "dbColumn": "name", "label": "供应商", "type": "Text" }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        // When：尝试注册企业 DocType。
+        val failure = assertThrows(MetadataException::class.java) {
+            MetadataRegistry.from(metadata)
+        }
+
+        // Then：必须拒绝跨作用域使用物理列映射。
+        org.junit.jupiter.api.Assertions.assertTrue(failure.message!!.contains("仅允许平台"))
+    }
+
 }
