@@ -67,7 +67,7 @@ class PgDocumentStore(
             pool.withTransaction<JsonObject> { connection ->
                 connection.preparedQuery(sql).execute(values).compose { rows ->
                     val document = documentJson(rows.first(), definition)
-                    saveChildren(connection, definition, id, data, preserveIds = false, context = context).map { children ->
+                    saveChildren(connection, definition, id, data, preserveIds = false).map { children ->
                         children.forEach { (field, items) -> document.put(field, items) }
                         document
                     }
@@ -136,7 +136,7 @@ class PgDocumentStore(
                         Future.succeededFuture<JsonObject?>(null)
                     } else {
                         val document = documentJson(row, definition)
-                        saveChildren(connection, definition, id, data, preserveIds = true, context = context).map { children ->
+                        saveChildren(connection, definition, id, data, preserveIds = true).map { children ->
                             children.forEach { (field, items) -> document.put(field, items) }
                             document
                         }
@@ -328,7 +328,6 @@ class PgDocumentStore(
         parentId: UUID,
         data: JsonObject,
         preserveIds: Boolean,
-        context: RequestContext,
     ): Future<Map<String, JsonArray>> {
         var result: Future<Map<String, JsonArray>> = Future.succeededFuture(emptyMap())
         definition.children.forEach { child ->
@@ -336,7 +335,7 @@ class PgDocumentStore(
                 val lines = data.getJsonArray(child.name) ?: JsonArray()
                 result =
                     result.compose { saved ->
-                        saveChild(connection, definition, child, parentId, lines, preserveIds, context)
+                        saveChild(connection, definition, child, parentId, lines, preserveIds)
                             .map { saved + (child.name to it) }
                     }
             }
@@ -351,7 +350,6 @@ class PgDocumentStore(
         parentId: UUID,
         lines: JsonArray,
         preserveIds: Boolean,
-        context: RequestContext,
     ): Future<JsonArray> {
         val parentColumn = definition.name + "_id"
         val childTable = tableName(child.table)
