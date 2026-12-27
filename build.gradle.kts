@@ -53,6 +53,7 @@ tasks.register<JavaExec>("demoDataSeed") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.ztx.erp.demo.DemoDatasetMainKt")
     args("seed")
+    providers.gradleProperty("tenantCode").orNull?.let { args(it) }
 }
 
 tasks.register<JavaExec>("demoDataReset") {
@@ -61,6 +62,7 @@ tasks.register<JavaExec>("demoDataReset") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.ztx.erp.demo.DemoDatasetMainKt")
     args("reset")
+    providers.gradleProperty("tenantCode").orNull?.let { args(it) }
 }
 
 tasks.test {
