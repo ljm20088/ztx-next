@@ -64,6 +64,21 @@ class DocumentRuntimeScopeTest {
     }
 
     @Test
+    fun platformRuntimeRejectsTenantContextForActionInvocation() {
+        // Given：准备平台 Runtime 与企业请求上下文。
+        val runtime = DocumentRuntime(registry("platform"), unusedStore(), expectedScope = DocumentScope.PLATFORM)
+        val tenantContext = RequestContext.prototype()
+
+        // When：使用企业上下文调用平台 DocType 操作。
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            runtime.invokeAction("Scope Sample", "probe", JsonObject(), tenantContext)
+        }
+
+        // Then：Runtime 在分发操作前拒绝跨作用域请求。
+        org.junit.jupiter.api.Assertions.assertTrue(failure.message!!.contains("作用域不匹配"))
+    }
+
+    @Test
     fun platformRuntimeAcceptsPlatformRegistry() {
         // Given：准备 platform scope 的 Registry。
         val platformRegistry = registry("platform")

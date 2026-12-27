@@ -286,6 +286,7 @@ internal fun createRouter(
     router.route("/api/v1/*").handler(BodyHandler.create().setBodyLimit(10 * 1024 * 1024))
     listOf(
         "/api/v1/platform/auth/*",
+        "/api/v1/platform/documents/*",
         "/api/v1/tenant/auth/*",
     ).forEach { path ->
         router.route(path).handler { context ->

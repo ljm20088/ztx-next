@@ -224,6 +224,9 @@ private fun withRuntime(
         )
         return
     }
+    if (requestContext.scope == DocumentScope.PLATFORM) {
+        context.response().putHeader("cache-control", "no-store")
+    }
     try {
         context.put("ztx.requestId", requestContext.requestId)
         action(resolvedRuntime, requestContext)
