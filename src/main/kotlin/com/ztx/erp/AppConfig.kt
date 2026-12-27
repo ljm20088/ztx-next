@@ -9,7 +9,6 @@ data class AppConfig(
     val httpPort: Int,
     val databaseHost: String,
     val databasePort: Int,
-    val databaseName: String,
     val platformDatabaseName: String,
     val databaseUser: String,
     val databasePassword: String,
@@ -59,34 +58,37 @@ data class AppConfig(
             val mfaEncryptionKey = environment["ZTX_MFA_ENCRYPTION_KEY"]
                 ?: security["mfa-encryption-key"]?.toString().orEmpty()
 
-            // 环境变量覆盖集中在配置入口，业务代码不直接读取进程环境。
-            fun configured(
-                name: String,
-                value: Any?,
-            ): String = environment[name] ?: value?.toString() ?: error("配置项缺失：$name")
+            // 普通连接参数统一来自 YAML；环境变量只覆盖密码等敏感值。
+            val databasePassword = environment["POSTGRES_PASSWORD"]
+                ?: database["password"]?.toString()
+                ?: error("缺少 database.password；生产环境请通过 POSTGRES_PASSWORD 注入")
 
-            val databaseName = configured("POSTGRES_DB", database["name"])
-            val platformDatabaseName = configured("ZTX_PLATFORM_POSTGRES_DB", platformDatabase["name"])
+            val platformDatabaseName = platformDatabase["name"]?.toString()
+                ?: error("配置项缺失：platform-database.name")
             require(platformDatabaseName.matches(Regex("[a-z][a-z0-9_]{0,62}"))) {
                 "平台控制面数据库名只能包含小写字母、数字和下划线，且以字母开头"
             }
-            require(platformDatabaseName != databaseName) {
-                "平台控制面数据库必须与业务数据库分离，不能使用同一个数据库"
+            require(platformDatabaseName != "postgres") {
+                "平台控制面数据库不能使用 PostgreSQL maintenance database：postgres"
             }
 
             return AppConfig(
                 profile = profile,
                 applicationName = application["name"]?.toString() ?: "ZTX ERP",
                 serviceName = "ztx-erp",
-                httpPort = configured("ZTX_HTTP_PORT", server["port"]).toInt(),
-                databaseHost = configured("POSTGRES_HOST", database["host"]),
-                databasePort = configured("POSTGRES_PORT", database["port"]).toInt(),
-                databaseName = databaseName,
+                httpPort = (environment["ZTX_HTTP_PORT"] ?: server["port"]?.toString()
+                    ?: error("配置项缺失：server.port")).toInt(),
+                databaseHost = database["host"]?.toString() ?: error("配置项缺失：database.host"),
+                databasePort = (database["port"]?.toString() ?: error("配置项缺失：database.port")).toInt(),
                 platformDatabaseName = platformDatabaseName,
-                databaseUser = configured("POSTGRES_USER", database["user"]),
-                databasePassword = configured("POSTGRES_PASSWORD", database["password"]),
-                flywayMode = configured("ZTX_FLYWAY_MODE", schema["flyway-mode"] ?: if (profile == "prod") "validate" else "migrate"),
-                schemaSyncMode = configured("ZTX_SCHEMA_SYNC_MODE", schema["sync-mode"] ?: if (profile == "prod") "validate" else "apply"),
+                databaseUser = database["user"]?.toString() ?: error("配置项缺失：database.user"),
+                databasePassword = databasePassword,
+                flywayMode = environment["ZTX_FLYWAY_MODE"]
+                    ?: schema["flyway-mode"]?.toString()
+                    ?: if (profile == "prod") "validate" else "migrate",
+                schemaSyncMode = environment["ZTX_SCHEMA_SYNC_MODE"]
+                    ?: schema["sync-mode"]?.toString()
+                    ?: if (profile == "prod") "validate" else "apply",
                 metadataHotReloadEnabled = profile == "dev" && metadataHotReloadRequested,
                 metadataDirectory = metadataDirectory,
                 mfaEncryptionKey = mfaEncryptionKey,
