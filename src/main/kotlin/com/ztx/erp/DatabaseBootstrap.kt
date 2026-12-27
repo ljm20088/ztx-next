@@ -1,0 +1,40 @@
+package com.ztx.erp
+
+import java.sql.DriverManager
+import java.sql.SQLException
+
+/**
+ * 开发启动时补建平台控制面数据库。
+ * 使用已存在的业务数据库作为 maintenance connection，避免依赖 docker exec 或外部脚本。
+ */
+internal fun ensurePlatformDatabaseExists(config: AppConfig) {
+    if (config.profile != "dev") return
+
+    val jdbcUrl = "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.databaseName}"
+    DriverManager.getConnection(jdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
+        val exists = connection.prepareStatement(
+            "SELECT 1 FROM pg_database WHERE datname = ?",
+        ).use { statement ->
+            statement.setString(1, config.platformDatabaseName)
+            statement.executeQuery().use { result -> result.next() }
+        }
+        if (exists) return
+
+        try {
+            connection.createStatement().use { statement ->
+                statement.execute(createPlatformDatabaseSql(config.platformDatabaseName))
+            }
+            println("[数据库初始化] 已创建平台控制面数据库：${config.platformDatabaseName}")
+        } catch (failure: SQLException) {
+            // 多个开发进程同时启动时，允许其中一个进程先完成 CREATE DATABASE。
+            if (failure.sqlState != "42P04") throw failure
+        }
+    }
+}
+
+internal fun createPlatformDatabaseSql(databaseName: String): String {
+    require(databaseName.matches(Regex("[a-z][a-z0-9_]{0,62}"))) {
+        "平台控制面数据库名只能包含小写字母、数字和下划线，且以字母开头"
+    }
+    return "CREATE DATABASE \"$databaseName\""
+}
