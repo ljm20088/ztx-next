@@ -7,6 +7,23 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class TenantLifecycleServiceTest {
+    // 场景：租户编码是可修改的业务标识，数据库名只依赖不可变租户 ID。
+    @Test
+    fun `租户编码与数据库身份相互独立`() {
+        // Given：同一租户使用不同业务编码。
+        val tenantId = UUID.fromString("00000000-0000-0000-0000-000000000006")
+
+        // When：生成数据库名并规范化新编码。
+        val databaseName = tenantDatabaseName(tenantId)
+        val normalizedCode = normalizeTenantCode(" Acme-Global ")
+
+        // Then：数据库名不包含业务编码，编码可独立修改。
+        assertEquals("ztx_t_00000000000000000000000000000006", databaseName)
+        assertEquals("acme-global", normalizedCode)
+        assertEquals(databaseName, tenantDatabaseName(tenantId))
+        assertTrue(runCatching { normalizeTenantCode("!") }.isFailure)
+    }
+
     // 场景：租户名称更新应去除首尾空白并执行长度校验。
     @Test
     fun `租户名称规范化保留有效名称并拒绝无效长度`() {

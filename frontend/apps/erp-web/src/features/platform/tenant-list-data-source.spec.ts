@@ -82,21 +82,21 @@ describe('租户 Metadata 列表数据源', () => {
     })
   })
 
-  it('通过通用表单更新租户名称，不修改租户编码和生命周期状态', async () => {
-    const updatedTenant = { ...tenants[1]!, name: 'Acme 精密制造' }
+  it('通过通用表单更新租户编码和名称，且不修改数据库名与生命周期状态', async () => {
+    const updatedTenant = { ...tenants[1]!, code: 'acme-global', name: 'Acme 精密制造' }
     const request = vi.fn(async <T>(path: string, method?: string, payload?: unknown): Promise<T> => {
       expect(path).toBe('/api/v1/platform/tenants/1')
       expect(method).toBe('PATCH')
-      expect(payload).toEqual({ name: 'Acme 精密制造' })
+      expect(payload).toEqual({ code: 'acme-global', name: 'Acme 精密制造' })
       return updatedTenant as T
     })
     const source = createPlatformTenantDataSource(request)
 
     const result = await source.update('Platform Tenant', '1', {
-      id: '1', code: 'tampered-code', name: 'Acme 精密制造', status: 'INACTIVE',
+      id: '1', code: 'acme-global', name: 'Acme 精密制造', status: 'INACTIVE',
     })
 
-    expect(result).toMatchObject({ id: '1', code: 'acme', name: 'Acme 精密制造', status: 'ACTIVE' })
+    expect(result).toMatchObject({ id: '1', code: 'acme-global', name: 'Acme 精密制造', status: 'ACTIVE', database_name: 'ztx_acme' })
   })
 
   it('通过通用列表动作适配启用、停用和重试开通 API', async () => {

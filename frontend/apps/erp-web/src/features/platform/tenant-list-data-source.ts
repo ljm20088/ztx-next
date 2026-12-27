@@ -142,7 +142,7 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       return request(
         '/api/v1/platform/tenants/' + encodeURIComponent(id),
         'PATCH',
-        { name: String(document.name ?? '') },
+        { code: String(document.code ?? ''), name: String(document.name ?? '') },
       ).then(response => toRecord(response as PlatformTenant))
     },
     async delete() {

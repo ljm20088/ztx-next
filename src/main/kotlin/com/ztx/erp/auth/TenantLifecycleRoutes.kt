@@ -34,6 +34,14 @@ internal data class TenantProvisioningResult(
     val setupToken: String? = null,
 )
 
+internal fun normalizeTenantCode(code: String): String {
+    val normalized = code.trim().lowercase()
+    require(normalized.matches(Regex("[a-z][a-z0-9_-]{1,39}"))) {
+        "租户编码须为 2–40 位小写字母、数字、下划线或连字符，且以字母开头"
+    }
+    return normalized
+}
+
 internal fun normalizeTenantName(name: String): String {
     val normalized = name.trim()
     require(normalized.length in 2..160) { "租户名称须为 2–160 个字符" }
@@ -128,14 +136,8 @@ internal fun assignTenantDefaultData(connection: Connection, tenantId: UUID): In
 }
 
 /** 只在服务端生成租户数据库名；数据库名永远不接受请求参数。 */
-internal fun tenantDatabaseName(code: String, id: UUID): String {
-    val slug = code.lowercase()
-        .replace(Regex("[^a-z0-9]"), "_")
-        .trim('_')
-        .take(32)
-        .ifBlank { "tenant" }
-    return "ztx_t_${slug}_${id.toString().replace("-", "").take(8)}"
-}
+internal fun tenantDatabaseName(id: UUID): String =
+    "ztx_t_${id.toString().replace("-", "")}"
 
 /**
  * 平台控制面租户生命周期。
@@ -161,19 +163,18 @@ internal class TenantLifecycleService(
         ).execute().map { rows -> rows.map(::toTenantRecord) }
 
     fun create(code: String, name: String, actor: PlatformAdmin): Future<TenantProvisioningResult> {
-        val normalizedCode = code.trim().lowercase()
-        val normalizedName = name.trim()
-        if (!normalizedCode.matches(Regex("[a-z][a-z0-9_-]{1,39}"))) {
-            return Future.failedFuture(
-                IllegalArgumentException("租户编码须为 2–40 位小写字母、数字、下划线或连字符，且以字母开头"),
-            )
+        val normalizedCode = try {
+            normalizeTenantCode(code)
+        } catch (failure: IllegalArgumentException) {
+            return Future.failedFuture(failure)
         }
+        val normalizedName = name.trim()
         if (normalizedName.length !in 2..160) {
             return Future.failedFuture(IllegalArgumentException("租户名称须为 2–160 个字符"))
         }
 
         val id = UUID.randomUUID()
-        val dbName = tenantDatabaseName(normalizedCode, id)
+        val dbName = tenantDatabaseName(id)
         return controlDatabase.withTransaction<TenantRecord> { connection ->
             connection.preparedQuery(
                 """
@@ -219,7 +220,12 @@ internal class TenantLifecycleService(
     fun disable(tenantId: UUID, actor: PlatformAdmin): Future<TenantRecord> =
         changeStatus(tenantId, expected = "ACTIVE", target = "INACTIVE", actor = actor)
 
-    fun updateName(tenantId: UUID, name: String, actor: PlatformAdmin): Future<TenantRecord> {
+    fun updateDetails(tenantId: UUID, code: String, name: String, actor: PlatformAdmin): Future<TenantRecord> {
+        val normalizedCode = try {
+            normalizeTenantCode(code)
+        } catch (failure: IllegalArgumentException) {
+            return Future.failedFuture(failure)
+        }
         val normalizedName = try {
             normalizeTenantName(name)
         } catch (failure: IllegalArgumentException) {
@@ -229,11 +235,11 @@ internal class TenantLifecycleService(
             connection.preparedQuery(
                 """
                 UPDATE platform.tenant
-                SET name = $1, updated_at = clock_timestamp()
-                WHERE id = $2
+                SET code = $1, name = $2, updated_at = clock_timestamp()
+                WHERE id = $3
                 RETURNING id::text AS id, code, name, status, database_name, last_error
                 """.trimIndent(),
-            ).execute(Tuple.of(normalizedName, tenantId)).compose { rows ->
+            ).execute(Tuple.of(normalizedCode, normalizedName, tenantId)).compose { rows ->
                 if (rows.size() != 1) {
                     return@compose Future.failedFuture<TenantRecord>(IllegalArgumentException("租户不存在"))
                 }
@@ -241,9 +247,9 @@ internal class TenantLifecycleService(
                 connection.preparedQuery(
                     """
                     INSERT INTO audit.tenant_event (id, tenant_id, actor_admin_id, action, details)
-                    VALUES ($1, $2, $3, 'TENANT_NAME_UPDATED', $4::jsonb)
+                    VALUES ($1, $2, $3, 'TENANT_DETAILS_UPDATED', $4::jsonb)
                     """.trimIndent(),
-                ).execute(Tuple.of(UUID.randomUUID(), tenantId, actor.id, JsonObject().put("name", normalizedName).encode()))
+                ).execute(Tuple.of(UUID.randomUUID(), tenantId, actor.id, JsonObject().put("code", normalizedCode).put("name", normalizedName).encode()))
                     .map { tenant }
             }
         }
@@ -727,7 +733,7 @@ internal class TenantLifecycleRoutes(
         router.patch("/api/v1/platform/tenants/:id").handler { context ->
             withTenantAdmin(context) { admin, id ->
                 val body = context.body().asJsonObject() ?: JsonObject()
-                tenantService.updateName(id, body.getString("name", ""), admin).onSuccess { tenant ->
+                tenantService.updateDetails(id, body.getString("code", ""), body.getString("name", ""), admin).onSuccess { tenant ->
                     context.response()
                         .putHeader("cache-control", "no-store")
                         .putHeader("content-type", "application/json")

@@ -29,7 +29,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
       code: payload.code,
       name: payload.name,
       status: 'ACTIVE',
-      databaseName: 'ztx_t_acme_12345678',
+      databaseName: 'ztx_t_00000000000000000000000000000006',
       lastError: null,
     }]
     await route.fulfill({
@@ -40,9 +40,9 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   })
   await page.route('**/api/v1/platform/tenants/*', async route => {
     if (route.request().method() !== 'PATCH') return route.fallback()
-    const payload = route.request().postDataJSON() as { name: string }
+    const payload = route.request().postDataJSON() as { code: string; name: string }
     tenants = tenants.map(tenant => tenant.id === '00000000-0000-0000-0000-000000000006'
-      ? { ...tenant, name: payload.name }
+      ? { ...tenant, code: payload.code, name: payload.name }
       : tenant)
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tenants[0]) })
   })
@@ -82,29 +82,30 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
 
   // When 管理员编辑已开通租户的名称。
   await page.getByTestId('document-edit').click()
-  await expect(page.getByTestId('readonly-field-code')).toHaveText('acme')
+  await page.getByLabel('租户编码').fill('acme-global')
   await page.getByLabel('租户名称').fill('Acme 精密制造')
   await page.getByTestId('document-save').click()
 
-  // Then 只更新租户名称，编码和状态仍保持只读；标签标题仍使用业务编码。
+  // Then 编码和名称均已更新，数据库名和生命周期状态不变；标签标题使用新编码。
+  await expect(page.getByTestId('readonly-field-code')).toHaveText('acme-global')
   await expect(page.getByTestId('readonly-field-name')).toHaveText('Acme 精密制造')
-  await expect(page.getByText('租户 · acme', { exact: true })).toBeVisible()
+  await expect(page.getByText('租户 · acme-global', { exact: true })).toBeVisible()
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
 
   // When 返回通用列表并打开租户编码对应的通用详情表单。
   await page.goto('/platform/tenants')
-  await page.getByRole('button', { name: 'acme', exact: true }).click()
+  await page.getByRole('button', { name: 'acme-global', exact: true }).click()
 
   // Then 通过标识字段导航到该租户详情，数据库与生命周期状态仍由 Metadata 表单展示。
   await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006(?:\?.*)?$/)
-  await expect(page.getByRole('textbox', { name: '租户编码' })).toHaveText('acme')
+  await expect(page.getByRole('textbox', { name: '租户编码' })).toHaveText('acme-global')
   await page.getByTestId('form-more-toggle').click()
   await expect(page.getByText('ztx_t_acme_12345678')).toBeVisible()
 
   // When 返回通用列表并停用租户。
   await page.goto('/platform/tenants')
-  await expect(page.getByText('acme', { exact: true })).toBeVisible()
+  await expect(page.getByText('acme-global', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '停用', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('停用后')
   await page.getByRole('dialog').getByRole('button', { name: '停用', exact: true }).click()
