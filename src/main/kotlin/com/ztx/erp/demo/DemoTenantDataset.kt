@@ -2,7 +2,7 @@ package com.ztx.erp.demo
 
 import com.ztx.erp.AppConfig
 import com.ztx.erp.auth.PlatformAdmin
-import com.ztx.erp.auth.TenantLifecycleService
+import com.ztx.erp.auth.PlatformTenant
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.ExternalReferenceRegistry
@@ -82,7 +82,7 @@ private fun seedDemoTenants(platformPool: Pool, vertx: Vertx, config: AppConfig)
         ?: error("请先通过平台管理页面初始化平台管理员，再执行租户演示数据初始化")
 
     val metadata = MetadataRegistry.loadAll()
-    val lifecycle = TenantLifecycleService(
+    val lifecycle = PlatformTenant(
         vertx,
         platformPool,
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/postgres",
@@ -121,7 +121,7 @@ private fun ensureDemoTenant(
     platformPool: Pool,
     vertx: Vertx,
     config: AppConfig,
-    lifecycle: TenantLifecycleService,
+    lifecycle: PlatformTenant,
     actor: PlatformAdmin,
     spec: DemoTenant,
 ): DemoTenantRecord {
@@ -180,7 +180,7 @@ private fun ensureDemoTenant(
             }
         }
 
-        val result = lifecycle.create(spec.code, spec.name, actor)
+        val result = lifecycle.create(spec.code, spec.name, actor.id)
             .toCompletionStage().toCompletableFuture().join()
         val created = result.tenant
         require(created.status == "ACTIVE") {
