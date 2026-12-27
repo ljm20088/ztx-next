@@ -100,7 +100,7 @@ test('平台租户管理视觉基准：桌面 / Pad 横竖屏', async ({ page },
     body: JSON.stringify({ items: [] }),
   }))
   await page.goto('/platform/tenants')
-  await expect(page.getByRole('heading', { name: '租户管理' })).toBeVisible()
-  await expect(page.getByText('暂无租户')).toBeVisible()
+  await expect(page.getByRole('button', { name: '新建' })).toBeVisible()
+  await expect(page.getByText('暂无数据')).toBeVisible()
   await captureBaseline(page, testInfo, 'tenant-management.png')
 })

@@ -66,7 +66,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   await page.getByTestId('document-save').click()
 
   // Then 通用表单展示一次性初始化凭据，并可展开查看数据库信息。
-  await expect(page.getByRole('status')).toContainText('tenant-one-time-token')
+  await expect(page.getByTestId('one-time-credential')).toContainText('tenant-one-time-token')
   await expect(page).toHaveURL(/\/platform\/tenants\/00000000-0000-0000-0000-000000000006$/)
   await expect(page.getByTestId('document-edit')).toHaveCount(0)
   await page.getByTestId('form-more-toggle').click()
@@ -128,7 +128,7 @@ test('通用租户列表为失败租户提供重试操作和新凭据', async ({
 
   // Then 列表刷新状态并展示本次新签发的一次性凭据。
   await expect(page.getByText('已启用', { exact: true })).toBeVisible()
-  await expect(page.getByRole('status')).toContainText('retry-one-time-token')
+  await expect(page.getByTestId('one-time-credential')).toContainText('retry-one-time-token')
   await expect(page.getByRole('button', { name: '复制凭据' })).toBeVisible()
 })
 

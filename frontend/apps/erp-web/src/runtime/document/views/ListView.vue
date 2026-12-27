@@ -697,7 +697,7 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <div v-if="actionCredential" class="flex min-w-0 flex-wrap items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface-warm p-3" role="status">
+    <div v-if="actionCredential" class="flex min-w-0 flex-wrap items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface-warm p-3" data-testid="one-time-credential" role="status">
       <div class="min-w-0 flex-1">
         <strong class="block text-ztx-body">{{ actionCredential.label }}</strong>
         <code class="mt-1 block break-all font-mono text-ztx-caption">{{ actionCredential.value }}</code>

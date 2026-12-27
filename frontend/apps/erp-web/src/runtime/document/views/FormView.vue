@@ -853,7 +853,6 @@ async function save() {
       if (oneTimeCredential.value) pendingOneTimeCredentials.set(targetPath, oneTimeCredential.value)
       const failure = await router.replace({ path: targetPath, query: { saved: '1' } })
       if (!failure && route.path === targetPath) {
-        pendingOneTimeCredentials.delete(targetPath)
         tabPath = targetPath
         workspace.replaceTabPath(identity.path, targetPath)
         workspace.updateTabTitle(targetPath, documentTabTitle(
@@ -959,7 +958,7 @@ onActivated(() => {
       <ZButton variant="secondary" size="sm" :disabled="busy" @click="reloadLatest">重新加载最新版本</ZButton>
     </div>
     <ZAlert v-if="message" tone="success">{{ message }}</ZAlert>
-    <div v-if="oneTimeCredential" class="flex min-w-0 flex-wrap items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface-warm p-3" role="status">
+    <div v-if="oneTimeCredential" class="flex min-w-0 flex-wrap items-center gap-3 rounded-ztx-md border border-ztx-border bg-ztx-surface-warm p-3" data-testid="one-time-credential" role="status">
       <div class="min-w-0 flex-1">
         <strong class="block text-ztx-body">{{ oneTimeCredential.label }}</strong>
         <code class="mt-1 block break-all font-mono text-ztx-caption">{{ oneTimeCredential.value }}</code>
