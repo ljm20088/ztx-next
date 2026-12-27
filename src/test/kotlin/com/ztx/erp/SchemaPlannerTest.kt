@@ -57,8 +57,8 @@ class SchemaPlannerTest {
                   "scope": "platform",
                   "table": "platform.tenant",
                   "fields": [
-                    { "name": "tenant_code", "dbColumn": "code", "type": "Text" },
-                    { "name": "tenant_name", "dbColumn": "name", "type": "Text" }
+                    { "name": "tenant_code", "type": "Text" },
+                    { "name": "tenant_name", "type": "Text" }
                   ]
                 }
                 """.trimIndent(),
