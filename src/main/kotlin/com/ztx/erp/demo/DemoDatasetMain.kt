@@ -25,25 +25,68 @@ private val CURRENCY = "00000000-0000-0000-0000-000000000102"
 private val UNIT = "00000000-0000-0000-0000-000000000104"
 
 fun main(args: Array<String>) {
-    require(args.singleOrNull() in setOf("seed", "reset")) { "用法：demoDataSeed 或 demoDataReset" }
+    require(args.size in 1..2 && args[0] in setOf("seed", "reset")) {
+        "用法：demoDataSeed [tenant-code] 或 demoDataReset [tenant-code]"
+    }
     val config = AppConfig.load()
     DemoDatasetSafety.requireDevelopmentProfile(config.profile)
     require(config.databaseHost in setOf("localhost", "127.0.0.1", "::1")) {
-        "演示数据仅允许连接本机数据库，拒绝远程数据库：${config.databaseHost}"
-    }
-    require(config.databaseName.matches(Regex("ztx_erp(_test)?|ztx_t_[a-z0-9_]{1,48}"))) {
-        "演示数据仅允许用于开发业务库或服务端生成的租户数据库"
+        "演示数据仅允许连接本机 PostgreSQL，拒绝远程数据库：${config.databaseHost}"
     }
 
     val vertx = Vertx.vertx()
-    val options = PgConnectOptions()
-        .setHost(config.databaseHost)
-        .setPort(config.databasePort)
-        .setDatabase(config.databaseName)
-        .setUser(config.databaseUser)
-        .setPassword(config.databasePassword)
-    val pool = PgBuilder.pool().with(PoolOptions().setMaxSize(3)).connectingTo(options).using(vertx).build()
+    val platformPool = createPool(
+        vertx,
+        config.databaseHost,
+        config.databasePort,
+        config.platformDatabaseName,
+        config.databaseUser,
+        config.databasePassword,
+    )
+    var tenantPool: Pool? = null
     try {
+        val requestedCode = args.getOrNull(1)?.trim()?.lowercase()
+        val tenantQuery = if (requestedCode == null) {
+            platformPool.preparedQuery(
+                """
+                SELECT code, database_name
+                FROM platform.tenant
+                WHERE status = 'ACTIVE'
+                ORDER BY created_at
+                """.trimIndent(),
+            ).execute()
+        } else {
+            require(requestedCode.matches(Regex("[a-z][a-z0-9_-]{1,39}"))) { "租户编码格式不正确" }
+            platformPool.preparedQuery(
+                """
+                SELECT code, database_name
+                FROM platform.tenant
+                WHERE status = 'ACTIVE' AND code = $1
+                """.trimIndent(),
+            ).execute(Tuple.of(requestedCode))
+        }
+        val tenants = tenantQuery.toCompletionStage().toCompletableFuture().join()
+        require(tenants.size() == 1) {
+            if (requestedCode == null) {
+                "当前有 ${tenants.size()} 个 ACTIVE 租户；请在命令中明确指定租户编码"
+            } else {
+                "找不到唯一的 ACTIVE 租户：$requestedCode"
+            }
+        }
+        val tenantRow = tenants.first()
+        val tenantCode = tenantRow.getString("code")
+        val databaseName = tenantRow.getString("database_name")
+        DemoDatasetSafety.requireTenantDatabaseName(databaseName)
+
+        tenantPool = createPool(
+            vertx,
+            config.databaseHost,
+            config.databasePort,
+            databaseName,
+            config.databaseUser,
+            config.databasePassword,
+        )
+        val pool = tenantPool
         val metadata = MetadataRegistry.loadAll()
         val runtime = DocumentRuntime(
             metadata,
@@ -57,32 +100,53 @@ fun main(args: Array<String>) {
             )),
             DocumentBehaviorRegistry.discover(metadata),
         )
-        val tenant = pool.preparedQuery("SELECT id FROM platform.tenant_info LIMIT 1")
-            .execute().toCompletionStage().toCompletableFuture().join().firstOrNull()
-        val context = if (tenant == null) {
-            RequestContext.prototype()
-        } else {
-            val admin = pool.preparedQuery(
-                """
-                SELECT id
-                FROM iam.tenant_user
-                WHERE role = 'TENANT_ADMIN' AND status = 'ACTIVE' AND disabled_at IS NULL
-                ORDER BY created_at
-                LIMIT 1
-                """.trimIndent(),
-            ).execute().toCompletionStage().toCompletableFuture().join().firstOrNull()
-                ?: error("租户演示数据需要先初始化 TENANT_ADMIN")
-            RequestContext(
-                tenant.getUUID("id"),
-                admin.getUUID("id"),
-                UUID.randomUUID().toString(),
-            )
-        }
+        val tenant = pool.preparedQuery(
+            "SELECT id FROM platform.tenant_info WHERE code = $1",
+        ).execute(Tuple.of(tenantCode)).toCompletionStage().toCompletableFuture().join().firstOrNull()
+            ?: error("租户数据库身份信息不匹配：$tenantCode")
+        val admin = pool.preparedQuery(
+            """
+            SELECT id
+            FROM iam.tenant_user
+            WHERE role = 'TENANT_ADMIN' AND status = 'ACTIVE' AND disabled_at IS NULL
+            ORDER BY created_at
+            LIMIT 1
+            """.trimIndent(),
+        ).execute().toCompletionStage().toCompletableFuture().join().firstOrNull()
+            ?: error("租户演示数据需要先初始化 TENANT_ADMIN")
+        val context = RequestContext(
+            tenant.getUUID("id"),
+            admin.getUUID("id"),
+            UUID.randomUUID().toString(),
+        )
         if (args[0] == "seed") seed(pool, runtime, context) else reset(pool, context)
+        println("目标租户：$tenantCode")
     } finally {
-        pool.close().toCompletionStage().toCompletableFuture().join()
+        tenantPool?.close()?.toCompletionStage()?.toCompletableFuture()?.join()
+        platformPool.close().toCompletionStage().toCompletableFuture().join()
         vertx.close().toCompletionStage().toCompletableFuture().join()
     }
+}
+
+private fun createPool(
+    vertx: Vertx,
+    host: String,
+    port: Int,
+    database: String,
+    username: String,
+    password: String,
+): Pool {
+    val options = PgConnectOptions()
+        .setHost(host)
+        .setPort(port)
+        .setDatabase(database)
+        .setUser(username)
+        .setPassword(password)
+    return PgBuilder.pool()
+        .with(PoolOptions().setMaxSize(3))
+        .connectingTo(options)
+        .using(vertx)
+        .build()
 }
 
 private fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) {
