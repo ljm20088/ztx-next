@@ -75,8 +75,7 @@ data class AppConfig(
                 profile = profile,
                 applicationName = application["name"]?.toString() ?: "ZTX ERP",
                 serviceName = "ztx-erp",
-                httpPort = (environment["ZTX_HTTP_PORT"] ?: server["port"]?.toString()
-                    ?: error("配置项缺失：server.port")).toInt(),
+                httpPort = (server["port"]?.toString() ?: error("配置项缺失：server.port")).toInt(),
                 databaseHost = database["host"]?.toString() ?: error("配置项缺失：database.host"),
                 databasePort = (database["port"]?.toString() ?: error("配置项缺失：database.port")).toInt(),
                 platformDatabaseName = platformDatabaseName,
