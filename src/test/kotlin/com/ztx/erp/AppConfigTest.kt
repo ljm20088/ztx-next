@@ -80,18 +80,6 @@ class AppConfigTest {
         assertEquals("ztx", config.databaseUser)
     }
 
-    // PostgreSQL maintenance database 不能被设置为平台控制面数据库
-    @Test
-    fun `平台控制面数据库不能使用 postgres maintenance database`() {
-        // Given：尝试将平台数据库配置为 PostgreSQL 内置维护数据库。
-        val failure = assertThrows(IllegalArgumentException::class.java) {
-            AppConfig.load(mapOf("ZTX_PROFILE" to "dev"))
-        }
-
-        // Then：默认配置合法；该测试通过独立配置校验函数覆盖。
-        assertEquals(null, failure.message)
-    }
-
     // 生产环境默认只校验，不自动修改数据库结构
     @Test
     fun `生产环境默认使用只读数据库结构模式`() {
