@@ -631,8 +631,9 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   await expect(page.getByRole('button', { name: '全屏' })).toBeVisible()
   await expect(page.getByRole('button', { name: '通知' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '平台概览' })).toBeVisible()
-  await expect(page.locator('#password-settings')).toBeVisible()
-  await expect(page.getByRole('button', { name: '更新密码' })).toBeVisible()
+  await expect(page.locator('#account-security')).toBeVisible()
+  await expect(page.locator('#password-settings')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '更新密码' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '工作区标签' }).getByText('平台概览')).toBeVisible()
   await expect(page.getByText('采购管理')).toHaveCount(0)
 
@@ -663,8 +664,8 @@ test('平台管理员用户菜单仅提供修改密码和真实注销', async ({
   await page.getByRole('button', { name: '用户账户菜单' }).click()
 
   // Then：显示当前平台身份及平台专属入口，不出现企业账户入口。
-  await expect(page.getByText('platform.admin')).toBeVisible()
-  await expect(page.getByText('平台管理员')).toBeVisible()
+  await expect(page.getByText('platform.admin', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('平台管理员', { exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '账户与安全' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: '平台控制台' })).toHaveCount(0)
@@ -672,9 +673,13 @@ test('平台管理员用户菜单仅提供修改密码和真实注销', async ({
   // When：选择修改密码入口。
   await page.getByRole('menuitem', { name: '修改密码' }).click()
 
-  // Then：跳转到平台密码设置区域。
-  await expect(page).toHaveURL(/#password-settings$/)
+  // Then：进入与企业用户一致的独立密码修改页面。
+  await expect(page).toHaveURL(/\/platform\/account#password-settings$/)
   await expect(page.locator('#password-settings')).toBeVisible()
+  await expect(page.getByLabel('当前密码')).toBeVisible()
+  await expect(page.getByLabel('新密码')).toBeVisible()
+  await expect(page.getByLabel('确认新密码')).toBeVisible()
+  await expect(page.getByText('多因素认证（TOTP）')).toHaveCount(0)
 
   // When：再次打开账户菜单并执行退出登录。
   await page.getByRole('button', { name: '用户账户菜单' }).click()
@@ -697,8 +702,9 @@ test('企业用户账户菜单仅提供修改密码和真实注销', async ({ pa
   // When：打开右上角账户菜单。
   await page.getByRole('button', { name: '用户账户菜单' }).click()
 
-  // Then：显示企业身份和企业账户入口，不显示平台控制台。
-  await expect(page.getByText('tenant.admin')).toBeVisible()
+  // Then：显示用户名，不额外显示“企业用户”身份标签。
+  await expect(page.getByText('tenant.admin', { exact: true })).toBeVisible()
+  await expect(page.getByText('企业用户', { exact: true })).toHaveCount(0)
 
   // When：点击账户菜单以外的工作区区域。
   await page.locator('.workspace-main').click({ position: { x: 8, y: 8 } })
@@ -709,8 +715,9 @@ test('企业用户账户菜单仅提供修改密码和真实注销', async ({ pa
   // When：重新打开账户菜单。
   await page.getByRole('button', { name: '用户账户菜单' }).click()
 
-  // Then：企业身份可见，菜单仅保留修改密码和退出登录。
+  // Then：企业信息可见，菜单仅保留修改密码和退出登录，且不显示“企业用户”字样。
   await expect(page.getByText('企业：demo')).toBeVisible()
+  await expect(page.getByText('企业用户', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '账户与安全' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: '平台控制台' })).toHaveCount(0)

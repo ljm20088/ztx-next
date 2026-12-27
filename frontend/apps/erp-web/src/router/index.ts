@@ -6,6 +6,7 @@ import Login from '../features/auth/Login.vue'
 import PlatformOperations from '../features/platform/PlatformOperations.vue'
 import PlatformAudit from '../features/platform/PlatformAudit.vue'
 import TenantAccount from '../features/tenant/TenantAccount.vue'
+import PlatformAccount from '../features/platform/PlatformAccount.vue'
 import TenantOrganization from '../features/tenant/TenantOrganization.vue'
 import MetadataDesigner from '../features/metadata/MetadataDesigner.vue'
 import ListView from '../runtime/document/views/ListView.vue'
@@ -33,6 +34,7 @@ export const router = createRouter({
     { path: '/purchase/items', redirect: '/developer/lists/item' },
     { path: '/platform/login', name: 'platform-login', component: Login, meta: { title: '平台管理登录', closable: false, public: true } },
     { path: '/platform/admin', name: 'platform-admin', component: PlatformAdmin, meta: { title: '平台概览', closable: true } },
+    { path: '/platform/account', name: 'platform-account', component: PlatformAccount, meta: { title: '修改密码', closable: true } },
     {
       path: '/platform/tenants',
       name: 'platform-tenants',

@@ -407,12 +407,12 @@ onBeforeUnmount(()=>{
           <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+8px)] z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] w-56 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单" data-ztx-overlay @keydown.esc.stop.prevent="accountMenuOpen=false">
             <div class="account-menu-identity flex flex-col gap-1 border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
               <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? (accountLoading ? '正在读取账户…' : '账户信息不可用') }}</strong>
-              <small class="text-ztx-caption text-ztx-muted">{{ account ? (account.kind === 'platform' ? '平台管理员' : '企业用户') : '账户' }}</small>
+              <small v-if="account?.kind === 'platform'" class="text-ztx-caption text-ztx-muted">平台管理员</small>
               <small v-if="account?.kind === 'tenant' && account.tenantCode" class="text-ztx-caption text-ztx-muted">企业：{{ account.tenantCode }}</small>
             </div>
             <div v-if="accountError" class="px-2.5 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ accountError }}</div>
             <template v-if="account?.kind === 'platform'">
-              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/admin#password-settings')">修改密码</button>
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/account#password-settings')">修改密码</button>
             </template>
             <template v-else-if="account?.kind === 'tenant'">
               <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/tenant/account#password-settings')">修改密码</button>
