@@ -272,7 +272,7 @@ class PgDocumentStore(
         if (!query.filterField.isNullOrBlank() && !query.filterValue.isNullOrBlank()) {
             conditions += textExpression(query.filterField) + " ILIKE " + bind("%" + query.filterValue.trim() + "%")
         }
-        val where = conditions.joinToString(" AND ")
+        val where = conditions.takeIf { it.isNotEmpty() }?.joinToString(" AND ") ?: "TRUE"
         val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} t WHERE $where"
         val countParameters = parameters.toList()
         val sortField = query.sortField?.takeIf { it.isNotBlank() } ?: definition.defaultSortField
