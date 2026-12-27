@@ -95,7 +95,7 @@ async function logout(){
  try{
   await requestJson(`/api/v1/${kind}/auth/logout`,{method:'POST'})
  }catch(cause){
-  notify({title:'退出登录失败',description:formatApiError(cause),tone:'error'})
+  notify({title:'退出登录失败',description:formatApiError(cause),tone:'danger'})
   return
  }
  accountMenuOpen.value=false
