@@ -69,7 +69,7 @@ describe('租户 Metadata 列表数据源', () => {
         tenant_code: 'acme',
         tenant_name: 'Acme 精密',
         status: 'ACTIVE',
-        database_name: 'ztx_3408516e',
+        database_name: 'ztx_t_3408516e',
         last_error: null,
       }],
     }))
