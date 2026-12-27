@@ -649,7 +649,7 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   expect(adminTypography).toEqual({ pageTitle: '22px', lineHeightRatio: 1.3, fontWeight: '600' })
 })
 
-test('平台管理员用户菜单提供平台控制台、账户安全和真实注销', async ({ page }) => {
+test('平台管理员用户菜单提供账户安全、修改密码和真实注销', async ({ page }) => {
   // Given：当前浏览器持有有效的平台管理员会话。
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200,
@@ -665,20 +665,11 @@ test('平台管理员用户菜单提供平台控制台、账户安全和真实�
   // Then：显示当前平台身份及平台专属入口，不出现企业账户入口。
   await expect(page.getByText('platform.admin')).toBeVisible()
   await expect(page.getByText('平台管理员')).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '平台控制台' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '账户与安全' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '账户与安全' })).toHaveCount(1)
+  await expect(page.getByRole('menuitem', { name: '平台控制台' })).toHaveCount(0)
 
-  // When：选择平台控制台入口。
-  await page.getByRole('menuitem', { name: '平台控制台' }).click()
-
-  // Then：返回平台控制台，并且菜单关闭。
-  await expect(page).toHaveURL(/\/platform\/admin$/)
-  await expect(page.getByRole('menu', { name: '用户账户菜单' })).toHaveCount(0)
-
-  // When：重新打开菜单并选择账户安全与修改密码入口。
-  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  // When：选择账户安全与修改密码入口。
   await page.getByRole('menuitem', { name: '账户与安全' }).click()
   await expect(page).toHaveURL(/#account-security$/)
   await page.getByRole('button', { name: '用户账户菜单' }).click()
