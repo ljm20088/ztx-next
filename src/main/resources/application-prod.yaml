@@ -4,6 +4,7 @@ server:
 database:
   host: 127.0.0.1
   port: 5432
+  user: ztx
 
 platform-database:
   name: ztx_platform
