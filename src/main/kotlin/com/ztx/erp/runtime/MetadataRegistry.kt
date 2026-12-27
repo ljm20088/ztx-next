@@ -146,7 +146,15 @@ class MetadataRegistry private constructor(
             if (resources.isEmpty()) {
                 throw MetadataException("没有发现 DocType 元数据资源", MODULE_RESOURCE_ROOT)
             }
-            return fromResources(resources)
+            return fromResources(resources, DocumentScope.TENANT)
+        }
+
+        fun loadPlatformAll(classLoader: ClassLoader = Thread.currentThread().contextClassLoader): MetadataRegistry {
+            val resources = MetadataResourceLoader.discoverPlatform(classLoader)
+            if (resources.isEmpty()) {
+                throw MetadataException("没有发现平台 DocType 元数据资源", "$MODULE_RESOURCE_ROOT/platform")
+            }
+            return fromResources(resources, DocumentScope.PLATFORM)
         }
 
         fun from(json: JsonObject): MetadataRegistry = fromAll(listOf(json))
@@ -156,12 +164,30 @@ class MetadataRegistry private constructor(
             return fromResources(resources)
         }
 
-        fun fromResources(resources: List<Pair<String, JsonObject>>): MetadataRegistry {
+        fun fromResources(
+            resources: List<Pair<String, JsonObject>>,
+            expectedScope: DocumentScope? = null,
+        ): MetadataRegistry {
             require(resources.isNotEmpty()) { "至少需要注册一个 DocType" }
             val parsed =
                 resources.map { (path, json) ->
                     try {
                         val definition = parse(json)
+                        val normalizedPath = path.replace('\\', '/')
+                        val platformResource = normalizedPath.contains("apps/platform/") ||
+                            normalizedPath.contains("!/platform/")
+                        if (expectedScope != null && definition.scope != expectedScope) {
+                            throw MetadataException(
+                                "元数据 scope 与加载入口不匹配：期望 $expectedScope，实际 ${definition.scope}",
+                                "scope",
+                            )
+                        }
+                        if (expectedScope == DocumentScope.PLATFORM && !platformResource) {
+                            throw MetadataException("平台 DocType 必须位于 apps/platform/ 目录", "scope")
+                        }
+                        if (expectedScope == DocumentScope.TENANT && platformResource) {
+                            throw MetadataException("企业 DocType 不得位于 apps/platform/ 目录", "scope")
+                        }
                         definition.copy(
                             module = json.getString("module") ?: moduleFromResourcePath(path) ?: definition.module,
                         )
