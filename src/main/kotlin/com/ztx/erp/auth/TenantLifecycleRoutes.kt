@@ -739,7 +739,7 @@ internal class TenantLifecycleRoutes(
                         .putHeader("content-type", "application/json")
                         .end(toJson(tenant).encode())
                 }.onFailure { failure ->
-                    if (failure is SQLException && failure.sqlState == "23505") {
+                    if ((failure is SQLException && failure.sqlState == "23505") || failure.message?.contains("uq_platform_tenant_code") == true) {
                         fail(context, IllegalStateException("租户编码已被使用"), 409)
                     } else {
                         fail(context, failure, if (failure is IllegalArgumentException) 400 else 409)
