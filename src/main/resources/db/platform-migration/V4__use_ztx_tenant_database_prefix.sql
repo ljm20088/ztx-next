@@ -1,4 +1,4 @@
--- 租户数据库使用 ztx_ 前缀；保留旧 ztx_t_ 格式以兼容已开通租户。
+-- 新租户数据库使用 ztx_t_ 前缀；保留旧 ztx_ 格式以兼容已开通租户。
 ALTER TABLE platform.tenant
     DROP CONSTRAINT IF EXISTS ck_platform_tenant_database_name,
     ADD CONSTRAINT ck_platform_tenant_database_name
