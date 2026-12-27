@@ -147,12 +147,6 @@ private fun ensureDemoTenant(
         require(status.getString("code") == spec.code && status.getString("status") == "ACTIVE") {
             "演示租户状态异常：${spec.code}（${status.getString("status")}）"
         }
-        val hasAdmin = DriverManager.getConnection(
-            "jdbc:postgresql://${databaseHost(platformPool)}:${databasePort(platformPool)}/$databaseName",
-            "unused",
-            "unused",
-        )
-        hasAdmin.close()
         return DemoTenantRecord(tenantId, spec.code, databaseName)
     }
 
