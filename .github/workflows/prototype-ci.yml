@@ -104,6 +104,16 @@ jobs:
           ./gradlew run --args='--prepare'
           ./gradlew run > /tmp/ztx-server.log 2>&1 &
           echo $! > /tmp/ztx-server.pid
+          curl() {
+            if command curl "$@"; then
+              return 0
+            else
+              local curl_status=$?
+              echo "HTTP 请求失败（curl exit=$curl_status）：$*"
+              tail -n 160 /tmp/ztx-server.log || true
+              return "$curl_status"
+            fi
+          }
           for attempt in $(seq 1 60); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health/live >/dev/null; then
               break
