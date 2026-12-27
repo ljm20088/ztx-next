@@ -104,13 +104,24 @@ jobs:
           ./gradlew run --args='--prepare'
           ./gradlew run > /tmp/ztx-server.log 2>&1 &
           echo $! > /tmp/ztx-server.pid
+          : > /tmp/ztx-curl-trace.log
           curl() {
+            local request_url=""
+            local request_method="GET"
+            local previous=""
+            for argument in "$@"; do
+              if [[ "$previous" == "-X" ]]; then request_method="$argument"; fi
+              if [[ "$argument" == http://* || "$argument" == https://* ]]; then request_url="$argument"; fi
+              previous="$argument"
+            done
+            printf '%s %s\n' "$request_method" "$request_url" >> /tmp/ztx-curl-trace.log
             if command curl "$@"; then
               return 0
             else
               local curl_status=$?
-              echo "HTTP 请求失败（curl exit=$curl_status）：$*"
-              tail -n 160 /tmp/ztx-server.log || true
+              echo "HTTP 请求失败（curl exit=$curl_status）：$request_method $request_url"
+              tail -n 40 /tmp/ztx-curl-trace.log || true
+              tail -n 200 /tmp/ztx-server.log || true
               return "$curl_status"
             fi
           }
@@ -222,12 +233,22 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d postgres -tAc "SELECT NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='ztx_erp');" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
           # 仅增加 JSON Metadata 后，Runtime 必须自动建表并提供 create/get/update/list/getValue。
           curl() {
+            local request_url=""
+            local request_method="GET"
+            local previous=""
+            for argument in "$@"; do
+              if [[ "$previous" == "-X" ]]; then request_method="$argument"; fi
+              if [[ "$argument" == http://* || "$argument" == https://* ]]; then request_url="$argument"; fi
+              previous="$argument"
+            done
+            printf '%s %s\n' "$request_method" "$request_url" >> /tmp/ztx-curl-trace.log
             if command curl -b /tmp/ztx-tenant-login-cookie.txt "$@"; then
               return 0
             else
               local curl_status=$?
-              echo "租户 API 请求失败（curl exit=$curl_status）：$*"
-              tail -n 160 /tmp/ztx-server.log || true
+              echo "租户 API 请求失败（curl exit=$curl_status）：$request_method $request_url"
+              tail -n 40 /tmp/ztx-curl-trace.log || true
+              tail -n 200 /tmp/ztx-server.log || true
               return "$curl_status"
             fi
           }
@@ -566,6 +587,9 @@ jobs:
       - name: 输出失败日志
         if: failure()
         run: |
+          echo "=== CI API request trace ==="
+          cat /tmp/ztx-curl-trace.log || true
+          echo "=== ZTX server log ==="
           cat /tmp/ztx-server.log || true
           docker compose logs postgres || true
       - name: 停止服务
