@@ -14,11 +14,14 @@ import { confirmAction, notify } from '../../../shared/overlays'
 const pendingOneTimeCredentials = new Map<string, OneTimeCredential>()
 
 type DocumentData = Record<string, unknown>
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   doctype?: string
   dataSource?: DocumentDataSource
   documentRouteBase?: string
-}>()
+  allowDelete?: boolean
+}>(), {
+  allowDelete: true,
+})
 const documentSource = computed(() => props.dataSource ?? documentClient)
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
@@ -1258,7 +1261,7 @@ onActivated(() => {
           {{ documentId ? '单据 ' + (displayNumber || documentId) : '新建' + (definition?.label || doctype) }}
           <span v-if="isDirty" class="ml-2 text-ztx-warning">有未保存修改</span>
         </span>
-        <ZButton v-if="documentId" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
+        <ZButton v-if="documentId && props.allowDelete" variant="ghost" class="!text-ztx-danger" :disabled="busy || writePending || isDirty" @click="deleteDocument">删除</ZButton>
       </div>
     </footer>
   </section>

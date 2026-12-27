@@ -63,6 +63,7 @@ export const router = createRouter({
         doctype: 'Platform Tenant',
         dataSource: platformTenantDataSource,
         documentRouteBase: '/platform/tenants',
+        allowDelete: false,
       },
       meta: { title: '租户', closable: true },
     },

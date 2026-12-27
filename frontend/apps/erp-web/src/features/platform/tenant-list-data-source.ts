@@ -208,7 +208,7 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
     async delete() {
       throw new Error('平台租户不能通过普通删除操作移除')
     },
-    async getNumberRule(_doctype: string): Promise<DocumentNumberRule | null> {
+    async getNumberRule(): Promise<DocumentNumberRule | null> {
       return null
     },
     async getReference() {
