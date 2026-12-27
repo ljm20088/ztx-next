@@ -125,19 +125,31 @@ private fun ensureDemoTenant(
     actor: PlatformAdmin,
     spec: DemoTenant,
 ): DemoTenantRecord {
-    val registered = platformPool.preparedQuery(
+    // 先占用固定 seed key。即使进程在正式租户开通中途退出，下一次仍能识别并恢复。
+    platformPool.preparedQuery(
         """
-        SELECT tenant_id, database_name
-        FROM platform.demo_tenant_dataset
-        WHERE dataset_key = $1 AND dataset_version = $2 AND seed_key = $3
+        INSERT INTO platform.demo_tenant_dataset
+            (dataset_key, dataset_version, seed_key, admin_username, status)
+        VALUES ($1, $2, $3, 'admin', 'CREATING')
+        ON CONFLICT (dataset_key, dataset_version, seed_key) DO NOTHING
         """.trimIndent(),
     ).execute(Tuple.of(DEMO_TENANT_DATASET, DEMO_TENANT_VERSION, spec.code))
         .toCompletionStage().toCompletableFuture().join()
 
-    if (registered.size() > 0) {
-        val row = registered.first()
-        val tenantId = row.getUUID("tenant_id")
-        val databaseName = row.getString("database_name")
+    val registration = platformPool.preparedQuery(
+        """
+        SELECT tenant_id, database_name, created_at
+        FROM platform.demo_tenant_dataset
+        WHERE dataset_key = $1 AND dataset_version = $2 AND seed_key = $3
+        """.trimIndent(),
+    ).execute(Tuple.of(DEMO_TENANT_DATASET, DEMO_TENANT_VERSION, spec.code))
+        .toCompletionStage().toCompletableFuture().join().first()
+
+    val tenant: DemoTenantRecord
+    var setupToken: String? = null
+    if (registration.getUUID("tenant_id") != null) {
+        val tenantId = registration.getUUID("tenant_id")
+        val databaseName = registration.getString("database_name")
         val tenantRow = platformPool.preparedQuery(
             "SELECT code, status, database_name FROM platform.tenant WHERE id = $1",
         ).execute(Tuple.of(tenantId)).toCompletionStage().toCompletableFuture().join()
@@ -147,55 +159,63 @@ private fun ensureDemoTenant(
                 tenantRow.getString("status") == "ACTIVE" &&
                 tenantRow.getString("database_name") == databaseName,
         ) { "演示租户状态或数据库登记不匹配：${spec.code}" }
-
-        val pool = createDemoPool(vertx, config, databaseName, 2)
-        try {
-            val hasAdmin = pool.preparedQuery(
-                "SELECT EXISTS (SELECT 1 FROM iam.tenant_user WHERE role = 'TENANT_ADMIN')",
-            ).execute().toCompletionStage().toCompletableFuture().join().first().getBoolean(0)
-            if (!hasAdmin) {
-                val token = lifecycle.issueTenantAdminSetupToken(spec.code)
-                    .toCompletionStage().toCompletableFuture().join()
-                val password = demoPassword()
-                lifecycle.initializeTenantAdmin(spec.code, token, "admin", password)
-                    .toCompletionStage().toCompletableFuture().join()
-                println("恢复演示租户管理员：${spec.code} / admin / $password（仅本次显示，请妥善保存）")
+        tenant = DemoTenantRecord(tenantId, spec.code, databaseName)
+    } else {
+        val existing = platformPool.preparedQuery(
+            """
+            SELECT t.id, t.name, t.status, t.created_at >= d.created_at AS created_after_reservation
+            FROM platform.tenant t
+            CROSS JOIN platform.demo_tenant_dataset d
+            WHERE t.code = $1
+              AND d.dataset_key = $2 AND d.dataset_version = $3 AND d.seed_key = $1
+            """.trimIndent(),
+        ).execute(Tuple.of(spec.code, DEMO_TENANT_DATASET, DEMO_TENANT_VERSION))
+            .toCompletionStage().toCompletableFuture().join().firstOrNull()
+        if (existing != null) {
+            require(
+                existing.getString("name") == spec.name &&
+                    existing.getBoolean("created_after_reservation"),
+            ) {
+                "租户编码 ${spec.code} 已存在但无法证明由本次演示初始化创建；为避免接管真实租户，已拒绝继续"
             }
-        } finally {
-            pool.close().toCompletionStage().toCompletableFuture().join()
         }
-        return DemoTenantRecord(tenantId, spec.code, databaseName)
+
+        val result = lifecycle.create(spec.code, spec.name, actor)
+            .toCompletionStage().toCompletableFuture().join()
+        val created = result.tenant
+        require(created.status == "ACTIVE") {
+            "演示租户开通尚未完成：${spec.code}（${created.status}）；可稍后重新执行 demoDataSeed 恢复"
+        }
+        setupToken = result.setupToken
+        platformPool.preparedQuery(
+            """
+            UPDATE platform.demo_tenant_dataset
+            SET tenant_id = $1, database_name = $2, status = 'READY'
+            WHERE dataset_key = $3 AND dataset_version = $4 AND seed_key = $5
+              AND (tenant_id IS NULL OR tenant_id = $1)
+            """.trimIndent(),
+        ).execute(Tuple.of(created.id, created.databaseName, DEMO_TENANT_DATASET, DEMO_TENANT_VERSION, spec.code))
+            .toCompletionStage().toCompletableFuture().join()
+        tenant = DemoTenantRecord(created.id, created.code, created.databaseName)
     }
 
-    val existing = platformPool.preparedQuery(
-        "SELECT id FROM platform.tenant WHERE code = $1",
-    ).execute(Tuple.of(spec.code)).toCompletionStage().toCompletableFuture().join()
-    require(existing.size() == 0) {
-        "租户编码 ${spec.code} 已存在但不属于 ZTX Demo Seed；为避免触碰真实租户，已拒绝接管"
+    val pool = createDemoPool(vertx, config, tenant.databaseName, 2)
+    try {
+        val hasAdmin = pool.preparedQuery(
+            "SELECT EXISTS (SELECT 1 FROM iam.tenant_user WHERE role = 'TENANT_ADMIN')",
+        ).execute().toCompletionStage().toCompletableFuture().join().first().getBoolean(0)
+        if (!hasAdmin) {
+            val token = setupToken ?: lifecycle.issueTenantAdminSetupToken(spec.code)
+                .toCompletionStage().toCompletableFuture().join()
+            val password = demoPassword()
+            lifecycle.initializeTenantAdmin(spec.code, token, "admin", password)
+                .toCompletionStage().toCompletableFuture().join()
+            println("演示租户管理员凭据：${spec.code} / admin / $password（仅本次显示，请妥善保存）")
+        }
+    } finally {
+        pool.close().toCompletionStage().toCompletableFuture().join()
     }
-
-    val result = lifecycle.create(spec.code, spec.name, actor)
-        .toCompletionStage().toCompletableFuture().join()
-    val tenant = result.tenant
-    require(tenant.status == "ACTIVE" && !result.setupToken.isNullOrBlank()) {
-        "演示租户开通未完成：${spec.code}（${tenant.status}）"
-    }
-
-    // 先登记已由正式生命周期创建的租户，再初始化管理员；初始化失败时可签发新 token 恢复。
-    platformPool.preparedQuery(
-        """
-        INSERT INTO platform.demo_tenant_dataset
-            (dataset_key, dataset_version, seed_key, tenant_id, database_name, admin_username)
-        VALUES ($1, $2, $3, $4, $5, 'admin')
-        """.trimIndent(),
-    ).execute(Tuple.of(DEMO_TENANT_DATASET, DEMO_TENANT_VERSION, spec.code, tenant.id, tenant.databaseName))
-        .toCompletionStage().toCompletableFuture().join()
-
-    val password = demoPassword()
-    lifecycle.initializeTenantAdmin(spec.code, result.setupToken!!, "admin", password)
-        .toCompletionStage().toCompletableFuture().join()
-    println("新建演示租户管理员：${spec.code} / admin / $password（仅本次显示，请妥善保存）")
-    return DemoTenantRecord(tenant.id, tenant.code, tenant.databaseName)
+    return tenant
 }
 
 private fun resetDemoTenants(platformPool: Pool, vertx: Vertx, config: AppConfig) {
