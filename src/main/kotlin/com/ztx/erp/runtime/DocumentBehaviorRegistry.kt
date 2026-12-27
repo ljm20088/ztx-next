@@ -18,6 +18,18 @@ class DocumentBehaviorRegistry private constructor(
         val extensions: List<DocumentBehaviorExtension>,
     )
 
+    fun invokeAction(doctype: String, action: String, context: ApiContext): Future<JsonObject> {
+        val chain = behaviors[doctype]
+            ?: return Future.failedFuture("DocType 不存在或未注册业务行为：$doctype")
+        return try {
+            chain.primary?.invokeAction(action, context)
+                ?: chain.extensions.firstNotNullOfOrNull { it.invokeAction(action, context) }
+                ?: Future.failedFuture("不支持的 DocType 操作：$doctype.$action")
+        } catch (failure: Throwable) {
+            Future.failedFuture(failure)
+        }
+    }
+
     fun beforeCreate(doctype: String, document: io.vertx.core.json.JsonObject, context: DocumentContext) {
         val chain = behaviors[doctype] ?: return
         chain.primary?.beforeCreate(document, context)
@@ -54,9 +66,11 @@ class DocumentBehaviorRegistry private constructor(
             metadata: MetadataRegistry,
             classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
             additionalClasses: Collection<Class<*>> = emptyList(),
+            additionalInstances: Collection<Any> = emptyList(),
         ): DocumentBehaviorRegistry {
+            val instancesByClass = additionalInstances.associateBy { it.javaClass }
             val discoveredClasses =
-                (discoverExtensionClasses(classLoader) + additionalClasses)
+                (discoverExtensionClasses(classLoader) + additionalClasses + additionalInstances.map { it.javaClass })
                     .distinctBy { it.name }
                     .sortedBy { it.name }
 
@@ -74,7 +88,7 @@ class DocumentBehaviorRegistry private constructor(
                     require(!type.isInterface && !Modifier.isAbstract(type.modifiers)) {
                         type.name + " 扩展类必须是可实例化的具体类"
                     }
-                    val instance = instantiate(type) as DocumentBehaviorExtension
+                    val instance = (instancesByClass[type] ?: instantiate(type)) as DocumentBehaviorExtension
                     extensionsByDoctype.getOrPut(declaration.doctype) { mutableListOf() }
                         .add(declaration.priority to instance)
                 }
@@ -107,7 +121,7 @@ class DocumentBehaviorRegistry private constructor(
                         require(DocumentBehavior::class.java.isAssignableFrom(type)) {
                             type.name + " 必须实现 DocumentBehavior"
                         }
-                        instantiate(type) as DocumentBehavior
+                        (instancesByClass[type] ?: instantiate(type)) as DocumentBehavior
                     }
                 val extensions =
                     extensionsByDoctype[definition.doctype].orEmpty()

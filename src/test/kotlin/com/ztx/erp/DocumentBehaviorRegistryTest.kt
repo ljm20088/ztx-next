@@ -1,6 +1,7 @@
 package com.ztx.erp
 
-import com.ztx.erp.auth.PlatformTenant
+import com.ztx.erp.runtime.ApiContext
+import com.ztx.erp.runtime.DocumentBehaviorExtension
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.DocumentContext
 import com.ztx.erp.runtime.MetadataRegistry
@@ -11,6 +12,7 @@ import com.ztx.erp.test.behaviorprobe.InvalidReplacementProbe
 import com.ztx.erp.test.behaviorprobe.LateProbeExtension
 import com.ztx.erp.test.behaviorprobe.ReplacementBehaviorProbe
 import com.ztx.erp.test.behaviorprobe.SecondReplacementBehaviorProbe
+import io.vertx.core.Future
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -85,15 +87,26 @@ class DocumentBehaviorRegistryTest {
 
 
     @Test
-    fun platformTenantActionsAreDiscoveredByThePlatformBehaviorRegistry() {
+    fun additionalBehaviorInstancesCanHandleGenericActions() {
+        val behavior = ActionProbeExtension()
         val registry = DocumentBehaviorRegistry.discover(
-            MetadataRegistry.loadPlatformAll(),
-            additionalClasses = listOf(PlatformTenant::class.java),
+            metadata("Behavior Probe"),
+            additionalInstances = listOf(behavior),
         )
 
-        assertTrue(registry.routes.any { it.method == "GET" && it.path == "/api/v1/platform/tenants" })
-        assertTrue(registry.routes.any { it.method == "POST" && it.path == "/api/v1/platform/tenants/:id/disable" })
-        assertTrue(registry.routes.any { it.method == "POST" && it.path == "/api/v1/platform/tenants/:id/retry" })
+        val result = registry.invokeAction(
+            "Behavior Probe",
+            "probe",
+            ApiContext(RequestContext.prototype(), JsonObject(), emptyMap(), emptyMap()),
+        )
+
+        assertEquals("probe", result.toCompletionStage().toCompletableFuture().join().getString("action"))
+    }
+
+    @ZExtend(doctype = "Behavior Probe")
+    private class ActionProbeExtension : DocumentBehaviorExtension {
+        override fun invokeAction(action: String, context: ApiContext): Future<JsonObject>? =
+            if (action == "probe") Future.succeededFuture(JsonObject().put("action", action)) else null
     }
 
     private fun metadata(

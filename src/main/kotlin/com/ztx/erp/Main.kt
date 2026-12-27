@@ -5,8 +5,6 @@ import com.ztx.erp.auth.PlatformAuthRoutes
 import com.ztx.erp.auth.PlatformAuthService
 import com.ztx.erp.auth.TenantAuthRoutes
 import com.ztx.erp.auth.TenantAuthService
-import com.ztx.erp.auth.TenantLifecycleRoutes
-import com.ztx.erp.auth.TenantLifecycleService
 import com.ztx.erp.auth.PlatformTenant
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
@@ -103,7 +101,7 @@ fun main(args: Array<String>) {
     val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, null))
     val maintenanceJdbcUrl =
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/postgres"
-    val tenantLifecycleService = TenantLifecycleService(
+    val platformTenant = PlatformTenant(
         vertx,
         platformDatabase,
         maintenanceJdbcUrl,
@@ -134,7 +132,7 @@ fun main(args: Array<String>) {
         platformDatabase,
         config.mfaEncryptionKey,
         config.secureCookies,
-        tenantLifecycleService,
+        platformTenant,
         tenantAuthService,
         platformMetadataRegistry,
     )
@@ -279,7 +277,7 @@ internal fun createRouter(
     platformDatabase: Pool? = null,
     mfaEncryptionKey: String = "",
     secureCookies: Boolean = false,
-    tenantLifecycleService: TenantLifecycleService? = null,
+    platformTenant: PlatformTenant? = null,
     tenantAuthService: TenantAuthService? = null,
     platformMetadataRegistry: MetadataRegistry = MetadataRegistry.loadPlatformAll(),
 ): Router {
@@ -340,7 +338,7 @@ internal fun createRouter(
     tenantAuthService?.let { tenantAuthentication ->
         val initializeTenantAdmin: (String, String, String, String) -> io.vertx.core.Future<Void> =
             { tenantCode, token, username, password ->
-                tenantLifecycleService?.initializeTenantAdmin(tenantCode, token, username, password)
+                platformTenant?.initializeTenantAdmin(tenantCode, token, username, password)
                     ?: io.vertx.core.Future.failedFuture("租户初始化服务不可用")
             }
         TenantAuthRoutes(tenantAuthentication, initializeTenantAdmin, secureCookies).register(router)
@@ -381,7 +379,7 @@ internal fun createRouter(
 
         val platformBehaviors = DocumentBehaviorRegistry.discover(
             platformMetadataRegistry,
-            additionalClasses = listOf(PlatformTenant::class.java),
+            additionalInstances = listOfNotNull(platformTenant),
         )
         val platformDocumentRuntime = DocumentRuntime(
             platformMetadataRegistry,
@@ -397,7 +395,7 @@ internal fun createRouter(
             "/api/v1/platform/number-rules/*",
             "/api/v1/platform/references/*",
             "/api/v1/platform/metadata/*",
-        ) + platformBehaviors.routes.map { it.path }
+        )
         protectedPlatformPaths.forEach { path ->
             router.route(path).handler { context ->
                 platformAuthRoutes.authenticateDocumentRequest(context)
@@ -439,16 +437,7 @@ internal fun createRouter(
 
         registerDocumentRoutes(router, { platformDocumentRuntime }, "/api/v1/platform")
 
-        tenantLifecycleService?.let { lifecycleService ->
-            registerBusinessRoutes(
-                router,
-                platformBehaviors,
-                expectedScope = DocumentScope.PLATFORM,
-                services = mapOf("tenantLifecycleService" to lifecycleService),
-            )
-            TenantLifecycleRoutes(platformAuthService, lifecycleService)
-                .register(router, registerLifecycleRoutes = false)
-        }
+
     }
     return router
 }

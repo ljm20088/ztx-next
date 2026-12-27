@@ -4,7 +4,7 @@ import com.ztx.erp.runtime.ApiContext
 import com.ztx.erp.runtime.DocumentBehaviorExtension
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.ZExtend
-import com.ztx.erp.runtime.ZRoute
+import com.ztx.erp.runtime.DocumentValidationException
 import com.ztx.erp.runtime.SchemaSynchronizer
 import io.vertx.core.Future
 import io.vertx.core.Vertx
@@ -149,14 +149,15 @@ internal fun tenantDatabaseName(id: UUID): String =
  * 注册表、开通任务与管理审计只写控制面数据库；租户业务数据库由服务端生成名称，
  * 通过 JDBC/Flyway 初始化。这里不创建公司、账簿、部门或工厂等企业内部组织模型。
  */
-internal class TenantLifecycleService(
+@ZExtend(doctype = "Platform Tenant")
+internal class PlatformTenant(
     private val vertx: Vertx,
     private val controlDatabase: Pool,
     private val maintenanceDatabaseJdbcUrl: String,
     private val databaseUser: String,
     private val databasePassword: String,
     private val metadataRegistry: MetadataRegistry,
-) {
+) : DocumentBehaviorExtension {
     fun list(): Future<List<TenantRecord>> =
         controlDatabase.preparedQuery(
             """
@@ -165,6 +166,73 @@ internal class TenantLifecycleService(
             ORDER BY created_at DESC
             """.trimIndent(),
         ).execute().map { rows -> rows.map(::toTenantRecord) }
+
+    override fun invokeAction(action: String, context: ApiContext): Future<JsonObject>? =
+        try {
+            when (action) {
+                "create" -> createAction(context)
+                "update" -> updateAction(context)
+                "enable" -> changeStatusAction(context, enabled = true)
+                "disable" -> changeStatusAction(context, enabled = false)
+                "retry" -> retryAction(context)
+                else -> null
+            }
+        } catch (failure: Throwable) {
+            Future.failedFuture(failure)
+        }
+
+    private fun createAction(context: ApiContext): Future<JsonObject> =
+        create(context.body.getString("code", ""), context.body.getString("name", ""), context.request.userId)
+            .map { result -> JsonObject().put("tenant", tenantJson(result.tenant)).put("setupToken", result.setupToken) }
+            .mapTenantFailure()
+
+    private fun updateAction(context: ApiContext): Future<JsonObject> =
+        updateDetails(
+            actionTenantId(context),
+            context.body.getString("code", ""),
+            context.body.getString("name", ""),
+            context.request.userId,
+        ).map(::tenantJson).mapTenantFailure()
+
+    private fun changeStatusAction(context: ApiContext, enabled: Boolean): Future<JsonObject> =
+        (if (enabled) enable(actionTenantId(context), context.request.userId)
+        else disable(actionTenantId(context), context.request.userId))
+            .map(::tenantJson)
+            .mapTenantFailure()
+
+    private fun retryAction(context: ApiContext): Future<JsonObject> =
+        retry(actionTenantId(context), context.request.userId)
+            .map { result -> JsonObject().put("tenant", tenantJson(result.tenant)).put("setupToken", result.setupToken) }
+            .mapTenantFailure()
+
+    private fun actionTenantId(context: ApiContext): UUID =
+        runCatching { UUID.fromString(context.body.getString("id")) }
+            .getOrElse { throw IllegalArgumentException("租户 ID 格式不正确") }
+
+    private fun tenantJson(tenant: TenantRecord): JsonObject =
+        JsonObject()
+            .put("id", tenant.id.toString())
+            .put("code", tenant.code)
+            .put("name", tenant.name)
+            .put("status", tenant.status)
+            .put("databaseName", tenant.databaseName)
+            .put("lastError", tenant.lastError)
+
+    private fun <T> Future<T>.mapTenantFailure(): Future<T> =
+        recover { failure ->
+            val mapped = when {
+                failure is SQLException && failure.sqlState == "23505" ->
+                    DocumentValidationException("租户编码已被使用", "code", "TENANT_CODE_CONFLICT")
+                failure.message?.startsWith("租户开通失败") == true ->
+                    DocumentValidationException(failure.message ?: "租户开通失败", "status", "TENANT_PROVISION_FAILED")
+                failure is IllegalArgumentException ->
+                    DocumentValidationException(failure.message ?: "租户请求无效", "tenant", "TENANT_BAD_REQUEST")
+                failure is IllegalStateException ->
+                    DocumentValidationException(failure.message ?: "租户状态冲突", "status", "TENANT_STATE_CONFLICT")
+                else -> failure
+            }
+            Future.failedFuture(mapped)
+        }
 
     fun create(code: String, name: String, actorId: UUID): Future<TenantProvisioningResult> {
         val normalizedCode = try {
@@ -693,71 +761,4 @@ internal class TenantLifecycleService(
     private companion object {
         val RANDOM = SecureRandom()
     }
-}
-
-
-/** 平台租户 DocType 的业务操作；通用 BusinessRoutes 负责认证上下文与路由分发。 */
-@ZExtend(doctype = "Platform Tenant")
-internal class PlatformTenant : DocumentBehaviorExtension {
-    @ZRoute("GET", "/api/v1/platform/tenants")
-    fun list(context: ApiContext): Future<JsonObject> =
-        lifecycle(context).list().map { tenants ->
-            val items = JsonArray()
-            tenants.forEach { items.add(toJson(it)) }
-            JsonObject().put("items", items)
-        }
-
-    @ZRoute("POST", "/api/v1/platform/tenants")
-    fun create(context: ApiContext): Future<JsonObject> {
-        val body = context.body
-        return lifecycle(context).create(
-            body.getString("code", ""),
-            body.getString("name", ""),
-            context.request.userId,
-        ).map { result ->
-            JsonObject().put("tenant", toJson(result.tenant)).put("setupToken", result.setupToken)
-        }
-    }
-
-    @ZRoute("PATCH", "/api/v1/platform/tenants/:id")
-    fun update(context: ApiContext): Future<JsonObject> {
-        val body = context.body
-        return lifecycle(context).updateDetails(
-            tenantId(context),
-            body.getString("code", ""),
-            body.getString("name", ""),
-            context.request.userId,
-        ).map(::toJson)
-    }
-
-    @ZRoute("POST", "/api/v1/platform/tenants/:id/enable")
-    fun enable(context: ApiContext): Future<JsonObject> =
-        lifecycle(context).enable(tenantId(context), context.request.userId).map(::toJson)
-
-    @ZRoute("POST", "/api/v1/platform/tenants/:id/disable")
-    fun disable(context: ApiContext): Future<JsonObject> =
-        lifecycle(context).disable(tenantId(context), context.request.userId).map(::toJson)
-
-    @ZRoute("POST", "/api/v1/platform/tenants/:id/retry")
-    fun retry(context: ApiContext): Future<JsonObject> =
-        lifecycle(context).retry(tenantId(context), context.request.userId).map { result ->
-            JsonObject().put("tenant", toJson(result.tenant)).put("setupToken", result.setupToken)
-        }
-
-    private fun lifecycle(context: ApiContext): TenantLifecycleService =
-        context.services["tenantLifecycleService"] as? TenantLifecycleService
-            ?: throw IllegalStateException("平台租户生命周期能力尚未就绪")
-
-    private fun tenantId(context: ApiContext): UUID =
-        runCatching { UUID.fromString(context.pathParameters["id"]) }
-            .getOrElse { throw IllegalArgumentException("租户 ID 格式不正确") }
-
-    private fun toJson(tenant: TenantRecord): JsonObject =
-        JsonObject()
-            .put("id", tenant.id.toString())
-            .put("code", tenant.code)
-            .put("name", tenant.name)
-            .put("status", tenant.status)
-            .put("databaseName", tenant.databaseName)
-            .put("lastError", tenant.lastError)
 }

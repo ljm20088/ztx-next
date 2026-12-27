@@ -110,9 +110,23 @@ function setupCredential(token?: string): OneTimeCredential | undefined {
 
 /** 平台租户的控制面适配器：UI 使用通用表单/列表，租户生命周期仍通过受保护平台 API 执行。 */
 export function createPlatformTenantDataSource(request: TenantApiRequest): ListDataSource & DocumentDataSource {
-  const listSource = createTenantListDataSource(
-    () => request('/api/v1/platform/tenants').then(response => response as TenantListResponse),
-  )
+  const documentPath = '/api/v1/platform/documents/Platform%20Tenant'
+  const fetchTenants = async (): Promise<TenantListResponse> => {
+    const response = await request(documentPath + '?page=1&pageSize=200') as {
+      items: Record<string, unknown>[]
+    }
+    return {
+      items: response.items.map(item => ({
+        id: String(item.id ?? ''),
+        code: String(item.tenant_code ?? ''),
+        name: String(item.tenant_name ?? ''),
+        status: String(item.status ?? 'PENDING') as PlatformTenant['status'],
+        databaseName: String(item.database_name ?? ''),
+        lastError: item.last_error == null ? null : String(item.last_error),
+      })),
+    }
+  }
+  const listSource = createTenantListDataSource(fetchTenants)
 
   return {
     ...listSource,
@@ -120,14 +134,19 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       return { valid: true, metadata: tenantListMetadata, version: 1 }
     },
     async get(_doctype, id) {
-      const response = await request('/api/v1/platform/tenants').then(result => result as TenantListResponse)
-      const tenant = response.items.find(item => item.id === id)
-      if (!tenant) throw new Error('租户不存在或已被移除')
-      return toRecord(tenant)
+      const response = await request(documentPath + '/' + encodeURIComponent(id)) as Record<string, unknown>
+      return toRecord({
+        id: String(response.id ?? ''),
+        code: String(response.tenant_code ?? ''),
+        name: String(response.tenant_name ?? ''),
+        status: String(response.status ?? 'PENDING') as PlatformTenant['status'],
+        databaseName: String(response.database_name ?? ''),
+        lastError: response.last_error == null ? null : String(response.last_error),
+      })
     },
     async create(_doctype, document) {
       const response = await request(
-        '/api/v1/platform/tenants',
+        documentPath + '/actions/create',
         'POST',
         { code: String(document.code ?? ''), name: String(document.name ?? '') },
       ).then(result => result as TenantProvisioningResponse)
@@ -140,9 +159,9 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
     async update(_doctype, id, document) {
       if (!id) throw new Error('租户 ID 缺失')
       return request(
-        '/api/v1/platform/tenants/' + encodeURIComponent(id),
-        'PATCH',
-        { code: String(document.code ?? ''), name: String(document.name ?? '') },
+        documentPath + '/actions/update',
+        'POST',
+        { id, code: String(document.code ?? ''), name: String(document.name ?? '') },
       ).then(response => toRecord(response as PlatformTenant))
     },
     async delete() {
@@ -162,15 +181,17 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       if (!id) throw new Error('租户 ID 缺失')
       if (action === 'enable' || action === 'disable') {
         await request(
-          '/api/v1/platform/tenants/' + encodeURIComponent(id) + '/' + action,
+          documentPath + '/actions/' + action,
           'POST',
+          { id },
         )
         return { message: action === 'enable' ? '租户已启用' : '租户已停用' }
       }
       if (action === 'retry') {
         const response = await request(
-          '/api/v1/platform/tenants/' + encodeURIComponent(id) + '/retry',
+          documentPath + '/actions/retry',
           'POST',
+          { id },
         ).then(result => result as TenantProvisioningResponse)
         return {
           message: response.tenant.status === 'ACTIVE' ? '租户开通成功' : '租户开通任务已提交',

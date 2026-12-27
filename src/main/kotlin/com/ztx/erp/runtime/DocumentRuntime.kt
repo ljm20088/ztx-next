@@ -112,6 +112,23 @@ class DocumentRuntime(
 
     fun scope(): DocumentScope = expectedScope
 
+    fun invokeAction(
+        doctype: String,
+        action: String,
+        input: JsonObject,
+        context: RequestContext,
+    ): Future<JsonObject> {
+        require(context.scope == expectedScope) {
+            "请求身份与 Document Runtime 作用域不匹配"
+        }
+        val definition = metadata.get(doctype)
+        return behaviors.invokeAction(
+            definition.doctype,
+            action,
+            ApiContext(context, JsonObject(input.encode()), emptyMap(), emptyMap()),
+        )
+    }
+
     init {
         require(metadata.scope() == expectedScope) {
             "Document Runtime scope 不匹配：期望 $expectedScope，实际 ${metadata.scope()}"

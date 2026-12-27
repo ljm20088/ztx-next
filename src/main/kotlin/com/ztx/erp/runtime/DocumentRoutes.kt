@@ -88,6 +88,19 @@ fun registerDocumentRoutes(
             }
         }
     }
+    router.post(apiPrefix + "/documents/:doctype/actions/:action").handler { context ->
+        withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
+            val body = context.body().asJsonObject()
+                ?: throw IllegalArgumentException("操作请求体必须是 JSON 对象")
+            documentRuntime.invokeAction(
+                context.pathParam("doctype") ?: "",
+                context.pathParam("action") ?: "",
+                body,
+                requestContext,
+            ).onSuccess { context.json(it) }
+                .onFailure { writeFailure(context, it) }
+        }
+    }
     router.post(apiPrefix + "/documents/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
@@ -228,7 +241,9 @@ internal fun writeFailure(
     val status =
         when (validation?.code) {
             "VERSION_CONFLICT", "NUMBER_LOCKED", "DUPLICATE_NUMBER",
-            "DICTIONARY_IN_USE", "DICTIONARY_OPTION_IN_USE", "DICTIONARY_CODE_IN_USE" -> 409
+            "DICTIONARY_IN_USE", "DICTIONARY_OPTION_IN_USE", "DICTIONARY_CODE_IN_USE",
+            "TENANT_STATE_CONFLICT", "TENANT_CODE_CONFLICT" -> 409
+            "TENANT_PROVISION_FAILED" -> 503
             else -> if (badRequest) 400 else 500
         }
     val message = failure.message ?: "请求处理失败"

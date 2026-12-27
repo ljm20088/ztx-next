@@ -63,7 +63,7 @@ describe('租户 Metadata 列表数据源', () => {
   })
   it('为通用表单返回租户 Document 和一次性初始化凭据', async () => {
     const request = vi.fn(async <T>(path: string, method = 'GET', payload?: unknown): Promise<T> => {
-      expect(path).toBe('/api/v1/platform/tenants')
+      expect(path).toBe('/api/v1/platform/documents/Platform%20Tenant/actions/create')
       expect(method).toBe('POST')
       expect(payload).toEqual({ code: 'acme', name: 'Acme 精密' })
       return { tenant: tenants[1], setupToken: 'one-time-setup-token' } as T
@@ -85,8 +85,8 @@ describe('租户 Metadata 列表数据源', () => {
   it('通过通用表单更新租户编码和名称，且不修改数据库名与生命周期状态', async () => {
     const updatedTenant = { ...tenants[1]!, code: 'acme-global', name: 'Acme 精密制造' }
     const request = vi.fn(async <T>(path: string, method?: string, payload?: unknown): Promise<T> => {
-      expect(path).toBe('/api/v1/platform/tenants/1')
-      expect(method).toBe('PATCH')
+      expect(path).toBe('/api/v1/platform/documents/Platform%20Tenant/actions/update')
+      expect(method).toBe('POST')
       expect(payload).toEqual({ code: 'acme-global', name: 'Acme 精密制造' })
       return updatedTenant as T
     })
@@ -116,9 +116,9 @@ describe('租户 Metadata 列表数据源', () => {
     expect(enabled?.message).toBe('租户已启用')
     expect(retried?.oneTimeCredential?.value).toBe('retry-setup-token')
     expect(request.mock.calls.map(call => call[0])).toEqual([
-      '/api/v1/platform/tenants/1/disable',
-      '/api/v1/platform/tenants/1/enable',
-      '/api/v1/platform/tenants/3/retry',
+      '/api/v1/platform/documents/Platform%20Tenant/actions/disable',
+      '/api/v1/platform/documents/Platform%20Tenant/actions/enable',
+      '/api/v1/platform/documents/Platform%20Tenant/actions/retry',
     ])
   })
 })
