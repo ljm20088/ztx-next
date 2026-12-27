@@ -11,6 +11,7 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals()
   invalidateOptionDictionaries()
+  invalidateOptionDictionaries(undefined, 'platform')
 })
 
 function jsonResponse(value: unknown) {
