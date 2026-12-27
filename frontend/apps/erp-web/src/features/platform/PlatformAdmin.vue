@@ -53,7 +53,7 @@ async function enableMfa() {
   <section class="mx-auto w-full max-w-ztx-content">
     <header data-testid="platform-admin-heading" class="mb-4 flex items-end justify-between gap-4 max-[780px]:items-start">
       <div><span class="text-ztx-caption font-bold tracking-ztx-brand text-ztx-muted">PLATFORM CONTROL PLANE</span><h1 class="my-1 text-ztx-page-title text-ztx-text">平台概览</h1><p class="text-ztx-caption text-ztx-muted">平台运行入口与平台管理员身份。平台身份不属于任何企业。</p></div>
-      <div class="flex gap-2"><ZButton variant="secondary" @click="router.push('/platform/operations')">运维管理</ZButton><ZButton variant="secondary" @click="router.push('/platform/dictionaries')">字典管理</ZButton><ZButton variant="secondary" @click="router.push('/platform/tenants')">租户管理</ZButton></div>
+      <div class="flex gap-2"><ZButton variant="secondary" @click="router.push('/platform/operations')">运维管理</ZButton><ZButton variant="secondary" @click="router.push('/platform/tenants')">租户管理</ZButton></div>
     </header>
     <ZAlert v-if="message" class="mb-3" tone="info">{{ message }}</ZAlert>
     <ZAlert v-if="error" class="mb-3" tone="error" role="alert">{{ error }}</ZAlert>
