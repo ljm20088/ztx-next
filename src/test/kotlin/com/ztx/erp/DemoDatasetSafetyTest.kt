@@ -48,7 +48,8 @@ class DemoDatasetSafetyTest {
         // When：检查目标数据库安全边界
         // Then：允许写入
         assertDoesNotThrow {
-            DemoDatasetSafety.requireTenantDatabaseName("ztx_acme_12345678")
+            DemoDatasetSafety.requireTenantDatabaseName("ztx_12345678")
+            DemoDatasetSafety.requireTenantDatabaseName("ztx_t_12345678")
         }
     }
     // 场景：租户演示数据只允许连接本机 PostgreSQL

@@ -474,7 +474,7 @@ internal class TenantLifecycleService(
     }
 
     private fun createDatabaseIfMissing(databaseName: String) {
-        require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
+        require(databaseName.matches(Regex("(?:ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})"))) {
             "生成的租户数据库名称不合法"
         }
         DriverManager.getConnection(maintenanceDatabaseJdbcUrl, databaseUser, databasePassword).use { connection ->
@@ -641,7 +641,7 @@ internal class TenantLifecycleService(
         }
 
     private fun tenantJdbcUrl(databaseName: String): String {
-        require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
+        require(databaseName.matches(Regex("(?:ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})"))) {
             "租户数据库名称不合法"
         }
         val prefix = maintenanceDatabaseJdbcUrl.substringBeforeLast('/')

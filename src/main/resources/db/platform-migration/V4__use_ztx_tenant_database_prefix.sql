@@ -1,10 +1,10 @@
--- 租户数据库统一使用 ztx_ 前缀；同时兼容已初始化的控制面数据库升级。
+-- 租户数据库使用 ztx_ 前缀；保留旧 ztx_t_ 格式以兼容已开通租户。
 ALTER TABLE platform.tenant
     DROP CONSTRAINT IF EXISTS ck_platform_tenant_database_name,
     ADD CONSTRAINT ck_platform_tenant_database_name
-        CHECK (database_name ~ '^ztx_[a-z0-9_]{1,48}$');
+        CHECK (database_name ~ '^(ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})$');
 
 ALTER TABLE platform.demo_tenant_dataset
     DROP CONSTRAINT IF EXISTS ck_demo_tenant_database_name,
     ADD CONSTRAINT ck_demo_tenant_database_name
-        CHECK (database_name IS NULL OR database_name ~ '^ztx_[a-z0-9_]{1,48}$');
+        CHECK (database_name IS NULL OR database_name ~ '^(ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})$');
