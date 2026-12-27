@@ -368,7 +368,7 @@ jobs:
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew --rerun-tasks run --args='--prepare' | tee /tmp/ztx-delete-field-plan.log
           grep -Fq '需要显式迁移：Supplier' /tmp/ztx-delete-field-plan.log
           set +e
-          ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare' > /tmp/ztx-delete-field-apply.log 2>&1
+          ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew --rerun-tasks run --args='--prepare' > /tmp/ztx-delete-field-apply.log 2>&1
           delete_field_apply_status=$?
           set -e
           if [ "$delete_field_apply_status" -eq 0 ]; then
@@ -381,7 +381,7 @@ jobs:
           touch "$metadata_file"
           python -c 'import json; d=json.load(open("apps/master_data/supplier/supplier.json")); assert any(f["name"] == "ci_schema_probe" for f in d["fields"])'
           echo "已恢复 Supplier ci_schema_probe Metadata"
-          ZTX_PROFILE=dev ./gradlew --rerun-tasks run --args='--prepare'
+          ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew --rerun-tasks run --args='--prepare'
           # 数据库字段类型低于 Metadata 声明的 Text 时，受控 apply 可无损扩容为 TEXT；不兼容变化仍由兼容性校验阻断。
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE md.supplier ALTER COLUMN supplier_code TYPE VARCHAR(32);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-varchar-widen-plan.log
@@ -394,16 +394,16 @@ jobs:
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,4);'
           ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-numeric-shrink-plan.log
           grep -Fq '需要显式迁移：列结构不兼容 pur.purchase_order_line.amount' /tmp/ztx-numeric-shrink-plan.log
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产校验未发现 NUMERIC 精度缩小"
             exit 1
           fi
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ALTER COLUMN amount TYPE NUMERIC(20,6);'
           # 删除已部署唯一约束必须被只读校验发现，apply 不得擅自重建。
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT ix_purchase_order_line_parent_line_no;'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-constraint-drift-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-constraint-drift-plan.log
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产校验未发现缺失唯一约束"
             exit 1
           fi
@@ -415,13 +415,13 @@ jobs:
           # 外键存在但目标表错误时，也必须被视为结构漂移。
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line DROP CONSTRAINT fk_purchase_order_line_parent;'
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'ALTER TABLE pur.purchase_order_line ADD CONSTRAINT ci_wrong_parent_fk FOREIGN KEY (purchase_order_id) REFERENCES md.item(id) ON DELETE CASCADE NOT VALID;'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-wrong-fk-plan.log
           grep -Fq '需要显式迁移：缺少约束 pur.purchase_order_line' /tmp/ztx-wrong-fk-plan.log
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产校验未发现错误外键目标"
             exit 1
           fi
-          if ZTX_PROFILE=dev ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew run --args='--prepare'; then
             echo "Schema Synchronizer 不应接受错误外键目标"
             exit 1
           fi
@@ -431,36 +431,36 @@ jobs:
           # 生产服务普通启动必须拒绝尚未执行的 Flyway 迁移。
           pending_migration=src/main/resources/db/migration/V999__ci_pending_migration.sql
           printf 'SELECT 1;\n' > "$pending_migration"
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' > /tmp/ztx-pending-flyway.log 2>&1; then
+          if ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' > /tmp/ztx-pending-flyway.log 2>&1; then
             echo "生产 validate 模式允许存在待执行 Flyway 迁移"
             rm -f "$pending_migration"
             exit 1
           fi
           grep -Fq 'Migrations have failed validation' /tmp/ztx-pending-flyway.log
           rm -f "$pending_migration"
-          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           # 生产只读校验：不应运行新迁移，也不应修改 Schema State。
           flyway_before=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           schema_state_before=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
-          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           flyway_after=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           schema_state_after=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT md5(coalesce(string_agg(doctype || metadata_hash || metadata_snapshot::text || synchronized_at::text, '|' ORDER BY doctype), '')) FROM platform.ztx_schema_state;")
           test "$flyway_before" = "$flyway_after"
           test "$schema_state_before" = "$schema_state_after"
           # 缺失索引必须被生产只读校验发现，不能被它自动创建。
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c 'DROP INDEX pur.ix_purchase_order_tenant_created;'
-          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
+          ZTX_PROFILE=prod ZTX_SCHEMA_SYNC_MODE=plan ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare' | tee /tmp/ztx-schema-diff.log
           grep -q '创建索引 pur.ix_purchase_order_tenant_created' /tmp/ztx-schema-diff.log
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
-          if ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
+          if ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'; then
             echo "生产只读校验未发现缺失索引"
             exit 1
           fi
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NULL;" | grep -q '^t$'
           # 显式 apply 后应幂等恢复索引；再次生产校验通过。
-          ZTX_PROFILE=dev ./gradlew run --args='--prepare'
+          ZTX_PROFILE=dev ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" ./gradlew run --args='--prepare'
           docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('pur.ix_purchase_order_tenant_created') IS NOT NULL;" | grep -q '^t$'
-          ZTX_PROFILE=prod POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432 POSTGRES_DB="$tenant_database_name" POSTGRES_USER=ztx POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
+          ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE="$tenant_database_name" POSTGRES_PASSWORD=ztx_local_dev_only ./gradlew run --args='--prepare'
           flyway_final=$(docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.flyway_schema_history WHERE success;")
           test "$flyway_before" = "$flyway_final"
           # 前面的多轮 --prepare / Schema 漂移验证可能结束或替换早先的 Gradle run 进程；
