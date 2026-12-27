@@ -65,6 +65,21 @@ describe('DocumentClient', () => {
       .toEqual(['POST', 'GET', 'PUT', 'GET'])
   })
 
+  // 场景：平台字典请求必须使用平台 Runtime 前缀，并保持独立作用域标识。
+  it('为平台控制面使用独立的 Document Runtime API 前缀', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [], total: 0, page: 1, pageSize: 20,
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new DocumentClient('/api/v1/platform', 'platform')
+
+    await client.list('Option Dictionary', { page: 1, pageSize: 20 })
+
+    expect(client.scopeKey).toBe('platform')
+    expect(String(fetchMock.mock.calls[0]?.[0]))
+      .toContain('/api/v1/platform/documents/Option%20Dictionary?')
+  })
+
   // 场景：Fetch From 只通过服务端专用接口读取 Metadata 声明的关联字段。
   it('按来源 DocType 和 Link 字段读取关联带出值', async () => {
     // Given 服务端返回当前 Link 映射允许带出的字段。
