@@ -587,7 +587,7 @@ internal class TenantAuthRoutes(
             }.onSuccess { session ->
                 context.response()
                     .setStatusCode(201)
-                    .putHeader("set-cookie", sessionCookie(session.tenantCode, session.rawToken))
+                    .putHeader("set-cookie", sessionCookie(session.tenantId, session.rawToken))
                     .putHeader("cache-control", "no-store")
                     .putHeader("content-type", "application/json")
                     .end(identityJson(session.identity).encode())
