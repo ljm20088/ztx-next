@@ -4,6 +4,7 @@ import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.loadFromDirectory
 import com.ztx.erp.runtime.loadPlatformFromDirectory
 import com.ztx.erp.runtime.MetadataException
+import com.ztx.erp.runtime.DocumentScope
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -45,6 +46,7 @@ class MetadataDirectoryLoaderTest {
 
             // Then：平台 Registry 只包含平台 DocType。
             assertEquals(setOf("Platform Tenant"), platformRegistry.all().map { it.doctype }.toSet())
+            assertEquals(DocumentScope.PLATFORM, platformRegistry.scope())
 
             // When：企业加载入口遇到声明为 PLATFORM 的企业目录文件。
             val invalidTenant = directory.resolve("purchase/invalid_platform.json")
