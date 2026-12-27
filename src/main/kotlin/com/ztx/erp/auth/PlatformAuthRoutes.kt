@@ -1,6 +1,8 @@
 package com.ztx.erp.auth
 
+import io.vertx.core.Future
 import io.vertx.core.json.JsonObject
+import com.ztx.erp.runtime.RequestContext
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
 import java.net.InetAddress
@@ -44,6 +46,13 @@ internal class PlatformAuthRoutes(
     private val service: PlatformAuthService,
     private val secureCookies: Boolean,
 ) {
+    fun authenticateDocumentRequest(context: RoutingContext): Future<RequestContext?> {
+        val token = sessionToken(context) ?: return Future.succeededFuture(null)
+        return service.authenticate(token).map { admin ->
+            admin?.let { RequestContext.platform(it.id) }
+        }
+    }
+
     fun register(router: Router) {
         router.get("/api/v1/platform/auth/status").handler(::status)
         router.post("/api/v1/platform/auth/initialize").handler(::initialize)
