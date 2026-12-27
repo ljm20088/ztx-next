@@ -21,6 +21,14 @@ describe('三级导航菜单元数据',()=>{
 })
 
 describe('当前路由对应的导航位置', () => {
+  it('平台管理菜单提供独立的字典管理入口', () => {
+    const dictionary = platformMenuModules
+      .flatMap(module => module.categories)
+      .flatMap(category => category.features)
+      .find(feature => feature.path === '/platform/dictionaries')
+    expect(dictionary?.label).toBe('字典管理')
+  })
+
   it('静态功能路由定位到所属一级模块和二级分类', () => {
     expect(findNavigationTarget('/developer/doctypes')).toEqual({
       moduleId: 'management',
