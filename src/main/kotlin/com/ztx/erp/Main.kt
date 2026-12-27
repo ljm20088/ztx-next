@@ -32,6 +32,9 @@ import java.nio.file.Paths
 fun main(args: Array<String>) {
     val config = AppConfig.load()
 
+    // gradlew run 是标准开发入口；开发环境启动时自动补建缺失的平台控制面数据库。
+    ensurePlatformDatabaseExists(config)
+
     // 平台控制面使用独立数据库，租户注册表、平台管理员和平台审计不进入业务数据库。
     val platformMigration = Flyway.configure()
         .dataSource(
