@@ -6,11 +6,14 @@ import WorkspaceTabs from './WorkspaceTabs.vue'
 import { menuModules, platformMenuModules, findFeature, findNavigationTarget } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
 import { confirmAction, notify } from '../shared/overlays'
+import { formatApiError, requestJson } from '../shared/api'
 const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore()
 const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&route.path!='/platform/login')
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const routeModuleId=ref('workspace'),routeCategoryId=ref<string|null>('personal')
-const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
+type WorkspaceAccount = { id: string; username: string; kind: 'platform' | 'tenant'; mfaEnabled?: boolean; tenantCode?: string; role?: string }
+const account=ref<WorkspaceAccount|null>(null),accountMenuOpen=ref(false),accountLoading=ref(false),accountError=ref('')
+let accountRequestVersion=0
 const navPreference=localStorage.getItem('ztx-nav-collapsed')
 const navViewportQuery=window.matchMedia('(max-width: 1024px)')
 const hasNavPreference=ref(navPreference!==null)
@@ -55,6 +58,45 @@ watch(()=>route.fullPath,()=>{
  accountMenuOpen.value=false
 
 },{immediate:true})
+async function loadAccount(){
+ const requestVersion=++accountRequestVersion
+ accountLoading.value=true
+ accountError.value=''
+ try{
+  if(isPlatformWorkspace.value){
+   const identity=await requestJson<{id:string;username:string;mfaEnabled?:boolean}>('/api/v1/platform/auth/me',{cache:'no-store'})
+   if(requestVersion!==accountRequestVersion)return
+   account.value={...identity,kind:'platform'}
+  }else{
+   const identity=await requestJson<{userId?:string;id?:string;username:string;tenantCode:string;role:string}>('/api/v1/tenant/auth/me',{cache:'no-store'})
+   if(requestVersion!==accountRequestVersion)return
+   account.value={id:identity.userId??identity.id??'',username:identity.username,tenantCode:identity.tenantCode,role:identity.role,kind:'tenant'}
+  }
+ }catch(cause){
+  if(requestVersion!==accountRequestVersion)return
+  account.value=null
+  accountError.value=formatApiError(cause)
+ }finally{
+  if(requestVersion===accountRequestVersion)accountLoading.value=false
+ }
+}
+watch(isPlatformWorkspace,()=>{void loadAccount()},{immediate:true})
+async function navigateAccount(path:string){
+ accountMenuOpen.value=false
+ await router.push(path)
+}
+async function logout(){
+ const kind=isPlatformWorkspace.value?'platform':'tenant'
+ try{
+  await requestJson(`/api/v1/${kind}/auth/logout`,{method:'POST'})
+ }catch(cause){
+  notify({title:'退出登录失败',description:formatApiError(cause),tone:'error'})
+  return
+ }
+ accountMenuOpen.value=false
+ account.value=null
+ await router.replace(kind==='platform'?'/platform/login':'/tenant/login')
+}
 function setCategoryButton(id:string,element:HTMLButtonElement|null){if(element)categoryButtons.set(id,element);else categoryButtons.delete(id)}
 function setModuleButton(id:string,element:HTMLButtonElement|null){if(element)moduleButtons.set(id,element);else moduleButtons.delete(id)}
 function clearCloseTimer(){if(closeTimer)clearTimeout(closeTimer);closeTimer=undefined}
@@ -348,12 +390,26 @@ onBeforeUnmount(()=>{
           >
             <ZUserRound />
           </ZIconButton>
-          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+8px)] z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] w-56 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单" data-ztx-overlay>
+          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+8px)] z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] w-56 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单" data-ztx-overlay @keydown.esc.stop.prevent="accountMenuOpen=false">
             <div class="account-menu-identity flex flex-col gap-1 border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
-              <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? '尚未登录' }}</strong>
+              <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? (accountLoading ? '正在读取账户…' : '账户信息不可用') }}</strong>
               <small class="text-ztx-caption text-ztx-muted">{{ account ? (account.kind === 'platform' ? '平台管理员' : '企业用户') : '账户' }}</small>
+              <small v-if="account?.kind === 'tenant' && account.tenantCode" class="text-ztx-caption text-ztx-muted">企业：{{ account.tenantCode }}</small>
             </div>
-            <div class="px-2.5 py-3 text-ztx-caption text-ztx-muted">当前原型尚未接入身份认证服务</div>
+            <div v-if="accountError" class="px-2.5 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ accountError }}</div>
+            <template v-if="account?.kind === 'platform'">
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/admin')">平台控制台</button>
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/admin#account-security')">账户与安全</button>
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/admin#password-settings')">修改密码</button>
+            </template>
+            <template v-else-if="account?.kind === 'tenant'">
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/tenant/account')">账户与安全</button>
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/tenant/account#password-settings')">修改密码</button>
+            </template>
+            <div v-if="account" class="mt-1 border-t border-ztx-border pt-1">
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-danger hover:bg-ztx-surface-warm" role="menuitem" @click="logout">退出登录</button>
+            </div>
+            <div v-else-if="!accountLoading" class="px-2.5 py-2 text-ztx-caption text-ztx-muted">无法读取当前会话，请重新登录。</div>
           </div>
         </div>
       </div>
