@@ -1,7 +1,6 @@
 package com.ztx.erp
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class AppConfigTest {
@@ -28,7 +27,6 @@ class AppConfigTest {
         // Given：尝试通过旧环境变量覆盖平台数据库名和连接参数。
         val environment = mapOf(
             "ZTX_PROFILE" to "dev",
-            "ZTX_HTTP_PORT" to "8181",
             "POSTGRES_HOST" to "remote.example",
             "POSTGRES_PORT" to "6543",
             "POSTGRES_USER" to "other",
@@ -39,8 +37,8 @@ class AppConfigTest {
         // When：加载应用配置。
         val config = AppConfig.load(environment)
 
-        // Then：普通配置来自 YAML；仅保留明确的服务端口覆盖入口。
-        assertEquals(8181, config.httpPort)
+        // Then：普通配置来自 YAML；服务端口同样只从 YAML 读取。
+        assertEquals(8080, config.httpPort)
         assertEquals("127.0.0.1", config.databaseHost)
         assertEquals(5432, config.databasePort)
         assertEquals("ztx", config.databaseUser)
