@@ -711,6 +711,17 @@ test('企业用户账户菜单提供账户安全、修改密码和真实注销',
 
   // Then：显示企业身份和企业账户入口，不显示平台控制台。
   await expect(page.getByText('tenant.admin')).toBeVisible()
+
+  // When：点击账户菜单以外的工作区区域。
+  await page.locator('.workspace-main').click({ position: { x: 8, y: 8 } })
+
+  // Then：账户菜单关闭。
+  await expect(page.getByRole('menu', { name: '用户账户菜单' })).toHaveCount(0)
+
+  // When：重新打开账户菜单。
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+
+  // Then：企业身份和企业账户入口仍然可用。
   await expect(page.getByText('企业：demo')).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '账户与安全' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
