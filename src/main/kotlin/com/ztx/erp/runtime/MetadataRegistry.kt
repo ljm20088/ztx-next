@@ -174,7 +174,8 @@ class MetadataRegistry private constructor(
                     try {
                         val definition = parse(json)
                         val normalizedPath = path.replace('\\', '/')
-                        val platformResource = normalizedPath.contains("apps/platform/") ||
+                        val platformResource = normalizedPath.startsWith("platform/") ||
+                            normalizedPath.contains("/platform/") ||
                             normalizedPath.contains("!/platform/")
                         if (expectedScope != null && definition.scope != expectedScope) {
                             throw MetadataException(
