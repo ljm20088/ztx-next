@@ -9,7 +9,7 @@ const profileError=ref('')
 const oldPassword=ref(''),newPassword=ref(''),confirmPassword=ref(''),message=ref(''),error=ref(''),busy=ref(false)
 async function loadIdentity(){
  try{
-  identity.value=await requestJsonWithAuthRedirect('/api/v1/tenant/auth/me',{cache:'no-store'},()=>router.replace('/tenant/login'))
+  identity.value=await requestJsonWithAuthRedirect<{tenantCode:string;username:string;role:string}>('/api/v1/tenant/auth/me',{cache:'no-store'},()=>router.replace('/tenant/login'))
  }catch(cause){profileError.value=formatApiError(cause)}
 }
 onMounted(()=>{void loadIdentity()})
@@ -33,7 +33,7 @@ async function updatePassword(){
    <dl v-else-if="identity" class="m-0">
     <div class="flex justify-between gap-3 border-b border-ztx-border py-[9px] text-ztx-body"><dt class="text-ztx-muted">企业编码</dt><dd class="m-0 font-medium text-ztx-text">{{identity.tenantCode}}</dd></div>
     <div class="flex justify-between gap-3 border-b border-ztx-border py-[9px] text-ztx-body"><dt class="text-ztx-muted">用户名</dt><dd class="m-0 font-medium text-ztx-text">{{identity.username}}</dd></div>
-    <div class="flex justify-between gap-3 py-[9px] text-ztx-body"><dt class="text-ztx-muted">账户角色</dt><dd class="m-0 font-medium text-ztx-text">{{identity.role}}</dd></div>
+    <div class="flex justify-between gap-3 py-[9px] text-ztx-body"><dt class="text-ztx-muted">账户角色</dt><dd class="m-0 font-medium text-ztx-text">{{identity.role === 'TENANT_ADMIN' ? '企业管理员' : '企业用户'}}</dd></div>
    </dl>
    <p v-else class="m-0 text-ztx-caption text-ztx-muted">正在读取账户资料…</p>
   </section>
