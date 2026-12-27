@@ -307,8 +307,8 @@ internal class PlatformAuthService(
             SELECT event.id::text AS id, event.action AS event_type,
                    CASE WHEN event.action LIKE '%FAILED%' THEN 'FAILURE' ELSE 'SUCCESS' END AS outcome,
                    NULL::text AS source_ip, event.occurred_at,
-                   admin.username AS admin_username, tenant.code AS tenant_code,
-                   tenant.name AS tenant_name
+                   admin.username AS admin_username, tenant.tenant_code AS tenant_code,
+                   tenant.tenant_name AS tenant_name
             FROM audit.tenant_event event
             JOIN iam.platform_admin admin ON admin.id = event.actor_admin_id
             JOIN platform.tenant tenant ON tenant.id = event.tenant_id
