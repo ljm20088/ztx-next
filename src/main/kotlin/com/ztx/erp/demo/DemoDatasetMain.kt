@@ -149,7 +149,7 @@ private fun createPool(
         .build()
 }
 
-private fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) {
+internal fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) {
     val suppliers = (1..8).map { index ->
         createOnce(pool, runtime, context, "Supplier", "supplier-$index", JsonObject()
             .put("supplier_code", "DEMO-SUP-%03d".format(index))
