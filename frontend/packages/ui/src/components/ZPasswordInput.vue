@@ -28,6 +28,7 @@ const visible = ref(false)
     />
     <ZIconButton
       :label="visible ? '隐藏密码' : '显示密码'"
+      :tabindex="-1"
       button-class="absolute right-1 top-1/2 -translate-y-1/2"
       @click="visible = !visible"
     >
@@ -36,3 +37,11 @@ const visible = ref(false)
     </ZIconButton>
   </div>
 </template>
+
+<style scoped>
+/* Edge 自带的密码显隐控件与 ZTX 统一按钮重复，统一由本组件控制。 */
+:deep(input::-ms-reveal),
+:deep(input::-ms-clear) {
+  display: none;
+}
+</style>
