@@ -215,7 +215,7 @@ class SchemaPlanner {
         connection: Connection,
         registry: MetadataRegistry,
     ) {
-        registry.all().forEach { definition ->
+        registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
             tableSpecs(definition).forEach { table ->
                 connection.createStatement().use { statement ->
                     statement.execute("CREATE SCHEMA IF NOT EXISTS ${quote(table.schema)}")
@@ -577,7 +577,7 @@ class SchemaSynchronizer(
                         ),
                     )
                 } else {
-                    registry.all().mapNotNull { definition ->
+                    registry.all().filter { it.scope == DocumentScope.TENANT }.mapNotNull { definition ->
                         val currentMetadata = registry.raw(definition.doctype)
                         val currentHash = metadataFingerprint(currentMetadata)
                         val previous = loadSchemaState(connection, definition.doctype)
@@ -614,7 +614,7 @@ class SchemaSynchronizer(
                 connection.createStatement().use { statement ->
                     statement.execute("SELECT pg_advisory_xact_lock(74192351)")
                 }
-                registry.all().forEach { definition ->
+                registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                     val state = loadSchemaState(connection, definition.doctype)
                         ?: throw IllegalStateException(
                             "DocType ${definition.doctype} 尚无 Schema State；请先执行受控 Schema 部署",
@@ -640,14 +640,14 @@ class SchemaSynchronizer(
                 connection.createStatement().use { statement ->
                     statement.execute("SELECT pg_advisory_xact_lock(74192351)")
                 }
-                registry.all().forEach { definition ->
+                registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                     val previous = loadPreviousSnapshot(connection, definition.doctype)
                     if (previous != null && previous.fieldNames().isNotEmpty()) {
                         evolutionValidator.validate(previous, registry.raw(definition.doctype))
                     }
                 }
                 planner.synchronize(connection, registry)
-                registry.all().forEach { definition ->
+                registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                     val rawMetadata = registry.raw(definition.doctype)
                     val metadataJson = rawMetadata.encode()
                     val fingerprint = metadataFingerprint(rawMetadata)
