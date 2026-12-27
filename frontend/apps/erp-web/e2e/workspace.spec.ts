@@ -649,7 +649,7 @@ test('平台管理员工作区复用统一外壳并提供平台账户安全', as
   expect(adminTypography).toEqual({ pageTitle: '22px', lineHeightRatio: 1.3, fontWeight: '600' })
 })
 
-test('平台管理员用户菜单提供账户安全、修改密码和真实注销', async ({ page }) => {
+test('平台管理员用户菜单仅提供修改密码和真实注销', async ({ page }) => {
   // Given：当前浏览器持有有效的平台管理员会话。
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200,
@@ -665,14 +665,10 @@ test('平台管理员用户菜单提供账户安全、修改密码和真实注�
   // Then：显示当前平台身份及平台专属入口，不出现企业账户入口。
   await expect(page.getByText('platform.admin')).toBeVisible()
   await expect(page.getByText('平台管理员')).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '账户与安全' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '平台控制台' })).toHaveCount(0)
 
-  // When：选择账户安全与修改密码入口。
-  await page.getByRole('menuitem', { name: '账户与安全' }).click()
-  await expect(page).toHaveURL(/#account-security$/)
-  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  // When：选择修改密码入口。
   await page.getByRole('menuitem', { name: '修改密码' }).click()
 
   // Then：跳转到平台密码设置区域。
@@ -687,7 +683,7 @@ test('平台管理员用户菜单提供账户安全、修改密码和真实注�
   await expect(page).toHaveURL(/\/platform\/login$/)
 })
 
-test('企业用户账户菜单提供账户安全、修改密码和真实注销', async ({ page }) => {
+test('企业用户账户菜单仅提供修改密码和真实注销', async ({ page }) => {
   // Given：当前浏览器持有有效的企业用户会话。
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 200,
@@ -712,20 +708,18 @@ test('企业用户账户菜单提供账户安全、修改密码和真实注销',
   // When：重新打开账户菜单。
   await page.getByRole('button', { name: '用户账户菜单' }).click()
 
-  // Then：企业身份和企业账户入口仍然可用。
+  // Then：企业身份可见，菜单仅保留修改密码和退出登录。
   await expect(page.getByText('企业：demo')).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '账户与安全' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '修改密码' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '账户与安全' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: '平台控制台' })).toHaveCount(0)
 
-  // When：进入企业账户安全页面。
-  await page.getByRole('menuitem', { name: '账户与安全' }).click()
+  // When：进入修改密码页面。
+  await page.getByRole('menuitem', { name: '修改密码' }).click()
 
-  // Then：进入当前企业账户的密码管理页面。
-  await expect(page).toHaveURL(/\/tenant\/account$/)
-  await expect(page.getByRole('heading', { name: '个人资料' })).toBeVisible()
-  await expect(page.getByText('tenant.admin')).toBeVisible()
-  await expect(page.getByText('demo')).toBeVisible()
+  // Then：页面只显示密码修改，不再显示个人资料卡片。
+  await expect(page).toHaveURL(/\/tenant\/account#password-settings$/)
+  await expect(page.getByRole('heading', { name: '个人资料' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '修改密码' })).toBeVisible()
 
   // When：打开账户菜单并执行退出登录。

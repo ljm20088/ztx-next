@@ -139,13 +139,13 @@ test('企业登录移除自助设置入口并保留凭据初始化入口', async
   // When：打开普通企业登录页。
   await page.goto('/tenant/login')
 
-  // Then：只提供登录，不出现首次使用或管理员设置入口。
+  // Then：企业登录页提供受控初始化入口，但不能绕过一次性凭据校验。
   await expect(page.getByRole('heading', { name: '企业登录' })).toBeVisible()
-  await expect(page.getByText('首次使用？设置企业管理员账号')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '设置企业管理员账号' })).toHaveAttribute('href', '/tenant/login?setup=1')
   await expect(page.getByLabel('一次性初始化凭据')).toHaveCount(0)
 
-  // When：平台管理员发起租户初始化后，企业管理员打开受控初始化入口。
-  await page.goto('/tenant/login?setup=1')
+  // When：打开受控初始化入口。
+  await page.getByRole('link', { name: '设置企业管理员账号' }).click()
 
   // Then：必须提供一次性初始化凭据；管理员创建前不提供企业登录返回入口。
   await expect(page.getByRole('heading', { name: '设置企业管理员账号' })).toBeVisible()

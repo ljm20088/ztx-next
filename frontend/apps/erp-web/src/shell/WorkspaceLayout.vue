@@ -412,11 +412,9 @@ onBeforeUnmount(()=>{
             </div>
             <div v-if="accountError" class="px-2.5 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ accountError }}</div>
             <template v-if="account?.kind === 'platform'">
-              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/admin#account-security')">账户与安全</button>
               <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/admin#password-settings')">修改密码</button>
             </template>
             <template v-else-if="account?.kind === 'tenant'">
-              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/tenant/account')">账户与安全</button>
               <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/tenant/account#password-settings')">修改密码</button>
             </template>
             <div v-if="account" class="mt-1 border-t border-ztx-border pt-1">
