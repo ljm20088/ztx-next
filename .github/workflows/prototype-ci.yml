@@ -167,6 +167,8 @@ jobs:
           test "$unauthenticated_document_status" = "401"
           unauthenticated_number_rules_status=$(curl --silent --output /tmp/ztx-tenant-unauthorized-number-rules.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/number-rules)
           test "$unauthenticated_number_rules_status" = "401"
+          unauthenticated_metadata_status=$(curl --silent --output /tmp/ztx-tenant-unauthorized-metadata.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/metadata/Supplier)
+          test "$unauthenticated_metadata_status" = "401"
           tenant_logout_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt -c /tmp/ztx-tenant-setup-cookie.txt -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/logout)
           test "$tenant_logout_status" = "204"
           tenant_revoked_session_status=$(curl --silent --output /tmp/ztx-tenant-revoked-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)

@@ -320,6 +320,7 @@ internal fun createRouter(
             add("/api/v1/number-rules")
             add("/api/v1/number-rules/*")
             add("/api/v1/references/*")
+            add("/api/v1/metadata/*")
             addAll(behaviorRegistry.routes.map { it.path })
         }
         tenantAuthentication.protect(router, protectedPaths)
