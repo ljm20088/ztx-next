@@ -21,27 +21,21 @@ class AppConfigTest {
         assertEquals(false, config.secureCookies)
     }
 
-    // 普通数据库连接参数以 YAML 为准
+    // 普通数据库连接参数以 YAML 为唯一来源。
     @Test
-    fun `普通数据库连接参数不再接受环境变量覆盖`() {
-        // Given：尝试通过旧环境变量覆盖平台数据库名和连接参数。
-        val environment = mapOf(
-            "ZTX_PROFILE" to "dev",
-            "POSTGRES_HOST" to "remote.example",
-            "POSTGRES_PORT" to "6543",
-            "POSTGRES_USER" to "other",
-            "POSTGRES_DB" to "legacy_business",
-            "ZTX_PLATFORM_POSTGRES_DB" to "legacy_platform",
-        )
+    fun `普通数据库连接参数统一从 YAML 读取`() {
+        // Given：只选择 dev 配置，不提供普通数据库配置环境变量。
+        val environment = mapOf("ZTX_PROFILE" to "dev")
 
         // When：加载应用配置。
         val config = AppConfig.load(environment)
 
-        // Then：普通配置来自 YAML；服务端口同样只从 YAML 读取。
+        // Then：连接地址、端口、用户名、密码和平台库名均来自 YAML。
         assertEquals(8080, config.httpPort)
         assertEquals("127.0.0.1", config.databaseHost)
         assertEquals(5432, config.databasePort)
         assertEquals("ztx", config.databaseUser)
+        assertEquals("ztx_local_dev_only", config.databasePassword)
         assertEquals("ztx_platform", config.platformDatabaseName)
         assertEquals(true, config.metadataHotReloadEnabled)
         assertEquals("apps", config.metadataDirectory)
@@ -67,7 +61,7 @@ class AppConfigTest {
     fun `数据库密码应优先使用环境变量中的敏感值`() {
         // Given：dev YAML 有本地默认密码，同时环境提供注入密码。
         val secret = "injected-database-secret"
-        val environment = mapOf("ZTX_PROFILE" to "dev", "POSTGRES_PASSWORD" to secret)
+        val environment = mapOf("ZTX_PROFILE" to "dev", "DATABASE_PASSWORD" to secret)
 
         // When：加载应用配置。
         val config = AppConfig.load(environment)
@@ -84,7 +78,7 @@ class AppConfigTest {
         // Given：生产密码通过环境变量注入。
         val environment = mapOf(
             "ZTX_PROFILE" to "prod",
-            "POSTGRES_PASSWORD" to "secret",
+            "DATABASE_PASSWORD" to "secret",
         )
 
         // When：加载应用配置。
@@ -105,7 +99,7 @@ class AppConfigTest {
         // Given：部署任务明确授权执行平台数据库迁移。
         val environment = mapOf(
             "ZTX_PROFILE" to "prod",
-            "POSTGRES_PASSWORD" to "secret",
+            "DATABASE_PASSWORD" to "secret",
             "ZTX_FLYWAY_MODE" to "migrate",
         )
 

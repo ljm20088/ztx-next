@@ -7,7 +7,6 @@ import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
-import io.vertx.ext.web.handler.BodyHandler
 import io.vertx.pgclient.PgBuilder
 import io.vertx.pgclient.PgConnectOptions
 import io.vertx.pgclient.data.Inet
@@ -517,7 +516,6 @@ internal class TenantAuthRoutes(
     private val secureCookies: Boolean,
 ) {
     fun register(router: Router) {
-        router.route("/api/v1/tenant/auth/*").handler(BodyHandler.create().setBodyLimit(16 * 1024))
         router.post("/api/v1/tenant/auth/login").handler(::login)
         router.post("/api/v1/tenant/auth/setup").handler(::setup)
         router.post("/api/v1/tenant/auth/logout").handler(::logout)

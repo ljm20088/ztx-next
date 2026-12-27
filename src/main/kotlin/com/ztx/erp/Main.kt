@@ -22,6 +22,7 @@ import com.ztx.erp.runtime.loadFromDirectory
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
+import io.vertx.ext.web.handler.BodyHandler
 import io.vertx.pgclient.PgBuilder
 import io.vertx.pgclient.PgConnectOptions
 import io.vertx.sqlclient.Pool
@@ -253,6 +254,23 @@ internal fun createRouter(
     tenantAuthService: TenantAuthService? = null,
 ): Router {
     val router = Router.router(vertx)
+    // 请求体必须在租户认证等异步中间件之前解析；每个 API 请求只执行一次 BodyHandler。
+    router.route("/api/v1/*").handler(BodyHandler.create().setBodyLimit(10 * 1024 * 1024))
+    listOf(
+        "/api/v1/platform/auth/*",
+        "/api/v1/tenant/auth/*",
+        "/api/v1/platform/tenants",
+        "/api/v1/platform/tenants/*",
+        "/api/v1/tenant/setup",
+    ).forEach { path ->
+        router.route(path).handler { context ->
+            if ((context.body()?.length() ?: 0) > 16 * 1024) {
+                context.response().setStatusCode(413).end()
+            } else {
+                context.next()
+            }
+        }
+    }
     val snapshots = snapshotManager ?: MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
     val behaviorRegistry = snapshots.current().behaviors
 

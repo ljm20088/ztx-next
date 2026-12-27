@@ -8,7 +8,6 @@ import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
-import io.vertx.ext.web.handler.BodyHandler
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.Row
 import io.vertx.sqlclient.Tuple
@@ -519,11 +518,6 @@ internal class TenantLifecycleRoutes(
     private val tenantService: TenantLifecycleService,
 ) {
     fun register(router: Router) {
-        router.route("/api/v1/platform/tenants/*")
-            .handler(BodyHandler.create().setBodyLimit(16 * 1024))
-        router.post("/api/v1/tenant/setup")
-            .handler(BodyHandler.create().setBodyLimit(16 * 1024))
-
         router.get("/api/v1/platform/tenants").handler { context ->
             withAdmin(context) {
                 tenantService.list().onSuccess { tenants ->

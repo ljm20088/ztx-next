@@ -3,7 +3,6 @@ package com.ztx.erp.auth
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
-import io.vertx.ext.web.handler.BodyHandler
 import java.net.InetAddress
 
 /** 首次初始化必须来自回环连接及回环 Host；任何代理转发头都会使请求失去初始化资格。 */
@@ -46,7 +45,6 @@ internal class PlatformAuthRoutes(
     private val secureCookies: Boolean,
 ) {
     fun register(router: Router) {
-        router.route("/api/v1/platform/auth/*").handler(BodyHandler.create().setBodyLimit(16 * 1024))
         router.get("/api/v1/platform/auth/status").handler(::status)
         router.post("/api/v1/platform/auth/initialize").handler(::initialize)
         router.post("/api/v1/platform/auth/login").handler(::login)

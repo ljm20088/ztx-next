@@ -73,7 +73,7 @@ ZTX_PROFILE=prod ZTX_PREPARE_TENANT_DATABASE=ztx_t_acme_12345678 ZTX_SCHEMA_SYNC
 ZTX_PROFILE=prod ./gradlew run
 ```
 
-`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`。生产部署必须显式授权迁移写入。普通数据库连接参数统一配置在 `application-prod.yaml`，不再通过环境变量重复覆盖。数据库密码通过 `POSTGRES_PASSWORD` 注入，不在生产配置文件中保存明文密码。生产环境部署前必须由基础设施预先创建 `platform-database.name` 指定的平台控制面数据库；`postgres` 是 PostgreSQL 内置 maintenance database，无需创建。平台租户开通由后端连接 `postgres` 执行 `CREATE DATABASE`，因此配置的数据库账号需要 `CREATEDB` 权限。平台库和租户库当前复用同一套数据库连接凭据；正式部署前再结合数据库权限策略评估是否拆分数据库管理账号与应用运行账号。
+`ZTX_FLYWAY_MODE` 只允许 `migrate` / `validate`。生产部署必须显式授权迁移写入。普通数据库连接参数统一配置在 `application-prod.yaml`，不通过环境变量重复覆盖。开发环境密码使用 `application-dev.yaml` 中的本地专用默认值，开箱即可运行；生产环境不在 YAML 中保存密码，必须通过 `DATABASE_PASSWORD` 注入。Docker Compose 会将同一个 `DATABASE_PASSWORD` 映射为 PostgreSQL 镜像初始化所需的 `POSTGRES_PASSWORD`。生产环境部署前必须由基础设施预先创建 `platform-database.name` 指定的平台控制面数据库；`postgres` 是 PostgreSQL 内置 maintenance database，无需创建。平台租户开通由后端连接 `postgres` 执行 `CREATE DATABASE`，因此配置的数据库账号需要 `CREATEDB` 权限。平台库和租户库当前复用同一套数据库连接凭据；正式部署前再结合数据库权限策略评估是否拆分数据库管理账号与应用运行账号。
 
 平台管理员首次初始化只允许通过服务器本机或 SSH 本地端口转发访问。生产环境启用 `HttpOnly`、`SameSite=Strict` 和 `Secure` 会话 Cookie，平台 HTTPS 入口应直接提供 TLS。需要启用 MFA 时，先生成至少 32 字节随机密钥（例如 `openssl rand -hex 32`），通过 `ZTX_MFA_ENCRYPTION_KEY` 安全注入服务，或配置在未提交到版本库的 `security.mfa-encryption-key` 中；此密钥必须在服务重启和部署后保持不变，丢失后无法解密已保存的 MFA 密钥。未配置该密钥时，平台管理员登录和会话仍可使用，但无法开始 MFA 绑定。
 

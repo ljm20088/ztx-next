@@ -59,9 +59,9 @@ data class AppConfig(
                 ?: security["mfa-encryption-key"]?.toString().orEmpty()
 
             // 普通连接参数统一来自 YAML；环境变量只覆盖密码等敏感值。
-            val databasePassword = environment["POSTGRES_PASSWORD"]
+            val databasePassword = environment["DATABASE_PASSWORD"]
                 ?: database["password"]?.toString()
-                ?: error("缺少 database.password；生产环境请通过 POSTGRES_PASSWORD 注入")
+                ?: error("缺少 database.password；生产环境请通过 DATABASE_PASSWORD 注入")
 
             val platformDatabaseName = platformDatabase["name"]?.toString()
                 ?: error("配置项缺失：platform-database.name")

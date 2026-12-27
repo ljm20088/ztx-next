@@ -3,7 +3,6 @@ package com.ztx.erp.runtime
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
-import io.vertx.ext.web.handler.BodyHandler
 import java.util.UUID
 
 fun registerDocumentRoutes(
@@ -15,8 +14,6 @@ fun registerDocumentRoutes(
     router: Router,
     runtimeProvider: () -> DocumentRuntime?,
 ) {
-    router.route("/api/v1/documents/*").handler(BodyHandler.create())
-    router.route("/api/v1/number-rules/*").handler(BodyHandler.create())
     router.get("/api/v1/number-rules").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime.listNumberRules(requestContext)

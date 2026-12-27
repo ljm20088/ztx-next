@@ -3,12 +3,8 @@ package com.ztx.erp.runtime
 import io.vertx.core.http.HttpMethod
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
-import io.vertx.ext.web.handler.BodyHandler
 
 fun registerBusinessRoutes(router: Router, registry: DocumentBehaviorRegistry) {
-    registry.routes.map { it.path }.distinct().forEach { path ->
-        router.route(path).handler(BodyHandler.create())
-    }
     registry.routes.forEach { route ->
         router.route(route.path).method(HttpMethod.valueOf(route.method)).handler { routing ->
             val request = routing.get<RequestContext>("ztx.requestContext") ?: RequestContext.prototype()
