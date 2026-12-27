@@ -161,7 +161,7 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       return request(
         documentPath + '/actions/update',
         'POST',
-        { id, code: String(document.code ?? ''), name: String(document.name ?? '') },
+        { id, code: String(document.tenant_code ?? ''), name: String(document.tenant_name ?? '') },
       ).then(response => toRecord(response as PlatformTenant))
     },
     async delete() {
