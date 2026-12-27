@@ -28,7 +28,7 @@ private data class SchemaTable(
 class SchemaPlanner {
     fun plan(registry: MetadataRegistry): List<SchemaPlanStatement> =
         buildList {
-            registry.all().forEach { definition ->
+            registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                 tableSpecs(definition).forEach { table ->
                     add(
                         SchemaPlanStatement(
@@ -494,11 +494,12 @@ class SchemaPlanner {
         }
     }
     private fun columnName(field: FieldDefinition): String =
-        if (field.type == "Link" && !field.name.endsWith("_id")) {
-            "${field.name}_id"
-        } else {
-            field.name
-        }
+        field.dbColumn
+            ?: if (field.type == "Link" && !field.name.endsWith("_id")) {
+                "${field.name}_id"
+            } else {
+                field.name
+            }
 
     private fun sqlType(type: String): String =
         when (type) {
