@@ -53,7 +53,7 @@ internal fun tenantDatabaseName(code: String, id: UUID): String {
 internal class TenantLifecycleService(
     private val vertx: Vertx,
     private val controlDatabase: Pool,
-    private val existingDatabaseJdbcUrl: String,
+    private val maintenanceDatabaseJdbcUrl: String,
     private val databaseUser: String,
     private val databasePassword: String,
     private val metadataRegistry: MetadataRegistry,
