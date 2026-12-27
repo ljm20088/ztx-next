@@ -254,7 +254,7 @@ internal class TenantLifecycleService(
                     INSERT INTO audit.tenant_event (id, tenant_id, actor_admin_id, action, details)
                     VALUES ($1, $2, $3, 'TENANT_DETAILS_UPDATED', $4::jsonb)
                     """.trimIndent(),
-                ).execute(Tuple.of(UUID.randomUUID(), tenantId, actor.id, JsonObject().put("code", normalizedCode).put("name", normalizedName).encode()))
+                ).execute(Tuple.of(UUID.randomUUID(), tenantId, actorId, JsonObject().put("code", normalizedCode).put("name", normalizedName).encode()))
                     .map { tenant }
             }
         }
@@ -518,7 +518,7 @@ internal class TenantLifecycleService(
               )
             RETURNING id
             """.trimIndent(),
-        ).execute(Tuple.of(tenantId, actor.id)).map { rows -> rows.size() == 1 }
+        ).execute(Tuple.of(tenantId, actorId)).map { rows -> rows.size() == 1 }
 
     private fun createTask(taskId: UUID, tenantId: UUID): Future<Void> =
         controlDatabase.preparedQuery(
@@ -564,7 +564,7 @@ internal class TenantLifecycleService(
                         version = version + 1
                     WHERE id = $3
                     """.trimIndent(),
-                ).execute(Tuple.of(status, error, tenantId, success, actor.id))
+                ).execute(Tuple.of(status, error, tenantId, success, actorId))
             }.compose {
                 connection.preparedQuery(
                     """
@@ -575,7 +575,7 @@ internal class TenantLifecycleService(
                     Tuple.of(
                         UUID.randomUUID(),
                         tenantId,
-                        actor.id,
+                        actorId,
                         action,
                         JsonObject().put("error", error).encode(),
                     ),
