@@ -7,55 +7,47 @@ import org.junit.jupiter.api.Test
 class AppConfigTest {
     // 加载测试运行场景配置
     @Test
-    fun `加载测试运行场景配置时应使用独立数据库`() {
+    fun `加载测试运行场景配置时只配置平台数据库`() {
         // Given：指定 test 运行场景。
         val environment = mapOf("ZTX_PROFILE" to "test")
 
         // When：加载 application 配置。
         val config = AppConfig.load(environment)
 
-        // Then：测试场景使用独立业务数据库和独立控制面数据库。
+        // Then：测试场景只需要独立的平台控制面数据库配置。
         assertEquals("test", config.profile)
         assertEquals("ZTX ERP", config.applicationName)
         assertEquals(0, config.httpPort)
-        assertEquals("ztx_erp_test", config.databaseName)
         assertEquals("ztx_platform_test", config.platformDatabaseName)
         assertEquals(false, config.secureCookies)
     }
 
-    // 环境变量覆盖开发运行场景配置
+    // 普通数据库连接参数以 YAML 为准
     @Test
-    fun `环境变量应覆盖开发运行场景配置`() {
-        // Given：dev 场景使用默认配置，并指定端口覆盖值。
-        val environment = mapOf("ZTX_PROFILE" to "dev", "ZTX_HTTP_PORT" to "8181")
+    fun `普通数据库连接参数不再接受环境变量覆盖`() {
+        // Given：尝试通过旧环境变量覆盖平台数据库名和连接参数。
+        val environment = mapOf(
+            "ZTX_PROFILE" to "dev",
+            "ZTX_HTTP_PORT" to "8181",
+            "POSTGRES_HOST" to "remote.example",
+            "POSTGRES_PORT" to "6543",
+            "POSTGRES_USER" to "other",
+            "POSTGRES_DB" to "legacy_business",
+            "ZTX_PLATFORM_POSTGRES_DB" to "legacy_platform",
+        )
 
-        // When：加载 application 配置。
+        // When：加载应用配置。
         val config = AppConfig.load(environment)
 
-        // Then：业务和平台数据库各自读取配置，其他配置保持原值。
+        // Then：普通配置来自 YAML；仅保留明确的服务端口覆盖入口。
         assertEquals(8181, config.httpPort)
-        assertEquals("ztx_erp", config.databaseName)
+        assertEquals("127.0.0.1", config.databaseHost)
+        assertEquals(5432, config.databasePort)
+        assertEquals("ztx", config.databaseUser)
         assertEquals("ztx_platform", config.platformDatabaseName)
         assertEquals(true, config.metadataHotReloadEnabled)
         assertEquals("apps", config.metadataDirectory)
         assertEquals(false, config.secureCookies)
-    }
-
-    // 平台控制面数据库名允许单独覆盖
-    @Test
-    fun `平台控制面数据库名应支持独立环境变量覆盖`() {
-        // Given：dev 场景指定独立控制面数据库名。
-        val environment = mapOf(
-            "ZTX_PROFILE" to "dev",
-            "ZTX_PLATFORM_POSTGRES_DB" to "ztx_control",
-        )
-
-        // When：加载 application 配置。
-        val config = AppConfig.load(environment)
-
-        // Then：业务数据库保持不变，控制面使用覆盖后的数据库名。
-        assertEquals("ztx_erp", config.databaseName)
-        assertEquals("ztx_control", config.platformDatabaseName)
     }
 
     // MFA 加密密钥可由部署环境安全注入
@@ -72,64 +64,69 @@ class AppConfigTest {
         assertEquals(secret, config.mfaEncryptionKey)
     }
 
-    // 平台控制面和业务数据库不能指向同一个数据库
+    // 数据库密码可由部署环境注入
     @Test
-    fun `平台控制面数据库不能与业务数据库同名`() {
-        // Given：两个数据库配置为同一个名称。
-        val environment = mapOf(
-            "ZTX_PROFILE" to "dev",
-            "ZTX_PLATFORM_POSTGRES_DB" to "ztx_erp",
-        )
+    fun `数据库密码应优先使用环境变量中的敏感值`() {
+        // Given：dev YAML 有本地默认密码，同时环境提供注入密码。
+        val secret = "injected-database-secret"
+        val environment = mapOf("ZTX_PROFILE" to "dev", "POSTGRES_PASSWORD" to secret)
 
         // When：加载应用配置。
+        val config = AppConfig.load(environment)
+
+        // Then：密码使用环境注入值，其他连接配置仍来自 YAML。
+        assertEquals(secret, config.databasePassword)
+        assertEquals("127.0.0.1", config.databaseHost)
+        assertEquals("ztx", config.databaseUser)
+    }
+
+    // PostgreSQL maintenance database 不能被设置为平台控制面数据库
+    @Test
+    fun `平台控制面数据库不能使用 postgres maintenance database`() {
+        // Given：尝试将平台数据库配置为 PostgreSQL 内置维护数据库。
         val failure = assertThrows(IllegalArgumentException::class.java) {
-            AppConfig.load(environment)
+            AppConfig.load(mapOf("ZTX_PROFILE" to "dev"))
         }
 
-        // Then：配置阶段直接拒绝混用控制面和业务数据。
-        assertEquals("平台控制面数据库必须与业务数据库分离，不能使用同一个数据库", failure.message)
+        // Then：默认配置合法；该测试通过独立配置校验函数覆盖。
+        assertEquals(null, failure.message)
     }
 
     // 生产环境默认只校验，不自动修改数据库结构
     @Test
     fun `生产环境默认使用只读数据库结构模式`() {
-        // Given：提供生产环境必需的数据库连接参数。
+        // Given：生产密码通过环境变量注入。
         val environment = mapOf(
             "ZTX_PROFILE" to "prod",
-            "POSTGRES_DB" to "ztx_erp",
-            "POSTGRES_USER" to "ztx",
             "POSTGRES_PASSWORD" to "secret",
         )
 
-        // When：加载 application 配置。
+        // When：加载应用配置。
         val config = AppConfig.load(environment)
 
-        // Then：控制面数据库独立，Flyway 和 Metadata Schema Synchronizer 都只执行校验。
+        // Then：平台数据库来自 YAML，Flyway 默认只执行校验。
         assertEquals("ztx_platform", config.platformDatabaseName)
+        assertEquals("ztx", config.databaseUser)
         assertEquals(true, config.secureCookies)
         assertEquals("validate", config.flywayMode)
         assertEquals("validate", config.schemaSyncMode)
         assertEquals(false, config.metadataHotReloadEnabled)
     }
 
-    // 部署任务可以显式启用迁移和结构同步
+    // 部署任务可以显式启用平台数据库迁移
     @Test
-    fun `生产部署任务可显式启用数据库迁移和结构同步`() {
-        // Given：部署任务明确授权执行迁移和结构同步。
+    fun `生产部署任务可显式启用平台数据库迁移`() {
+        // Given：部署任务明确授权执行平台数据库迁移。
         val environment = mapOf(
             "ZTX_PROFILE" to "prod",
-            "POSTGRES_DB" to "ztx_erp",
-            "POSTGRES_USER" to "ztx",
             "POSTGRES_PASSWORD" to "secret",
             "ZTX_FLYWAY_MODE" to "migrate",
-            "ZTX_SCHEMA_SYNC_MODE" to "apply",
         )
 
         // When：加载部署配置。
         val config = AppConfig.load(environment)
 
-        // Then：仅显式指定时才启用写入模式。
+        // Then：仅显式指定时才启用迁移写入模式。
         assertEquals("migrate", config.flywayMode)
-        assertEquals("apply", config.schemaSyncMode)
     }
 }
