@@ -287,9 +287,6 @@ internal fun createRouter(
     listOf(
         "/api/v1/platform/auth/*",
         "/api/v1/tenant/auth/*",
-        "/api/v1/platform/tenants",
-        "/api/v1/platform/tenants/*",
-        "/api/v1/tenant/setup",
     ).forEach { path ->
         router.route(path).handler { context ->
             if ((context.body()?.length() ?: 0) > 16 * 1024) {

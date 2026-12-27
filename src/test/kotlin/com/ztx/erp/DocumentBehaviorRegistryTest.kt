@@ -6,6 +6,7 @@ import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.DocumentContext
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.RequestContext
+import com.ztx.erp.runtime.ZExtend
 import com.ztx.erp.test.behaviorprobe.EarlyProbeExtension
 import com.ztx.erp.test.behaviorprobe.InvalidRouteProbeExtension
 import com.ztx.erp.test.behaviorprobe.InvalidReplacementProbe

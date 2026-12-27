@@ -8,10 +8,7 @@ import com.ztx.erp.runtime.DocumentValidationException
 import com.ztx.erp.runtime.SchemaSynchronizer
 import io.vertx.core.Future
 import io.vertx.core.Vertx
-import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
-import io.vertx.ext.web.Router
-import io.vertx.ext.web.RoutingContext
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.Row
 import io.vertx.sqlclient.Tuple
@@ -158,15 +155,6 @@ internal class PlatformTenant(
     private val databasePassword: String,
     private val metadataRegistry: MetadataRegistry,
 ) : DocumentBehaviorExtension {
-    fun list(): Future<List<TenantRecord>> =
-        controlDatabase.preparedQuery(
-            """
-            SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
-            FROM platform.tenant
-            ORDER BY created_at DESC
-            """.trimIndent(),
-        ).execute().map { rows -> rows.map(::toTenantRecord) }
-
     override fun invokeAction(action: String, context: ApiContext): Future<JsonObject>? =
         try {
             when (action) {

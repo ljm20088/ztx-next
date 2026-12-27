@@ -87,7 +87,7 @@ describe('租户 Metadata 列表数据源', () => {
     const request = vi.fn(async <T>(path: string, method?: string, payload?: unknown): Promise<T> => {
       expect(path).toBe('/api/v1/platform/documents/Platform%20Tenant/actions/update')
       expect(method).toBe('POST')
-      expect(payload).toEqual({ code: 'acme-global', name: 'Acme 精密制造' })
+      expect(payload).toEqual({ id: '1', code: 'acme-global', name: 'Acme 精密制造' })
       return updatedTenant as T
     })
     const source = createPlatformTenantDataSource(request)
