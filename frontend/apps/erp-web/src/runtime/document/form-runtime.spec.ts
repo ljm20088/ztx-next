@@ -73,4 +73,25 @@ describe('useFormRuntimeState', () => {
     // Then 表单仍处于脏状态
     expect(form.isDirty.value).toBe(true)
   })
+  // 场景：日期控件报告校验结果时，Runtime 应维护无效日期状态并清除对应字段错误。
+  it('更新日期校验状态并清除字段错误', () => {
+    const form = useFormRuntimeState()
+    // Given 表单已初始化并保存快照，且字段存在校验错误
+    form.initializeDefaults([{ name: 'order_date', type: 'date' }])
+    form.saveSnapshot()
+    form.fieldErrors.order_date = '日期格式错误'
+    // When 日期输入报告无效
+    form.setDateValidation('order_date', true)
+    // Then 无效日期状态被记录且表单进入 dirty
+    expect(form.invalidDateFields.order_date).toBe(true)
+    expect(form.isDirty.value).toBe(true)
+    // When 日期输入恢复有效并清除字段错误
+    form.setDateValidation('order_date', false)
+    form.clearFieldError('order_date')
+    // Then 日期无效状态与字段错误均被清理
+    expect(form.invalidDateFields.order_date).toBeUndefined()
+    expect(form.fieldErrors.order_date).toBeUndefined()
+    expect(form.isDirty.value).toBe(false)
+  })
+
 })
