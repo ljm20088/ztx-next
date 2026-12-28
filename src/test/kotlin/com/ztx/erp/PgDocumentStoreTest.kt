@@ -8,8 +8,8 @@ import io.vertx.core.Future
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
+import io.vertx.pgclient.PgBuilder
 import io.vertx.pgclient.PgConnectOptions
-import io.vertx.pgclient.PgPool
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PoolOptions
 import org.junit.jupiter.api.AfterAll
@@ -43,16 +43,17 @@ class PgDocumentStoreTest {
             "设置 ZTX_TEST_PG_ENABLED=true 后运行真实 PostgreSQL 集成测试",
         )
         vertx = Vertx.vertx()
-        pool = PgPool.pool(
-            vertx,
-            PgConnectOptions()
-                .setHost(System.getenv("ZTX_TEST_PG_HOST") ?: "127.0.0.1")
-                .setPort(System.getenv("ZTX_TEST_PG_PORT")?.toInt() ?: 5432)
-                .setDatabase(System.getenv("ZTX_TEST_PG_DATABASE") ?: "ztx")
-                .setUser(System.getenv("ZTX_TEST_PG_USER") ?: "ztx")
-                .setPassword(System.getenv("ZTX_TEST_PG_PASSWORD") ?: "ztx_local_dev_only"),
-            PoolOptions().setMaxSize(4),
-        )
+        val connectOptions = PgConnectOptions()
+            .setHost(System.getenv("ZTX_TEST_PG_HOST") ?: "127.0.0.1")
+            .setPort(System.getenv("ZTX_TEST_PG_PORT")?.toInt() ?: 5432)
+            .setDatabase(System.getenv("ZTX_TEST_PG_DATABASE") ?: "ztx")
+            .setUser(System.getenv("ZTX_TEST_PG_USER") ?: "ztx")
+            .setPassword(System.getenv("ZTX_TEST_PG_PASSWORD") ?: "ztx_local_dev_only")
+        pool = PgBuilder.pool()
+            .with(PoolOptions().setMaxSize(4))
+            .connectingTo(connectOptions)
+            .using(vertx)
+            .build()
     }
 
     @AfterAll
