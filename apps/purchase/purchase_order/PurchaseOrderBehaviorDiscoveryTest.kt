@@ -2,8 +2,12 @@ package com.ztx.erp.purchase.purchaseorder
 
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.MetadataRegistry
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import io.vertx.core.json.JsonArray
+import io.vertx.core.json.JsonObject
+import java.math.BigDecimal
 
 class PurchaseOrderBehaviorDiscoveryTest {
     @Test
@@ -17,4 +21,35 @@ class PurchaseOrderBehaviorDiscoveryTest {
         // Then：采购订单必须注册业务行为，不能静默跳过 beforeSave 金额计算。
         assertTrue(behaviors.hasBehavior("Purchase Order"))
     }
+    // 场景：Windows 资源路径仍能推断采购模块并执行采购订单默认业务行为
+    @Test
+    fun `Windows 元数据路径应发现采购订单业务类并计算明细金额`() {
+        // Given：采购订单 Metadata 使用 Windows 反斜杠绝对资源路径。
+        val metadata = MetadataRegistry.fromResources(
+            listOf(
+                """C:\actions\_work\ztx-next\build\resources\main\apps\purchase\purchase_order\purchase_order.json""" to
+                    JsonObject()
+                        .put("doctype", "Purchase Order")
+                        .put("table", "pur.purchase_order")
+                        .put("fields", JsonArray()),
+            ),
+        )
+
+        // When：Runtime 根据 Metadata 推断并执行采购订单默认业务行为。
+        val behaviors = DocumentBehaviorRegistry.discover(metadata)
+        val document = JsonObject().put(
+            "items",
+            JsonArray().add(JsonObject().put("quantity", 2).put("unit_price", 12.5)),
+        )
+        behaviors.beforeSave("Purchase Order", document, DocumentContext(RequestContext.prototype()))
+
+        // Then：默认业务类必须被发现，且 beforeSave 必须计算明细含税金额。
+        assertEquals("purchase", metadata.get("Purchase Order").module)
+        assertTrue(behaviors.hasBehavior("Purchase Order"))
+        assertEquals(
+            BigDecimal("25.000000"),
+            BigDecimal(document.getJsonArray("items").getJsonObject(0).getValue("amount").toString()),
+        )
+    }
+
 }
