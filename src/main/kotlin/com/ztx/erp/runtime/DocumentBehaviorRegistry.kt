@@ -64,7 +64,7 @@ class DocumentBehaviorRegistry private constructor(
 
         fun discover(
             metadata: MetadataRegistry,
-            classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
+            classLoader: ClassLoader = DocumentBehaviorRegistry::class.java.classLoader,
             additionalClasses: Collection<Class<*>> = emptyList(),
             additionalInstances: Collection<Any> = emptyList(),
         ): DocumentBehaviorRegistry {
