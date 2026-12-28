@@ -69,8 +69,6 @@ type ActiveLinkSearch = {
   contextFingerprint: string
 }
 const activeLinkSearches = new Map<string, ActiveLinkSearch>()
-type AutoFetchedState = { record: DocumentData; values: Map<string, unknown> }
-const autoFetchedValues = new Map<string, AutoFetchedState>()
 const fetchFromLinkBehavior = createFetchFromLinkBehavior({
   getDocumentGeneration: () => loadGeneration,
   onError: cause => { error.value = formatApiError(cause) },
