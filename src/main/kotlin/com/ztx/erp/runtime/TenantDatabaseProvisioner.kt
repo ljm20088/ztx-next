@@ -1,6 +1,7 @@
 package com.ztx.erp.runtime
 
 import org.flywaydb.core.Flyway
+import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 
@@ -35,6 +36,18 @@ class TenantDatabaseProvisioner(
 
         SchemaSynchronizer(jdbcUrl, databaseUser, databasePassword).synchronize(metadataRegistry)
     }
+
+    /** 管理租户数据库连接及事务边界；业务 SQL 仍由对应 DocType 提供。 */
+    fun <T> withTransaction(databaseName: String, action: (Connection) -> T): T =
+        DriverManager.getConnection(jdbcUrl(databaseName), databaseUser, databasePassword).use { connection ->
+            connection.autoCommit = false
+            try {
+                action(connection).also { connection.commit() }
+            } catch (failure: Throwable) {
+                runCatching { connection.rollback() }.onFailure(failure::addSuppressed)
+                throw failure
+            }
+        }
 
     private fun createDatabaseIfMissing(databaseName: String) {
         jdbcUrl(databaseName)
