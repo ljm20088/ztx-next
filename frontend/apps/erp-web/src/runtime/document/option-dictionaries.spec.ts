@@ -93,7 +93,7 @@ describe('tenant-maintained option dictionaries', () => {
     await loadOptionDictionary('shared_status', platformClient)
 
     // Then 两个作用域各自请求自己的 Runtime，缓存和标签互不覆盖。
-    expect(getOptionLabel('shared_status', 'ACTIVE')).toBe('企业启用')
+    expect(getOptionLabel('shared_status', 'ACTIVE', 'tenant')).toBe('企业启用')
     expect(getOptionLabel('shared_status', 'ACTIVE', 'platform')).toBe('平台启用')
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/documents/Option%20Dictionary?')
     expect(String(fetchMock.mock.calls[2]?.[0])).toContain('/api/v1/platform/documents/Option%20Dictionary?')
@@ -117,9 +117,10 @@ describe('tenant-maintained option dictionaries', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     // When 新租户字典先加载完成，旧租户的列表响应随后才返回。
-    const oldLoad = loadOptionDictionary('record_status')
+    const source = new DocumentClient()
+    const oldLoad = loadOptionDictionary('record_status', source)
     invalidateOptionDictionaries()
-    const newLoad = loadOptionDictionary('record_status')
+    const newLoad = loadOptionDictionary('record_status', source)
     const newOptions = await newLoad
     resolveOldList(jsonResponse({
       items: [{ id: 'old-dictionary', dictionary_code: 'record_status' }],
