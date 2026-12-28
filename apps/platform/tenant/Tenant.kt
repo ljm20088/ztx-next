@@ -28,6 +28,7 @@ internal data class TenantRecord(
     val status: String,
     val databaseName: String,
     val lastError: String?,
+    val version: Long,
 )
 
 internal data class TenantProvisioningResult(
@@ -179,6 +180,7 @@ internal class PlatformTenant(
             actionTenantId(context),
             context.body.getString("code", ""),
             context.body.getString("name", ""),
+            context.body.getLong("version") ?: throw DocumentValidationException("缺少版本号", "version", "VERSION_REQUIRED"),
             context.request.userId,
         ).map(::tenantJson).mapTenantFailure()
 
@@ -205,6 +207,7 @@ internal class PlatformTenant(
             .put("status", tenant.status)
             .put("databaseName", tenant.databaseName)
             .put("lastError", tenant.lastError)
+            .put("version", tenant.version)
 
     private fun <T> Future<T>.mapTenantFailure(): Future<T> =
         recover { failure ->
@@ -242,14 +245,19 @@ internal class PlatformTenant(
                 VALUES ($1, $2, $3, 'PENDING', $4, $5, $5)
                 ON CONFLICT (tenant_code) DO NOTHING
                 """.trimIndent(),
-            ).execute(Tuple.of(id, normalizedCode, normalizedName, dbName, actorId)).compose {
+            ).execute(Tuple.of(id, normalizedCode, normalizedName, dbName, actorId)).compose { inserted ->
+                if (inserted.rowCount() != 1) {
+                    return@compose Future.failedFuture<TenantRecord>(
+                        DocumentValidationException("租户编码已被使用", "tenant_code", "DUPLICATE_VALUE"),
+                    )
+                }
                 connection.preparedQuery(
                     """
-                    SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
+                    SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error, version
                     FROM platform.tenant
-                    WHERE tenant_code = $1
+                    WHERE id = $1
                     """.trimIndent(),
-                ).execute(Tuple.of(normalizedCode)).map { rows ->
+                ).execute(Tuple.of(id)).map { rows ->
                     require(rows.size() == 1) { "租户注册失败" }
                     toTenantRecord(rows.first())
                 }
@@ -280,7 +288,7 @@ internal class PlatformTenant(
     fun disable(tenantId: UUID, actorId: UUID): Future<TenantRecord> =
         changeStatus(tenantId, expected = "ACTIVE", target = "INACTIVE", actorId = actorId)
 
-    fun updateDetails(tenantId: UUID, code: String, name: String, actorId: UUID): Future<TenantRecord> {
+    fun updateDetails(tenantId: UUID, code: String, name: String, expectedVersion: Long, actorId: UUID): Future<TenantRecord> {
         val normalizedCode = try {
             normalizeTenantCode(code)
         } catch (failure: IllegalArgumentException) {
@@ -296,13 +304,22 @@ internal class PlatformTenant(
                 """
                 UPDATE platform.tenant
                 SET tenant_code = $1, tenant_name = $2, modified_at = clock_timestamp(),
-                    modified_by = $4, version = version + 1
-                WHERE id = $3
-                RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
+                    modified_by = $5, version = version + 1
+                WHERE id = $3 AND version = $4
+                RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error, version
                 """.trimIndent(),
-            ).execute(Tuple.of(normalizedCode, normalizedName, tenantId, actorId)).compose { rows ->
+            ).execute(Tuple.of(normalizedCode, normalizedName, tenantId, expectedVersion, actorId)).compose { rows ->
                 if (rows.size() != 1) {
-                    return@compose Future.failedFuture<TenantRecord>(IllegalArgumentException("租户不存在"))
+                    return@compose connection.preparedQuery(
+                        "SELECT EXISTS (SELECT 1 FROM platform.tenant WHERE id = $1)",
+                    ).execute(Tuple.of(tenantId)).compose { existing ->
+                        val failure = if (existing.first().getBoolean(0)) {
+                            DocumentValidationException("租户已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT")
+                        } else {
+                            DocumentValidationException("租户不存在", "id", "NOT_FOUND")
+                        }
+                        Future.failedFuture<TenantRecord>(failure)
+                    }
                 }
                 val tenant = toTenantRecord(rows.first())
                 connection.preparedQuery(
@@ -639,7 +656,7 @@ internal class PlatformTenant(
             }.compose {
                 connection.preparedQuery(
                     """
-                    SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
+                    SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error, version
                     FROM platform.tenant
                     WHERE id = $1
                     """.trimIndent(),
@@ -685,7 +702,7 @@ internal class PlatformTenant(
     private fun find(tenantId: UUID): Future<TenantRecord> =
         controlDatabase.preparedQuery(
             """
-            SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
+            SELECT id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error, version
             FROM platform.tenant
             WHERE id = $1
             """.trimIndent(),
@@ -722,6 +739,7 @@ internal class PlatformTenant(
             row.getString("status"),
             row.getString("database_name"),
             row.getString("last_error"),
+            row.getLong("version"),
         )
 
     private fun hashPassword(password: String): String {
