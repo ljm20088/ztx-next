@@ -27,6 +27,15 @@ export function useFormRuntimeState() {
     savedSnapshot.value = snapshot()
   }
 
+  function setDateValidation(path: string, invalid: boolean) {
+    if (invalid) invalidDateFields[path] = true
+    else delete invalidDateFields[path]
+  }
+
+  function clearFieldError(path: string) {
+    delete fieldErrors[path]
+  }
+
   function restoreSnapshot() {
     if (!savedSnapshot.value) return
     const saved = JSON.parse(savedSnapshot.value) as {
@@ -70,5 +79,7 @@ export function useFormRuntimeState() {
     saveSnapshot,
     restoreSnapshot,
     initializeDefaults,
+    setDateValidation,
+    clearFieldError,
   }
 }
