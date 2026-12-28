@@ -44,6 +44,10 @@ export function useFormRuntimeState() {
     Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
   }
 
+  function clearFieldErrorsByPrefix(prefix: string) {
+    Object.keys(fieldErrors).filter(key => key.startsWith(prefix)).forEach(key => delete fieldErrors[key])
+  }
+
   function restoreSnapshot() {
     if (!savedSnapshot.value) return
     const saved = JSON.parse(savedSnapshot.value) as {
@@ -91,5 +95,6 @@ export function useFormRuntimeState() {
     clearFieldError,
     setFieldErrors,
     clearFieldErrors,
+    clearFieldErrorsByPrefix,
   }
 }
