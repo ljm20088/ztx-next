@@ -2,7 +2,6 @@ package com.ztx.erp.auth
 
 import com.ztx.erp.runtime.ApiContext
 import com.ztx.erp.runtime.DocumentBehaviorExtension
-import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.ZExtend
 import com.ztx.erp.runtime.DocumentValidationException
 import com.ztx.erp.runtime.TenantDatabaseProvisioner
@@ -144,7 +143,7 @@ internal fun tenantDatabaseName(id: UUID): String =
  * 平台控制面租户生命周期。
  *
  * 注册表、开通任务与管理审计只写控制面数据库；租户业务数据库由服务端生成名称，
- * 通过 JDBC/Flyway 初始化。这里不创建公司、账簿、部门或工厂等企业内部组织模型。
+ * 数据库准备由 Runtime 基础设施执行，租户业务状态与数据仍由本 DocType 编排。这里不创建公司、账簿、部门或工厂等企业内部组织模型。
  */
 @ZExtend(doctype = "Platform Tenant")
 internal class PlatformTenant(
