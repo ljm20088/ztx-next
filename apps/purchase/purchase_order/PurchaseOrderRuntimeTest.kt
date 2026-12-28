@@ -16,12 +16,145 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.util.UUID
+import java.util.concurrent.CompletionException
 
 class PurchaseOrderRuntimeTest {
     private val supplierId = UUID.randomUUID().toString()
     private val currencyId = UUID.randomUUID().toString()
     private val itemId = UUID.randomUUID().toString()
     private val unitId = UUID.randomUUID().toString()
+
+    // 场景：更新订单数量后 Runtime 应允许业务行为重新计算只读金额
+    @Test
+    fun `更新采购订单时应由业务行为重新计算明细金额和订单总额`() {
+        // Given：数据库已有一张包含两条明细的草稿采购订单。
+        val orderId = UUID.randomUUID()
+        val lineId = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", orderId.toString())
+                .put("version", 1L)
+                .put("purchase_order_no", "PO260001")
+                .put("supplier", supplierId)
+                .put("currency", currencyId)
+                .put("order_date", "2026-12-01")
+                .put("status", "Draft")
+                .put("total_amount", BigDecimal("30.000000"))
+                .put("items", JsonArray()
+                    .add(JsonObject()
+                        .put("id", lineId.toString())
+                        .put("line_no", 1)
+                        .put("item", itemId)
+                        .put("unit", unitId)
+                        .put("quantity", 2)
+                        .put("unit_price", BigDecimal("12.5"))
+                        .put("amount", BigDecimal("25.000000"))
+                        .put("received_quantity", BigDecimal.ZERO)
+                        .put("remaining_quantity", BigDecimal("2.000000")))
+                    .add(JsonObject()
+                        .put("id", UUID.randomUUID().toString())
+                        .put("line_no", 2)
+                        .put("item", itemId)
+                        .put("unit", unitId)
+                        .put("quantity", 1)
+                        .put("unit_price", BigDecimal("5"))
+                        .put("amount", BigDecimal("5.000000"))
+                        .put("received_quantity", BigDecimal.ZERO)
+                        .put("remaining_quantity", BigDecimal("1.000000"))))
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：提交第一条明细的数量变更，并新增第二条目标明细。
+        val updated = runtime.update(
+            "purchase_order",
+            orderId.toString(),
+            JsonObject()
+                .put("version", 1L)
+                .put("supplier", supplierId)
+                .put("currency", currencyId)
+                .put("order_date", "2026-12-02")
+                .put("items", JsonArray()
+                    .add(JsonObject()
+                        .put("id", lineId.toString())
+                        .put("item", itemId)
+                        .put("unit", unitId)
+                        .put("quantity", 3)
+                        .put("unit_price", 12.5))
+                    .add(JsonObject()
+                        .put("item", itemId)
+                        .put("unit", unitId)
+                        .put("quantity", 1)
+                        .put("unit_price", 5))),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：系统按新的数量计算只读金额，且保留已有明细行 ID。
+        assertEquals(2L, updated?.getLong("version"))
+        assertEquals(BigDecimal("42.500000"), BigDecimal(updated?.getValue("total_amount").toString()))
+        assertEquals(2, updated?.getJsonArray("items")?.size())
+        assertEquals(lineId.toString(), updated?.getJsonArray("items")?.getJsonObject(0)?.getString("id"))
+        assertEquals(BigDecimal("37.500000"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("amount").toString()))
+        assertEquals(BigDecimal("5.000000"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(1)?.getValue("amount").toString()))
+        assertEquals(1, store.updateCalls)
+    }
+
+    // 场景：更新时不能通过请求体伪造采购明细只读金额
+    @Test
+    fun `更新采购订单时应拒绝伪造已有明细只读金额`() {
+        // Given：数据库已有一条含税金额为 25 的采购明细。
+        val orderId = UUID.randomUUID()
+        val lineId = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", orderId.toString())
+                .put("version", 1L)
+                .put("purchase_order_no", "PO260001")
+                .put("supplier", supplierId)
+                .put("currency", currencyId)
+                .put("order_date", "2026-12-01")
+                .put("status", "Draft")
+                .put("total_amount", BigDecimal("25.000000"))
+                .put("items", JsonArray().add(JsonObject()
+                    .put("id", lineId.toString())
+                    .put("line_no", 1)
+                    .put("item", itemId)
+                    .put("unit", unitId)
+                    .put("quantity", 2)
+                    .put("unit_price", BigDecimal("12.5"))
+                    .put("amount", BigDecimal("25.000000"))
+                    .put("received_quantity", BigDecimal.ZERO)
+                    .put("remaining_quantity", BigDecimal("2.000000"))))
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：请求提交与数据库原值不同的只读金额。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "purchase_order",
+                orderId.toString(),
+                JsonObject()
+                    .put("version", 1L)
+                    .put("items", JsonArray().add(JsonObject()
+                        .put("id", lineId.toString())
+                        .put("item", itemId)
+                        .put("unit", unitId)
+                        .put("quantity", 2)
+                        .put("unit_price", 12.5)
+                        .put("amount", 999))),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：Runtime 根据数据库原值拒绝伪造请求，未调用 Store 更新。
+        assertEquals("READ_ONLY", (failure.cause as DocumentValidationException).code)
+        assertEquals(0, store.updateCalls)
+    }
 
     // 场景：有效采购订单通过 Runtime 创建并自动计算总金额
     @Test
@@ -230,7 +363,9 @@ class PurchaseOrderRuntimeTest {
 
     private class FakeDocumentStore : DocumentStore {
         var createCalls = 0
+        var updateCalls = 0
         var listCalls = 0
+        var currentDocument: JsonObject? = null
 
         override fun getNumberRule(
             doctype: String,
@@ -286,7 +421,9 @@ class PurchaseOrderRuntimeTest {
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> {
-            if (doctype != "Option Dictionary") return Future.succeededFuture(null)
+            if (doctype != "Option Dictionary") {
+                return Future.succeededFuture(currentDocument?.takeIf { it.getString("id") == id.toString() }?.copy())
+            }
             val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
             if (id != dictionaryId) return Future.succeededFuture(null)
             val items = JsonArray()
@@ -310,7 +447,16 @@ class PurchaseOrderRuntimeTest {
             version: Long,
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject?> = Future.succeededFuture(null)
+        ): Future<JsonObject?> {
+            updateCalls++
+            val current = currentDocument
+            if (current == null || current.getString("id") != id.toString() || current.getLong("version") != version) {
+                return Future.succeededFuture(null)
+            }
+            val updated = current.copy().mergeIn(data).put("version", version + 1)
+            currentDocument = updated
+            return Future.succeededFuture(updated.copy())
+        }
 
         override fun list(
             doctype: String,
