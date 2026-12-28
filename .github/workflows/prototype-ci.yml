@@ -402,7 +402,9 @@ jobs:
           line_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')
           second_line_id=$(printf '%s' "$created" | python -c 'import json,sys; print(json.load(sys.stdin)["items"][1]["id"])')
           update_payload=$(printf '{"version":1,"supplier":"%s","currency":"00000000-0000-0000-0000-000000000102","order_date":"2026-12-02","items":[{"id":"%s","item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":3,"unit_price":12.5},{"item":"%s","unit":"00000000-0000-0000-0000-000000000104","quantity":1,"unit_price":5}]}' "$supplier_id" "$line_id" "$item_id" "$item_id")
-          updated=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$update_payload")
+          updated_status=$(curl --silent --show-error --max-time 10 -o /tmp/ztx-purchase-order-update.json -w '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$update_payload")
+          case "$updated_status" in 2*) ;; *) echo "采购订单完整目标态更新失败：HTTP $updated_status"; cat /tmp/ztx-purchase-order-update.json; exit 1 ;; esac
+          updated=$(cat /tmp/ztx-purchase-order-update.json)
           printf '%s' "$updated" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert round(d["total_amount"], 2) == 42.50; assert len(d["items"]) == 2; assert d["items"][0]["id"] == sys.argv[1]; assert d["items"][1]["id"] not in (sys.argv[1], sys.argv[2])' "$line_id" "$second_line_id"
           stale_status=$(curl --silent --max-time 10 --output /tmp/ztx-stale-update.json --write-out '%{http_code}' -X PUT "http://127.0.0.1:8080/api/v1/documents/purchase_order/$order_id" -H 'content-type: application/json' -d "$update_payload")
           test "$stale_status" = "409"
