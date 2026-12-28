@@ -365,7 +365,6 @@ function initializeDefaults() {
   Object.keys(linkOptions).forEach(key => delete linkOptions[key])
   Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
   Object.keys(invalidDateFields).forEach(key => delete invalidDateFields[key])
-  Object.keys(linkRequestGeneration).forEach(key => { linkRequestGeneration[key]++ })
   Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
   for (const field of definition.value?.fields ?? []) {
     document[field.name] = field.defaultValue ?? (field.type === 'table' ? [] : '')
@@ -423,6 +422,8 @@ async function load() {
   conflict.value = false
   message.value = ''
   autoFetchedValues.clear()
+  activeLinkSearches.clear()
+  Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
   Object.keys(fetchRequestGeneration).forEach(key => { fetchRequestGeneration[key] += 1 })
   try {
     const meta = await documentSource.value.getMetadata(identity.doctype)
