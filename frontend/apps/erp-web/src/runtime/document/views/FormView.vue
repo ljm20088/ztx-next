@@ -904,6 +904,7 @@ async function deleteDocument() {
   })
   if (!confirmed) return
   busy.value = true
+  writePending.value = true
   error.value = ''
   try {
     await documentSource.value.delete(doctype.value, documentId.value, Number(document.version))
@@ -914,6 +915,7 @@ async function deleteDocument() {
   } catch (cause) {
     error.value = formatApiError(cause)
   } finally {
+    writePending.value = false
     busy.value = false
   }
 }
