@@ -378,7 +378,7 @@ class DocumentRuntime(
                         if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
                             data.put(numberField, current.getValue(numberField))
                         }
-                        validateReadOnlyChanges(definition, current, data)
+                        validateReadOnlyChanges(definition, current, submittedData)
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
                         validateReferences(definition, data, context).compose {
                             dictionaryRuntime.validateValues(definition, data, context, current)
@@ -793,7 +793,7 @@ class DocumentRuntime(
     private fun validateReadOnlyChanges(
         definition: DocumentDefinition,
         current: JsonObject,
-        target: JsonObject,
+        submitted: JsonObject,
     ) {
         fun sameValue(left: Any?, right: Any?): Boolean =
             if (left is Number && right is Number) {
@@ -804,28 +804,27 @@ class DocumentRuntime(
                 left == right
             }
 
-        definition.fields.filter { it.readOnly && it.type != "Table" }.forEach { field ->
-            if (!sameValue(current.getValue(field.name), target.getValue(field.name))) {
-                throw DocumentValidationException("字段只读，不能由请求修改", field.name, "READ_ONLY")
+        // 只比较客户端实际提交的只读字段与数据库原值。
+        // beforeUpdate / beforeSave 可以合法地重新计算只读派生值。
+        definition.fields.filter { it.readOnly && it.type != "Table" && submitted.containsKey(it.name) }
+            .forEach { field ->
+                if (!sameValue(current.getValue(field.name), submitted.getValue(field.name))) {
+                    throw DocumentValidationException("字段只读，不能由请求修改", field.name, "READ_ONLY")
+                }
             }
-        }
         definition.children.forEach { child ->
             val tableField = definition.fields.firstOrNull { it.type == "Table" && it.target == child.targetName }
                 ?: return@forEach
             val oldRows = current.getJsonArray(tableField.name) ?: JsonArray()
-            val newRows = target.getJsonArray(tableField.name) ?: JsonArray()
+            val submittedRows = submitted.getJsonArray(tableField.name) ?: return@forEach
             val oldById = oldRows.mapNotNull { it as? JsonObject }.associateBy { it.getString("id") }
-            newRows.forEachIndexed { index, raw ->
-                val row = raw as? JsonObject ?: return@forEachIndexed
-                val old = row.getString("id")?.let(oldById::get)
-                child.fields.filter { it.readOnly }.forEach { field ->
-                    val oldValue = old?.getValue(field.name)
-                    val newValue = row.getValue(field.name)
-                    val changed = if (old == null) {
-                        row.containsKey(field.name) && newValue != null
-                    } else {
-                        !sameValue(oldValue, newValue)
-                    }
+            submittedRows.forEachIndexed { index, raw ->
+                val submittedRow = raw as? JsonObject ?: return@forEachIndexed
+                val old = submittedRow.getString("id")?.let(oldById::get)
+                child.fields.filter { it.readOnly && submittedRow.containsKey(it.name) }.forEach { field ->
+                    // 新增明细的只读字段由服务端行为或 Runtime 计算，不接受客户端提供。
+                    val changed = old == null ||
+                        !sameValue(old.getValue(field.name), submittedRow.getValue(field.name))
                     if (changed) {
                         throw DocumentValidationException(
                             "明细字段只读，不能由请求修改",
@@ -866,11 +865,8 @@ class DocumentRuntime(
         val childrenByTarget = children.associateBy { it.targetName }
         fields.forEach { field ->
             val fieldPath = if (location.isBlank()) field.name else location + "." + field.name
-            if (field.readOnly && submittedData.containsKey(field.name)) {
-                val submittedValue = submittedData.getValue(field.name)
-                if (creating || submittedValue != data.getValue(field.name)) {
-                    throw DocumentValidationException("字段只读，不能由请求修改", fieldPath, "READ_ONLY")
-                }
+            if (field.readOnly && creating && submittedData.containsKey(field.name)) {
+                throw DocumentValidationException("字段只读，不能由请求修改", fieldPath, "READ_ONLY")
             }
             val value = data.getValue(field.name)
             if (value == null || (value is String && value.isBlank())) {
