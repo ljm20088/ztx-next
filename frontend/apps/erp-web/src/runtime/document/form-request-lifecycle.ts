@@ -44,3 +44,20 @@ export class FormRequestLifecycle {
     }
   }
 }
+
+/**
+ * Gives each in-memory detail row a stable key without adding runtime identity
+ * to the business document or its persistence payload.
+ */
+export function createDetailRowKey() {
+  const keys = new WeakMap<object, string>()
+  let nextKey = 0
+  return (row: object): string => {
+    let key = keys.get(row)
+    if (!key) {
+      key = 'row-' + (++nextKey)
+      keys.set(row, key)
+    }
+    return key
+  }
+}
