@@ -6,7 +6,6 @@ export type FetchFromLinkMapping = {
 }
 
 export type FetchFromLinkBehaviorOptions = {
-  fetchValues: (linkValue: string) => Promise<Record<string, unknown>>
   isCurrentDocument: () => boolean
 }
 
@@ -67,6 +66,7 @@ export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOption
     linkField: string,
     linkValue: string,
     mappings: FetchFromLinkMapping[],
+    fetchValues: () => Promise<Record<string, unknown>>,
   ) {
     const generation = (requestGenerations.get(key) ?? 0) + 1
     requestGenerations.set(key, generation)
@@ -75,7 +75,7 @@ export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOption
       manualGeneration(record, mapping.name),
     ]))
     try {
-      const result = await options.fetchValues(linkValue)
+      const result = await fetchValues()
       if (requestGenerations.get(key) !== generation ||
           !options.isCurrentDocument() ||
           String(record[linkField] ?? '') !== linkValue) return
