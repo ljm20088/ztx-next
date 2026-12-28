@@ -6,7 +6,7 @@ import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, 
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { confirmAction, notify } from '../../../shared/overlays'
-import type { DictionaryDocumentClient, DocumentRecord, LinkOption, OneTimeCredential } from '../document-client'
+import type { DocumentRecord, LinkOption, OneTimeCredential } from '../document-client'
 import { documentListDataSource, type ListDataSource } from './list-data-source'
 import { inferListColumnWidth, listColumnWidthLimits, normalizeDoctypeKey, normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField, type RuntimeListAction } from '../metadata'
 import FilterBuilder from './FilterBuilder.vue'
@@ -32,8 +32,8 @@ const router = useRouter()
 const workspace = useWorkspaceStore()
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const listDataSource = computed(() => props.dataSource ?? documentListDataSource)
-const dictionarySource = computed(() => listDataSource.value.dictionaryClient ?? listDataSource.value as unknown as DictionaryDocumentClient)
-const dictionaryScopeKey = computed(() => listDataSource.value.scopeKey ?? dictionarySource.value.scopeKey ?? 'tenant')
+const dictionarySource = computed(() => listDataSource.value.dictionaries)
+const dictionaryScopeKey = computed(() => dictionarySource.value.scopeKey)
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 function readSavedListState(key: string): WorkspaceListState | undefined {
   const inMemory = workspace.getListState(key)
@@ -675,7 +675,7 @@ onUnmounted(() => {
             </span>
           </template>
           <template v-if="definition">
-            <FilterBuilder v-model="filters" :fields="filterableFields" />
+            <FilterBuilder v-model="filters" :fields="filterableFields" :data-source="listDataSource" />
             <div class="flex items-center justify-between gap-2 border-t border-ztx-border pt-3">
               <p v-if="!filtersValid" class="text-ztx-caption text-ztx-muted" role="status">请补全每条筛选条件的字段和筛选值。</p>
               <div class="ml-auto flex justify-end gap-2">

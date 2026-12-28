@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { documentClient, type DictionaryDocumentClient, type DocumentRecord } from './document-client'
+import type { DictionaryDataSource, DocumentRecord } from './document-client'
 
 export type DictionaryOption = { value: string; label: string; disabled?: boolean }
 
@@ -18,7 +18,7 @@ function cacheKey(dictionary: string, scopeKey: string) {
  */
 export function loadOptionDictionary(
   dictionary: string,
-  source: DictionaryDocumentClient = documentClient,
+  source: DictionaryDataSource,
 ): Promise<DictionaryOption[]> {
   const code = dictionary.trim()
   if (!code) return Promise.resolve([])
@@ -63,7 +63,7 @@ export async function loadFieldOptionDictionaries(
     dictionary?: string
     childFields?: Array<{ dictionary?: string }>
   }>,
-  source: DictionaryDocumentClient = documentClient,
+  source: DictionaryDataSource,
 ): Promise<void> {
   const dictionaries = new Set<string>()
   for (const field of fields) {
@@ -76,7 +76,7 @@ export async function loadFieldOptionDictionaries(
 }
 
 /** Return a localized label when the dictionary in the requested scope is loaded. */
-export function getOptionLabel(dictionary: string | undefined, value: unknown, scopeKey = 'tenant'): string {
+export function getOptionLabel(dictionary: string | undefined, value: unknown, scopeKey: string): string {
   const code = String(value ?? '')
   if (!dictionary || !code) return code
   return resolvedLabels.get(cacheKey(dictionary, scopeKey))?.get(code) ?? code
@@ -87,7 +87,7 @@ export function getFieldOptionOptions(
   dictionary: string | undefined,
   values: string[] = [],
   settings: { includeDisabled?: boolean } = {},
-  scopeKey = 'tenant',
+  scopeKey: string,
 ): DictionaryOption[] {
   if (dictionary) {
     const options = resolvedOptions.get(cacheKey(dictionary, scopeKey)) ?? []

@@ -131,6 +131,10 @@ export class DocumentClient {
     ).then(result => result.items.find(item => item.doctype === doctype)?.rule ?? null)
   }
 
+  get dictionaries(): DictionaryDataSource {
+    return this
+  }
+
   fetchReferenceValues(
     target: string,
     id: string,
@@ -159,15 +163,14 @@ const platformRequest: JsonRequester = <T>(input: RequestInfo | URL, init?: Requ
 /** 平台控制面客户端；只访问平台 Runtime API，不携带或推导租户身份。 */
 export const platformDocumentClient = new DocumentClient('/api/v1/platform', 'platform', platformRequest)
 
-export type DictionaryDocumentClient = Pick<DocumentClient, 'list' | 'get' | 'scopeKey'>
+export type DictionaryDataSource = Pick<DocumentClient, 'list' | 'get' | 'scopeKey'>
 
-/** 表单 Runtime 可接入不同受控数据域；字典读取可显式绑定到相同作用域。 */
+/** 表单 Runtime 接入受控数据域时，必须同时提供同作用域的字典访问能力。 */
 export type DocumentDataSource = Pick<
   DocumentClient,
   'getMetadata' | 'get' | 'update' | 'delete' | 'searchReferences' |
   'getReference' | 'fetchReferenceValues' | 'getNumberRule'
 > & {
   create(doctype: string, document: Record<string, unknown>): Promise<DocumentRecord | DocumentCreateResult>
-  scopeKey?: string
-  dictionaryClient?: DictionaryDocumentClient
+  dictionaries: DictionaryDataSource
 }

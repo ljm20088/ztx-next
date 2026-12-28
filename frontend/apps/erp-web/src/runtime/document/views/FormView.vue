@@ -4,7 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type Rout
 import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
-import { documentClient, type DictionaryDocumentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
+import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
@@ -20,13 +20,8 @@ const props = withDefaults(defineProps<{
   allowDelete: true,
 })
 const documentSource = computed(() => props.dataSource ?? documentClient)
-const dictionarySource = computed(() => {
-  const source = documentSource.value
-  return 'dictionaryClient' in source && source.dictionaryClient
-    ? source.dictionaryClient
-    : source as unknown as DictionaryDocumentClient
-})
-const dictionaryScopeKey = computed(() => documentSource.value.scopeKey ?? dictionarySource.value.scopeKey ?? 'tenant')
+const dictionarySource = computed(() => documentSource.value.dictionaries)
+const dictionaryScopeKey = computed(() => dictionarySource.value.scopeKey)
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 type FormLayoutItem = { field: RuntimeField; isMore?: boolean }
 type FormSection = {

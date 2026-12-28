@@ -64,8 +64,7 @@ function compareValues(left: unknown, right: unknown): number {
 /** 将平台控制面现有租户清单接口适配为通用列表查询结果。 */
 export function createTenantListDataSource(fetchTenants: TenantFetcher): ListDataSource {
   return {
-    scopeKey: 'platform',
-    dictionaryClient: platformDocumentClient,
+    dictionaries: platformDocumentClient,
     async getMetadata() {
       return { valid: true, metadata: tenantListMetadata, version: 1 }
     },
@@ -88,9 +87,8 @@ export function createTenantListDataSource(fetchTenants: TenantFetcher): ListDat
         : items.slice((page - 1) * pageSize, page * pageSize)
       return { items: pageItems, total, page, pageSize }
     },
-    async searchReferences() {
-      return { items: [] }
-    },
+    searchReferences: (...args) => platformDocumentClient.searchReferences(...args),
+    getReference: (target, id) => platformDocumentClient.getReference(target, id),
   }
 }
 
