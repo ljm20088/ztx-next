@@ -35,12 +35,14 @@ describe('FormRequestLifecycle', () => {
     // Given 两行明细和一个顶层字段均有请求
     lifecycle.beginDocument()
     const removedRow = lifecycle.begin('items.row-a.supplier')
+    const removedRowOtherField = lifecycle.begin('items.row-a.quantity')
     const keptRow = lifecycle.begin('items.row-b.supplier')
     const topLevel = lifecycle.begin('supplier')
     // When 仅删除 row-a
-    lifecycle.invalidate('items.row-a.supplier')
+    lifecycle.invalidatePrefix('items.row-a.')
     // Then row-b 与顶层字段请求仍有效
     expect(lifecycle.isCurrent(removedRow)).toBe(false)
+    expect(lifecycle.isCurrent(removedRowOtherField)).toBe(false)
     expect(lifecycle.isCurrent(keptRow)).toBe(true)
     expect(lifecycle.isCurrent(topLevel)).toBe(true)
   })
