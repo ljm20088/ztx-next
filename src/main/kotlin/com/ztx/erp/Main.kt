@@ -16,6 +16,7 @@ import com.ztx.erp.runtime.MetadataRuntimeSnapshots
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
 import com.ztx.erp.runtime.SchemaSynchronizer
+import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
 import com.ztx.erp.runtime.loadPlatformFromDirectory
@@ -101,13 +102,18 @@ fun main(args: Array<String>) {
     val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, null))
     val maintenanceJdbcUrl =
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/postgres"
-    val platformTenant = PlatformTenant(
-        vertx,
-        platformDatabase,
+    val tenantDatabaseProvisioner = TenantDatabaseProvisioner(
         maintenanceJdbcUrl,
         config.databaseUser,
         config.databasePassword,
         metadataRegistry,
+    )
+    val platformTenant = PlatformTenant(
+        vertx,
+        platformDatabase,
+        tenantDatabaseProvisioner,
+        config.databaseUser,
+        config.databasePassword,
     )
     val tenantAuthService = TenantAuthService(
         vertx,
