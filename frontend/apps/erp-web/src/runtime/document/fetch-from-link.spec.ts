@@ -16,7 +16,7 @@ describe('createFetchFromLinkBehavior', () => {
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise)
     const record = { supplier: 'SUP-B', payment_terms: '' }
-    const behavior = createFetchFromLinkBehavior({ isCurrentDocument: () => true })
+    const behavior = createFetchFromLinkBehavior({ getDocumentGeneration: () => 1 })
     // Given 第一次供应商请求已经发出
     const firstRequest = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }], () => fetchValues())
     // When 用户改选另一供应商并发出第二次请求
@@ -34,7 +34,7 @@ describe('createFetchFromLinkBehavior', () => {
     const pending = deferred<Record<string, unknown>>()
     const record = { supplier: 'SUP-A', payment_terms: '' }
     const behavior = createFetchFromLinkBehavior({
-      isCurrentDocument: () => true,
+      getDocumentGeneration: () => currentGeneration,
     })
     // Given 自动带出请求已经发出
     const request = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }], () => pending.promise)
@@ -50,15 +50,15 @@ describe('createFetchFromLinkBehavior', () => {
   // 场景：切换单据后，旧单据尚未完成的自动带出响应不能写入当前单据。
   it('单据切换后忽略旧单据的迟到响应', async () => {
     const pending = deferred<Record<string, unknown>>()
-    let current = true
+    let currentGeneration = 1
     const record = { supplier: 'SUP-A', payment_terms: '' }
     const behavior = createFetchFromLinkBehavior({
-      isCurrentDocument: () => current,
+      getDocumentGeneration: () => currentGeneration,
     })
     // Given 旧单据的自动带出请求已经发出
     const request = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }])
     // When 用户切换到另一张单据
-    current = false
+    currentGeneration = 2
     behavior.reset()
     pending.resolve({ payment_terms: '月结 30 天' })
     await request
