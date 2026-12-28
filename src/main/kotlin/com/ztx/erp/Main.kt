@@ -112,8 +112,6 @@ fun main(args: Array<String>) {
         vertx,
         platformDatabase,
         tenantDatabaseProvisioner,
-        config.databaseUser,
-        config.databasePassword,
     )
     val tenantAuthService = TenantAuthService(
         vertx,
