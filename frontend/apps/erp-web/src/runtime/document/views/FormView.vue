@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
+import { FormRequestLifecycle } from '../form-request-lifecycle'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
@@ -54,7 +55,9 @@ const savedSnapshot = ref('')
 let loadGeneration = 0
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
-const linkRequestGeneration: Record<string, number> = {}
+const linkRequests = new FormRequestLifecycle()
+const detailRowKeys = new WeakMap<DocumentData, string>()
+let nextDetailRowKey = 0
 type ActiveLinkSearch = {
   target: string
   field: RuntimeField
@@ -405,6 +408,7 @@ async function hydrateLinkLabels(identity: { generation: number; path: string; d
 }
 
 async function load() {
+  linkRequests.beginDocument()
   const identity = {
     generation: ++loadGeneration,
     path: route.path,
@@ -497,12 +501,12 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
   const childField = definition.value?.fields.find(candidate => candidate.name === tableName)
     ?.childFields?.find(candidate => candidate.name === name)
   const previousValue = row[name]
-  const key = childLinkKey(tableName, rowIndex, name)
+  const key = childLinkKey(tableName, row, name)
   if (childField?.type === 'link' && previousValue !== value) clearAutoFetchedValues(key, row)
   else markFetchValueManual(row, name)
   row[name] = value
   if (!value) {
-    const key = childLinkKey(tableName, rowIndex, name)
+    const key = childLinkKey(tableName, row, name)
     delete linkLabels[key]
     delete linkDescriptions[key]
     delete row[name + '_display']
@@ -617,7 +621,7 @@ function onChildLinkSelected(tableName: string, rowIndex: number, field: Runtime
   const tableField = definition.value?.fields.find(candidate => candidate.name === tableName)
   const rows = document[tableName]
   const row = Array.isArray(rows) ? rows[rowIndex] as DocumentData : undefined
-  const key = childLinkKey(tableName, rowIndex, field.name)
+  const key = row ? childLinkKey(tableName, row, field.name) : tableName + '.' + rowIndex + '.' + field.name
   if (!tableField || !row) {
     setLinkLabel(key, option)
     return
@@ -672,20 +676,28 @@ async function searchLink(
   } else {
     activeLinkSearches.delete(key)
   }
-  const generation = (linkRequestGeneration[key] ?? 0) + 1
-  linkRequestGeneration[key] = generation
+  const request = linkRequests.begin(key)
   linkLoading[key] = true
   try {
     const result = await documentSource.value.searchReferences(target, query, 20, context)
-    if (linkRequestGeneration[key] === generation) linkOptions[key] = result.items
+    if (linkRequests.isCurrent(request)) linkOptions[key] = result.items
   } catch (cause) {
-    if (linkRequestGeneration[key] === generation) error.value = formatApiError(cause)
+    if (linkRequests.isCurrent(request)) error.value = formatApiError(cause)
   } finally {
-    if (linkRequestGeneration[key] === generation) linkLoading[key] = false
+    if (linkRequests.isCurrent(request)) linkLoading[key] = false
   }
+}
+function detailRowKey(row: DocumentData) {
+  let key = detailRowKeys.get(row)
+  if (!key) {
+    key = 'row-' + (++nextDetailRowKey)
+    detailRowKeys.set(row, key)
+  }
+  return key
 }
 function addDetailRow(field: RuntimeField) {
   const row: DocumentData = {}
+  detailRowKey(row)
   for (const child of field.childFields ?? []) row[child.name] = child.defaultValue ?? ''
   if (!Array.isArray(document[field.name])) document[field.name] = []
   ;(document[field.name] as DocumentData[]).push(row)
@@ -693,23 +705,24 @@ function addDetailRow(field: RuntimeField) {
 function removeDetailRow(field: RuntimeField, rowIndex: number) {
   const rows = document[field.name]
   if (!Array.isArray(rows)) return
+  const removed = rows[rowIndex] as DocumentData | undefined
+  if (!removed) return
+  const rowPrefix = field.name + '.' + detailRowKey(removed) + '.'
   rows.splice(rowIndex, 1)
   for (const key of autoFetchedValues.keys()) {
-    if (key.startsWith(field.name + '.')) {
+    if (key.startsWith(rowPrefix)) {
       autoFetchedValues.delete(key)
       invalidateFetchRequest(key)
     }
   }
+  linkRequests.invalidatePrefix(rowPrefix)
   for (const key of activeLinkSearches.keys()) {
-    if (key.startsWith(field.name + '.')) activeLinkSearches.delete(key)
+    if (key.startsWith(rowPrefix)) activeLinkSearches.delete(key)
   }
-  Object.keys(linkLabels).filter(key => key.startsWith(field.name + '.')).forEach(key => delete linkLabels[key])
-  rows.forEach((row, index) => {
-    for (const child of field.childFields ?? []) {
-      const display = row[child.name + '_display']
-      if (child.type === 'link' && typeof display === 'string') linkLabels[field.name + '.' + index + '.' + child.name] = display
-    }
-  })
+  for (const key of Object.keys(linkOptions)) if (key.startsWith(rowPrefix)) delete linkOptions[key]
+  for (const key of Object.keys(linkLoading)) if (key.startsWith(rowPrefix)) delete linkLoading[key]
+  for (const key of Object.keys(linkLabels)) if (key.startsWith(rowPrefix)) delete linkLabels[key]
+  for (const key of Object.keys(linkDescriptions)) if (key.startsWith(rowPrefix)) delete linkDescriptions[key]
   Object.keys(fieldErrors).filter(key => key.startsWith(field.name + '[')).forEach(key => delete fieldErrors[key])
 }
 function detailCellId(tableName: string, rowIndex: number, columnIndex: number) {
@@ -922,11 +935,11 @@ function linkDisplay(field: RuntimeField) {
 function linkIdentifierDisplay(field: RuntimeField) {
   return field.showIdentifier ? linkDescriptions[field.name] || '' : undefined
 }
-function childLinkKey(tableName: string, rowIndex: number, childName: string) {
-  return tableName + '.' + rowIndex + '.' + childName
+function childLinkKey(tableName: string, row: DocumentData, childName: string) {
+  return tableName + '.' + detailRowKey(row) + '.' + childName
 }
-function childLinkDisplay(tableName: string, row: DocumentData, rowIndex: number, child: RuntimeField) {
-  return linkLabels[childLinkKey(tableName, rowIndex, child.name)] || String(row[child.name + '_display'] ?? '')
+function childLinkDisplay(tableName: string, row: DocumentData, child: RuntimeField) {
+  return linkLabels[childLinkKey(tableName, row, child.name)] || String(row[child.name + '_display'] ?? '')
 }
 function detailFieldValue(row: DocumentData, field: RuntimeField) {
   return calculatedFieldValue(field, document, row, definition.value?.fields ?? [])
@@ -1124,21 +1137,21 @@ onActivated(() => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(row, rowIndex) in detailRows(item.field)" :key="String(row.id ?? rowIndex)" class="border-b border-ztx-border last:border-0">
+                  <tr v-for="(row, rowIndex) in detailRows(item.field)" :key="detailRowKey(row)" class="border-b border-ztx-border last:border-0">
                     <td class="sticky left-0 z-10 bg-ztx-surface px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
                     <td v-for="(child, childIndex) in item.field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-1.5 align-top']">
                       <ZLinkSelect v-if="child.type === 'link' && child.target" :required="child.required"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child))"
-                        :display-value="childLinkDisplay(item.field.name, row, Number(rowIndex), child)"
-                        :options="linkOptions[childLinkKey(item.field.name, Number(rowIndex), child.name)] ?? []"
-                        :loading="linkLoading[childLinkKey(item.field.name, Number(rowIndex), child.name)]"
+                        :display-value="childLinkDisplay(item.field.name, row, child)"
+                        :options="linkOptions[childLinkKey(item.field.name, row, child.name)] ?? []"
+                        :loading="linkLoading[childLinkKey(item.field.name, row, child.name)]"
                         :disabled="busy"
                         :readonly="!editable || child.readOnly || item.field.readOnly"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
-                        @search="searchLink(child.target, childLinkKey(item.field.name, Number(rowIndex), child.name), $event, child, item.field.name + '.' + child.name, row)"
+                        @search="searchLink(child.target, childLinkKey(item.field.name, row, child.name), $event, child, item.field.name + '.' + child.name, row)"
                         @select="onChildLinkSelected(item.field.name, Number(rowIndex), child, $event)"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect
