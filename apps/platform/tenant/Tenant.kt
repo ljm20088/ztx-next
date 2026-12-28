@@ -5,14 +5,13 @@ import com.ztx.erp.runtime.DocumentBehaviorExtension
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.ZExtend
 import com.ztx.erp.runtime.DocumentValidationException
-import com.ztx.erp.runtime.SchemaSynchronizer
+import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import io.vertx.core.Future
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.Row
 import io.vertx.sqlclient.Tuple
-import org.flywaydb.core.Flyway
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.sql.DriverManager
@@ -151,10 +150,9 @@ internal fun tenantDatabaseName(id: UUID): String =
 internal class PlatformTenant(
     private val vertx: Vertx,
     private val controlDatabase: Pool,
-    private val maintenanceDatabaseJdbcUrl: String,
+    private val tenantDatabaseProvisioner: TenantDatabaseProvisioner,
     private val databaseUser: String,
     private val databasePassword: String,
-    private val metadataRegistry: MetadataRegistry,
 ) : DocumentBehaviorExtension {
     override fun invokeAction(action: String, context: ApiContext): Future<JsonObject>? =
         try {
@@ -342,7 +340,7 @@ internal class PlatformTenant(
         return activeDatabaseName(normalizedCode).compose { databaseName ->
             val token = randomToken()
             val blocking: () -> String = {
-                DriverManager.getConnection(tenantJdbcUrl(databaseName), databaseUser, databasePassword).use { connection ->
+                DriverManager.getConnection(tenantDatabaseProvisioner.jdbcUrl(databaseName), databaseUser, databasePassword).use { connection ->
                     connection.autoCommit = false
                     try {
                         val adminExists = connection.prepareStatement(
@@ -397,7 +395,7 @@ internal class PlatformTenant(
         }
 
         return activeDatabaseName(normalizedCode).compose { databaseName ->
-            val jdbcUrl = tenantJdbcUrl(databaseName)
+            val jdbcUrl = tenantDatabaseProvisioner.jdbcUrl(databaseName)
             val tokenHash = sha256Hex(token)
             val blockingSupplier: () -> Unit = {
                 // PBKDF2 属于 CPU 密集型工作，放在线程池执行，避免阻塞 Vert.x Event Loop。
@@ -497,18 +495,8 @@ internal class PlatformTenant(
         }
 
     private fun provisionDatabase(tenant: TenantRecord): String {
-        createDatabaseIfMissing(tenant.databaseName)
-        val jdbcUrl = tenantJdbcUrl(tenant.databaseName)
-        Flyway.configure()
-            .dataSource(jdbcUrl, databaseUser, databasePassword)
-            .locations("classpath:db/migration")
-            .schemas("platform", "pur", "md", "mfg")
-            .defaultSchema("platform")
-            .load()
-            .migrate()
-
-        // 与主服务启动采用同一套 Metadata Schema 规划与兼容性检查。
-        SchemaSynchronizer(jdbcUrl, databaseUser, databasePassword).synchronize(metadataRegistry)
+        tenantDatabaseProvisioner.prepare(tenant.databaseName)
+        val jdbcUrl = tenantDatabaseProvisioner.jdbcUrl(tenant.databaseName)
 
         val setupToken = randomToken()
         DriverManager.getConnection(jdbcUrl, databaseUser, databasePassword).use { connection ->
@@ -549,29 +537,6 @@ internal class PlatformTenant(
             }
         }
         return setupToken
-    }
-
-    private fun createDatabaseIfMissing(databaseName: String) {
-        require(databaseName.matches(Regex("(?:ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})"))) {
-            "生成的租户数据库名称不合法"
-        }
-        DriverManager.getConnection(maintenanceDatabaseJdbcUrl, databaseUser, databasePassword).use { connection ->
-            val exists = connection.prepareStatement(
-                "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = ?)",
-            ).use { statement ->
-                statement.setString(1, databaseName)
-                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
-            }
-            if (!exists) {
-                try {
-                    connection.createStatement().use { statement ->
-                        statement.execute("CREATE DATABASE \"$databaseName\"")
-                    }
-                } catch (failure: SQLException) {
-                    if (failure.sqlState != "42P04") throw failure
-                }
-            }
-        }
     }
 
     private fun claim(tenantId: UUID, actorId: UUID): Future<Boolean> =
@@ -722,14 +687,6 @@ internal class PlatformTenant(
             require(rows.size() == 1) { "租户不存在或已停用" }
             rows.first().getString("database_name")
         }
-
-    private fun tenantJdbcUrl(databaseName: String): String {
-        require(databaseName.matches(Regex("(?:ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})"))) {
-            "租户数据库名称不合法"
-        }
-        val prefix = maintenanceDatabaseJdbcUrl.substringBeforeLast('/')
-        return "$prefix/$databaseName"
-    }
 
     private fun toTenantRecord(row: Row): TenantRecord =
         TenantRecord(
