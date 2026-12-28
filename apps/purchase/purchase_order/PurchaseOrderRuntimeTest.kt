@@ -46,6 +46,14 @@ class PurchaseOrderRuntimeTest {
         // Then：Runtime 设置未审核状态，计算总金额，并将数据交给统一 Store。
         assertEquals("Draft", created.getString("status"))
         assertEquals(BigDecimal("25.000000"), BigDecimal(created.getValue("total_amount").toString()))
+        assertEquals(
+            BigDecimal("25.000000"),
+            BigDecimal(created.getJsonArray("items").getJsonObject(0).getValue("amount").toString()),
+        )
+        assertEquals(
+            BigDecimal("2.000000"),
+            BigDecimal(created.getJsonArray("items").getJsonObject(0).getValue("remaining_quantity").toString()),
+        )
         assertEquals(1, store.createCalls)
         assertEquals(1, created.getJsonArray("items").size())
     }
