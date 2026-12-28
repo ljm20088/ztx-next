@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { createPlatformTenantDataSource, createTenantListDataSource, type PlatformTenant } from './tenant-list-data-source'
 
 const tenants: PlatformTenant[] = [
-  { id: '2', code: 'beta', name: 'Beta 工业', status: 'INACTIVE', databaseName: 'ztx_beta', lastError: null },
-  { id: '1', code: 'acme', name: 'Acme 精密', status: 'ACTIVE', databaseName: 'ztx_acme', lastError: null },
-  { id: '3', code: 'acme-dev', name: 'Acme 测试', status: 'FAILED', databaseName: 'ztx_acme_dev', lastError: '迁移失败' },
+  { id: '2', code: 'beta', name: 'Beta 工业', status: 'INACTIVE', databaseName: 'ztx_beta', lastError: null, version: 1 },
+  { id: '1', code: 'acme', name: 'Acme 精密', status: 'ACTIVE', databaseName: 'ztx_acme', lastError: null, version: 2 },
+  { id: '3', code: 'acme-dev', name: 'Acme 测试', status: 'FAILED', databaseName: 'ztx_acme_dev', lastError: '迁移失败', version: 3 },
 ]
 
 describe('租户 Metadata 列表数据源', () => {
@@ -89,6 +89,7 @@ describe('租户 Metadata 列表数据源', () => {
         status: 'ACTIVE',
         database_name: 'ztx_t_3408516e',
         last_error: null,
+        version: 2,
       }],
     }))
     const source = createPlatformTenantDataSource(request)
@@ -126,13 +127,13 @@ describe('租户 Metadata 列表数据源', () => {
     const request = vi.fn(async <T>(path: string, method?: string, payload?: unknown): Promise<T> => {
       expect(path).toBe('/api/v1/platform/documents/Platform%20Tenant/actions/update')
       expect(method).toBe('POST')
-      expect(payload).toEqual({ id: '1', code: 'acme-global', name: 'Acme 精密制造' })
+      expect(payload).toEqual({ id: '1', code: 'acme-global', name: 'Acme 精密制造', version: 2 })
       return updatedTenant as T
     })
     const source = createPlatformTenantDataSource(request)
 
     const result = await source.update('Platform Tenant', '1', {
-      id: '1', tenant_code: 'acme-global', tenant_name: 'Acme 精密制造', status: 'INACTIVE',
+      id: '1', tenant_code: 'acme-global', tenant_name: 'Acme 精密制造', status: 'INACTIVE', version: 2,
     })
 
     expect(result).toMatchObject({ id: '1', tenant_code: 'acme-global', tenant_name: 'Acme 精密制造', status: 'ACTIVE', database_name: 'ztx_acme' })
