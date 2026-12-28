@@ -163,6 +163,9 @@ jobs:
           platform_status_dictionary_id=$(printf '%s' "$platform_dictionary_list" | python -c 'import json,sys; d=json.load(sys.stdin); print(next(x["id"] for x in d["items"] if x["dictionary_code"] == "platform_tenant_status"))')
           # 平台租户状态字典必须由平台迁移真实初始化，包含完整且启用的生命周期状态。
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.option_dictionary_item item JOIN platform.option_dictionary dictionary ON dictionary.id=item.option_dictionary_id WHERE dictionary.dictionary_code='platform_tenant_status' AND item.status='Active' AND (item.value,item.label) IN (('PENDING','待开通'),('PROVISIONING','开通中'),('ACTIVE','已启用'),('INACTIVE','已停用'),('FAILED','开通失败'));" | python -c 'import sys; assert int(sys.stdin.read()) == 5'
+          # 平台字典子表必须提供 Runtime 读取和保留的创建时间，并为既有行回填默认值。
+          docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='platform' AND table_name='option_dictionary_item' AND column_name='created_at';" | grep -qx 1
+          docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.option_dictionary_item item JOIN platform.option_dictionary dictionary ON dictionary.id=item.option_dictionary_id WHERE dictionary.dictionary_code='platform_tenant_status' AND item.created_at IS NOT NULL;" | python -c 'import sys; assert int(sys.stdin.read()) == 5'
           platform_status_delete_status=$(curl --silent --output /tmp/ztx-platform-status-dictionary-delete.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-platform-cookie.txt -X DELETE "http://127.0.0.1:8080/api/v1/platform/documents/Option%20Dictionary/$platform_status_dictionary_id" -H 'content-type: application/json' -d '{"version":1}')
           if [ "$platform_status_delete_status" != "409" ]; then
             echo "平台租户状态字典删除保护失败：预期 HTTP 409，实际 HTTP $platform_status_delete_status"
