@@ -48,6 +48,7 @@ tasks.processResources {
 }
 
 tasks.register<JavaExec>("demoDataSeed") {
+    dependsOn(tasks.classes)
     group = "ztx"
     description = "生成 ZTX 业务演示数据（仅允许本机开发数据库）"
     classpath = sourceSets.main.get().runtimeClasspath
@@ -57,6 +58,7 @@ tasks.register<JavaExec>("demoDataSeed") {
 }
 
 tasks.register<JavaExec>("demoDataReset") {
+    dependsOn(tasks.classes)
     group = "ztx"
     description = "重置 ZTX 业务演示数据（仅删除登记的数据）"
     classpath = sourceSets.main.get().runtimeClasspath
@@ -69,8 +71,8 @@ tasks.test {
     useJUnitPlatform()
 }
 
-// Windows Git Bash 下确保 JavaExec 子进程的标准输出和错误输出使用 UTF-8。
-tasks.named<JavaExec>("run") {
+// Windows Git Bash 下所有 JavaExec 子进程统一使用 UTF-8，避免 run 与演示数据任务输出不一致。
+tasks.withType<JavaExec>().configureEach {
     jvmArgs(
         "-Dfile.encoding=UTF-8",
         "-Dsun.stdout.encoding=UTF-8",
