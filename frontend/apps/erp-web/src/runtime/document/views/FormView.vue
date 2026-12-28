@@ -690,10 +690,11 @@ async function searchLink(
 }
 function addDetailRow(field: RuntimeField) {
   const row: DocumentData = {}
-  detailRowKey(row)
   for (const child of field.childFields ?? []) row[child.name] = child.defaultValue ?? ''
   if (!Array.isArray(document[field.name])) document[field.name] = []
-  ;(document[field.name] as DocumentData[]).push(row)
+  const rows = document[field.name] as DocumentData[]
+  rows.push(row)
+  detailRowKey(rows[rows.length - 1])
 }
 function removeDetailRow(field: RuntimeField, rowIndex: number) {
   const rows = document[field.name]
