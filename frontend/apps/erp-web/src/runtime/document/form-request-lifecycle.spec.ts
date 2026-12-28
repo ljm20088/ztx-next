@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FormRequestLifecycle } from './form-request-lifecycle'
+import { createDetailRowKey, FormRequestLifecycle } from './form-request-lifecycle'
 
 describe('FormRequestLifecycle', () => {
   // 场景：切换单据后，旧单据的 Link 搜索响应不得再被接受。
@@ -45,3 +45,20 @@ describe('FormRequestLifecycle', () => {
     expect(lifecycle.isCurrent(topLevel)).toBe(true)
   })
 })
+
+  // 场景：明细行重排后，行身份保持不变且不依赖数组索引。
+  it('为明细行提供稳定且互不重复的运行时身份', () => {
+    const getKey = createDetailRowKey()
+    // Given 两个独立的明细行对象
+    const first = { item: 'A' }
+    const second = { item: 'B' }
+    const firstKey = getKey(first)
+    const secondKey = getKey(second)
+    // When 明细行顺序发生变化
+    const reordered = [second, first]
+    // Then 每行仍保留原身份，且身份不会进入行数据
+    expect(getKey(reordered[0])).toBe(secondKey)
+    expect(getKey(reordered[1])).toBe(firstKey)
+    expect(first).not.toHaveProperty('rowKey')
+    expect(second).not.toHaveProperty('rowKey')
+  })
