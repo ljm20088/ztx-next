@@ -33,9 +33,7 @@ describe('createFetchFromLinkBehavior', () => {
   it('用户手动修改后忽略尚未返回的自动带出值', async () => {
     const pending = deferred<Record<string, unknown>>()
     const record = { supplier: 'SUP-A', payment_terms: '' }
-    const behavior = createFetchFromLinkBehavior({
-      getDocumentGeneration: () => currentGeneration,
-    })
+    const behavior = createFetchFromLinkBehavior({ getDocumentGeneration: () => 1 })
     // Given 自动带出请求已经发出
     const request = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }], () => pending.promise)
     // When 用户在请求返回前手动修改目标字段
@@ -56,7 +54,7 @@ describe('createFetchFromLinkBehavior', () => {
       getDocumentGeneration: () => currentGeneration,
     })
     // Given 旧单据的自动带出请求已经发出
-    const request = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }])
+    const request = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }], () => pending.promise)
     // When 用户切换到另一张单据
     currentGeneration = 2
     behavior.reset()
