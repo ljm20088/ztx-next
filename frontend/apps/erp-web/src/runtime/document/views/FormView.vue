@@ -7,7 +7,7 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
-import { FormRequestLifecycle } from '../form-request-lifecycle'
+import { createDetailRowKey, FormRequestLifecycle } from '../form-request-lifecycle'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
@@ -56,8 +56,7 @@ let loadGeneration = 0
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
 const linkRequests = new FormRequestLifecycle()
-const detailRowKeys = new WeakMap<DocumentData, string>()
-let nextDetailRowKey = 0
+const detailRowKey = createDetailRowKey()
 type ActiveLinkSearch = {
   target: string
   field: RuntimeField
@@ -688,14 +687,6 @@ async function searchLink(
   } finally {
     if (linkRequests.isCurrent(request)) linkLoading[key] = false
   }
-}
-function detailRowKey(row: DocumentData) {
-  let key = detailRowKeys.get(row)
-  if (!key) {
-    key = 'row-' + (++nextDetailRowKey)
-    detailRowKeys.set(row, key)
-  }
-  return key
 }
 function addDetailRow(field: RuntimeField) {
   const row: DocumentData = {}
