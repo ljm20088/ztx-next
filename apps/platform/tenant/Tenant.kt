@@ -208,8 +208,9 @@ internal class PlatformTenant(
     private fun <T> Future<T>.mapTenantFailure(): Future<T> =
         recover { failure ->
             val mapped = when {
+                failure is DocumentValidationException -> failure
                 failure is SQLException && failure.sqlState == "23505" ->
-                    DocumentValidationException("租户编码已被使用", "code", "TENANT_CODE_CONFLICT")
+                    DocumentValidationException("租户编码已被使用", "tenant_code", "TENANT_CODE_CONFLICT")
                 failure.message?.startsWith("租户开通失败") == true ->
                     DocumentValidationException(failure.message ?: "租户开通失败", "status", "TENANT_PROVISION_FAILED")
                 failure is IllegalArgumentException ->
