@@ -71,7 +71,10 @@ type ActiveLinkSearch = {
 const activeLinkSearches = new Map<string, ActiveLinkSearch>()
 type AutoFetchedState = { record: DocumentData; values: Map<string, unknown> }
 const autoFetchedValues = new Map<string, AutoFetchedState>()
-const fetchFromLinkBehavior = createFetchFromLinkBehavior({ getDocumentGeneration: () => loadGeneration })
+const fetchFromLinkBehavior = createFetchFromLinkBehavior({
+  getDocumentGeneration: () => loadGeneration,
+  onError: cause => { error.value = formatApiError(cause) },
+})
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
