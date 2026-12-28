@@ -63,7 +63,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
     database_name: tenant.databaseName,
     last_error: tenant.lastError,
   })
-  await page.route('**/api/v1/platform/documents/Platform%20Tenant**', async route => {
+  await page.route(url => decodeURIComponent(url.pathname).startsWith('/api/v1/platform/documents/Platform Tenant'), async route => {
     const method = route.request().method()
     const pathname = decodeURIComponent(new URL(route.request().url()).pathname)
     if (method === 'GET' && pathname === decodeURIComponent(documentPath)) {
@@ -199,7 +199,7 @@ test('通用租户列表为失败租户提供重试操作和新凭据', async ({
     database_name: tenant.databaseName,
     last_error: tenant.lastError,
   })
-  await page.route('**/api/v1/platform/documents/Platform%20Tenant**', async route => {
+  await page.route(url => decodeURIComponent(url.pathname).startsWith('/api/v1/platform/documents/Platform Tenant'), async route => {
     const pathname = decodeURIComponent(new URL(route.request().url()).pathname)
     if (route.request().method() === 'GET') {
       await route.fulfill({
@@ -241,7 +241,7 @@ test('通用租户列表区分加载状态与真实空列表', async ({ page }) 
   }))
   let releaseLoad!: () => void
   const loadGate = new Promise<void>(resolve => { releaseLoad = resolve })
-  await page.route('**/api/v1/platform/documents/Platform%20Tenant*', async route => {
+  await page.route(url => decodeURIComponent(url.pathname).startsWith('/api/v1/platform/documents/Platform Tenant'), async route => {
     await loadGate
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) })
   })
@@ -264,7 +264,7 @@ test('通用租户列表的长接口错误信息能够换行', async ({ page }) 
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(platformAdmin),
   }))
-  await page.route('**/api/v1/platform/documents/Platform%20Tenant*', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname).startsWith('/api/v1/platform/documents/Platform Tenant'), route => route.fulfill({
     status: 400,
     contentType: 'application/json',
     body: JSON.stringify({ error: { code: 'TENANT_LIST_FAILED', message: longMessage } }),
