@@ -114,7 +114,7 @@ class PgDocumentStoreTest {
                                 JsonObject()
                                     .put("name", "lines")
                                     .put("type", "Table")
-                                    .put("target", "PG Store Test Line"),
+                                    .put("target", "pg_store_test_line"),
                             ),
                     ),
                 JsonObject()
