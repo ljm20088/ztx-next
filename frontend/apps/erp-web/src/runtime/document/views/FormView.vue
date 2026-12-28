@@ -445,14 +445,11 @@ async function load() {
 }
 
 function setDateValidation(path: string, invalid: boolean) {
-  if (invalid) invalidDateFields[path] = true
-  else {
-    delete invalidDateFields[path]
-    clearFieldError(path)
-  }
+  formState.setDateValidation(path, invalid)
+  if (!invalid) clearFieldError(path)
 }
 function clearFieldError(path: string) {
-  delete fieldErrors[path]
+  formState.clearFieldError(path)
   error.value = ''
   conflict.value = false
 }
