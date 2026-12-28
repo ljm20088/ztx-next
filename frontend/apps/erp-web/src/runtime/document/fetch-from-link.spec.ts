@@ -16,11 +16,11 @@ describe('createFetchFromLinkBehavior', () => {
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise)
     const record = { supplier: 'SUP-B', payment_terms: '' }
-    const behavior = createFetchFromLinkBehavior({ fetchValues, isCurrentDocument: () => true })
+    const behavior = createFetchFromLinkBehavior({ isCurrentDocument: () => true })
     // Given 第一次供应商请求已经发出
-    const firstRequest = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }])
+    const firstRequest = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }], () => fetchValues())
     // When 用户改选另一供应商并发出第二次请求
-    const secondRequest = behavior.fetch('supplier', record, 'supplier', 'SUP-B', [{ name: 'payment_terms' }])
+    const secondRequest = behavior.fetch('supplier', record, 'supplier', 'SUP-B', [{ name: 'payment_terms' }], () => fetchValues())
     second.resolve({ payment_terms: '预付 50%' })
     await secondRequest
     first.resolve({ payment_terms: '月结 30 天' })
@@ -34,11 +34,10 @@ describe('createFetchFromLinkBehavior', () => {
     const pending = deferred<Record<string, unknown>>()
     const record = { supplier: 'SUP-A', payment_terms: '' }
     const behavior = createFetchFromLinkBehavior({
-      fetchValues: () => pending.promise,
       isCurrentDocument: () => true,
     })
     // Given 自动带出请求已经发出
-    const request = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }])
+    const request = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }], () => pending.promise)
     // When 用户在请求返回前手动修改目标字段
     record.payment_terms = '用户自定义'
     behavior.markManual(record, 'payment_terms')
@@ -54,7 +53,6 @@ describe('createFetchFromLinkBehavior', () => {
     let current = true
     const record = { supplier: 'SUP-A', payment_terms: '' }
     const behavior = createFetchFromLinkBehavior({
-      fetchValues: () => pending.promise,
       isCurrentDocument: () => current,
     })
     // Given 旧单据的自动带出请求已经发出
@@ -78,7 +76,7 @@ describe('createFetchFromLinkBehavior', () => {
       isCurrentDocument: () => true,
     })
     // Given 两条明细行中的第一行自动带出请求已经发出
-    const request = behavior.fetch('items.row-a.item', removed, 'item', 'ITEM-A', [{ name: 'warehouse' }])
+    const request = behavior.fetch('items.row-a.item', removed, 'item', 'ITEM-A', [{ name: 'warehouse' }], () => pending.promise)
     // When 删除第一行并使该行请求失效
     behavior.invalidate('items.row-a.item')
     pending.resolve({ warehouse: 'WH-01' })
