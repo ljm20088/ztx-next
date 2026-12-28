@@ -704,10 +704,10 @@ function removeDetailRow(field: RuntimeField, rowIndex: number) {
   const rowPrefix = field.name + '.' + detailRowKey(removed) + '.'
   rows.splice(rowIndex, 1)
   for (const key of autoFetchedValues.keys()) {
-    if (key.startsWith(rowPrefix)) {
-      autoFetchedValues.delete(key)
-      invalidateFetchRequest(key)
-    }
+    if (key.startsWith(rowPrefix)) autoFetchedValues.delete(key)
+  }
+  for (const key of Object.keys(fetchRequestGeneration)) {
+    if (key.startsWith(rowPrefix)) invalidateFetchRequest(key)
   }
   linkRequests.invalidatePrefix(rowPrefix)
   for (const key of activeLinkSearches.keys()) {
