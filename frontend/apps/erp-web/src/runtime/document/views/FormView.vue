@@ -397,7 +397,7 @@ async function hydrateLinkLabels(identity: { generation: number; path: string; d
       childRows.forEach((row, index) => {
         for (const child of field.childFields ?? []) {
           if (child.type === 'link') {
-            add(child, row[child.name], field.name + '.' + index + '.' + child.name, row[child.name + '_display'])
+            add(child, row[child.name], childLinkKey(field.name, row, child.name), row[child.name + '_display'])
           }
         }
       })
@@ -627,6 +627,7 @@ function onChildLinkSelected(tableName: string, rowIndex: number, field: Runtime
     setLinkLabel(key, option)
     return
   }
+  row[field.name + '_display'] = option.label
   void fetchFromLink(field, tableName + '.' + field.name, key, row, tableField.childFields ?? [], option)
 }
 function linkedDocumentHref(target: string, id: string) {
