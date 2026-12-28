@@ -44,8 +44,6 @@ describe('FormRequestLifecycle', () => {
     expect(lifecycle.isCurrent(keptRow)).toBe(true)
     expect(lifecycle.isCurrent(topLevel)).toBe(true)
   })
-})
-
   // 场景：明细行重排后，行身份保持不变且不依赖数组索引。
   it('为明细行提供稳定且互不重复的运行时身份', () => {
     const getKey = createDetailRowKey()
@@ -62,3 +60,4 @@ describe('FormRequestLifecycle', () => {
     expect(first).not.toHaveProperty('rowKey')
     expect(second).not.toHaveProperty('rowKey')
   })
+})
