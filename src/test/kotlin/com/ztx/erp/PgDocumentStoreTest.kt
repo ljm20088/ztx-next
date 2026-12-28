@@ -64,7 +64,7 @@ class PgDocumentStoreTest {
 
     @BeforeEach
     fun createIsolatedTables() {
-        val currentSchema = "pg_store_it_${UUID.randomUUID().toString().replace("-", "")}"
+        val currentSchema = "ztx_store_it_${UUID.randomUUID().toString().replace("-", "")}"
         schema = currentSchema
         execute("""CREATE SCHEMA "$currentSchema"""")
         execute(
