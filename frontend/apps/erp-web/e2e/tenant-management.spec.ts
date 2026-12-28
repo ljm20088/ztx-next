@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test.beforeEach(async ({ page }) => {
   // 平台租户状态字典来自控制面数据库，与当前企业会话及企业字典无关。
   const dictionaryId = '30000000-0000-0000-0000-000000000001'
-  await page.route('**/api/v1/platform/documents/Option%20Dictionary*', route => {
+  await page.route(url => decodeURIComponent(url.pathname).startsWith('/api/v1/platform/documents/Option Dictionary'), route => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/' + dictionaryId)) {
       return route.fulfill({
