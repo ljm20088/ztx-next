@@ -8,6 +8,7 @@ import { documentClient, type DocumentCreateResult, type DocumentDataSource, typ
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
 import { createDetailRowKey, FormRequestLifecycle } from '../form-request-lifecycle'
+import { useFormRuntimeState } from '../form-runtime'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
@@ -38,20 +39,22 @@ const workspace = useWorkspaceStore()
 const definition = ref<RuntimeDefinition | null>(null)
 const numberRule = ref<DocumentNumberRule | null>(null)
 const oneTimeCredential = ref<OneTimeCredential | null>(null)
-const document = reactive<DocumentData>({})
-const linkOptions = reactive<Record<string, ZLinkOption[]>>({})
-const linkLabels = reactive<Record<string, string>>({})
-const linkDescriptions = reactive<Record<string, string>>({})
-const linkLoading = reactive<Record<string, boolean>>({})
-const fieldErrors = reactive<Record<string, string>>({})
-const invalidDateFields = reactive<Record<string, boolean>>({})
+const formState = useFormRuntimeState()
+const document = formState.document as DocumentData
+const linkOptions = formState.linkOptions as Record<string, ZLinkOption[]>
+const linkLabels = formState.linkLabels
+const linkDescriptions = formState.linkDescriptions
+const linkLoading = formState.linkLoading
+const fieldErrors = formState.fieldErrors
+const invalidDateFields = formState.invalidDateFields
+const savedSnapshot = formState.savedSnapshot
+const isDirty = formState.isDirty
 const busy = ref(false)
 const writePending = ref(false)
 const isEditing = ref(true)
 const error = ref('')
 const message = ref('')
 const conflict = ref(false)
-const savedSnapshot = ref('')
 let loadGeneration = 0
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
@@ -70,8 +73,6 @@ type AutoFetchedState = { record: DocumentData; values: Map<string, unknown> }
 const autoFetchedValues = new Map<string, AutoFetchedState>()
 const fetchRequestGeneration: Record<string, number> = {}
 const manualFetchFieldGenerations = new WeakMap<DocumentData, Map<string, number>>()
-const currentSnapshot = computed(() => JSON.stringify({ document, linkLabels, linkDescriptions }))
-const isDirty = computed(() => savedSnapshot.value !== '' && (savedSnapshot.value !== currentSnapshot.value || Object.keys(invalidDateFields).length > 0))
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
@@ -313,23 +314,7 @@ function detailRows(field: RuntimeField): DocumentData[] {
   const value = document[field.name]
   return Array.isArray(value) ? value as DocumentData[] : []
 }
-function snapshot() {
-  return JSON.stringify({ document, linkLabels, linkDescriptions })
-}
-function restoreSnapshot() {
-  if (!savedSnapshot.value) return
-  const saved = JSON.parse(savedSnapshot.value) as {
-    document: DocumentData
-    linkLabels: Record<string, string>
-    linkDescriptions: Record<string, string>
-  }
-  Object.keys(document).forEach(key => { if (!(key in saved.document)) delete document[key] })
-  Object.assign(document, saved.document)
-  Object.keys(linkLabels).forEach(key => { if (!(key in saved.linkLabels)) delete linkLabels[key] })
-  Object.assign(linkLabels, saved.linkLabels)
-  Object.keys(linkDescriptions).forEach(key => { if (!(key in saved.linkDescriptions)) delete linkDescriptions[key] })
-  Object.assign(linkDescriptions, saved.linkDescriptions)
-}
+const restoreSnapshot = formState.restoreSnapshot
 async function protectFormNavigation(to: RouteLocationNormalized) {
   if (writePending.value) {
     notify({
@@ -358,16 +343,7 @@ onBeforeRouteLeave(protectFormNavigation)
 onBeforeRouteUpdate(protectFormNavigation)
 
 function initializeDefaults() {
-  Object.keys(document).forEach(key => delete document[key])
-  Object.keys(linkLabels).forEach(key => delete linkLabels[key])
-  Object.keys(linkDescriptions).forEach(key => delete linkDescriptions[key])
-  Object.keys(linkOptions).forEach(key => delete linkOptions[key])
-  Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
-  Object.keys(invalidDateFields).forEach(key => delete invalidDateFields[key])
-  Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
-  for (const field of definition.value?.fields ?? []) {
-    document[field.name] = field.defaultValue ?? (field.type === 'table' ? [] : '')
-  }
+  formState.initializeDefaults(definition.value?.fields ?? [])
 }
 
 function isCurrent(identity: { generation: number; path: string; doctype: string; id: string }) {
@@ -461,7 +437,7 @@ async function load() {
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
     }
-    savedSnapshot.value = snapshot()
+    formState.saveSnapshot()
   } catch (cause) {
     if (isCurrent(identity)) error.value = formatApiError(cause)
   } finally {
@@ -855,7 +831,7 @@ async function save() {
     if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries(undefined, dictionaryScopeKey.value)
     await hydrateLinkLabels(identity)
     if (!isCurrent(identity)) return
-    savedSnapshot.value = snapshot()
+    formState.saveSnapshot()
     message.value = `${definition.value.label || identity.doctype}已保存`
     isEditing.value = false
     writePending.value = false
