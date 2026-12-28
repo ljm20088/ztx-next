@@ -123,7 +123,7 @@ fun main(args: Array<String>) {
             admin.getUUID("id"),
             UUID.randomUUID().toString(),
         )
-        if (args[0] == "seed") seed(pool, runtime, context) else reset(pool, context)
+        if (args[0] == "seed") seed(pool, runtime, context) else reset(pool)
         println("目标租户：$tenantCode")
     } finally {
         tenantPool?.close()?.toCompletionStage()?.toCompletableFuture()?.join()
@@ -196,8 +196,8 @@ private fun createOnce(
     data: JsonObject,
 ): JsonObject {
     val existing = pool.preparedQuery(
-        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND tenant_id=$3 AND seed_key=$4"
-    ).execute(Tuple.of(DATASET, VERSION, context.tenantId, seedKey)).toCompletionStage().toCompletableFuture().join()
+        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND seed_key=$3"
+    ).execute(Tuple.of(DATASET, VERSION, seedKey)).toCompletionStage().toCompletableFuture().join()
     if (existing.size() > 0) {
         val row = existing.first()
         require(row.getString("doctype") == doctype) { "演示数据登记类型不匹配：$seedKey" }
@@ -207,16 +207,16 @@ private fun createOnce(
     }
     val created = runtime.create(doctype, data, context).toCompletionStage().toCompletableFuture().join()
     pool.preparedQuery(
-        "INSERT INTO platform.demo_dataset_record(dataset_key,dataset_version,seed_key,tenant_id,doctype,document_id) VALUES($1,$2,$3,$4,$5,$6)"
-    ).execute(Tuple.of(DATASET, VERSION, seedKey, context.tenantId, doctype, UUID.fromString(created.getString("id"))))
+        "INSERT INTO platform.demo_dataset_record(dataset_key,dataset_version,seed_key,doctype,document_id) VALUES($1,$2,$3,$4,$5)"
+    ).execute(Tuple.of(DATASET, VERSION, seedKey, doctype, UUID.fromString(created.getString("id"))))
         .toCompletionStage().toCompletableFuture().join()
     return created
 }
 
-internal fun reset(pool: Pool, context: RequestContext) {
+internal fun reset(pool: Pool) {
     val rows = pool.preparedQuery(
-        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND tenant_id=$3 ORDER BY CASE doctype WHEN 'Purchase Order' THEN 1 WHEN 'Item' THEN 2 ELSE 3 END"
-    ).execute(Tuple.of(DATASET, VERSION, context.tenantId)).toCompletionStage().toCompletableFuture().join()
+        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 ORDER BY CASE doctype WHEN 'Purchase Order' THEN 1 WHEN 'Item' THEN 2 ELSE 3 END"
+    ).execute(Tuple.of(DATASET, VERSION)).toCompletionStage().toCompletableFuture().join()
     pool.withTransaction<Void> { connection ->
         var chain: io.vertx.core.Future<Void> = io.vertx.core.Future.succeededFuture()
         rows.forEach { row ->
@@ -233,8 +233,8 @@ internal fun reset(pool: Pool, context: RequestContext) {
         }
         chain.compose {
             connection.preparedQuery(
-                "DELETE FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND tenant_id=$3"
-            ).execute(Tuple.of(DATASET, VERSION, context.tenantId)).mapEmpty()
+                "DELETE FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2"
+            ).execute(Tuple.of(DATASET, VERSION)).mapEmpty()
         }
     }.toCompletionStage().toCompletableFuture().join()
     println("演示数据已重置：删除登记文档 ${rows.size()} 条；仅影响数据集 $DATASET/$VERSION。")
