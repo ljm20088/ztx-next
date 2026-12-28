@@ -4,11 +4,11 @@ import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.DocumentContext
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.RequestContext
+import io.vertx.core.json.JsonArray
+import io.vertx.core.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import io.vertx.core.json.JsonArray
-import io.vertx.core.json.JsonObject
 import java.math.BigDecimal
 
 class PurchaseOrderBehaviorDiscoveryTest {
@@ -37,17 +37,21 @@ class PurchaseOrderBehaviorDiscoveryTest {
             ),
         )
 
-        // When：Runtime 根据 Metadata 推断并执行采购订单默认业务行为。
+        // When：Runtime 根据 Metadata 推断采购订单默认业务类。
         val behaviors = DocumentBehaviorRegistry.discover(metadata)
+
+        // Then：模块推断正确，默认业务类必须被发现。
+        assertEquals("purchase", metadata.get("Purchase Order").module)
+        assertTrue(behaviors.hasBehavior("Purchase Order"))
+
+        // When：执行采购订单默认业务类的 beforeSave。
         val document = JsonObject().put(
             "items",
             JsonArray().add(JsonObject().put("quantity", 2).put("unit_price", 12.5)),
         )
         behaviors.beforeSave("Purchase Order", document, DocumentContext(RequestContext.prototype()))
 
-        // Then：默认业务类必须被发现，且 beforeSave 必须计算明细含税金额。
-        assertEquals("purchase", metadata.get("Purchase Order").module)
-        assertTrue(behaviors.hasBehavior("Purchase Order"))
+        // Then：beforeSave 必须计算明细含税金额。
         assertEquals(
             BigDecimal("25.000000"),
             BigDecimal(document.getJsonArray("items").getJsonObject(0).getValue("amount").toString()),
