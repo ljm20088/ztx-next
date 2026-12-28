@@ -689,7 +689,7 @@ function removeDetailRow(field: RuntimeField, rowIndex: number) {
   for (const key of Object.keys(linkLoading)) if (key.startsWith(rowPrefix)) delete linkLoading[key]
   for (const key of Object.keys(linkLabels)) if (key.startsWith(rowPrefix)) delete linkLabels[key]
   for (const key of Object.keys(linkDescriptions)) if (key.startsWith(rowPrefix)) delete linkDescriptions[key]
-  Object.keys(fieldErrors).filter(key => key.startsWith(field.name + '[')).forEach(key => delete fieldErrors[key])
+  formState.clearFieldErrorsByPrefix(field.name + '[')
 }
 function detailCellId(tableName: string, rowIndex: number, columnIndex: number) {
   return tableName + '-' + rowIndex + '-' + columnIndex
