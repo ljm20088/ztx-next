@@ -93,8 +93,6 @@ private fun seedDemoTenants(platformPool: Pool, vertx: Vertx, config: AppConfig)
         vertx,
         platformPool,
         tenantDatabaseProvisioner,
-        config.databaseUser,
-        config.databasePassword,
     )
 
     DEMO_TENANTS.forEach { spec ->
