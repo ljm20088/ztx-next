@@ -13,7 +13,6 @@ import io.vertx.sqlclient.Row
 import io.vertx.sqlclient.Tuple
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.sql.DriverManager
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.Base64
@@ -339,9 +338,7 @@ internal class PlatformTenant(
         return activeDatabaseName(normalizedCode).compose { databaseName ->
             val token = randomToken()
             val blocking: () -> String = {
-                DriverManager.getConnection(tenantDatabaseProvisioner.jdbcUrl(databaseName), databaseUser, databasePassword).use { connection ->
-                    connection.autoCommit = false
-                    try {
+                tenantDatabaseProvisioner.withTransaction(databaseName) { connection ->
                         val adminExists = connection.prepareStatement(
                             "SELECT EXISTS (SELECT 1 FROM iam.tenant_user WHERE role = 'TENANT_ADMIN')",
                         ).use { statement ->
@@ -359,13 +356,8 @@ internal class PlatformTenant(
                             statement.setString(2, sha256Hex(token))
                             statement.executeUpdate()
                         }
-                        connection.commit()
-                    } catch (failure: Throwable) {
-                        connection.rollback()
-                        throw failure
-                    }
+                    token
                 }
-                token
             }
             vertx.executeBlocking(blocking, false)
         }
@@ -394,14 +386,11 @@ internal class PlatformTenant(
         }
 
         return activeDatabaseName(normalizedCode).compose { databaseName ->
-            val jdbcUrl = tenantDatabaseProvisioner.jdbcUrl(databaseName)
             val tokenHash = sha256Hex(token)
             val blockingSupplier: () -> Unit = {
                 // PBKDF2 属于 CPU 密集型工作，放在线程池执行，避免阻塞 Vert.x Event Loop。
                 val passwordHash = hashPassword(password)
-                DriverManager.getConnection(jdbcUrl, databaseUser, databasePassword).use { connection ->
-                    connection.autoCommit = false
-                    try {
+                tenantDatabaseProvisioner.withTransaction(databaseName) { connection ->
                         val tokenId = connection.prepareStatement(
                             """
                             SELECT id
@@ -458,11 +447,6 @@ internal class PlatformTenant(
                             statement.setObject(2, adminId)
                             statement.executeUpdate()
                         }
-                        connection.commit()
-                    } catch (failure: Throwable) {
-                        connection.rollback()
-                        throw failure
-                    }
                 }
                 Unit
             }
@@ -495,12 +479,8 @@ internal class PlatformTenant(
 
     private fun provisionDatabase(tenant: TenantRecord): String {
         tenantDatabaseProvisioner.prepare(tenant.databaseName)
-        val jdbcUrl = tenantDatabaseProvisioner.jdbcUrl(tenant.databaseName)
-
         val setupToken = randomToken()
-        DriverManager.getConnection(jdbcUrl, databaseUser, databasePassword).use { connection ->
-            connection.autoCommit = false
-            try {
+        tenantDatabaseProvisioner.withTransaction(tenant.databaseName) { connection ->
                 connection.prepareStatement(
                     """
                     INSERT INTO platform.tenant_info (id, code, name)
@@ -529,11 +509,6 @@ internal class PlatformTenant(
                     statement.setString(2, sha256Hex(setupToken))
                     statement.executeUpdate()
                 }
-                connection.commit()
-            } catch (failure: Throwable) {
-                connection.rollback()
-                throw failure
-            }
         }
         return setupToken
     }
