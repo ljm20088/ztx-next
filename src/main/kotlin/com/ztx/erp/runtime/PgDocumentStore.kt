@@ -534,14 +534,13 @@ class PgDocumentStore(
         doctype: String,
         context: RequestContext,
     ): Future<DocumentNumberRule?> {
-        val tenantId = context.tenantId
-            ?: return Future.succeededFuture(null)
+        if (context.scope != DocumentScope.TENANT) return Future.succeededFuture(null)
         val sql = """
             SELECT doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
             FROM platform.document_number_rule
-            WHERE tenant_id = $1 AND doctype = $2
+            WHERE doctype = $1
         """.trimIndent()
-        return pool.preparedQuery(sql).execute(Tuple.of(tenantId, doctype)).map { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of(doctype)).map { rows ->
             rows.firstOrNull()?.let { row ->
                 DocumentNumberRule(
                     doctype = row.getString("doctype"),
@@ -559,13 +558,14 @@ class PgDocumentStore(
         rule: DocumentNumberRule,
         context: RequestContext,
     ): Future<DocumentNumberRule> {
-        val tenantId = context.tenantId
-            ?: return Future.failedFuture("平台 DocType 不使用企业编号规则")
+        if (context.scope != DocumentScope.TENANT) {
+            return Future.failedFuture("平台 DocType 不使用企业编号规则")
+        }
         val sql = """
             INSERT INTO platform.document_number_rule
-                (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (tenant_id, doctype) DO UPDATE SET
+                (doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (doctype) DO UPDATE SET
                 number_field = EXCLUDED.number_field,
                 mode = EXCLUDED.mode,
                 pattern = EXCLUDED.pattern,
@@ -576,7 +576,6 @@ class PgDocumentStore(
         """.trimIndent()
         return pool.preparedQuery(sql).execute(
             Tuple.of(
-                tenantId,
                 rule.doctype,
                 rule.numberField,
                 rule.mode,
@@ -625,7 +624,7 @@ class PgDocumentStore(
         rule: DocumentNumberRule,
         context: RequestContext,
     ): Future<String> {
-        require(context.scope == DocumentScope.TENANT && context.tenantId != null) {
+        require(context.scope == DocumentScope.TENANT) {
             "平台 DocType 不支持企业自动编号规则"
         }
         require(rule.mode == "AUTO" && !rule.pattern.isNullOrBlank()) { "编号规则未配置自动编号格式" }
@@ -633,13 +632,13 @@ class PgDocumentStore(
         val now = LocalDate.now(ZoneOffset.UTC)
         val periodKey = if (rule.resetPeriod == "YEARLY") now.year.toString() else "never"
         val sql = """
-            INSERT INTO platform.document_number_counter (tenant_id, doctype, period_key, current_value)
-            VALUES ($1, $2, $3, 1)
-            ON CONFLICT (tenant_id, doctype, period_key)
+            INSERT INTO platform.document_number_counter (doctype, period_key, current_value)
+            VALUES ($1, $2, 1)
+            ON CONFLICT (doctype, period_key)
             DO UPDATE SET current_value = platform.document_number_counter.current_value + 1
             RETURNING current_value
         """.trimIndent()
-        return pool.preparedQuery(sql).execute(Tuple.of(requireNotNull(context.tenantId), rule.doctype, periodKey)).map { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of(rule.doctype, periodKey)).map { rows ->
             val sequence = rows.first().getLong("current_value")
             val sequenceToken = Regex("""[{]SEQ:([0-9]{1,2})[}]""").find(rule.pattern!!)
                 ?: throw IllegalStateException("编号格式缺少 SEQ 模板")
