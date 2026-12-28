@@ -36,6 +36,14 @@ export function useFormRuntimeState() {
     delete fieldErrors[path]
   }
 
+  function setFieldErrors(errors: Array<{ field: string; message: string }>) {
+    for (const item of errors) fieldErrors[item.field] = item.message
+  }
+
+  function clearFieldErrors() {
+    Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  }
+
   function restoreSnapshot() {
     if (!savedSnapshot.value) return
     const saved = JSON.parse(savedSnapshot.value) as {
@@ -81,5 +89,7 @@ export function useFormRuntimeState() {
     initializeDefaults,
     setDateValidation,
     clearFieldError,
+    setFieldErrors,
+    clearFieldErrors,
   }
 }
