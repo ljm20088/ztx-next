@@ -15,11 +15,12 @@ describe('createFetchFromLinkBehavior', () => {
     const fetchValues = vi.fn()
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise)
-    const record = { supplier: 'SUP-B', payment_terms: '' }
+    const record = { supplier: 'SUP-A', payment_terms: '' }
     const behavior = createFetchFromLinkBehavior({ getDocumentGeneration: () => 1 })
     // Given 第一次供应商请求已经发出
     const firstRequest = behavior.fetch('supplier', record, 'supplier', 'SUP-A', [{ name: 'payment_terms' }], () => fetchValues())
     // When 用户改选另一供应商并发出第二次请求
+    record.supplier = 'SUP-B'
     const secondRequest = behavior.fetch('supplier', record, 'supplier', 'SUP-B', [{ name: 'payment_terms' }], () => fetchValues())
     second.resolve({ payment_terms: '预付 50%' })
     await secondRequest
@@ -69,10 +70,7 @@ describe('createFetchFromLinkBehavior', () => {
     const pending = deferred<Record<string, unknown>>()
     const removed = { item: 'ITEM-A', warehouse: '' }
     const other = { item: 'ITEM-B', warehouse: '' }
-    const behavior = createFetchFromLinkBehavior({
-      fetchValues: () => pending.promise,
-      isCurrentDocument: () => true,
-    })
+    const behavior = createFetchFromLinkBehavior({ getDocumentGeneration: () => 1 })
     // Given 两条明细行中的第一行自动带出请求已经发出
     const request = behavior.fetch('items.row-a.item', removed, 'item', 'ITEM-A', [{ name: 'warehouse' }], () => pending.promise)
     // When 删除第一行并使该行请求失效
