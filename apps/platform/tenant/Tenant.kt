@@ -149,8 +149,6 @@ internal class PlatformTenant(
     private val vertx: Vertx,
     private val controlDatabase: Pool,
     private val tenantDatabaseProvisioner: TenantDatabaseProvisioner,
-    private val databaseUser: String,
-    private val databasePassword: String,
 ) : DocumentBehaviorExtension {
     override fun invokeAction(action: String, context: ApiContext): Future<JsonObject>? =
         try {
