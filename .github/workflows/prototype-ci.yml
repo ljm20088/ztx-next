@@ -651,7 +651,19 @@ jobs:
             test -n "$(printf '%s' "$tenant_database" | tr -d '[:space:]')"
             tenant_demo_records=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database" -tAc "SELECT count(*) FROM platform.demo_dataset_record WHERE dataset_key='ztx-basic-demo' AND dataset_version='v1';")
             test "$(printf '%s' "$tenant_demo_records" | tr -d '[:space:]')" = "44"
+            tenant_row_scope_columns=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema IN ('platform','iam','audit','pur','md','mfg') AND column_name='tenant_id';")
+            test "$(printf '%s' "$tenant_row_scope_columns" | tr -d '[:space:]')" = "0"
           done
+          # 两个独立租户数据库可以保存相同业务编码，但一个数据库中的记录不能在另一个数据库中读取。
+          demo_east_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT database_name FROM platform.tenant WHERE tenant_code='demo-east' AND status='ACTIVE';")
+          demo_west_database=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT database_name FROM platform.tenant WHERE tenant_code='demo-west' AND status='ACTIVE';")
+          demo_east_supplier_id=$(docker compose exec -T postgres psql -U ztx -d "$demo_east_database" -tAc "SELECT id FROM md.supplier WHERE supplier_code='DEMO-SUP-001';")
+          demo_east_supplier_count=$(docker compose exec -T postgres psql -U ztx -d "$demo_east_database" -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='DEMO-SUP-001';")
+          demo_west_supplier_count=$(docker compose exec -T postgres psql -U ztx -d "$demo_west_database" -tAc "SELECT count(*) FROM md.supplier WHERE supplier_code='DEMO-SUP-001';")
+          demo_west_cross_database_count=$(docker compose exec -T postgres psql -U ztx -d "$demo_west_database" -tAc "SELECT count(*) FROM md.supplier WHERE id='$demo_east_supplier_id';")
+          test "$(printf '%s' "$demo_east_supplier_count" | tr -d '[:space:]')" = "1"
+          test "$(printf '%s' "$demo_west_supplier_count" | tr -d '[:space:]')" = "1"
+          test "$(printf '%s' "$demo_west_cross_database_count" | tr -d '[:space:]')" = "0"
           # 重置只清理每个登记租户中的演示业务数据，不删除租户、数据库或租户登记。
           ./gradlew demoDataReset
           demo_tenant_count_after_reset=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.demo_tenant_dataset WHERE dataset_key='ztx-demo-tenants' AND dataset_version='v1';")
