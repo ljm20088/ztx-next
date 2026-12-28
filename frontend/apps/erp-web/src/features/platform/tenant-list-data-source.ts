@@ -10,6 +10,7 @@ export type PlatformTenant = {
   status: 'PENDING' | 'PROVISIONING' | 'ACTIVE' | 'INACTIVE' | 'FAILED'
   databaseName: string
   lastError: string | null
+  version: number
 }
 
 type TenantListResponse = { items: PlatformTenant[] }
@@ -26,6 +27,7 @@ function toRecord(tenant: PlatformTenant): DocumentRecord {
     status: tenant.status,
     database_name: tenant.databaseName,
     last_error: tenant.lastError ?? '',
+    version: tenant.version,
   }
 }
 
@@ -116,6 +118,7 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
         status: String(item.status ?? 'PENDING') as PlatformTenant['status'],
         databaseName: String(item.database_name ?? ''),
         lastError: item.last_error == null ? null : String(item.last_error),
+        version: Number(item.version ?? 0),
       })),
     }
   }
@@ -135,6 +138,7 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
         status: String(response.status ?? 'PENDING') as PlatformTenant['status'],
         databaseName: String(response.database_name ?? ''),
         lastError: response.last_error == null ? null : String(response.last_error),
+        version: Number(response.version ?? 0),
       })
     },
     async create(_doctype, document) {
@@ -154,7 +158,7 @@ export function createPlatformTenantDataSource(request: TenantApiRequest): ListD
       return request(
         documentPath + '/actions/update',
         'POST',
-        { id, code: String(document.tenant_code ?? ''), name: String(document.tenant_name ?? '') },
+        { id, code: String(document.tenant_code ?? ''), name: String(document.tenant_name ?? ''), version: Number(document.version) },
       ).then(response => toRecord(response as PlatformTenant))
     },
     async delete() {
