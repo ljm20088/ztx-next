@@ -248,7 +248,7 @@ private fun resetDemoTenants(platformPool: Pool, vertx: Vertx, config: AppConfig
                 "SELECT id FROM platform.tenant_info WHERE id = $1 AND code = $2",
             ).execute(Tuple.of(tenantId, code)).toCompletionStage().toCompletableFuture().join()
             require(identity.size() == 1) { "租户数据库身份不匹配，拒绝重置：$code" }
-            reset(pool, RequestContext(tenantId, UUID.randomUUID(), UUID.randomUUID().toString()))
+            reset(pool)
             println("已重置演示租户业务数据：$code（租户和数据库保留）")
         } finally {
             pool.close().toCompletionStage().toCompletableFuture().join()
