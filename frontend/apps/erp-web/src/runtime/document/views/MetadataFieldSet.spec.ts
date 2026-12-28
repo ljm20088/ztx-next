@@ -38,6 +38,7 @@ describe('MetadataFieldSet', () => {
     // Given 租户编码和租户名称按名称、编码顺序声明。
     const wrapper = mount(MetadataFieldSet, {
       props: {
+        scopeKey: 'tenant',
         metadata,
         modelValue: { code: '', name: '' },
       },
@@ -63,6 +64,7 @@ describe('MetadataFieldSet', () => {
     // Given 当前表单模型已有两个字段值。
     const wrapper = mount(MetadataFieldSet, {
       props: {
+        scopeKey: 'tenant',
         metadata,
         modelValue: { code: '', name: 'Acme 制造' },
       },
@@ -83,6 +85,7 @@ describe('MetadataFieldSet', () => {
     // Given 租户编码存在服务端校验错误。
     const wrapper = mount(MetadataFieldSet, {
       props: {
+        scopeKey: 'tenant',
         metadata,
         modelValue: { code: 'bad code', name: 'Acme 制造' },
         errors: { code: '租户编码格式不正确' },
