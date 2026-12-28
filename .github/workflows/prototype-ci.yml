@@ -79,8 +79,16 @@ jobs:
       - name: 启动 PostgreSQL 并验证服务端 CRUD
         env:
           ZTX_PROFILE: dev
+          DATABASE_PASSWORD: ztx_local_dev_only
+          ZTX_TEST_PG_ENABLED: "true"
+          ZTX_TEST_PG_HOST: 127.0.0.1
+          ZTX_TEST_PG_PORT: "5432"
+          ZTX_TEST_PG_DATABASE: ztx
+          ZTX_TEST_PG_USER: ztx
+          ZTX_TEST_PG_PASSWORD: ztx_local_dev_only
         run: |
           docker compose up -d --wait postgres
+          ./gradlew test --tests "com.ztx.erp.PgDocumentStoreTest"
           # 本次 CI 临时增加一个从未写入 Flyway 的普通 DocType，仅通过 JSON Metadata 定义。
           mkdir -p apps/custom
           cat > apps/custom/ci_metadata_probe.json <<'EOF'
