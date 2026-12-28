@@ -680,7 +680,7 @@ internal class PlatformTenant(
                 SET status = $1, modified_at = clock_timestamp(),
                     modified_by = $4, version = version + 1
                 WHERE id = $2 AND status = $3
-                RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error
+                RETURNING id::text AS id, tenant_code AS code, tenant_name AS name, status, database_name, last_error, version
                 """.trimIndent(),
             ).execute(Tuple.of(target, tenantId, expected, actorId)).compose { rows ->
                 if (rows.size() != 1) {
