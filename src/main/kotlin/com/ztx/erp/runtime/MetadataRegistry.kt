@@ -193,7 +193,7 @@ class MetadataRegistry private constructor(
                             throw MetadataException("企业 DocType 不得位于 apps/platform/ 目录", "scope")
                         }
                         definition.copy(
-                            module = json.getString("module") ?: moduleFromResourcePath(path) ?: definition.module,
+                            module = json.getString("module") ?: moduleFromResourcePath(normalizedPath) ?: definition.module,
                         )
                     } catch (failure: MetadataException) {
                         throw MetadataException(failure.message ?: "元数据无效", path + ":" + failure.location)
