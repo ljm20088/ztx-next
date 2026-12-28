@@ -1,6 +1,5 @@
 package com.ztx.erp
 
-import com.ztx.erp.auth.assignTenantDefaultData
 import com.ztx.erp.auth.PlatformAuthRoutes
 import com.ztx.erp.auth.PlatformAuthService
 import com.ztx.erp.auth.TenantAuthRoutes
@@ -174,17 +173,15 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
     }
     val platformJdbcUrl =
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.platformDatabaseName}"
-    val tenantId = DriverManager.getConnection(platformJdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
+    val activeTenant = DriverManager.getConnection(platformJdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
         connection.prepareStatement(
-            "SELECT id FROM platform.tenant WHERE database_name = ? AND status = 'ACTIVE'",
+            "SELECT EXISTS (SELECT 1 FROM platform.tenant WHERE database_name = ? AND status = 'ACTIVE')",
         ).use { statement ->
             statement.setString(1, databaseName)
-            statement.executeQuery().use { rows ->
-                if (rows.next()) rows.getObject("id", UUID::class.java) else null
-            }
+            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
         }
     }
-    requireNotNull(tenantId) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
+    require(activeTenant) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
 
     val jdbcUrl = "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/$databaseName"
     val migration = Flyway.configure()
@@ -205,21 +202,7 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
 
     val synchronizer = SchemaSynchronizer(jdbcUrl, config.databaseUser, config.databasePassword)
     when (config.schemaSyncMode) {
-        "apply" -> {
-            synchronizer.synchronize(metadataRegistry)
-            val seededRules = DriverManager.getConnection(jdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
-                connection.autoCommit = false
-                try {
-                    val count = assignTenantDefaultData(connection, tenantId)
-                    connection.commit()
-                    count
-                } catch (failure: Throwable) {
-                    connection.rollback()
-                    throw failure
-                }
-            }
-            if (seededRules > 0) println("[租户默认数据初始化] 已为租户绑定 $seededRules 条迁移默认记录")
-        }
+        "apply" -> synchronizer.synchronize(metadataRegistry)
         "validate" -> synchronizer.validate(metadataRegistry)
         "plan" -> synchronizer.diff(metadataRegistry).forEach { statement ->
             println("[${statement.description}]")
