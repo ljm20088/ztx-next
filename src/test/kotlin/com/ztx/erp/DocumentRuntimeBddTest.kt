@@ -1550,4 +1550,103 @@ class DocumentRuntimeBddTest {
     }
 
 
+
+    // 场景：部分更新应保留未提交的主表字段、子表字段和只读值
+    @Test
+    fun `部分更新应以数据库当前 Document 构造完整目标态`() {
+        // Given：数据库已有主表字段和一条包含只读字段的子表行。
+        val documentId = UUID.randomUUID()
+        val lineId = UUID.randomUUID()
+        val metadata = MetadataRegistry.fromAll(
+            listOf(
+                JsonObject()
+                    .put("doctype", "Runtime Merge")
+                    .put("table", "test.runtime_merge")
+                    .put("fields", JsonArray()
+                        .add(JsonObject().put("name", "subject").put("type", "Text"))
+                        .add(JsonObject().put("name", "protected_value").put("type", "Text").put("readOnly", true))
+                        .add(JsonObject().put("name", "lines").put("type", "Table").put("target", "runtime_merge_line"))),
+                JsonObject()
+                    .put("doctype", "Runtime Merge Line")
+                    .put("table", "test.runtime_merge_line")
+                    .put("fields", JsonArray()
+                        .add(JsonObject().put("name", "description").put("type", "Text"))
+                        .add(JsonObject().put("name", "protected_line_value").put("type", "Text").put("readOnly", true))),
+            ),
+        )
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", documentId.toString())
+                .put("version", 4L)
+                .put("subject", "原主题")
+                .put("protected_value", "主表只读值")
+                .put("lines", JsonArray().add(
+                    JsonObject()
+                        .put("id", lineId.toString())
+                        .put("line_no", 1)
+                        .put("description", "原明细")
+                        .put("protected_line_value", "子表只读值"),
+                ))
+        }
+        val runtime = DocumentRuntime(metadata, store)
+
+        // When：只提交主题和明细描述，不提交任何只读字段。
+        val updated = runtime.update(
+            "runtime_merge",
+            documentId.toString(),
+            JsonObject()
+                .put("version", 4L)
+                .put("subject", "新主题")
+                .put("lines", JsonArray().add(
+                    JsonObject().put("id", lineId.toString()).put("description", "新明细"),
+                )),
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：未提交字段和只读字段保留原值，已有子表行身份不变。
+        assertEquals("新主题", updated?.getString("subject"))
+        assertEquals("主表只读值", updated?.getString("protected_value"))
+        assertEquals(lineId.toString(), updated?.getJsonArray("lines")?.getJsonObject(0)?.getString("id"))
+        assertEquals("新明细", updated?.getJsonArray("lines")?.getJsonObject(0)?.getString("description"))
+        assertEquals("子表只读值", updated?.getJsonArray("lines")?.getJsonObject(0)?.getString("protected_line_value"))
+    }
+
+    // 场景：部分更新不能通过提交字段修改数据库中已有的只读字段
+    @Test
+    fun `部分更新应对照数据库原值拒绝修改只读字段`() {
+        // Given：数据库已有只读字段值，当前文档版本为 2。
+        val documentId = UUID.randomUUID()
+        val metadata = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Runtime Read Only")
+                .put("table", "test.runtime_read_only")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "subject").put("type", "Text"))
+                    .add(JsonObject().put("name", "protected_value").put("type", "Text").put("readOnly", true))),
+        )
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", documentId.toString())
+                .put("version", 2L)
+                .put("subject", "原主题")
+                .put("protected_value", "不可修改")
+        }
+        val runtime = DocumentRuntime(metadata, store)
+
+        // When：请求同时修改普通字段和只读字段。
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.update(
+                "runtime_read_only",
+                documentId.toString(),
+                JsonObject()
+                    .put("version", 2L)
+                    .put("subject", "新主题")
+                    .put("protected_value", "伪造值"),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：Runtime 在调用 Store 前拒绝修改只读字段。
+        assertEquals("READ_ONLY", (failure.cause as DocumentValidationException).code)
+        assertEquals(0, store.updateCalls)
+    }
+
 }

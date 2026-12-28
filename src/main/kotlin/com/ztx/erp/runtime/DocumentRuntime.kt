@@ -280,7 +280,11 @@ class DocumentRuntime(
             input.getLong("version")
                 ?: throw DocumentValidationException("缺少版本号", "version", "VERSION_REQUIRED")
         val submittedData = JsonObject(input.encode())
-        val data = JsonObject(input.encode())
+        val allowedInputFields = definition.fields.map { it.name }.toSet() + "version"
+        val unknownInputField = submittedData.fieldNames().firstOrNull { it !in allowedInputFields }
+        if (unknownInputField != null) {
+            throw DocumentValidationException("未知字段：$unknownInputField", unknownInputField, "UNKNOWN_FIELD")
+        }
         return store.getNumberRule(definition.doctype, context).compose { rule ->
             store.get(definition.doctype, definition, documentId, context).compose { current ->
                 when {
@@ -290,6 +294,49 @@ class DocumentRuntime(
                             DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
                         )
                     else -> {
+                        // Runtime 以数据库当前值为基准，只覆盖请求明确提交的字段。
+                        // 子表数组一旦提交即表示完整目标集合，未提交的子表保持原样。
+                        val data = JsonObject().put("version", version)
+                        definition.fields.forEach { field ->
+                            if (field.type == "Table") {
+                                val currentRows = current.getJsonArray(field.name) ?: JsonArray()
+                                if (!submittedData.containsKey(field.name)) {
+                                    data.put(field.name, JsonArray(currentRows.encode()))
+                                } else {
+                                    val submittedRows = submittedData.getJsonArray(field.name)
+                                        ?: throw DocumentValidationException("必须是明细数组", field.name, "INVALID_TYPE")
+                                    val mergedRows = JsonArray()
+                                    submittedRows.forEachIndexed { index, raw ->
+                                        val submittedRow = raw as? JsonObject
+                                            ?: throw DocumentValidationException("明细必须是对象", "${field.name}[$index]", "INVALID_LINE")
+                                        val submittedId = submittedRow.getString("id")?.let { id ->
+                                            parseId(id, "${field.name}[$index].id")
+                                        }
+                                        val existingRow = submittedId?.let { id ->
+                                            currentRows.mapNotNull { it as? JsonObject }
+                                                .firstOrNull { it.getString("id") == id.toString() }
+                                                ?: throw DocumentValidationException(
+                                                    "明细行不属于当前单据或已不存在",
+                                                    "${field.name}[$index].id",
+                                                    "INVALID_LINE_ID",
+                                                )
+                                        }
+                                        val mergedRow = existingRow?.let { JsonObject(it.encode()) } ?: JsonObject()
+                                        submittedRow.fieldNames().filter { it != "id" && it != "line_no" }.forEach { name ->
+                                            mergedRow.put(name, submittedRow.getValue(name))
+                                        }
+                                        if (submittedId != null) mergedRow.put("id", submittedId.toString())
+                                        mergedRow.put("line_no", index + 1)
+                                        mergedRows.add(mergedRow)
+                                    }
+                                    data.put(field.name, mergedRows)
+                                }
+                            } else if (submittedData.containsKey(field.name)) {
+                                data.put(field.name, submittedData.getValue(field.name))
+                            } else if (current.containsKey(field.name)) {
+                                data.put(field.name, current.getValue(field.name))
+                            }
+                        }
                         val statusField = definition.statusField
                         val currentStatus = statusField?.let { current.getValue(it)?.toString() }
                         if (statusField != null) {
@@ -331,6 +378,7 @@ class DocumentRuntime(
                         if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
                             data.put(numberField, current.getValue(numberField))
                         }
+                        validateReadOnlyChanges(definition, current, data)
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
                         validateReferences(definition, data, context).compose {
                             dictionaryRuntime.validateValues(definition, data, context, current)
@@ -742,6 +790,54 @@ class DocumentRuntime(
         applyFields(definition.fields, data, definition.children)
     }
 
+    private fun validateReadOnlyChanges(
+        definition: DocumentDefinition,
+        current: JsonObject,
+        target: JsonObject,
+    ) {
+        fun sameValue(left: Any?, right: Any?): Boolean =
+            if (left is Number && right is Number) {
+                runCatching {
+                    BigDecimal(left.toString()).compareTo(BigDecimal(right.toString())) == 0
+                }.getOrDefault(false)
+            } else {
+                left == right
+            }
+
+        definition.fields.filter { it.readOnly && it.type != "Table" }.forEach { field ->
+            if (!sameValue(current.getValue(field.name), target.getValue(field.name))) {
+                throw DocumentValidationException("字段只读，不能由请求修改", field.name, "READ_ONLY")
+            }
+        }
+        definition.children.forEach { child ->
+            val tableField = definition.fields.firstOrNull { it.type == "Table" && it.target == child.targetName }
+                ?: return@forEach
+            val oldRows = current.getJsonArray(tableField.name) ?: JsonArray()
+            val newRows = target.getJsonArray(tableField.name) ?: JsonArray()
+            val oldById = oldRows.mapNotNull { it as? JsonObject }.associateBy { it.getString("id") }
+            newRows.forEachIndexed { index, raw ->
+                val row = raw as? JsonObject ?: return@forEachIndexed
+                val old = row.getString("id")?.let(oldById::get)
+                child.fields.filter { it.readOnly }.forEach { field ->
+                    val oldValue = old?.getValue(field.name)
+                    val newValue = row.getValue(field.name)
+                    val changed = if (old == null) {
+                        row.containsKey(field.name) && newValue != null
+                    } else {
+                        !sameValue(oldValue, newValue)
+                    }
+                    if (changed) {
+                        throw DocumentValidationException(
+                            "明细字段只读，不能由请求修改",
+                            "${tableField.name}[$index].${field.name}",
+                            "READ_ONLY",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun validateDocument(
         definition: DocumentDefinition,
         data: JsonObject,
@@ -814,7 +910,7 @@ class DocumentRuntime(
                         val row =
                             rowValue as? JsonObject
                                 ?: throw DocumentValidationException("明细必须是对象", "$fieldPath[$index]", "INVALID_LINE")
-                        val allowed = child.fields.map { it.name }.toSet() + setOf("id", "line_no")
+                        val allowed = child.fields.map { it.name }.toSet() + setOf("id", "line_no", "created_at")
                         val unknown = row.fieldNames().firstOrNull { it !in allowed }
                         if (unknown != null) {
                             throw DocumentValidationException(

@@ -365,43 +365,64 @@ class PgDocumentStore(
                 Future.succeededFuture<Set<UUID>>(emptySet())
             }
         return existingIds.compose { ids ->
-            val deleteSql =
-                "DELETE FROM " + childTable + " WHERE " +
-                    quoteIdentifier(parentColumn) + " = $1"
-            connection.preparedQuery(deleteSql).execute(Tuple.of(parentId)).compose {
-                var chain: Future<Void> = Future.succeededFuture()
-                val savedLines = JsonArray()
-                lines.forEachIndexed { index, value ->
-                    val line = value as JsonObject
-                    val requestedId = line.getString("id")?.let(UUID::fromString)
-                    val id = requestedId?.takeIf { it in ids } ?: UUID.randomUUID()
-                    val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
-                    val columns = listOf("id", parentColumn, "line_no") + fields.map(::columnName)
-                    val values =
-                        Tuple
-                            .tuple()
-                            .addValue(id)
-                            .addValue(parentId)
-                            .addValue(index + 1)
-                    fields.forEach { field ->
-                        values.addValue(databaseValue(field, line.getValue(field.name)))
-                    }
-                    val placeholders = columns.indices.joinToString(", ") { placeholder(it + 1) }
-                    val sql =
-                        "INSERT INTO " + childTable + " (" +
-                            columns.joinToString(", ") { quoteIdentifier(it) } +
-                            ") VALUES ($placeholders) RETURNING *"
-                    chain =
-                        chain.compose {
-                            connection
-                                .preparedQuery(sql)
-                                .execute(values)
-                                .onSuccess { rows -> savedLines.add(childJson(rows.first(), child)) }
-                                .mapEmpty()
-                        }
-                }
-                chain.map { savedLines }
+            val requestedIds = lines.mapNotNull { (it as JsonObject).getString("id")?.let(UUID::fromString) }
+            if (preserveIds && requestedIds.any { it !in ids }) {
+                return@compose Future.failedFuture<JsonArray>("子表行不属于当前父单据或已不存在")
             }
+            if (requestedIds.size != requestedIds.toSet().size) {
+                return@compose Future.failedFuture<JsonArray>("子表行 ID 不能重复")
+            }
+
+            // 只删除目标集合中不存在的旧行；已有行通过 ID 更新，不重建身份。
+            var chain: Future<Void> = Future.succeededFuture()
+            (ids - requestedIds.toSet()).forEach { removedId ->
+                chain = chain.compose {
+                    connection.preparedQuery(
+                        "DELETE FROM $childTable WHERE ${quoteIdentifier(parentColumn)} = $1 AND id = $2",
+                    ).execute(Tuple.of(parentId, removedId)).mapEmpty()
+                }
+            }
+
+            val savedLines = JsonArray()
+            lines.forEachIndexed { index, value ->
+                val line = value as JsonObject
+                val requestedId = line.getString("id")?.let(UUID::fromString)
+                val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
+                chain = chain.compose {
+                    if (requestedId != null && requestedId in ids) {
+                        val assignments = listOf("\"line_no\" = ${placeholder(1)}") +
+                            fields.mapIndexed { fieldIndex, field ->
+                                "${quoteIdentifier(columnName(field))} = ${placeholder(fieldIndex + 2)}"
+                            }
+                        val values = Tuple.tuple().addValue(index + 1)
+                        fields.forEach { field -> values.addValue(databaseValue(field, line.getValue(field.name))) }
+                        values.addValue(requestedId)
+                        values.addValue(parentId)
+                        val sql =
+                            "UPDATE $childTable SET ${assignments.joinToString(", ")} " +
+                                "WHERE id = ${placeholder(fields.size + 2)} AND ${quoteIdentifier(parentColumn)} = ${placeholder(fields.size + 3)} " +
+                                "RETURNING *"
+                        connection.preparedQuery(sql).execute(values).map { rows ->
+                            require(rows.size() == 1) { "子表行更新失败：$requestedId" }
+                            savedLines.add(childJson(rows.first(), child))
+                        }.mapEmpty()
+                    } else {
+                        val id = UUID.randomUUID()
+                        val columns = listOf("id", parentColumn, "line_no") + fields.map(::columnName)
+                        val values = Tuple.tuple().addValue(id).addValue(parentId).addValue(index + 1)
+                        fields.forEach { field -> values.addValue(databaseValue(field, line.getValue(field.name))) }
+                        val placeholders = columns.indices.joinToString(", ") { placeholder(it + 1) }
+                        val sql =
+                            "INSERT INTO $childTable (" +
+                                columns.joinToString(", ") { quoteIdentifier(it) } +
+                                ") VALUES ($placeholders) RETURNING *"
+                        connection.preparedQuery(sql).execute(values).map { rows ->
+                            savedLines.add(childJson(rows.first(), child))
+                        }.mapEmpty()
+                    }
+                }
+            }
+            chain.map { savedLines }
         }
     }
 
@@ -492,6 +513,7 @@ class PgDocumentStore(
             JsonObject()
                 .put("id", row.getUUID("id").toString())
                 .put("line_no", row.getInteger("line_no"))
+                .put("created_at", row.getOffsetDateTime("created_at")?.toString())
         child.fields.filter { it.type != "Table" }.forEach { field ->
             document.put(field.name, jsonValue(row.getValue(columnName(field))))
         }
