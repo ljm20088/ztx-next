@@ -94,4 +94,22 @@ describe('useFormRuntimeState', () => {
     expect(form.isDirty.value).toBe(false)
   })
 
+  // 场景：服务端返回字段错误时，Runtime 统一写入与清理错误状态。
+  it('批量设置并清除服务端字段错误', () => {
+    const form = useFormRuntimeState()
+    // Given 表单存在旧字段错误
+    form.fieldErrors.old_field = '旧错误'
+    // When 写入服务端返回的字段错误
+    form.setFieldErrors([
+      { field: 'supplier', message: '供应商不能为空' },
+      { field: 'order_date', message: '日期无效' },
+    ])
+    // Then 新错误被写入且旧错误仍保留，允许增量合并
+    expect(form.fieldErrors).toEqual({ old_field: '旧错误', supplier: '供应商不能为空', order_date: '日期无效' })
+    // When 清除本轮保存前的所有字段错误
+    form.clearFieldErrors()
+    // Then 字段错误状态为空
+    expect(form.fieldErrors).toEqual({})
+  })
+
 })
