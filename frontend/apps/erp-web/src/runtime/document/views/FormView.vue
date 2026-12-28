@@ -47,7 +47,6 @@ const linkDescriptions = formState.linkDescriptions
 const linkLoading = formState.linkLoading
 const fieldErrors = formState.fieldErrors
 const invalidDateFields = formState.invalidDateFields
-const savedSnapshot = formState.savedSnapshot
 const isDirty = formState.isDirty
 const busy = ref(false)
 const writePending = ref(false)
