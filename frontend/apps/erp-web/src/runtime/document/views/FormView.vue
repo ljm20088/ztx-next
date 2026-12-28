@@ -903,6 +903,8 @@ async function deleteDocument() {
     await documentSource.value.delete(doctype.value, documentId.value, Number(document.version))
     if (definition.value?.doctype === 'Option Dictionary') invalidateOptionDictionaries(undefined, dictionaryScopeKey.value)
     notify({ title: label + '已删除', tone: 'success' })
+    // 删除请求已完成，允许随后由本操作触发的标签关闭与路由跳转。
+    writePending.value = false
     workspace.closeTab(tabPath)
     await router.replace(documentRouteBase.value || '/developer/lists/' + encodeURIComponent(doctype.value))
   } catch (cause) {
