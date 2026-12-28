@@ -6,7 +6,7 @@ export type FetchFromLinkMapping = {
 }
 
 export type FetchFromLinkBehaviorOptions = {
-  isCurrentDocument: () => boolean
+  getDocumentGeneration: () => number
 }
 
 export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOptions) {
@@ -69,6 +69,7 @@ export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOption
     fetchValues: () => Promise<Record<string, unknown>>,
   ) {
     const generation = (requestGenerations.get(key) ?? 0) + 1
+    const documentGeneration = options.getDocumentGeneration()
     requestGenerations.set(key, generation)
     const manualAtStart = new Map(mappings.map(mapping => [
       mapping.name,
@@ -77,7 +78,7 @@ export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOption
     try {
       const result = await fetchValues()
       if (requestGenerations.get(key) !== generation ||
-          !options.isCurrentDocument() ||
+          options.getDocumentGeneration() !== documentGeneration ||
           String(record[linkField] ?? '') !== linkValue) return
 
       const previous = automaticValues.get(key)
