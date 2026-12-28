@@ -254,7 +254,7 @@ test('平台管理员通过平台 Runtime 管理独立的控制面字典', async
 
   const dictionaryId = '30000000-0000-0000-0000-000000000001'
   let created: Record<string, unknown> | null = null
-  await page.route('**/api/v1/platform/documents/Option%20Dictionary*', async route => {
+  await page.route(url => decodeURIComponent(url.pathname).startsWith('/api/v1/platform/documents/Option Dictionary'), async route => {
     const url = new URL(route.request().url())
     if (route.request().method() === 'GET' && created && url.pathname.endsWith('/' + String(created.id))) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(created) })
