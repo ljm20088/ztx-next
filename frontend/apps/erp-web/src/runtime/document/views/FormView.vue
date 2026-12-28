@@ -766,7 +766,7 @@ function focusFirstInvalidField() {
 function handleSaveError(cause: unknown) {
   if (cause instanceof ApiRequestError) {
     const errors = cause.detail.fieldErrors ?? []
-    for (const item of errors) fieldErrors[item.field] = item.message
+    formState.setFieldErrors(errors)
     if (errors.length) focusFirstInvalidField()
     conflict.value = cause.detail.code === 'VERSION_CONFLICT'
     error.value = conflict.value
@@ -792,10 +792,10 @@ async function save() {
   error.value = ''
   message.value = ''
   conflict.value = false
-  Object.keys(fieldErrors).forEach(key => delete fieldErrors[key])
+  formState.clearFieldErrors()
   const invalidDatePaths = Object.keys(invalidDateFields)
   if (invalidDatePaths.length) {
-    for (const path of invalidDatePaths) fieldErrors[path] = '请输入有效日期（YYYY-MM-DD）'
+    formState.setFieldErrors(invalidDatePaths.map(field => ({ field, message: '请输入有效日期（YYYY-MM-DD）' })))
     error.value = '请先修正日期字段后再保存。'
     focusFirstInvalidField()
     return
