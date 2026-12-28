@@ -94,10 +94,10 @@ test('平台租户管理视觉基准：桌面 / Pad 横竖屏', async ({ page },
     contentType: 'application/json',
     body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', username: 'platform.admin', mfaEnabled: false }),
   }))
-  await page.route('**/api/v1/platform/tenants', route => route.fulfill({
+  await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/platform/documents/Platform Tenant', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ items: [] }),
+    body: JSON.stringify({ items: [], total: 0, page: 1, pageSize: 20 }),
   }))
   await page.goto('/platform/tenants')
   await expect(page.getByRole('button', { name: '新建' })).toBeVisible()
