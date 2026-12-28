@@ -15,6 +15,7 @@ import { getFieldOptionOptions } from '../option-dictionaries'
 const props = withDefaults(defineProps<{
   metadata: Record<string, unknown>
   modelValue: Record<string, unknown>
+  scopeKey: string
   disabled?: boolean
   errors?: Record<string, string>
   linkOptions?: Record<string, ZLinkOption[]>
@@ -52,7 +53,7 @@ function updateField(name: string, value: string) {
 }
 
 function selectOptions(field: RuntimeField) {
-  return getFieldOptionOptions(field.dictionary, field.options ?? [], { includeDisabled: true })
+  return getFieldOptionOptions(field.dictionary, field.options ?? [], { includeDisabled: true }, props.scopeKey)
 }
 
 function fieldError(field: RuntimeField) {

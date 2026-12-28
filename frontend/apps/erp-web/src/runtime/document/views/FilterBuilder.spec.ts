@@ -69,9 +69,10 @@ describe('FilterBuilder', () => {
   // 场景：Link 类型条件必须通过关联选择器提交目标记录 ID，而不是提交显示文本。
   it('使用关联选择器选择 Link 筛选值', async () => {
     // Given 一个可筛选的供应商 Link 字段。
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       items: [{ id: 'supplier-1', label: '供应商甲' }],
-    }), { status: 200, headers: { 'content-type': 'application/json' } })))
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
     const wrapper = mount(FilterBuilder, {
       props: {
         dataSource: createDataSource(new DocumentClient('/api/v1/platform', 'platform')),
