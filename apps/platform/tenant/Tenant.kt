@@ -248,7 +248,7 @@ internal class PlatformTenant(
             ).execute(Tuple.of(id, normalizedCode, normalizedName, dbName, actorId)).compose { inserted ->
                 if (inserted.rowCount() != 1) {
                     return@compose Future.failedFuture<TenantRecord>(
-                        DocumentValidationException("租户编码已被使用", "tenant_code", "DUPLICATE_VALUE"),
+                        DocumentValidationException("租户编码已被使用", "tenant_code", "TENANT_CODE_CONFLICT"),
                     )
                 }
                 connection.preparedQuery(
