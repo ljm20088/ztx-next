@@ -33,7 +33,6 @@ import io.vertx.sqlclient.PoolOptions
 import org.flywaydb.core.Flyway
 import java.nio.file.Paths
 import java.sql.DriverManager
-import java.util.UUID
 
 fun main(args: Array<String>) {
     val config = AppConfig.load()
