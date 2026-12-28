@@ -112,4 +112,24 @@ describe('useFormRuntimeState', () => {
     expect(form.fieldErrors).toEqual({})
   })
 
+  // 场景：删除明细行时，只清理该行路径下的字段错误，不影响其他行或顶层字段。
+  it('按字段路径前缀清理明细行错误', () => {
+    const form = useFormRuntimeState()
+    // Given 表单存在顶层字段和多条明细行的错误
+    form.setFieldErrors([
+      { field: 'supplier', message: '供应商无效' },
+      { field: 'items[0].item', message: '物料无效' },
+      { field: 'items[0].qty', message: '数量无效' },
+      { field: 'items[1].item', message: '物料不能为空' },
+    ])
+    // When 清理第一条明细行的错误
+    form.clearFieldErrorsByPrefix('items[0].')
+    // Then 仅第一条明细行的错误被清理
+    expect(form.fieldErrors).toEqual({
+      supplier: '供应商无效',
+      'items[1].item': '物料不能为空',
+    })
+  })
+
+
 })
