@@ -249,6 +249,9 @@ jobs:
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM platform.tenant_info WHERE id='$tenant_id' AND code='ci-tenant';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           # Flyway 原型默认值必须绑定到真实租户，且不能留在原型租户 ID 下。
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM md.option_dictionary WHERE tenant_id='$tenant_id' AND dictionary_code='record_status';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
+          # 企业数据库只拥有企业字典；平台生命周期字典不复制到企业库。
+          docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM md.option_dictionary WHERE tenant_id='$tenant_id' AND dictionary_code='platform_tenant_status';" | python -c 'import sys; assert int(sys.stdin.read()) == 0'
+          docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT to_regclass('platform.option_dictionary') IS NULL;" | python -c 'import sys; assert sys.stdin.read().strip() == "t"'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM md.option_dictionary_item item JOIN md.option_dictionary dictionary ON dictionary.id=item.option_dictionary_id AND dictionary.tenant_id=item.tenant_id WHERE item.tenant_id='$tenant_id' AND dictionary.dictionary_code='record_status' AND item.value IN ('Active','Disabled');" | python -c 'import sys; assert int(sys.stdin.read()) == 2'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM md.currency WHERE tenant_id='$tenant_id' AND currency_code='USD';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM md.unit WHERE tenant_id='$tenant_id' AND unit_code='EA';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
