@@ -299,7 +299,7 @@ class DocumentRuntime(
                         val data = JsonObject().put("version", version)
                         definition.fields.forEach { field ->
                             if (field.type == "Table") {
-                                val currentRows = current.getJsonArray(field.name) ?: JsonArray()
+                                val currentRows = childRowsForUpdate(definition, field, current.getJsonArray(field.name) ?: JsonArray())
                                 if (!submittedData.containsKey(field.name)) {
                                     data.put(field.name, JsonArray(currentRows.encode()))
                                 } else {
@@ -833,6 +833,29 @@ class DocumentRuntime(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    private fun childRowsForUpdate(
+        definition: DocumentDefinition,
+        tableField: FieldDefinition,
+        sourceRows: JsonArray,
+    ): JsonArray {
+        val child = definition.children.firstOrNull { it.targetName == tableField.target }
+            ?: return JsonArray(sourceRows.encode())
+        val displayFields = child.fields
+            .filter { field ->
+                field.type == "Link" && metadata.find(field.target.orEmpty())?.displayField != null
+            }
+            .map { it.name + "_display" }
+            .filterNot { name -> child.fields.any { it.name == name } }
+        if (displayFields.isEmpty()) return JsonArray(sourceRows.encode())
+
+        return JsonArray(sourceRows.encode()).also { rows ->
+            rows.forEach { raw ->
+                val row = raw as? JsonObject ?: return@forEach
+                displayFields.forEach(row::remove)
             }
         }
     }
