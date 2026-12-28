@@ -7,6 +7,7 @@ import com.ztx.erp.runtime.DocumentBehaviorRegistry
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.ExternalReferenceRegistry
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
 import com.ztx.erp.runtime.RequestContext
@@ -82,13 +83,18 @@ private fun seedDemoTenants(platformPool: Pool, vertx: Vertx, config: AppConfig)
         ?: error("请先通过平台管理页面初始化平台管理员，再执行租户演示数据初始化")
 
     val metadata = MetadataRegistry.loadAll()
-    val lifecycle = PlatformTenant(
-        vertx,
-        platformPool,
+    val tenantDatabaseProvisioner = TenantDatabaseProvisioner(
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/postgres",
         config.databaseUser,
         config.databasePassword,
         metadata,
+    )
+    val lifecycle = PlatformTenant(
+        vertx,
+        platformPool,
+        tenantDatabaseProvisioner,
+        config.databaseUser,
+        config.databasePassword,
     )
 
     DEMO_TENANTS.forEach { spec ->
