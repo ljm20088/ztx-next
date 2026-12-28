@@ -18,6 +18,8 @@ class DocumentBehaviorRegistry private constructor(
         val extensions: List<DocumentBehaviorExtension>,
     )
 
+    internal fun hasBehavior(doctype: String): Boolean = doctype in behaviors
+
     fun invokeAction(doctype: String, action: String, context: ApiContext): Future<JsonObject> {
         val chain = behaviors[doctype]
             ?: return Future.failedFuture("DocType 不存在或未注册业务行为：$doctype")
