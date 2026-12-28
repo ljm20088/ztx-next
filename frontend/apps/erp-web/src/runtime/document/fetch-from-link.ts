@@ -7,6 +7,7 @@ export type FetchFromLinkMapping = {
 
 export type FetchFromLinkBehaviorOptions = {
   getDocumentGeneration: () => number
+  onError?: (cause: unknown) => void
 }
 
 export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOptions) {
@@ -100,9 +101,15 @@ export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOption
       }
       if (nextValues.size > 0) automaticValues.set(key, { record, values: nextValues })
       else automaticValues.delete(key)
-    } catch {
-      // Fetch errors are presented by the caller; stale responses are intentionally ignored.
+    } catch (cause) {
+      if (requestGenerations.get(key) === generation &&
+          options.getDocumentGeneration() === documentGeneration) options.onError?.(cause)
     }
+  }
+
+  function invalidatePrefix(prefix: string) {
+    for (const key of requestGenerations.keys()) if (key.startsWith(prefix)) invalidate(key)
+    for (const key of automaticValues.keys()) if (key.startsWith(prefix)) automaticValues.delete(key)
   }
 
   function reset() {
@@ -110,5 +117,5 @@ export function createFetchFromLinkBehavior(options: FetchFromLinkBehaviorOption
     automaticValues.clear()
   }
 
-  return { fetch, markManual, clearAutomatic, invalidate, reset }
+  return { fetch, markManual, clearAutomatic, invalidate, invalidatePrefix, reset }
 }
