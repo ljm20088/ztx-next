@@ -75,24 +75,26 @@ class PgExternalReferenceProvider(
     }
 
     override fun exists(target: String, id: UUID, context: RequestContext): Future<Boolean> {
-        val tenantId = context.tenantId
-            ?: return Future.failedFuture("平台 Runtime 不允许查询企业外部 Link")
+        if (context.scope != DocumentScope.TENANT) {
+            return Future.failedFuture("平台 Runtime 不允许查询企业外部 Link")
+        }
         val table = tables[target] ?: return Future.failedFuture("外部 Link 目标未注册：$target")
         val quoted = table.split(".").joinToString(".") { "\"$it\"" }
-        val sql = "SELECT 1 FROM $quoted WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).map { rows -> rows.size() > 0 }
+        val sql = "SELECT 1 FROM $quoted WHERE id = $1"
+        return pool.preparedQuery(sql).execute(Tuple.of(id)).map { rows -> rows.size() > 0 }
     }
 
     override fun search(target: String, query: String, limit: Int, context: RequestContext): Future<JsonArray> {
-        val tenantId = context.tenantId
-            ?: return Future.failedFuture("平台 Runtime 不允许查询企业外部 Link")
+        if (context.scope != DocumentScope.TENANT) {
+            return Future.failedFuture("平台 Runtime 不允许查询企业外部 Link")
+        }
         val table = tables[target] ?: return Future.failedFuture("外部 Link 目标未注册：$target")
         val display = displayFields[target] ?: return Future.failedFuture("外部 Link 未配置显示字段：$target")
         val searchable = searchFields[target] ?: listOf(display)
         val quotedTable = table.split(".").joinToString(".") { "\"$it\"" }
         val conditions = searchable.joinToString(" OR ") { "\"$it\" ILIKE $1" }
-        val sql = "SELECT id, \"$display\" AS label FROM $quotedTable WHERE tenant_id = $2 AND ($conditions) ORDER BY \"$display\" LIMIT $3"
-        return pool.preparedQuery(sql).execute(Tuple.of("%" + query.trim() + "%", tenantId, limit)).map { rows ->
+        val sql = "SELECT id, \"$display\" AS label FROM $quotedTable WHERE ($conditions) ORDER BY \"$display\" LIMIT $2"
+        return pool.preparedQuery(sql).execute(Tuple.of("%" + query.trim() + "%", limit)).map { rows ->
             JsonArray().also { options ->
                 rows.forEach { row ->
                     val id = row.getUUID("id").toString()
@@ -103,13 +105,14 @@ class PgExternalReferenceProvider(
     }
 
     override fun getOption(target: String, id: UUID, context: RequestContext): Future<JsonObject?> {
-        val tenantId = context.tenantId
-            ?: return Future.failedFuture("平台 Runtime 不允许查询企业外部 Link")
+        if (context.scope != DocumentScope.TENANT) {
+            return Future.failedFuture("平台 Runtime 不允许查询企业外部 Link")
+        }
         val table = tables[target] ?: return Future.failedFuture("外部 Link 目标未注册：$target")
         val display = displayFields[target] ?: return Future.failedFuture("外部 Link 未配置显示字段：$target")
         val quotedTable = table.split(".").joinToString(".") { "\"$it\"" }
-        val sql = "SELECT id, \"$display\" AS label FROM $quotedTable WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, tenantId)).map { rows ->
+        val sql = "SELECT id, \"$display\" AS label FROM $quotedTable WHERE id = $1"
+        return pool.preparedQuery(sql).execute(Tuple.of(id)).map { rows ->
             rows.firstOrNull()?.let {
                 JsonObject().put("id", it.getUUID("id").toString()).put("label", it.getValue("label")?.toString())
             }
