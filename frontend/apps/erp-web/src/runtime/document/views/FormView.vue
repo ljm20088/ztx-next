@@ -9,6 +9,7 @@ import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type Runtim
 import { calculatedFieldValue } from '../field-calculation'
 import { createDetailRowKey, FormRequestLifecycle } from '../form-request-lifecycle'
 import { useFormRuntimeState } from '../form-runtime'
+import { createFetchFromLinkBehavior } from '../fetch-from-link'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
@@ -70,8 +71,7 @@ type ActiveLinkSearch = {
 const activeLinkSearches = new Map<string, ActiveLinkSearch>()
 type AutoFetchedState = { record: DocumentData; values: Map<string, unknown> }
 const autoFetchedValues = new Map<string, AutoFetchedState>()
-const fetchRequestGeneration: Record<string, number> = {}
-const manualFetchFieldGenerations = new WeakMap<DocumentData, Map<string, number>>()
+const fetchFromLinkBehavior = createFetchFromLinkBehavior({ getDocumentGeneration: () => loadGeneration })
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
@@ -395,10 +395,9 @@ async function load() {
   error.value = ''
   conflict.value = false
   message.value = ''
-  autoFetchedValues.clear()
+  fetchFromLinkBehavior.reset()
   activeLinkSearches.clear()
   Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
-  Object.keys(fetchRequestGeneration).forEach(key => { fetchRequestGeneration[key] += 1 })
   try {
     const meta = await documentSource.value.getMetadata(identity.doctype)
     if (!isCurrent(identity)) return
@@ -456,8 +455,8 @@ function clearFieldError(path: string) {
 function setFieldValue(name: string, value: string) {
   const field = definition.value?.fields.find(candidate => candidate.name === name)
   const previousValue = document[name]
-  if (field?.type === 'link' && previousValue !== value) clearAutoFetchedValues(name, document)
-  else markFetchValueManual(document, name)
+  if (field?.type === 'link' && previousValue !== value) fetchFromLinkBehavior.clearAutomatic(name, document)
+  else fetchFromLinkBehavior.markManual(document, name)
   document[name] = value
   if (!value) {
     delete linkLabels[name]
@@ -474,8 +473,8 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
     ?.childFields?.find(candidate => candidate.name === name)
   const previousValue = row[name]
   const key = childLinkKey(tableName, row, name)
-  if (childField?.type === 'link' && previousValue !== value) clearAutoFetchedValues(key, row)
-  else markFetchValueManual(row, name)
+  if (childField?.type === 'link' && previousValue !== value) fetchFromLinkBehavior.clearAutomatic(key, row)
+  else fetchFromLinkBehavior.markManual(row, name)
   row[name] = value
   if (!value) {
     const key = childLinkKey(tableName, row, name)
@@ -490,46 +489,6 @@ function setLinkLabel(key: string, option: ZLinkOption) {
   if (option.description) linkDescriptions[key] = option.description
   else delete linkDescriptions[key]
 }
-function sameFetchedValue(current: unknown, fetched: unknown) {
-  if (current == null || fetched == null) return current === fetched
-  if (typeof current === 'number' || typeof fetched === 'number') {
-    const currentNumber = Number(current)
-    const fetchedNumber = Number(fetched)
-    return Number.isFinite(currentNumber) && Number.isFinite(fetchedNumber) && currentNumber === fetchedNumber
-  }
-  return String(current) === String(fetched)
-}
-function isEmptyFetchTarget(value: unknown) {
-  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '')
-}
-function invalidateFetchRequest(key: string) {
-  fetchRequestGeneration[key] = (fetchRequestGeneration[key] ?? 0) + 1
-}
-function clearAutoFetchedValues(key: string, record: DocumentData) {
-  invalidateFetchRequest(key)
-  const state = autoFetchedValues.get(key)
-  if (!state || state.record !== record) {
-    autoFetchedValues.delete(key)
-    return
-  }
-  for (const [fieldName, fetchedValue] of state.values) {
-    if (sameFetchedValue(record[fieldName], fetchedValue)) record[fieldName] = ''
-  }
-  autoFetchedValues.delete(key)
-}
-function manualFetchFieldGeneration(record: DocumentData, fieldName: string) {
-  return manualFetchFieldGenerations.get(record)?.get(fieldName) ?? 0
-}
-function markFetchValueManual(record: DocumentData, fieldName: string) {
-  const generations = manualFetchFieldGenerations.get(record) ?? new Map<string, number>()
-  generations.set(fieldName, manualFetchFieldGeneration(record, fieldName) + 1)
-  manualFetchFieldGenerations.set(record, generations)
-  for (const [key, state] of autoFetchedValues) {
-    if (state.record !== record || !state.values.has(fieldName)) continue
-    state.values.delete(fieldName)
-    if (state.values.size === 0) autoFetchedValues.delete(key)
-  }
-}
 async function fetchFromLink(
   field: RuntimeField,
   sourceFieldPath: string,
@@ -543,48 +502,19 @@ async function fetchFromLink(
   const currentDefinition = definition.value
   if (!field.target || mappings.length === 0 || !currentDefinition) return
 
-  const generation = (fetchRequestGeneration[trackingKey] ?? 0) + 1
-  fetchRequestGeneration[trackingKey] = generation
-  const currentLoadGeneration = loadGeneration
   const filterContext = linkSearchContext(field, sourceFieldPath, record)
-  const manualGenerations = new Map<string, number>(mappings.map(mapping => [
-    mapping.name,
-    manualFetchFieldGeneration(record, mapping.name),
-  ] as const))
-  try {
-    const result = await documentSource.value.fetchReferenceValues(field.target, option.id, {
+  await fetchFromLinkBehavior.fetch(
+    trackingKey,
+    record,
+    field.name,
+    option.id,
+    mappings,
+    () => documentSource.value.fetchReferenceValues(field.target!, option.id, {
       sourceDoctype: currentDefinition.doctype,
       sourceField: sourceFieldPath,
       sourceValues: filterContext?.sourceValues ?? {},
-    })
-    if (fetchRequestGeneration[trackingKey] !== generation ||
-        loadGeneration !== currentLoadGeneration ||
-        String(record[field.name] ?? '') !== option.id) return
-
-    const previous = autoFetchedValues.get(trackingKey)
-    const nextValues = new Map(previous?.record === record ? previous.values : [])
-    for (const targetField of mappings) {
-      if (targetField.readOnly ||
-          manualFetchFieldGeneration(record, targetField.name) !== manualGenerations.get(targetField.name)) continue
-      const currentValue = record[targetField.name]
-      const previousAutomaticValue = previous?.record === record &&
-        previous.values.has(targetField.name) &&
-        sameFetchedValue(currentValue, previous.values.get(targetField.name))
-      if (!isEmptyFetchTarget(currentValue) && !previousAutomaticValue) {
-        nextValues.delete(targetField.name)
-        continue
-      }
-      const fetchedValue = result.values[targetField.name] ?? ''
-      record[targetField.name] = fetchedValue
-      nextValues.set(targetField.name, fetchedValue)
-    }
-    if (nextValues.size > 0) autoFetchedValues.set(trackingKey, { record, values: nextValues })
-    else autoFetchedValues.delete(trackingKey)
-  } catch (cause) {
-    if (fetchRequestGeneration[trackingKey] === generation && loadGeneration === currentLoadGeneration) {
-      error.value = formatApiError(cause)
-    }
-  }
+    }).then(result => result.values),
+  )
 }
 function onTopLevelLinkSelected(field: RuntimeField, option: ZLinkOption) {
   void fetchFromLink(field, field.name, field.name, document, definition.value?.fields ?? [], option)
@@ -675,12 +605,8 @@ function removeDetailRow(field: RuntimeField, rowIndex: number) {
   if (!removed) return
   const rowPrefix = field.name + '.' + detailRowKey(removed) + '.'
   rows.splice(rowIndex, 1)
-  for (const key of autoFetchedValues.keys()) {
-    if (key.startsWith(rowPrefix)) autoFetchedValues.delete(key)
-  }
-  for (const key of Object.keys(fetchRequestGeneration)) {
-    if (key.startsWith(rowPrefix)) invalidateFetchRequest(key)
-  }
+  // 明细行使用稳定 rowKey；删除后使该行所有 Fetch From 请求失效。
+  fetchFromLinkBehavior.invalidatePrefix(rowPrefix)
   linkRequests.invalidatePrefix(rowPrefix)
   for (const key of activeLinkSearches.keys()) {
     if (key.startsWith(rowPrefix)) activeLinkSearches.delete(key)
