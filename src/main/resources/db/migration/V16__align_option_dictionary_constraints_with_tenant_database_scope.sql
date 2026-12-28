@@ -1,6 +1,13 @@
 -- Option dictionaries are ordinary tenant-database documents. Their keys and
 -- child-row identities are scoped by the database and parent document, not tenant_id.
 
+-- Preserve a tenant-customized dictionary when it replaces the prototype default.
+DELETE FROM md.option_dictionary AS seed
+USING md.option_dictionary AS customized
+WHERE seed.tenant_id = '00000000-0000-0000-0000-000000000001'
+  AND customized.tenant_id <> '00000000-0000-0000-0000-000000000001'
+  AND customized.dictionary_code = seed.dictionary_code;
+
 DO $$
 BEGIN
     IF EXISTS (
