@@ -393,7 +393,7 @@ async function hydrateLinkLabels(identity: { generation: number; path: string; d
     if (field.type === 'link') add(field, document[field.name], field.name, document[field.name + '_display'])
     if (field.type === 'table' && Array.isArray(document[field.name])) {
       const childRows = document[field.name] as DocumentData[]
-      childRows.forEach((row, index) => {
+      childRows.forEach(row => {
         for (const child of field.childFields ?? []) {
           if (child.type === 'link') {
             add(child, row[child.name], childLinkKey(field.name, row, child.name), row[child.name + '_display'])
