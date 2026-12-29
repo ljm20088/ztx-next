@@ -347,6 +347,8 @@ function searchNow() {
   void load()
 }
 function setQuickFilter(field: string, value: string) {
+  // Given 关联字段的候选搜索尚未完成，When 用户修改或选定字段值，Then 旧候选结果不得覆盖新的选择状态。
+  quickLinkSearchLifecycle.invalidate(field)
   quickFilterValues.value = { ...quickFilterValues.value, [field]: value }
   if (!value.trim()) {
     searchNow()
