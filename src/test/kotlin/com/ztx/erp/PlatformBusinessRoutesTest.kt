@@ -111,11 +111,104 @@ class PlatformBusinessRoutesTest {
             vertx.close().toCompletionStage().toCompletableFuture().join()
         }
     }
+    // 场景：租户自定义路由缺少认证上下文时必须拒绝访问。
+    @Test
+    fun `租户 DocType 自定义路由拒绝隐式原型身份`() {
+        // Given：租户 DocType 自定义路由没有安装认证上下文提供者。
+        val vertx = Vertx.vertx()
+        val router = Router.router(vertx)
+        val registry = DocumentBehaviorRegistry.discover(
+            MetadataRegistry.from(
+                JsonObject(
+                    """
+                    {
+                      "doctype": "Tenant Route Probe",
+                      "table": "test.tenant_route_probe",
+                      "fields": []
+                    }
+                    """.trimIndent(),
+                ),
+            ),
+            additionalInstances = listOf(TenantRouteProbe()),
+        )
+        registerBusinessRoutes(router, registry)
+        val server = vertx.createHttpServer().requestHandler(router).listen(0).toCompletionStage().toCompletableFuture().join()
+
+        try {
+            // When：未认证请求调用租户自定义 API。
+            val response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:${server.actualPort()}/api/v1/tenant/route-probe"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+
+            // Then：服务端返回 401，不自动创建 prototype RequestContext。
+            assertEquals(401, response.statusCode())
+            assertEquals("AUTH_REQUIRED", JsonObject(response.body()).getString("code"))
+        } finally {
+            server.close().toCompletionStage().toCompletableFuture().join()
+            vertx.close().toCompletionStage().toCompletableFuture().join()
+        }
+    }
+
+    // 场景：租户原型测试必须显式注入原型上下文。
+    @Test
+    fun `租户 DocType 自定义路由允许显式注入原型上下文`() {
+        // Given：测试路由显式提供 prototype RequestContext。
+        val vertx = Vertx.vertx()
+        val router = Router.router(vertx)
+        val registry = DocumentBehaviorRegistry.discover(
+            MetadataRegistry.from(
+                JsonObject(
+                    """
+                    {
+                      "doctype": "Tenant Route Probe",
+                      "table": "test.tenant_route_probe",
+                      "fields": []
+                    }
+                    """.trimIndent(),
+                ),
+            ),
+            additionalInstances = listOf(TenantRouteProbe()),
+        )
+        registerBusinessRoutes(
+            router,
+            registry,
+            requestContextProvider = { Future.succeededFuture(RequestContext.prototype()) },
+        )
+        val server = vertx.createHttpServer().requestHandler(router).listen(0).toCompletionStage().toCompletableFuture().join()
+
+        try {
+            // When：调用显式配置原型上下文的租户 API。
+            val response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:${server.actualPort()}/api/v1/tenant/route-probe"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+
+            // Then：请求成功，原型身份只在显式测试配置下生效。
+            assertEquals(200, response.statusCode())
+            assertEquals("TENANT", JsonObject(response.body()).getString("scope"))
+        } finally {
+            server.close().toCompletionStage().toCompletableFuture().join()
+            vertx.close().toCompletionStage().toCompletableFuture().join()
+        }
+    }
+
 }
 
 @ZExtend(doctype = "Platform Route Probe")
 internal class PlatformRouteProbe : DocumentBehaviorExtension {
     @ZRoute(method = "GET", path = "/api/v1/platform/route-probe")
+    fun route(context: ApiContext): Future<JsonObject> =
+        Future.succeededFuture(JsonObject().put("scope", context.request.scope.name))
+}
+
+@ZExtend(doctype = "Tenant Route Probe")
+internal class TenantRouteProbe : DocumentBehaviorExtension {
+    @ZRoute(method = "GET", path = "/api/v1/tenant/route-probe")
     fun route(context: ApiContext): Future<JsonObject> =
         Future.succeededFuture(JsonObject().put("scope", context.request.scope.name))
 }

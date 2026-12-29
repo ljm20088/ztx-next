@@ -211,7 +211,6 @@ private fun withRuntime(
         return
     }
     val requestContext = context.get<RequestContext>("ztx.requestContext")
-        ?: if (resolvedRuntime.scope() == DocumentScope.TENANT) RequestContext.prototype() else null
     if (requestContext == null) {
         context.response().setStatusCode(401).end(
             JsonObject().put("code", "AUTH_REQUIRED").put("message", "需要经过验证的平台管理员会话").encode(),

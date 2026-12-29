@@ -17,8 +17,7 @@ fun registerBusinessRoutes(
         router.route(route.path).method(HttpMethod.valueOf(route.method)).handler { routing ->
             val requestFuture = try {
                 requestContextProvider?.invoke(routing) ?: Future.succeededFuture(
-                    routing.get<RequestContext>("ztx.requestContext")
-                        ?: if (expectedScope == DocumentScope.TENANT) RequestContext.prototype() else null,
+                    routing.get<RequestContext>("ztx.requestContext"),
                 )
             } catch (failure: Throwable) {
                 Future.failedFuture(failure)
