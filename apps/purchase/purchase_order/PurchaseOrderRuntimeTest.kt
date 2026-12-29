@@ -218,8 +218,6 @@ class PurchaseOrderRuntimeTest {
         assertEquals(0, store.createCalls)
     }
 
-    // 场景：缺少数量时应由字段级 required 元数据报错，而不是 Kotlin 数值校验重复报错
-    @Test
     // 场景：缺少采购数量时由字段级 required 元数据报告错误
     @Test
     fun `缺少采购数量时应由字段元数据报告必填错误`() {
