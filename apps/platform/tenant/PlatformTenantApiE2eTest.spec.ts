@@ -72,3 +72,65 @@ test('未认证请求不能读取平台租户列表', async () => {
     await anonymous.dispose()
   }
 })
+
+test('平台租户 API 校验重复编码、更新与乐观锁', async ({ request }) => {
+  // Given：平台管理员已登录，CI 已创建并开通当前租户。
+  const tenantId = process.env.ZTX_PLATFORM_TENANT_ID
+  expect(tenantId).toBeTruthy()
+
+  // When：读取租户当前版本。
+  const listResponse = await request.get(
+    '/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=100',
+  )
+  expect(listResponse.status()).toBe(200)
+  const list = await listResponse.json()
+  const tenant = list.items.find((item: { id: string }) => item.id === tenantId)
+  expect(tenant).toBeDefined()
+  const initialVersion = tenant.version as number
+
+  // When：使用已存在的租户编码再次创建。
+  const duplicateResponse = await request.post(
+    '/api/v1/platform/documents/Platform%20Tenant/actions/create',
+    { data: { code: tenant.code, name: 'Duplicate CI Tenant' } },
+  )
+
+  // Then：重复编码被业务约束拒绝。
+  expect(duplicateResponse.status()).toBe(409)
+  expect((await duplicateResponse.json()).code).toBe('TENANT_CODE_CONFLICT')
+
+  // When：使用最新版本更新租户名称。
+  const updateResponse = await request.post(
+    '/api/v1/platform/documents/Platform%20Tenant/actions/update',
+    {
+      data: {
+        id: tenantId,
+        code: tenant.code,
+        name: 'CI Tenant API Updated',
+        version: initialVersion,
+      },
+    },
+  )
+  expect(updateResponse.status()).toBe(200)
+  const updatedTenant = await updateResponse.json()
+
+  // Then：更新成功且版本递增。
+  expect(updatedTenant.name).toBe('CI Tenant API Updated')
+  expect(updatedTenant.version).toBeGreaterThan(initialVersion)
+
+  // When：再次使用更新前的旧版本提交修改。
+  const staleUpdateResponse = await request.post(
+    '/api/v1/platform/documents/Platform%20Tenant/actions/update',
+    {
+      data: {
+        id: tenantId,
+        code: tenant.code,
+        name: 'Stale CI Tenant Update',
+        version: initialVersion,
+      },
+    },
+  )
+
+  // Then：乐观锁拒绝过期版本。
+  expect(staleUpdateResponse.status()).toBe(409)
+  expect((await staleUpdateResponse.json()).code).toBe('VERSION_CONFLICT')
+})
