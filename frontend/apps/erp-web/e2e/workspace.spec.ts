@@ -422,21 +422,21 @@ test('一级点击、二级悬停后指针可移入三级浮层', async ({ page 
 })
 
 test('二级菜单可点击展开并通过 Escape 关闭', async ({ page }) => {
-  // Given 用户打开企业管理一级菜单
+  // Given 用户打开管理中心一级菜单
   await page.goto('/workspace')
   await page.getByRole('button', { name: '管理中心', exact: true }).click()
 
-  // When 点击二级菜单“组织基础”
-  await page.getByRole('button', { name: '企业与组织', exact: true }).click()
+  // When 点击二级菜单“系统配置”
+  await page.getByRole('button', { name: '系统配置', exact: true }).click()
 
-  // Then 三级功能可见
-  await expect(page.getByRole('menuitem', { name: /企业信息/ })).toBeVisible()
+  // Then 当前阶段仍提供的系统配置功能可见
+  await expect(page.getByRole('menuitem', { name: /界面偏好/ })).toBeVisible()
 
   // When 按下 Escape
   await page.keyboard.press('Escape')
 
   // Then 三级浮层关闭
-  await expect(page.getByRole('menu', { name: '企业与组织功能菜单' })).toBeHidden()
+  await expect(page.getByRole('menu', { name: '系统配置功能菜单' })).toBeHidden()
 })
 
 test('键盘方向键可以展开三级菜单并移动焦点', async ({ page }) => {
