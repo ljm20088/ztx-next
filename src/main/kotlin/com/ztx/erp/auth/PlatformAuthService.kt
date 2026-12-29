@@ -408,7 +408,7 @@ internal class PlatformAuthService(
         }
     }
 
-    private fun verifyPassword(password: String, hash: String): Boolean {
+    private fun verifyPassword(password: String, hash: String?): Boolean {
         val chars = password.toCharArray()
         return try {
             credentials.verifyPassword(chars, hash)
