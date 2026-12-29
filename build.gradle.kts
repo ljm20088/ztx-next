@@ -72,6 +72,9 @@ tasks.register<JavaExec>("demoDataReset") {
 
 tasks.test {
     useJUnitPlatform()
+    if (providers.gradleProperty("skipFastTests").isPresent) {
+        exclude("**/PgDocumentStoreTest.class")
+    }
 }
 
 tasks.register<Test>("fastTest") {
