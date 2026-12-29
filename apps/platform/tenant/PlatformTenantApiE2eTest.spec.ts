@@ -52,3 +52,22 @@ test('平台租户 API 支持列表、停用与启用，并即时撤销和恢复
   }
 })
 
+
+
+test('未认证请求不能读取平台租户列表', async () => {
+  // Given：不携带平台管理员会话。
+  const anonymous = await playwrightRequest.newContext({
+    baseURL: 'http://127.0.0.1:8080',
+  })
+  try {
+    // When：请求平台租户列表。
+    const response = await anonymous.get(
+      '/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=200',
+    )
+
+    // Then：服务端拒绝未认证访问。
+    expect(response.status()).toBe(401)
+  } finally {
+    await anonymous.dispose()
+  }
+})
