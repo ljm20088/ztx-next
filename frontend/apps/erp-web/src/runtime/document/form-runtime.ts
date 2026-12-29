@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import type { DocumentDataSource, LinkFetchContext } from './document-client'
 import { FormRequestLifecycle, type FormRequestToken } from './form-request-lifecycle'
 import type { RuntimeField } from './metadata'
@@ -25,6 +25,7 @@ export function useFormRuntime(options: FormRuntimeOptions) {
   const requests = new FormRequestLifecycle()
   const manualGenerations = new WeakMap<FormDocument, Map<string, number>>()
   const automaticValues = new Map<string, { record: FormDocument; values: Map<string, unknown> }>()
+  const activeLinkSearches = new Map<string, { target: string; field: RuntimeField; sourceField: string; record: FormDocument; query: string; contextFingerprint: string }>()
 
   function snapshot() {
     return JSON.stringify({ document, linkLabels, linkDescriptions })
@@ -41,6 +42,7 @@ export function useFormRuntime(options: FormRuntimeOptions) {
 
   function beginDocument() {
     automaticValues.clear()
+    activeLinkSearches.clear()
     return requests.beginDocument()
   }
 
@@ -57,11 +59,17 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     const hasFilters = Object.keys(filters).length > 0
     const dependencies = [...new Set(Object.values(filters)
       .flatMap(filter => typeof filter === 'object' && filter !== null && 'field' in filter ? [filter.field] : []))]
+    const sourceValues = Object.fromEntries(dependencies.map(name => [name, record[name] ?? null]))
     const context = hasFilters ? {
       sourceDoctype: options.getDoctype(),
       sourceField,
-      sourceValues: Object.fromEntries(dependencies.map(name => [name, record[name] ?? null])),
+      sourceValues,
     } : undefined
+    if (hasFilters && dependencies.length) {
+      activeLinkSearches.set(key, { target, field, sourceField, record, query, contextFingerprint: JSON.stringify(sourceValues) })
+    } else {
+      activeLinkSearches.delete(key)
+    }
     const token = requests.begin('link-search:' + key)
     linkLoading[key] = true
     try {
@@ -74,12 +82,28 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     }
   }
 
+  // 动态过滤依赖变化时，仅刷新仍处于搜索状态的 Link；请求代次由 Runtime 统一管理。
+  watch(() => JSON.stringify(document), () => {
+    for (const [key, search] of activeLinkSearches) {
+      const dependencies = [...new Set(Object.values(search.field.filters ?? {})
+        .flatMap(filter => typeof filter === 'object' && filter !== null && 'field' in filter ? [filter.field] : []))]
+      const sourceValues = Object.fromEntries(dependencies.map(name => [name, search.record[name] ?? null]))
+      const fingerprint = JSON.stringify(sourceValues)
+      if (fingerprint === search.contextFingerprint) continue
+      search.contextFingerprint = fingerprint
+      void searchLink(search.target, key, search.query, search.field, search.sourceField, search.record)
+    }
+  })
+
   function isRequestCurrent(token: FormRequestToken) {
     return requests.isCurrent(token)
   }
 
   function invalidateLinkSearchPrefix(prefix: string) {
     requests.invalidatePrefix('link-search:' + prefix)
+    for (const key of activeLinkSearches.keys()) {
+      if (key.startsWith(prefix)) activeLinkSearches.delete(key)
+    }
   }
 
   function invalidateFetchFromPrefix(prefix: string) {
@@ -244,7 +268,7 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     document, linkLabels, linkDescriptions, linkOptions, fieldErrors, invalidDateFields,
     linkLoading, savedSnapshot, isDirty, snapshot, saveSnapshot, restoreSnapshot,
     initializeDefaults, setDateValidation, clearFieldError, setFieldErrors,
-    clearFieldErrors, clearFieldErrorsByPrefix, beginDocument, beginLinkSearch,
+    clearFieldErrors, clearFieldErrorsByPrefix, beginDocument,
     isRequestCurrent, searchLink, invalidateLinkSearchPrefix, invalidateFetchFromPrefix,
     markManual, clearAutomatic, fetchFromLink,
   }

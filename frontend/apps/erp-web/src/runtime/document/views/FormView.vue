@@ -290,15 +290,6 @@ onBeforeUnmount(() => {
 })
 watch(isDirty, dirty => workspace.setDirty(tabPath, dirty), { immediate: true })
 // Given Link 候选项依赖当前单据字段，When 依赖值变化，Then 在下拉仍处于搜索状态时自动刷新候选项。
-watch(() => JSON.stringify(document), () => {
-  for (const [key, search] of activeLinkSearches) {
-    const context = linkSearchContext(search.field, search.sourceField, search.source)
-    const fingerprint = JSON.stringify(context?.sourceValues ?? {})
-    if (fingerprint === search.contextFingerprint) continue
-    search.contextFingerprint = fingerprint
-    void searchLink(search.target, key, search.query, search.field, search.sourceField, search.source)
-  }
-})
 
 function detailRows(field: RuntimeField): DocumentData[] {
   const value = document[field.name]
@@ -386,7 +377,6 @@ async function load() {
   error.value = ''
   conflict.value = false
   message.value = ''
-  activeLinkSearches.clear()
   Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
   try {
     const meta = await documentSource.value.getMetadata(identity.doctype)
@@ -539,9 +529,6 @@ function removeDetailRow(field: RuntimeField, rowIndex: number) {
   // 明细行使用稳定 rowKey；删除后使该行所有 Fetch From 请求失效。
   formState.invalidateFetchFromPrefix(rowPrefix)
   formState.invalidateLinkSearchPrefix(rowPrefix)
-  for (const key of activeLinkSearches.keys()) {
-    if (key.startsWith(rowPrefix)) activeLinkSearches.delete(key)
-  }
   for (const key of Object.keys(linkOptions)) if (key.startsWith(rowPrefix)) delete linkOptions[key]
   for (const key of Object.keys(linkLoading)) if (key.startsWith(rowPrefix)) delete linkLoading[key]
   for (const key of Object.keys(linkLabels)) if (key.startsWith(rowPrefix)) delete linkLabels[key]

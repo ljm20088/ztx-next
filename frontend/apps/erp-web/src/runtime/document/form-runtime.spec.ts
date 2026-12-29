@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { useFormRuntime } from './form-runtime'
 import type { DocumentDataSource } from './document-client'
+import type { RuntimeField } from './metadata'
 
 function createRuntime(dataSource?: Partial<DocumentDataSource>, onError = vi.fn()) {
   return {
@@ -180,6 +181,28 @@ describe('useFormRuntimeState', () => {
     // Then 旧响应不会覆盖最新候选项
     expect(form.linkOptions.supplier).toEqual([{ id: 'new', label: '新结果' }])
     expect(form.linkLoading.supplier).toBe(false)
+  })
+
+  // 场景：动态过滤依赖字段变化时，Runtime 自动刷新仍处于搜索状态的候选项。
+  it('依赖字段变化时刷新 Link 搜索上下文', async () => {
+    const searchReferences = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: 'old', label: '旧候选项' }] })
+      .mockResolvedValueOnce({ items: [{ id: 'new', label: '新候选项' }] })
+    const { form } = createRuntime({ searchReferences })
+    const field = { name: 'supplier', type: 'link', filters: { category: { field: 'supplier_category' } } } as RuntimeField
+    const record = form.document
+    record.supplier_category = 'raw_material'
+    // Given 当前 Link 搜索已按原依赖值完成
+    await form.searchLink('Supplier', 'supplier', '甲', field, 'supplier', record)
+    // When 过滤依赖字段发生变化
+    record.supplier_category = 'service'
+    await Promise.resolve()
+    await Promise.resolve()
+    // Then Runtime 自动以新依赖值再次搜索并更新候选项
+    expect(searchReferences).toHaveBeenLastCalledWith('Supplier', '甲', 20, {
+      sourceDoctype: 'Generic Document', sourceField: 'supplier', sourceValues: { supplier_category: 'service' },
+    })
+    expect(form.linkOptions.supplier).toEqual([{ id: 'new', label: '新候选项' }])
   })
 
   // 场景：切换单据后，旧单据的 Link 搜索响应不能写入新表单。
