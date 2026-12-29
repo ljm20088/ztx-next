@@ -8,7 +8,7 @@ if (!platformAuthCookie) {
 
 export default defineConfig({
   testDir: '../../../',
-  testMatch: '**/PlatformOptionDictionaryApiE2eTest.spec.ts',
+  testMatch: ['**/PlatformOptionDictionaryApiE2eTest.spec.ts', '**/PlatformTenantApiE2eTest.spec.ts'],
   fullyParallel: false,
   workers: 1,
   timeout: 30_000,
