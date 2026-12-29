@@ -57,9 +57,9 @@ internal class PlatformAuthService(
         if (!validPassword(password)) {
             return Future.failedFuture(IllegalArgumentException("密码至少 8 位，且必须同时包含字母和数字"))
         }
-        val passwordHash = hashPassword(password)
-        return database.withTransaction<PlatformLogin> { connection ->
-            connection.preparedQuery("SELECT pg_advisory_xact_lock(724193810233)")
+        return offload { hashPassword(password) }.compose { passwordHash ->
+            database.withTransaction<PlatformLogin> { connection ->
+                connection.preparedQuery("SELECT pg_advisory_xact_lock(724193810233)")
                 .execute()
                 .compose {
                     connection.preparedQuery("SELECT count(*) AS total FROM iam.platform_admin")
@@ -78,6 +78,7 @@ internal class PlatformAuthService(
                             }
                         }
                 }
+            }
         }
     }
 
@@ -90,65 +91,65 @@ internal class PlatformAuthService(
     ): Future<PlatformLogin> {
         val normalizedUsername = username.trim()
         val attemptKey = sha256Hex("${ip ?: "unknown"}|${normalizedUsername.lowercase()}")
-        return database.withTransaction<LoginOutcome> { connection ->
-            connection.preparedQuery(
-                "SELECT locked_until FROM iam.platform_login_attempt WHERE key_hash = $1",
-            ).execute(Tuple.of(attemptKey)).compose { attempts ->
-                val lockedUntil = attempts.firstOrNull()?.getOffsetDateTime("locked_until")
-                if (lockedUntil != null && lockedUntil.toInstant().isAfter(Instant.now())) {
-                    recordAudit(connection, null, "LOGIN", "DENIED", ip).map(LoginOutcome(null))
-                } else {
-                    connection.preparedQuery(
-                        """
-                        SELECT id, username, password_hash, mfa_secret_ciphertext, mfa_enabled
-                        FROM iam.platform_admin
-                        WHERE lower(username) = lower($1) AND disabled_at IS NULL
-                        """.trimIndent(),
-                    ).execute(Tuple.of(normalizedUsername)).compose { rows ->
-                        val row = rows.firstOrNull()
-                        val passwordMatches = verifyPassword(password, row?.getString("password_hash")) && row != null
-                        val mfaIsEnabled = row?.getBoolean("mfa_enabled") == true
-                        val encryptedSecret = row?.getString("mfa_secret_ciphertext")
-                        val secret = if (mfaIsEnabled) {
+        return database.preparedQuery(
+            "SELECT locked_until FROM iam.platform_login_attempt WHERE key_hash = $1",
+        ).execute(Tuple.of(attemptKey)).compose { attempts ->
+            val lockedUntil = attempts.firstOrNull()?.getOffsetDateTime("locked_until")
+            if (lockedUntil != null && lockedUntil.toInstant().isAfter(Instant.now())) {
+                database.withTransaction<Void> { connection ->
+                    recordAudit(connection, null, "LOGIN", "DENIED", ip)
+                }.compose<PlatformLogin> { Future.failedFuture(PlatformAuthenticationException()) }
+            } else {
+                database.preparedQuery(
+                    """
+                    SELECT id, username, password_hash, mfa_secret_ciphertext, mfa_enabled
+                    FROM iam.platform_admin
+                    WHERE lower(username) = lower($1) AND disabled_at IS NULL
+                    """.trimIndent(),
+                ).execute(Tuple.of(normalizedUsername)).compose { rows ->
+                    val row = rows.firstOrNull()
+                    val passwordHash = row?.getString("password_hash")
+                    val mfaEnabled = row?.getBoolean("mfa_enabled") == true
+                    val encryptedSecret = row?.getString("mfa_secret_ciphertext")
+                    offload {
+                        val passwordMatches = verifyPassword(password, passwordHash) && row != null
+                        val secret = if (mfaEnabled) {
                             encryptedSecret?.takeIf { it.isNotBlank() }?.let { ciphertext ->
                                 runCatching { decrypt(ciphertext) }.getOrNull()
                             }
-                        } else {
-                            null
-                        }
-                        val mfaMatches = !mfaIsEnabled || (secret != null && totp != null && verifyTotp(secret, totp))
-                        if (!passwordMatches || !mfaMatches) {
-                            recordLoginFailure(connection, attemptKey).compose {
-                                val event = if (passwordMatches) "MFA_LOGIN" else "LOGIN"
-                                recordAudit(connection, row?.getUUID("id"), event, "FAILURE", ip)
-                            }.map(LoginOutcome(null))
-                        } else {
-                            val authenticatedAdmin = requireNotNull(row)
-                            val admin = PlatformAdmin(
-                                authenticatedAdmin.getUUID("id"),
-                                authenticatedAdmin.getString("username"),
-                                mfaIsEnabled,
-                            )
-                            connection.preparedQuery(
-                                "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
-                            ).execute(Tuple.of(attemptKey)).compose {
+                        } else null
+                        val mfaMatches = !mfaEnabled || (secret != null && totp != null && verifyTotp(secret, totp))
+                        passwordMatches && mfaMatches
+                    }.compose { authenticated ->
+                        database.withTransaction<LoginOutcome> { connection ->
+                            if (!authenticated) {
+                                recordLoginFailure(connection, attemptKey).compose {
+                                    val event = if (row != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
+                                    recordAudit(connection, row?.getUUID("id"), event, "FAILURE", ip)
+                                }.map(LoginOutcome(null))
+                            } else {
+                                val admin = PlatformAdmin(
+                                    requireNotNull(row).getUUID("id"),
+                                    row.getString("username"),
+                                    mfaEnabled,
+                                )
                                 connection.preparedQuery(
-                                    "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
-                                ).execute(Tuple.of(admin.id))
-                            }.compose {
-                                issueSession(connection, admin, userAgent, ip, "LOGIN")
-                            }.map(::LoginOutcome)
+                                    "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
+                                ).execute(Tuple.of(attemptKey)).compose {
+                                    connection.preparedQuery(
+                                        "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
+                                    ).execute(Tuple.of(admin.id))
+                                }.compose {
+                                    issueSession(connection, admin, userAgent, ip, "LOGIN")
+                                }.map(::LoginOutcome)
+                            }
                         }
                     }
                 }
             }
-        }.compose<PlatformLogin> { outcome: LoginOutcome ->
-            val authenticated = outcome.login
-            if (authenticated == null) {
-                Future.failedFuture<PlatformLogin>(PlatformAuthenticationException())
-            } else {
-                Future.succeededFuture(authenticated)
-            }
+        }.compose<PlatformLogin> { outcome ->
+            outcome.login?.let { Future.succeededFuture(it) }
+                ?: Future.failedFuture(PlatformAuthenticationException())
         }
     }
 
@@ -202,32 +203,38 @@ internal class PlatformAuthService(
             "SELECT password_hash FROM iam.platform_admin WHERE id = $1 AND disabled_at IS NULL",
         ).execute(Tuple.of(admin.id)).compose { rows ->
             val currentHash = rows.firstOrNull()?.getString("password_hash")
-            when {
-                currentHash == null || !verifyPassword(oldPassword, currentHash) ->
-                    Future.failedFuture(IllegalArgumentException("当前密码不正确"))
-                verifyPassword(newPassword, currentHash) ->
-                    Future.failedFuture(IllegalArgumentException("新密码不能与当前密码相同"))
-                else -> {
-                    val newHash = hashPassword(newPassword)
-                    database.withTransaction<Void> { connection ->
-                        connection.preparedQuery(
-                            """
-                            UPDATE iam.platform_admin
-                            SET password_hash = $2, updated_at = clock_timestamp()
-                            WHERE id = $1 AND password_hash = $3
-                            """.trimIndent(),
-                        ).execute(Tuple.of(admin.id, newHash, currentHash)).compose { updated ->
-                            if (updated.rowCount() == 0) {
-                                Future.failedFuture("管理员密码已变更，请重新登录")
-                            } else {
-                                connection.preparedQuery(
-                                    """
-                                    UPDATE iam.platform_admin_session
-                                    SET revoked_at = clock_timestamp()
-                                    WHERE admin_id = $1 AND token_hash <> $2 AND revoked_at IS NULL
-                                    """.trimIndent(),
-                                ).execute(Tuple.of(admin.id, credentials.hashSessionToken(currentToken))).compose {
-                                    recordAudit(connection, admin.id, "PASSWORD_CHANGED", "SUCCESS", ip)
+            if (currentHash == null) {
+                Future.failedFuture<Void>(IllegalArgumentException("当前密码不正确"))
+            } else {
+                offload {
+                    val oldMatches = verifyPassword(oldPassword, currentHash)
+                    val samePassword = oldMatches && verifyPassword(newPassword, currentHash)
+                    val newHash = if (oldMatches && !samePassword) hashPassword(newPassword) else null
+                    Triple(oldMatches, samePassword, newHash)
+                }.compose { (oldMatches, samePassword, newHash) ->
+                    when {
+                        !oldMatches -> Future.failedFuture<Void>(IllegalArgumentException("当前密码不正确"))
+                        samePassword -> Future.failedFuture<Void>(IllegalArgumentException("新密码不能与当前密码相同"))
+                        else -> database.withTransaction<Void> { connection ->
+                            connection.preparedQuery(
+                                """
+                                UPDATE iam.platform_admin
+                                SET password_hash = $2, updated_at = clock_timestamp()
+                                WHERE id = $1 AND password_hash = $3
+                                """.trimIndent(),
+                            ).execute(Tuple.of(admin.id, newHash, currentHash)).compose { updated ->
+                                if (updated.rowCount() == 0) {
+                                    Future.failedFuture("管理员密码已变更，请重新登录")
+                                } else {
+                                    connection.preparedQuery(
+                                        """
+                                        UPDATE iam.platform_admin_session
+                                        SET revoked_at = clock_timestamp()
+                                        WHERE admin_id = $1 AND token_hash <> $2 AND revoked_at IS NULL
+                                        """.trimIndent(),
+                                    ).execute(Tuple.of(admin.id, credentials.hashSessionToken(currentToken))).compose {
+                                        recordAudit(connection, admin.id, "PASSWORD_CHANGED", "SUCCESS", ip)
+                                    }
                                 }
                             }
                         }
@@ -398,6 +405,9 @@ internal class PlatformAuthService(
 
     private fun postgresInet(value: String?): Inet? =
         value?.let { Inet().setAddress(InetAddress.getByName(it)) }
+
+    private fun <T> offload(block: () -> T): Future<T> =
+        Future.fromCompletionStage(java.util.concurrent.CompletableFuture.supplyAsync(block))
 
     private fun hashPassword(password: String): String {
         val chars = password.toCharArray()
