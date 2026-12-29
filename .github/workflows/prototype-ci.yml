@@ -592,7 +592,7 @@ jobs:
         run: pnpm --filter @ztx/erp-web exec playwright install chromium
       - name: 验证本地 Inter 与系统中文字体回退
         working-directory: frontend
-        run: pnpm --filter @ztx/erp-web exec playwright test e2e/workspace.spec.ts -g "工作区使用本地 Inter 字体资源并保留系统中文回退" --project=chromium
+        run: pnpm --filter @ztx/erp-web exec playwright test src/shell/workspace/WorkspaceE2eTest.spec.ts -g "工作区使用本地 Inter 字体资源并保留系统中文回退" --project=chromium
       - name: 上传原生字体渲染截图
         if: always()
         uses: actions/upload-artifact@v4
