@@ -62,7 +62,7 @@ test('未认证请求不能读取平台租户列表', async () => {
   try {
     // When：请求平台租户列表。
     const response = await anonymous.get(
-      '/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=200',
+      '/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=100',
     )
 
     // Then：服务端拒绝未认证访问。
