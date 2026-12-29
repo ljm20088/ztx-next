@@ -894,7 +894,7 @@ onActivated(() => {
                   {{ detailTableScrollStates[item.field.name]?.canScrollRight ? '可横向滚动查看全部字段' : '可向左滚动查看其他字段' }}
                 </span>
               </div>
-              <ZButton variant="secondary" size="sm" :disabled="busy || fieldReadOnly(item.field) || !editable" @click="addDetailRow(item.field)">添加明细</ZButton>
+              <ZButton variant="secondary" size="sm" :disabled="busy || fieldReadOnly(item.field) || !editable" @click="formState.addDetailRow(item.field)">添加明细</ZButton>
             </div>
             <div class="relative min-w-0">
               <div
@@ -1012,7 +1012,7 @@ onActivated(() => {
                     </td>
                     <td class="sticky right-0 z-10 w-16 min-w-16 bg-ztx-surface px-2 py-2 text-right">
                       <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-12 whitespace-nowrap items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || fieldReadOnly(item.field) || !editable"
-                        @click="removeDetailRow(item.field, Number(rowIndex))">删除</button>
+                        @click="formState.removeDetailRow(item.field, Number(rowIndex))">删除</button>
                     </td>
                   </tr>
                   <tr v-if="detailRows(item.field).length === 0">
