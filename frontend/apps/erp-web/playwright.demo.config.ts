@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: 'purchase-order-demo.spec.ts',
   fullyParallel: false,
-  workers: 1,
+  workers: process.env.CI ? 3 : 1,
   timeout: 30_000,
   forbidOnly: !!process.env.CI,
   retries: 0,

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
- testDir:'./e2e',testIgnore:['**/platform-auth.spec.ts','**/tenant-auth.spec.ts','**/tenant-organization.spec.ts','**/purchase-order-live.spec.ts','**/purchase-order-demo.spec.ts'],fullyParallel:true,reporter:[['list'],['html',{open:'never'}]],
+ testDir:'./e2e',testIgnore:['**/platform-auth.spec.ts','**/tenant-auth.spec.ts','**/tenant-organization.spec.ts','**/purchase-order-live.spec.ts','**/purchase-order-demo.spec.ts'],fullyParallel:true,workers:process.env.CI?4:undefined,reporter:[['list'],['html',{open:'never'}]],
  use:{baseURL:'http://127.0.0.1:5173',trace:'retain-on-failure',screenshot:'only-on-failure'},
  projects:[
   // 通用桌面 E2E 使用统一笔记本基准视口；视觉基准测试单独保持原有截图尺寸。
