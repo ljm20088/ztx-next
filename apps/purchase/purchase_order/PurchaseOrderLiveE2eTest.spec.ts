@@ -1667,18 +1667,24 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await refreshWithQuery
 
-  // Given 当前页有两条符合条件的采购订单，When 选中其中一条并导出已选记录，Then XLSX 工作簿只能包含表头和这一条记录。
-  await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
+  // Given 当前页有两条符合条件的采购订单且工作区可能保留先前选择，When 选中第一条并导出已选记录，Then XLSX 只包含当前全部已选记录。
+  const selectionSummary = page.getByTestId('list-pagination')
+  const selectedBeforeExport = Number((await selectionSummary.innerText()).match(/已选 (\\d+) 条/)?.[1] ?? 0)
+  const firstRowToExport = page.getByRole('checkbox', { name: '选择第 1 行' })
+  const firstRowWasSelected = await firstRowToExport.isChecked()
+  await firstRowToExport.check()
+  const expectedSelectedCount = selectedBeforeExport + (firstRowWasSelected ? 0 : 1)
+  await expect(selectionSummary).toContainText(`已选 ${expectedSelectedCount} 条`)
   await page.getByRole('button', { name: '导出', exact: true }).click()
   const selectedExport = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: /导出已选记录（1）/ }).click()
+  await page.getByRole('menuitem', { name: `导出已选记录（${expectedSelectedCount}）` }).click()
   const selectedDownload = await selectedExport
   expect(selectedDownload.suggestedFilename()).toBe('purchase_order-selected.xlsx')
   const selectedXlsx = await readFile((await selectedDownload.path())!)
   const selectedWorkbook = selectedXlsx.toString('utf8')
   expect(selectedXlsx.toString('hex', 0, 4)).toBe('504b0304')
   expect(selectedWorkbook).toContain('xl/worksheets/sheet1.xml')
-  expect(selectedWorkbook.match(/<row r=/g)).toHaveLength(2)
+  expect(selectedWorkbook.match(/<row r=/g)).toHaveLength(expectedSelectedCount + 1)
   expect(selectedWorkbook).toContain(supplierName)
 
   // Given 已选记录导出完成，When 导出当前页，Then XLSX 工作簿应包含当前页两条记录而非仅选中行。

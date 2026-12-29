@@ -652,10 +652,11 @@ jobs:
           path: frontend/apps/erp-web/artifacts/frontend-visual-captures/workspace-font-*.png
           if-no-files-found: ignore
 
-  frontend:
+  frontend-check:
     if: github.event_name != 'workflow_dispatch'
-    name: 前端验证
+    name: 前端静态与单元验证
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -685,6 +686,25 @@ jobs:
               exit 1
             fi
           done
+
+  frontend-e2e:
+    if: github.event_name != 'workflow_dispatch'
+    name: 前端浏览器验收
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.18.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: 安装浏览器测试依赖
+        working-directory: frontend
+        run: pnpm install --filter @ztx/erp-web... --frozen-lockfile
       - name: 恢复 Playwright Chromium 缓存
         uses: actions/cache@v4
         with:
@@ -726,7 +746,7 @@ jobs:
             echo "## 本次截图"
             echo
             if [ -d "$capture_dir" ]; then
-              find "$capture_dir" -maxdepth 1 -type f -name '*.png' -printf '%f\n' | sort | while IFS= read -r file; do
+              find "$capture_dir" -maxdepth 1 -type f -name '*.png' -printf '%f\\n' | sort | while IFS= read -r file; do
                 echo "- $file"
               done
             else
@@ -752,4 +772,3 @@ jobs:
             frontend/apps/erp-web/playwright-report/
             frontend/apps/erp-web/test-results/
           if-no-files-found: ignore
-
