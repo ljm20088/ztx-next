@@ -73,19 +73,20 @@ tasks.register<JavaExec>("demoDataReset") {
 tasks.test {
     useJUnitPlatform()
     if (providers.gradleProperty("skipFastTests").isPresent) {
-        exclude("**/PgDocumentStoreTest.class")
+        exclude("**/PgDocumentStoreTest.class", "**/SchemaSynchronizerPostgresTest.class")
     }
 }
 
 tasks.register<Test>("fastTest") {
     group = "verification"
-    description = "运行 PostgreSQL DocumentStore 快速集成测试（Testcontainers）"
+    description = "运行 PostgreSQL 快速集成测试（Testcontainers）"
     dependsOn(tasks.testClasses)
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
     filter {
         includeTestsMatching("com.ztx.erp.PgDocumentStoreTest")
+        includeTestsMatching("com.ztx.erp.SchemaSynchronizerPostgresTest")
     }
 }
 

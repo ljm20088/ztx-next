@@ -192,11 +192,7 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
     if (config.flywayMode == "migrate") {
         migration.migrate()
     } else {
-        migration.validate()
-        val pending = migration.info().pending()
-        require(pending.isEmpty()) {
-            "租户数据库存在 ${pending.size} 个待执行 Flyway 迁移：$databaseName"
-        }
+        validateTenantMigrations(migration, databaseName)
     }
 
     val synchronizer = SchemaSynchronizer(jdbcUrl, config.databaseUser, config.databasePassword)
@@ -207,6 +203,17 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
             println("[${statement.description}]")
             if (statement.sql.isNotBlank()) println(statement.sql)
         }
+    }
+}
+
+/**
+ * 生产租户数据库必须通过 Flyway 校验，且不能存在尚未执行的迁移。
+ */
+internal fun validateTenantMigrations(migration: Flyway, databaseName: String) {
+    migration.validate()
+    val pending = migration.info().pending()
+    require(pending.isEmpty()) {
+        "租户数据库存在 ${pending.size} 个待执行 Flyway 迁移：$databaseName"
     }
 }
 
