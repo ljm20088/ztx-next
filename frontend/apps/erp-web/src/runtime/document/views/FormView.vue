@@ -632,8 +632,6 @@ async function save() {
     }
     if (!isCurrent(identity)) return
     Object.assign(document, saved)
-    if (saved.id) {
-    }
     if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries(undefined, dictionaryScopeKey.value)
     await hydrateLinkLabels(identity)
     if (!isCurrent(identity)) return
