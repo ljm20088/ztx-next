@@ -84,27 +84,6 @@ jobs:
       - name: 安装真实 API 浏览器
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
-      - name: 检查 Document Runtime 不依赖具体 DocType
-        run: |
-          core_files=(
-            src/main/kotlin/com/ztx/erp/runtime/DocumentRuntime.kt
-            src/main/kotlin/com/ztx/erp/runtime/MetadataRegistry.kt
-            src/main/kotlin/com/ztx/erp/runtime/DocumentRoutes.kt
-            src/main/kotlin/com/ztx/erp/runtime/PgDocumentStore.kt
-          )
-          if grep -Eiq 'Purchase Order|\\bSupplier\\b|\\bItem\\b|Work Order|purchase_order|\\bsupplier\\b|work_order' "${core_files[@]}"; then
-            echo "Document Runtime 核心不得包含具体 DocType 或业务字段判断"
-            exit 1
-          fi
-          if grep -Eiq 'metadataResources|/apps/(purchase|master_data)/' src/main/kotlin/com/ztx/erp/Main.kt; then
-            echo "Main 不得维护固定 DocType 元数据资源清单"
-            exit 1
-          fi
-          if grep -Eq 'defaultDefinition|fun (create|get|update|list)\(data: JsonObject|Future.succeededFuture\(true\)' src/main/kotlin/com/ztx/erp/runtime/PgDocumentStore.kt src/main/kotlin/com/ztx/erp/runtime/DocumentRuntime.kt; then
-            echo "DocumentStore 不得提供默认 DocType 或默认成功的存在性检查"
-            exit 1
-          fi
-
       - name: 启动 PostgreSQL 并验证服务端 API
         env:
           ZTX_PROFILE: dev

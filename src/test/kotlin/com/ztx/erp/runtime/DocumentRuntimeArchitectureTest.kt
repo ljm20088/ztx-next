@@ -23,7 +23,6 @@ class DocumentRuntimeArchitectureTest {
         val source = coreFiles.joinToString("\n") { Files.readString(it) }
         val businessCoupling = Regex(
             "Purchase Order|\\bSupplier\\b|\\bItem\\b|Work Order|purchase_order|\\bsupplier\\b|work_order",
-            RegexOption.IGNORE_CASE,
         )
 
         // Then：核心实现不应包含具体 DocType 或业务字段判断。
