@@ -220,7 +220,10 @@ class PurchaseOrderRuntimeTest {
 
     // 场景：缺少数量时应由字段级 required 元数据报错，而不是 Kotlin 数值校验重复报错
     @Test
-    fun missingPurchaseOrderQuantityIsReportedByFieldMetadata() {
+    // 场景：缺少采购数量时由字段级 required 元数据报告错误
+    @Test
+    fun `缺少采购数量时应由字段元数据报告必填错误`() {
+        // Given：采购订单明细未提供 quantity 字段。
         val store = FakeDocumentStore()
         val runtime =
             DocumentRuntime(
@@ -239,11 +242,13 @@ class PurchaseOrderRuntimeTest {
                 ),
             )
 
+        // When：通过 Runtime 创建包含无效明细的采购订单。
         val failure =
             assertThrows(DocumentValidationException::class.java) {
                 runtime.create("purchase_order", invalid)
             }
 
+        // Then：错误定位到明细数量字段，且 Store 未执行写入。
         assertEquals("items[0].quantity", failure.field)
         assertEquals("REQUIRED", failure.code)
         assertEquals(0, store.createCalls)
@@ -287,7 +292,9 @@ class PurchaseOrderRuntimeTest {
 
     // 场景：跨模块扩展验证失败时，DocumentStore 不得执行写入
     @Test
-    fun purchaseOrderExtensionFailurePreventsStoreWrite() {
+    // 场景：采购订单扩展校验失败时阻止 DocumentStore 写入
+    @Test
+    fun `采购订单扩展校验失败时应阻止 Store 写入`() {
         // Given：采购订单通过主业务校验，但扩展声明拒绝本次保存。
         val store = FakeDocumentStore()
         val runtime =
@@ -311,7 +318,9 @@ class PurchaseOrderRuntimeTest {
 
     // 场景：列表查询只能使用 Metadata 声明的列表字段，不能把 Table 表单字段拼进 SQL。
     @Test
-    fun listQueryRejectsFieldsOutsideListMetadata() {
+    // 场景：列表查询不能使用未声明为列表字段的表单 Table 字段
+    @Test
+    fun `列表查询应拒绝未声明的筛选字段`() {
         // Given：采购订单 items 是表单明细 Table，不是列表列。
         val store = FakeDocumentStore()
         val runtime =

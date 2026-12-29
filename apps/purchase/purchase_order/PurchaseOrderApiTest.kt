@@ -59,7 +59,7 @@ class PurchaseOrderApiTest {
         }
     }
 
-    // 加载有效的采购订单元数据
+    // 场景：通过 Metadata Runtime HTTP 路由加载有效采购订单元数据
     @Test
     fun `加载有效采购订单元数据时应返回有效定义`() {
         // Given：测试 Server 已启动，采购订单元数据已随应用资源打包。
@@ -106,7 +106,9 @@ class PurchaseOrderApiTest {
 
     // 场景：通过显式路由声明自动注册自定义 API，并绑定路径参数和请求体
     @Test
-    fun customApiIsDiscoveredAndInvokedOverHttp() {
+    // 场景：显式声明的自定义 API 路由可被发现并通过 HTTP 调用
+    @Test
+    fun `自定义 API 路由可被发现并通过 HTTP 调用`() {
         // Given：Server 启动时已发现 PurchaseOrder.summary 路由。
         // When：通过 HTTP 请求自定义 API。
         val response =
@@ -127,7 +129,9 @@ class PurchaseOrderApiTest {
 
     // 场景：普通 public Kotlin 方法不应自动暴露为 HTTP API
     @Test
-    fun ordinaryPublicMethodIsNotExposedAsHttpRoute() {
+    // 场景：普通 public Kotlin 方法不会自动暴露为 HTTP API
+    @Test
+    fun `普通业务方法不会自动暴露为 HTTP 路由`() {
         // Given：PurchaseOrder.beforeSave 是 Runtime 生命周期方法，没有 @ZtxRoute。
         // When：尝试访问一个仿照方法名构造的 HTTP 路径。
         val response =
@@ -143,8 +147,11 @@ class PurchaseOrderApiTest {
     }
 
 
+    // 场景：自定义 API 的结构化业务错误应通过统一 HTTP 错误响应传播
     @Test
-    fun customApiPropagatesStructuredBusinessErrors() {
+    fun `自定义 API 应传播结构化业务错误`() {
+        // Given：Server 已注册会主动拒绝请求的测试 API。
+        // When：调用该 API。
         val response =
             client
                 .post(port, "localhost", "/api/v1/test/purchase-orders/PO-2026-001/reject")
@@ -153,6 +160,7 @@ class PurchaseOrderApiTest {
                 .toCompletableFuture()
                 .join()
 
+        // Then：响应保留业务错误码、字段定位和 traceId。
         assertEquals(400, response.statusCode())
         val body = requireNotNull(response.bodyAsJsonObject())
         assertEquals("API_BUSINESS_REJECTED", body.getString("code"))
