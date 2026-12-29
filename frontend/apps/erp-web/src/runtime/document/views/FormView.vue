@@ -569,9 +569,9 @@ async function searchLink(
     const result = await documentSource.value.searchReferences(target, query, 20, context)
     if (formState.isRequestCurrent(request)) linkOptions[key] = result.items
   } catch (cause) {
-    if (linkRequests.isCurrent(request)) error.value = formatApiError(cause)
+    if (formState.isRequestCurrent(request)) error.value = formatApiError(cause)
   } finally {
-    if (linkRequests.isCurrent(request)) linkLoading[key] = false
+    if (formState.isRequestCurrent(request)) linkLoading[key] = false
   }
 }
 function addDetailRow(field: RuntimeField) {
