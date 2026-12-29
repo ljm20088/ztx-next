@@ -17,6 +17,7 @@ import { cloneListValue, createListStateSnapshot, normalizeListPageSize, normali
 import { createListRequestLifecycle } from './list-request-lifecycle'
 import { getCorrectedListPage } from './list-pagination'
 import { createListMetadataLoader } from './list-metadata-lifecycle'
+import { createListQuickLinkSearchLifecycle } from './list-quick-link-search-lifecycle'
 
 const props = withDefaults(defineProps<{
   doctype?: string
@@ -57,7 +58,7 @@ const pageSize = ref((initialListState?.pageSize ?? 20))
 const total = ref(0)
 const quickFilterValues = ref<Record<string, string>>({ ...(initialListState?.quickFilterValues ?? {}) })
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
-const quickLinkSearchGeneration = new Map<string, number>()
+const quickLinkSearchLifecycle = createListQuickLinkSearchLifecycle()
 const quickLinkLabels = ref<Record<string, string>>({ ...(initialListState?.quickLinkLabels ?? {}) })
 const filters = ref<FilterGroup>(initialListState?.filters
   ? cloneListValue(initialListState.filters) as FilterGroup
@@ -355,21 +356,18 @@ function setQuickFilter(field: string, value: string) {
   searchTimer = setTimeout(searchNow, 300)
 }
 function invalidateQuickLinkSearches() {
-  for (const fieldName of definition.value?.list.quickFilters ?? []) {
-    quickLinkSearchGeneration.set(fieldName, (quickLinkSearchGeneration.get(fieldName) ?? 0) + 1)
-  }
+  quickLinkSearchLifecycle.invalidateAll()
 }
 async function searchQuickLink(field: RuntimeField, query: string) {
   if (!field.target) return
-  const generation = (quickLinkSearchGeneration.get(field.name) ?? 0) + 1
-  quickLinkSearchGeneration.set(field.name, generation)
+  const request = quickLinkSearchLifecycle.begin(field.name)
   try {
     const result = await listDataSource.value.searchReferences(field.target, query)
     // Given 输入框连续触发多个关联搜索，When 较早请求晚返回，Then 不得覆盖最新查询的候选项。
-    if (quickLinkSearchGeneration.get(field.name) !== generation) return
+    if (!quickLinkSearchLifecycle.isCurrent(field.name, request)) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: result.items }
   } catch {
-    if (quickLinkSearchGeneration.get(field.name) !== generation) return
+    if (!quickLinkSearchLifecycle.isCurrent(field.name, request)) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
   }
 }
@@ -604,10 +602,12 @@ onActivated(() => {
 })
 onDeactivated(() => {
   listRequestLifecycle.invalidate()
+  invalidateQuickLinkSearches()
   persistListState()
 })
 onUnmounted(() => {
   listRequestLifecycle.invalidate()
+  invalidateQuickLinkSearches()
   persistListState()
   if (searchTimer) clearTimeout(searchTimer)
 })
