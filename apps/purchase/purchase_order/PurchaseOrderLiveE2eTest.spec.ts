@@ -832,19 +832,21 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await page.goBack()
   await expect(page.locator('td[data-column-id="supplier"] button').first()).toBeVisible()
 
-  // Given 采购订单列表有真实数据，When 用户勾选第一条订单，Then 已选数量与当前行复选框同步。
-  const listPaginationBeforeSwitch = page.getByTestId('list-pagination')
-  const selectedBeforeTabSwitch = page.getByRole('checkbox', { name: '选择第 1 行' })
-  await selectedBeforeTabSwitch.check()
-  await expect(listPaginationBeforeSwitch).toContainText('已选 1 条')
-
-  // Given 采购订单列表有真实数据，When 点击采购订单业务编号，Then 打开当前采购订单；日期等普通字段不导航。
+  // Given 采购订单列表有真实数据，When 用户勾选并打开同一条订单，Then 选择状态始终绑定到稳定的业务编号。
+  // 先记录行身份，再勾选；不能在共享数据库被其他视口插入新记录后重新取“第一行”。
   const identifierLink = page.locator('td[data-column-id="purchase_order_no"] button').first()
   await expect(identifierLink).toBeVisible()
   const visibleOrderNumber = (await identifierLink.innerText()).trim()
   const selectedOrderRow = page.locator('tbody tr').filter({ hasText: visibleOrderNumber })
+  const listPaginationBeforeSwitch = page.getByTestId('list-pagination')
+  const selectedBeforeTabSwitch = selectedOrderRow.getByRole('checkbox')
+  await selectedBeforeTabSwitch.check()
+  await expect(selectedBeforeTabSwitch).toBeChecked()
+  await expect(listPaginationBeforeSwitch).toContainText('已选 1 条')
+
+  // Given 当前订单行已被稳定定位，When 点击该行的业务编号，Then 打开刚才勾选的同一张采购订单。
   await expect(page.locator('td[data-column-id="order_date"] button')).toHaveCount(0)
-  await identifierLink.click()
+  await selectedOrderRow.locator('td[data-column-id="purchase_order_no"] button').click()
   await expect.poll(() => new URL(page.url()).pathname).toContain('/developer/documents/purchase_order/')
   await expect(page.getByTestId('readonly-field-purchase_order_no')).toHaveText(visibleOrderNumber)
   const purchaseOrderTab = page.getByRole('navigation', { name: '工作区标签' })

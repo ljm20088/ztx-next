@@ -7,7 +7,8 @@ export default defineConfig({
   testDir: '../../../',
   testMatch: '**/PurchaseOrderLiveE2eTest.spec.ts',
   fullyParallel: false,
-  workers: process.env.CI ? 2 : undefined,
+  // 三个视口共用同一个 CI 租户数据库；串行避免一个视口插入记录改变另一个视口的列表排序。
+  workers: process.env.CI ? 1 : undefined,
   timeout: 60_000,
   forbidOnly: !!process.env.CI,
   retries: 0,

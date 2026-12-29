@@ -109,11 +109,15 @@ jobs:
         working-directory: frontend
         run: pnpm run test:ci:real-api -- demo-reset
 
-      - name: 并行验收租户演示数据与采购订单浏览器
+      - name: 租户级演示数据生成、幂等与安全重置验收
         env:
           ZTX_PROFILE: dev
         working-directory: frontend
-        run: pnpm run test:ci:real-api -- tenant-demo-live
+        run: pnpm run test:ci:real-api -- tenant-demo
+
+      - name: 真实 API 采购订单浏览器验收
+        working-directory: frontend
+        run: pnpm --filter @ztx/erp-web test:e2e:live
 
       - name: 上传真实 API 浏览器截图和失败追踪
         if: always()
@@ -217,6 +221,9 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     name: 前端浏览器验收
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host --init
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -231,16 +238,6 @@ jobs:
       - name: 安装浏览器测试依赖
         working-directory: frontend
         run: pnpm install --filter @ztx/erp-web... --frozen-lockfile
-      - name: 恢复 Playwright Chromium 缓存
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: 安装 Playwright 浏览器
-        working-directory: frontend
-        run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
       - name: 浏览器测试
         working-directory: frontend
         run: pnpm test:e2e
