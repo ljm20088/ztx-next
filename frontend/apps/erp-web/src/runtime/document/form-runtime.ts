@@ -7,6 +7,10 @@ type FormDocument = Record<string, unknown>
 type FormLabels = Record<string, string>
 type FetchMapping = { name: string; readOnly?: boolean }
 
+export function isRuntimeFieldReadOnly(field: Pick<RuntimeField, 'readOnly' | 'readOnlyAfterCreate'>, isExisting: boolean) {
+  return field.readOnly === true || (isExisting && field.readOnlyAfterCreate === true)
+}
+
 export type FormRuntimeOptions = {
   getDataSource: () => DocumentDataSource
   getDoctype: () => string

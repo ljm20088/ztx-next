@@ -8,7 +8,7 @@ import { documentClient, type DocumentCreateResult, type DocumentDataSource, typ
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
 import { createDetailRowKey } from '../form-request-lifecycle'
-import { useFormRuntime } from '../form-runtime'
+import { isRuntimeFieldReadOnly, useFormRuntime } from '../form-runtime'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
@@ -323,6 +323,12 @@ async function protectFormNavigation(to: RouteLocationNormalized) {
 onBeforeRouteLeave(protectFormNavigation)
 onBeforeRouteUpdate(protectFormNavigation)
 
+function fieldReadOnly(field: RuntimeField) {
+  if (isRuntimeFieldReadOnly(field, !!documentId.value)) return true
+  if (numberRule.value?.numberField !== field.name) return false
+  return numberRule.value.mode === 'AUTO' ? !documentId.value : !numberRule.value.allowEditAfterCreate
+}
+
 function initializeDefaults() {
   formState.initializeDefaults(definition.value?.fields ?? [])
 }
@@ -392,14 +398,6 @@ async function load() {
     } catch {
       numberRule.value = null
     }
-    if (numberRule.value) {
-      const numberMetadataField = definition.value.fields.find(field => field.name === numberRule.value?.numberField)
-      if (numberMetadataField) {
-        numberMetadataField.readOnly = !identity.id
-          ? numberRule.value.mode === 'AUTO'
-          : !numberRule.value.allowEditAfterCreate
-      }
-    }
     const documentLabel = definition.value.label || identity.doctype
     message.value = route.query.saved === '1' ? `${documentLabel}已保存` : ''
     workspace.updateTabTitle(identity.path, identity.id ? `${documentLabel} · ${identity.id.slice(0, 8)}` : `${documentLabel} · 新建`)
@@ -408,9 +406,6 @@ async function load() {
       const loaded = await documentSource.value.get(identity.doctype, identity.id)
       if (!isCurrent(identity)) return
       Object.assign(document, loaded)
-      for (const field of definition.value.fields) {
-        if (field.readOnlyAfterCreate) field.readOnly = true
-      }
       workspace.updateTabTitle(identity.path, documentTabTitle(documentLabel, loaded as unknown as DocumentData, identity.id))
       await hydrateLinkLabels(identity)
       if (!isCurrent(identity)) return
@@ -551,11 +546,11 @@ async function onDetailKeydown(event: KeyboardEvent, tableName: string, rowIndex
   else if (event.key === 'ArrowUp') nextRow--
   else {
     nextColumn++
-    while (nextRow < detailRows(tableField!).length && nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
+    while (nextRow < detailRows(tableField!).length && nextColumn < children.length && fieldReadOnly(children[nextColumn]!)) nextColumn++
     while (nextColumn >= children.length) {
       nextRow++
       nextColumn = 0
-      while (nextColumn < children.length && children[nextColumn]?.readOnly) nextColumn++
+      while (nextColumn < children.length && fieldReadOnly(children[nextColumn]!)) nextColumn++
     }
   }
   if (nextRow < 0 || nextRow >= detailRows(tableField!).length || nextColumn >= children.length) return
@@ -569,7 +564,7 @@ function fieldError(path: string) {
 }
 function cleanRows(field: RuntimeField, value: unknown) {
   if (!Array.isArray(value)) return []
-  const childFields = (field.childFields ?? []).filter(child => !child.readOnly)
+  const childFields = (field.childFields ?? []).filter(child => !isRuntimeFieldReadOnly(child, !!documentId.value))
   const allowed = new Set(['id', 'line_no', ...childFields.map(child => child.name)])
   return value.map(rowValue => {
     const row = rowValue as DocumentData
@@ -583,7 +578,7 @@ function cleanRows(field: RuntimeField, value: unknown) {
 function preparePayload() {
   const payload: DocumentData = {}
   for (const field of definition.value?.fields ?? []) {
-    if (field.readOnly) continue
+    if (fieldReadOnly(field)) continue
     if (field.type === 'table') payload[field.name] = cleanRows(field, document[field.name])
     else {
       const value = document[field.name]
@@ -664,9 +659,6 @@ async function save() {
     if (!isCurrent(identity)) return
     Object.assign(document, saved)
     if (saved.id) {
-      for (const field of definition.value.fields) {
-        if (field.readOnlyAfterCreate) field.readOnly = true
-      }
     }
     if (definition.value.doctype === 'Option Dictionary') invalidateOptionDictionaries(undefined, dictionaryScopeKey.value)
     await hydrateLinkLabels(identity)
@@ -840,7 +832,7 @@ onActivated(() => {
               :href="linkedDocumentHref(item.field.target, String(document[item.field.name] ?? ''))"
               :options="linkOptions[item.field.name] ?? []"
               :loading="linkLoading[item.field.name]"
-              :readonly="!editable || item.field.readOnly"
+              :readonly="!editable || fieldReadOnly(item.field)"
               :disabled="busy"
               :invalid="!!fieldError(item.field.name)"
               :aria-label="item.field.label || item.field.name"
@@ -859,7 +851,7 @@ onActivated(() => {
               :model-value="String(document[item.field.name] ?? '')"
               :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(item.field.dictionary, item.field.options ?? [], {}, dictionaryScopeKey)]"
               :disabled="busy"
-              :readonly="!editable || item.field.readOnly"
+              :readonly="!editable || fieldReadOnly(item.field)"
               :data-testid="'readonly-select-' + item.field.name"
               :invalid="!!fieldError(item.field.name)"
               :aria-label="item.field.label || item.field.name"
@@ -872,7 +864,7 @@ onActivated(() => {
               :name="item.field.name"
               :required="item.field.required"
               :model-value="String(fieldValue(item.field) ?? '')"
-              :disabled="busy || item.field.readOnly || !editable"
+              :disabled="busy || fieldReadOnly(item.field) || !editable"
               :invalid="!!fieldError(item.field.name)"
               :aria-label="item.field.label || item.field.name"
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
@@ -880,7 +872,7 @@ onActivated(() => {
               @validation-change="setDateValidation(item.field.name, $event)"
             />
             <div
-              v-else-if="!editable || item.field.readOnly"
+              v-else-if="!editable || fieldReadOnly(item.field)"
               :id="'doc-' + item.field.name"
               role="textbox"
               aria-readonly="true"
@@ -902,7 +894,7 @@ onActivated(() => {
               :step="numberInputStep(item.field)"
               :show-stepper="item.field.showStepper"
               :disabled="busy"
-              :readonly="!editable || item.field.readOnly"
+              :readonly="!editable || fieldReadOnly(item.field)"
               :invalid="!!fieldError(item.field.name)"
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
               @update:model-value="setFieldValue(item.field.name, $event)"
@@ -914,7 +906,7 @@ onActivated(() => {
               :model-value="String(fieldValue(item.field) ?? '')"
               type="text"
               :disabled="busy"
-              :readonly="!editable || item.field.readOnly"
+              :readonly="!editable || fieldReadOnly(item.field)"
               :invalid="!!fieldError(item.field.name)"
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
               @update:model-value="setFieldValue(item.field.name, $event)"
@@ -930,7 +922,7 @@ onActivated(() => {
                   {{ detailTableScrollStates[item.field.name]?.canScrollRight ? '可横向滚动查看全部字段' : '可向左滚动查看其他字段' }}
                 </span>
               </div>
-              <ZButton variant="secondary" size="sm" :disabled="busy || item.field.readOnly || !editable" @click="addDetailRow(item.field)">添加明细</ZButton>
+              <ZButton variant="secondary" size="sm" :disabled="busy || fieldReadOnly(item.field) || !editable" @click="addDetailRow(item.field)">添加明细</ZButton>
             </div>
             <div class="relative min-w-0">
               <div
@@ -961,7 +953,7 @@ onActivated(() => {
                         :options="linkOptions[childLinkKey(item.field.name, row, child.name)] ?? []"
                         :loading="linkLoading[childLinkKey(item.field.name, row, child.name)]"
                         :disabled="busy"
-                        :readonly="!editable || child.readOnly || item.field.readOnly"
+                        :readonly="!editable || fieldReadOnly(child) || fieldReadOnly(item.field)"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
@@ -976,7 +968,7 @@ onActivated(() => {
                         :model-value="String(row[child.name] ?? '')"
                         :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(child.dictionary, child.options ?? [], {}, dictionaryScopeKey)]"
                         :disabled="busy"
-                        :readonly="!editable || child.readOnly || item.field.readOnly"
+                        :readonly="!editable || fieldReadOnly(child) || fieldReadOnly(item.field)"
                         :data-testid="'readonly-select-' + item.field.name + '-' + rowIndex + '-' + child.name"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-label="child.label || child.name"
@@ -990,7 +982,7 @@ onActivated(() => {
                         :required="child.required"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :model-value="String(detailFieldValue(row, child) ?? '')"
-                        :disabled="busy || child.readOnly || item.field.readOnly || !editable"
+                        :disabled="busy || fieldReadOnly(child) || fieldReadOnly(item.field) || !editable"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-label="child.label || child.name"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
@@ -999,7 +991,7 @@ onActivated(() => {
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
                       />
                       <div
-                        v-else-if="!editable || child.readOnly || item.field.readOnly"
+                        v-else-if="!editable || fieldReadOnly(child) || fieldReadOnly(item.field)"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
                         :data-testid="'readonly-cell-' + item.field.name + '-' + rowIndex + '-' + child.name"
                         role="textbox"
@@ -1023,7 +1015,7 @@ onActivated(() => {
                         :step="numberInputStep(child)"
                         :show-stepper="child.showStepper"
                         :disabled="busy"
-                        :readonly="!editable || child.readOnly || item.field.readOnly"
+                        :readonly="!editable || fieldReadOnly(child) || fieldReadOnly(item.field)"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
@@ -1036,7 +1028,7 @@ onActivated(() => {
                         :model-value="String(detailFieldValue(row, child) ?? '')"
                         type="text"
                         :disabled="busy"
-                        :readonly="!editable || child.readOnly || item.field.readOnly"
+                        :readonly="!editable || fieldReadOnly(child) || fieldReadOnly(item.field)"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
@@ -1047,7 +1039,7 @@ onActivated(() => {
                       </small>
                     </td>
                     <td class="sticky right-0 z-10 w-16 min-w-16 bg-ztx-surface px-2 py-2 text-right">
-                      <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-12 whitespace-nowrap items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || item.field.readOnly || !editable"
+                      <button type="button" :aria-label="'删除第 ' + (Number(rowIndex) + 1) + ' 行'" class="inline-flex min-h-10 min-w-12 whitespace-nowrap items-center justify-center rounded-ztx-sm px-2 text-ztx-muted hover:bg-ztx-surface-hover-warm hover:text-ztx-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ztx-primary/30 disabled:opacity-40" :disabled="busy || fieldReadOnly(item.field) || !editable"
                         @click="removeDetailRow(item.field, Number(rowIndex))">删除</button>
                     </td>
                   </tr>

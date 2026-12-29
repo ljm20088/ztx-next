@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { useFormRuntime } from './form-runtime'
+import { isRuntimeFieldReadOnly, useFormRuntime } from './form-runtime'
 import type { DocumentDataSource } from './document-client'
 import type { RuntimeField } from './metadata'
 
@@ -142,6 +142,21 @@ describe('useFormRuntimeState', () => {
       supplier: '供应商无效',
       'items[1].item': '物料不能为空',
     })
+  })
+
+  // 场景：readOnlyAfterCreate 只在已有单据生效，显式 readOnly 在新建和编辑时均生效。
+  it('按单据生命周期统一判断主表与子表字段只读状态', () => {
+    const createdOnly = { readOnlyAfterCreate: true }
+    const alwaysReadOnly = { readOnly: true }
+    // Given 当前字段分别声明创建后只读和始终只读
+    // When 在新建单据阶段判断
+    // Then 创建后只读字段仍可填写，始终只读字段不可填写
+    expect(isRuntimeFieldReadOnly(createdOnly, false)).toBe(false)
+    expect(isRuntimeFieldReadOnly(alwaysReadOnly, false)).toBe(true)
+    // When 单据保存后再次进入编辑
+    // Then 创建后只读字段也不可填写
+    expect(isRuntimeFieldReadOnly(createdOnly, true)).toBe(true)
+    expect(isRuntimeFieldReadOnly(alwaysReadOnly, true)).toBe(true)
   })
 
   // 场景：Link 搜索应把当前表单作用域值传给数据源，并更新候选项。
