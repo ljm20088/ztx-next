@@ -63,16 +63,6 @@ let loadGeneration = 0
 let tabPath = route.path
 
 const detailRowKey = createDetailRowKey()
-type ActiveLinkSearch = {
-  target: string
-  field: RuntimeField
-  sourceField: string
-  source: DocumentData
-  query: string
-  contextFingerprint: string
-}
-const activeLinkSearches = new Map<string, ActiveLinkSearch>()
-
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
@@ -531,49 +521,6 @@ function navigateLinkedDocument(event: Event, target: string, id: string) {
   }
   openLinkedDocument(target, id)
 }
-function linkFilterDependencies(field: RuntimeField) {
-  return [...new Set(Object.values(field.filters ?? {})
-    .flatMap(filter => typeof filter === 'object' && filter !== null && 'field' in filter ? [filter.field] : []))]
-}
-function linkSearchContext(field: RuntimeField, sourceField: string, source: DocumentData) {
-  if (!Object.keys(field.filters ?? {}).length) return undefined
-  const dependencies = linkFilterDependencies(field)
-  return {
-    sourceDoctype: definition.value?.doctype ?? '',
-    sourceField,
-    sourceValues: Object.fromEntries(dependencies.map(name => [name, source[name] ?? null])),
-  }
-}
-async function searchLink(
-  target: string,
-  key: string,
-  query: string,
-  field: RuntimeField,
-  sourceField: string,
-  source: DocumentData,
-) {
-  if (!target) return
-  const context = linkSearchContext(field, sourceField, source)
-  const dependencies = linkFilterDependencies(field)
-  if (context && dependencies.length) {
-    activeLinkSearches.set(key, {
-      target, field, sourceField, source, query,
-      contextFingerprint: JSON.stringify(context.sourceValues),
-    })
-  } else {
-    activeLinkSearches.delete(key)
-  }
-  const request = formState.beginLinkSearch(key)
-  linkLoading[key] = true
-  try {
-    const result = await documentSource.value.searchReferences(target, query, 20, context)
-    if (formState.isRequestCurrent(request)) linkOptions[key] = result.items
-  } catch (cause) {
-    if (formState.isRequestCurrent(request)) error.value = formatApiError(cause)
-  } finally {
-    if (formState.isRequestCurrent(request)) linkLoading[key] = false
-  }
-}
 function addDetailRow(field: RuntimeField) {
   const row: DocumentData = {}
   for (const child of field.childFields ?? []) row[child.name] = child.defaultValue ?? ''
@@ -913,7 +860,7 @@ onActivated(() => {
               :data-testid="'link-field-' + item.field.name"
               :aria-describedby="fieldError(item.field.name) ? 'doc-' + item.field.name + '-error' : undefined"
               @update:model-value="setFieldValue(item.field.name, $event)"
-              @search="searchLink(item.field.target, item.field.name, $event, item.field, item.field.name, document)"
+              @search="formState.searchLink(item.field.target, item.field.name, $event, item.field, item.field.name, document)"
               @select="onTopLevelLinkSelected(item.field, $event)"
               @activate="navigateLinkedDocument($event, item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
@@ -1031,7 +978,7 @@ onActivated(() => {
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
-                        @search="searchLink(child.target, childLinkKey(item.field.name, row, child.name), $event, child, item.field.name + '.' + child.name, row)"
+                        @search="formState.searchLink(child.target, childLinkKey(item.field.name, row, child.name), $event, child, item.field.name + '.' + child.name, row)"
                         @select="onChildLinkSelected(item.field.name, Number(rowIndex), child, $event)"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect

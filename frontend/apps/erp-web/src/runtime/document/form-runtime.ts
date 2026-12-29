@@ -44,8 +44,34 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     return requests.beginDocument()
   }
 
-  function beginLinkSearch(key: string) {
-    return requests.begin('link-search:' + key)
+  async function searchLink(
+    target: string,
+    key: string,
+    query: string,
+    field: RuntimeField,
+    sourceField: string,
+    record: FormDocument,
+  ) {
+    if (!target) return
+    const filters = field.filters ?? {}
+    const hasFilters = Object.keys(filters).length > 0
+    const dependencies = [...new Set(Object.values(filters)
+      .flatMap(filter => typeof filter === 'object' && filter !== null && 'field' in filter ? [filter.field] : []))]
+    const context = hasFilters ? {
+      sourceDoctype: options.getDoctype(),
+      sourceField,
+      sourceValues: Object.fromEntries(dependencies.map(name => [name, record[name] ?? null])),
+    } : undefined
+    const token = requests.begin('link-search:' + key)
+    linkLoading[key] = true
+    try {
+      const result = await options.getDataSource().searchReferences(target, query, 20, context)
+      if (requests.isCurrent(token)) linkOptions[key] = result.items
+    } catch (cause) {
+      if (requests.isCurrent(token)) options.onError?.(cause)
+    } finally {
+      if (requests.isCurrent(token)) linkLoading[key] = false
+    }
   }
 
   function isRequestCurrent(token: FormRequestToken) {
@@ -219,7 +245,7 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     linkLoading, savedSnapshot, isDirty, snapshot, saveSnapshot, restoreSnapshot,
     initializeDefaults, setDateValidation, clearFieldError, setFieldErrors,
     clearFieldErrors, clearFieldErrorsByPrefix, beginDocument, beginLinkSearch,
-    isRequestCurrent, invalidateLinkSearchPrefix, invalidateFetchFromPrefix,
+    isRequestCurrent, searchLink, invalidateLinkSearchPrefix, invalidateFetchFromPrefix,
     markManual, clearAutomatic, fetchFromLink,
   }
 }

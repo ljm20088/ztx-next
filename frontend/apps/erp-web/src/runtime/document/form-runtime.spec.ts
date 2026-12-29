@@ -2,17 +2,21 @@ import { describe, expect, it, vi } from 'vitest'
 import { useFormRuntime } from './form-runtime'
 import type { DocumentDataSource } from './document-client'
 
-function createRuntime() {
-  return useFormRuntime({
-    getDataSource: () => ({ fetchReferenceValues: vi.fn() } as unknown as DocumentDataSource),
-    getDoctype: () => 'Generic Document',
-  })
+function createRuntime(dataSource?: Partial<DocumentDataSource>, onError = vi.fn()) {
+  return {
+    form: useFormRuntime({
+      getDataSource: () => ({ fetchReferenceValues: vi.fn(), searchReferences: vi.fn().mockResolvedValue({ items: [] }), ...dataSource } as unknown as DocumentDataSource),
+      getDoctype: () => 'Generic Document',
+      onError,
+    }),
+    onError,
+  }
 }
 
 describe('useFormRuntimeState', () => {
   // 场景：初始化表单时按 Metadata 默认值建立单据，并清理上一张单据的状态。
   it('按字段默认值初始化单据并清理旧表单状态', () => {
-    const form = createRuntime()
+    const { form } = createRuntime()
     // Given 当前表单残留上一张单据的数据、候选项和校验状态
     form.document.old_field = '旧值'
     form.linkLabels.supplier = '旧供应商'
@@ -38,7 +42,7 @@ describe('useFormRuntimeState', () => {
 
   // 场景：修改单据或关联显示信息后，表单应进入脏状态。
   it('将单据值和 Link 显示信息纳入脏状态快照', () => {
-    const form = createRuntime()
+    const { form } = createRuntime()
     // Given 表单已初始化并保存初始快照
     form.initializeDefaults([{ name: 'supplier', type: 'link' }])
     form.saveSnapshot()
@@ -51,7 +55,7 @@ describe('useFormRuntimeState', () => {
 
   // 场景：放弃修改时，恢复快照并移除编辑期间新增的字段与 Link 标签。
   it('恢复快照时还原单据和 Link 显示信息', () => {
-    const form = createRuntime()
+    const { form } = createRuntime()
     // Given 表单已保存快照
     form.initializeDefaults([{ name: 'supplier', type: 'link' }])
     form.document.supplier = 'supplier-id'
@@ -72,7 +76,7 @@ describe('useFormRuntimeState', () => {
 
   // 场景：无效日期即使没有改变单据值也必须阻止表单进入干净状态。
   it('将无效日期状态纳入脏状态判断', () => {
-    const form = createRuntime()
+    const { form } = createRuntime()
     // Given 表单已保存快照
     form.initializeDefaults([{ name: 'order_date', type: 'date' }])
     form.saveSnapshot()
@@ -83,7 +87,7 @@ describe('useFormRuntimeState', () => {
   })
   // 场景：日期控件报告校验结果时，Runtime 应维护无效日期状态并清除对应字段错误。
   it('更新日期校验状态并清除字段错误', () => {
-    const form = createRuntime()
+    const { form } = createRuntime()
     // Given 表单已初始化并保存快照，且字段存在校验错误
     form.initializeDefaults([{ name: 'order_date', type: 'date' }])
     form.saveSnapshot()
@@ -104,7 +108,7 @@ describe('useFormRuntimeState', () => {
 
   // 场景：服务端返回字段错误时，Runtime 统一写入与清理错误状态。
   it('批量设置并清除服务端字段错误', () => {
-    const form = createRuntime()
+    const { form } = createRuntime()
     // Given 表单存在旧字段错误
     form.fieldErrors.old_field = '旧错误'
     // When 写入服务端返回的字段错误
@@ -122,7 +126,7 @@ describe('useFormRuntimeState', () => {
 
   // 场景：删除明细行时，只清理该行路径下的字段错误，不影响其他行或顶层字段。
   it('按字段路径前缀清理明细行错误', () => {
-    const form = createRuntime()
+    const { form } = createRuntime()
     // Given 表单存在顶层字段和多条明细行的错误
     form.setFieldErrors([
       { field: 'supplier', message: '供应商无效' },
@@ -139,5 +143,61 @@ describe('useFormRuntimeState', () => {
     })
   })
 
+  // 场景：Link 搜索应把当前表单作用域值传给数据源，并更新候选项。
+  it('按字段 Metadata 过滤条件执行作用域内的 Link 搜索', async () => {
+    const searchReferences = vi.fn().mockResolvedValue({ items: [{ id: 'supplier-1', label: '供应商甲' }] })
+    const { form } = createRuntime({ searchReferences })
+    const field = { name: 'supplier', type: 'link', filters: { enabled: true, category: { field: 'supplier_category' } } } as RuntimeField
+    const record = { supplier_category: 'raw_material' }
+    // Given 当前表单已填写动态过滤依赖字段
+    // When 搜索供应商候选项
+    await form.searchLink('Supplier', 'supplier', '甲', field, 'supplier', record)
+    // Then 数据源收到当前 DocType、字段路径及依赖值，候选项由 Runtime 维护
+    expect(searchReferences).toHaveBeenCalledWith('Supplier', '甲', 20, {
+      sourceDoctype: 'Generic Document',
+      sourceField: 'supplier',
+      sourceValues: { supplier_category: 'raw_material' },
+    })
+    expect(form.linkOptions.supplier).toEqual([{ id: 'supplier-1', label: '供应商甲' }])
+    expect(form.linkLoading.supplier).toBe(false)
+  })
+
+  // 场景：同一 Link 字段连续搜索时，迟到的旧响应不能覆盖新候选项。
+  it('只接受最后一次 Link 搜索响应', async () => {
+    let resolveFirst!: (value: { items: Array<{ id: string; label: string }> }) => void
+    const first = new Promise<{ items: Array<{ id: string; label: string }> }>(resolve => { resolveFirst = resolve })
+    const searchReferences = vi.fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ items: [{ id: 'new', label: '新结果' }] })
+    const { form } = createRuntime({ searchReferences })
+    const field = { name: 'supplier', type: 'link' } as RuntimeField
+    // Given 同一字段的第一次搜索尚未返回
+    const earlier = form.searchLink('Supplier', 'supplier', '旧', field, 'supplier', {})
+    // When 第二次搜索先返回，第一次搜索随后才返回
+    await form.searchLink('Supplier', 'supplier', '新', field, 'supplier', {})
+    resolveFirst({ items: [{ id: 'old', label: '旧结果' }] })
+    await earlier
+    // Then 旧响应不会覆盖最新候选项
+    expect(form.linkOptions.supplier).toEqual([{ id: 'new', label: '新结果' }])
+    expect(form.linkLoading.supplier).toBe(false)
+  })
+
+  // 场景：切换单据后，旧单据的 Link 搜索响应不能写入新表单。
+  it('在切换单据后丢弃旧 Link 搜索响应', async () => {
+    let resolveSearch!: (value: { items: Array<{ id: string; label: string }> }) => void
+    const pending = new Promise<{ items: Array<{ id: string; label: string }> }>(resolve => { resolveSearch = resolve })
+    const searchReferences = vi.fn().mockReturnValue(pending)
+    const { form } = createRuntime({ searchReferences })
+    const field = { name: 'supplier', type: 'link' } as RuntimeField
+    // Given 旧单据的 Link 搜索请求仍在执行
+    const request = form.searchLink('Supplier', 'supplier', '甲', field, 'supplier', {})
+    // When Runtime 开始加载另一张单据
+    form.beginDocument()
+    form.linkOptions.supplier = [{ id: 'current', label: '当前单据候选项' }]
+    resolveSearch({ items: [{ id: 'stale', label: '旧单据候选项' }] })
+    await request
+    // Then 旧响应不覆盖新单据候选项
+    expect(form.linkOptions.supplier).toEqual([{ id: 'current', label: '当前单据候选项' }])
+  })
 
 })
