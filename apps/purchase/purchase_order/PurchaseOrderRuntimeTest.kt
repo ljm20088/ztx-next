@@ -290,8 +290,6 @@ class PurchaseOrderRuntimeTest {
     }
 
 
-    // 场景：跨模块扩展验证失败时，DocumentStore 不得执行写入
-    @Test
     // 场景：采购订单扩展校验失败时阻止 DocumentStore 写入
     @Test
     fun `采购订单扩展校验失败时应阻止 Store 写入`() {
@@ -316,8 +314,6 @@ class PurchaseOrderRuntimeTest {
         assertEquals(0, store.createCalls)
     }
 
-    // 场景：列表查询只能使用 Metadata 声明的列表字段，不能把 Table 表单字段拼进 SQL。
-    @Test
     // 场景：列表查询不能使用未声明为列表字段的表单 Table 字段
     @Test
     fun `列表查询应拒绝未声明的筛选字段`() {

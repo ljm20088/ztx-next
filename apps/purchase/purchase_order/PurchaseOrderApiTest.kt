@@ -104,8 +104,6 @@ class PurchaseOrderApiTest {
         assertFalse(registry.all().any { it.doctype == "Purchase Order Item" })
     }
 
-    // 场景：通过显式路由声明自动注册自定义 API，并绑定路径参数和请求体
-    @Test
     // 场景：显式声明的自定义 API 路由可被发现并通过 HTTP 调用
     @Test
     fun `自定义 API 路由可被发现并通过 HTTP 调用`() {
@@ -127,8 +125,6 @@ class PurchaseOrderApiTest {
         assertEquals("PurchaseOrder.summary", body.getString("handler"))
     }
 
-    // 场景：普通 public Kotlin 方法不应自动暴露为 HTTP API
-    @Test
     // 场景：普通 public Kotlin 方法不会自动暴露为 HTTP API
     @Test
     fun `普通业务方法不会自动暴露为 HTTP 路由`() {
