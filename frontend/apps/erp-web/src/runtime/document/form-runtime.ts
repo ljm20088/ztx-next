@@ -1,10 +1,19 @@
 import { computed, reactive, ref } from 'vue'
+import type { DocumentDataSource, LinkFetchContext } from './document-client'
+import { FormRequestLifecycle, type FormRequestToken } from './form-request-lifecycle'
 import type { RuntimeField } from './metadata'
 
 type FormDocument = Record<string, unknown>
 type FormLabels = Record<string, string>
+type FetchMapping = { name: string; readOnly?: boolean }
 
-export function useFormRuntimeState() {
+export type FormRuntimeOptions = {
+  getDataSource: () => DocumentDataSource
+  getDoctype: () => string
+  onError?: (cause: unknown) => void
+}
+
+export function useFormRuntime(options: FormRuntimeOptions) {
   const document = reactive<FormDocument>({})
   const linkLabels = reactive<FormLabels>({})
   const linkDescriptions = reactive<FormLabels>({})
@@ -13,6 +22,9 @@ export function useFormRuntimeState() {
   const invalidDateFields = reactive<Record<string, boolean>>({})
   const linkLoading = reactive<Record<string, boolean>>({})
   const savedSnapshot = ref('')
+  const requests = new FormRequestLifecycle()
+  const manualGenerations = new WeakMap<FormDocument, Map<string, number>>()
+  const automaticValues = new Map<string, { record: FormDocument; values: Map<string, unknown> }>()
 
   function snapshot() {
     return JSON.stringify({ document, linkLabels, linkDescriptions })
@@ -25,6 +37,131 @@ export function useFormRuntimeState() {
 
   function saveSnapshot() {
     savedSnapshot.value = snapshot()
+  }
+
+  function beginDocument() {
+    automaticValues.clear()
+    return requests.beginDocument()
+  }
+
+  function beginLinkSearch(key: string) {
+    return requests.begin('link-search:' + key)
+  }
+
+  function isRequestCurrent(token: FormRequestToken) {
+    return requests.isCurrent(token)
+  }
+
+  function invalidateLinkSearchPrefix(prefix: string) {
+    requests.invalidatePrefix('link-search:' + prefix)
+  }
+
+  function invalidateFetchFromPrefix(prefix: string) {
+    requests.invalidatePrefix('fetch-from:' + prefix)
+    for (const key of automaticValues.keys()) {
+      if (key.startsWith(prefix)) automaticValues.delete(key)
+    }
+  }
+
+  function manualGeneration(record: FormDocument, fieldName: string) {
+    return manualGenerations.get(record)?.get(fieldName) ?? 0
+  }
+
+  function markManual(record: FormDocument, fieldName: string) {
+    const generations = manualGenerations.get(record) ?? new Map<string, number>()
+    generations.set(fieldName, manualGeneration(record, fieldName) + 1)
+    manualGenerations.set(record, generations)
+    for (const [key, state] of automaticValues) {
+      if (state.record !== record || !state.values.has(fieldName)) continue
+      state.values.delete(fieldName)
+      if (state.values.size === 0) automaticValues.delete(key)
+    }
+  }
+
+  function sameValue(current: unknown, fetched: unknown) {
+    if (current == null || fetched == null) return current === fetched
+    if (typeof current === 'number' || typeof fetched === 'number') {
+      const currentNumber = Number(current)
+      const fetchedNumber = Number(fetched)
+      return Number.isFinite(currentNumber) && Number.isFinite(fetchedNumber) && currentNumber === fetchedNumber
+    }
+    return String(current) === String(fetched)
+  }
+
+  function empty(value: unknown) {
+    return value === null || value === undefined || (typeof value === 'string' && value.trim() === '')
+  }
+
+  function clearAutomatic(key: string, record: FormDocument) {
+    requests.invalidate('fetch-from:' + key)
+    const state = automaticValues.get(key)
+    if (!state || state.record !== record) {
+      automaticValues.delete(key)
+      return
+    }
+    for (const [fieldName, fetchedValue] of state.values) {
+      if (sameValue(record[fieldName], fetchedValue)) record[fieldName] = ''
+    }
+    automaticValues.delete(key)
+  }
+
+  function fetchContext(field: RuntimeField, sourceFieldPath: string, record: FormDocument): LinkFetchContext {
+    const dependencies = [...new Set(Object.values(field.filters ?? {})
+      .flatMap(filter => typeof filter === 'object' && filter !== null && 'field' in filter ? [filter.field] : []))]
+    return {
+      sourceDoctype: options.getDoctype(),
+      sourceField: sourceFieldPath,
+      sourceValues: Object.fromEntries(dependencies.map(name => [name, record[name] ?? null])),
+    }
+  }
+
+  async function fetchFromLink(
+    field: RuntimeField,
+    sourceFieldPath: string,
+    trackingKey: string,
+    record: FormDocument,
+    scopeFields: RuntimeField[],
+    linkValue: string,
+  ) {
+    const mappings: FetchMapping[] = scopeFields
+      .filter(candidate => candidate.fetchFrom?.linkField === field.name)
+      .map(candidate => ({ name: candidate.name, readOnly: candidate.readOnly }))
+    if (!field.target || mappings.length === 0) return
+
+    const token = requests.begin('fetch-from:' + trackingKey)
+    const manualAtStart = new Map(mappings.map(mapping => [
+      mapping.name,
+      manualGeneration(record, mapping.name),
+    ]))
+    try {
+      const result = await options.getDataSource().fetchReferenceValues(
+        field.target,
+        linkValue,
+        fetchContext(field, sourceFieldPath, record),
+      )
+      if (!requests.isCurrent(token) || String(record[field.name] ?? '') !== linkValue) return
+
+      const previous = automaticValues.get(trackingKey)
+      const nextValues = new Map(previous?.record === record ? previous.values : [])
+      for (const mapping of mappings) {
+        if (mapping.readOnly || manualGeneration(record, mapping.name) !== manualAtStart.get(mapping.name)) continue
+        const currentValue = record[mapping.name]
+        const previousAutomaticValue = previous?.record === record &&
+          previous.values.has(mapping.name) &&
+          sameValue(currentValue, previous.values.get(mapping.name))
+        if (!empty(currentValue) && !previousAutomaticValue) {
+          nextValues.delete(mapping.name)
+          continue
+        }
+        const fetchedValue = result.values[mapping.name] ?? ''
+        record[mapping.name] = fetchedValue
+        nextValues.set(mapping.name, fetchedValue)
+      }
+      if (nextValues.size > 0) automaticValues.set(trackingKey, { record, values: nextValues })
+      else automaticValues.delete(trackingKey)
+    } catch (cause) {
+      if (requests.isCurrent(token)) options.onError?.(cause)
+    }
   }
 
   function setDateValidation(path: string, invalid: boolean) {
@@ -78,23 +215,11 @@ export function useFormRuntimeState() {
   }
 
   return {
-    document,
-    linkLabels,
-    linkDescriptions,
-    linkOptions,
-    fieldErrors,
-    invalidDateFields,
-    linkLoading,
-    savedSnapshot,
-    isDirty,
-    snapshot,
-    saveSnapshot,
-    restoreSnapshot,
-    initializeDefaults,
-    setDateValidation,
-    clearFieldError,
-    setFieldErrors,
-    clearFieldErrors,
-    clearFieldErrorsByPrefix,
+    document, linkLabels, linkDescriptions, linkOptions, fieldErrors, invalidDateFields,
+    linkLoading, savedSnapshot, isDirty, snapshot, saveSnapshot, restoreSnapshot,
+    initializeDefaults, setDateValidation, clearFieldError, setFieldErrors,
+    clearFieldErrors, clearFieldErrorsByPrefix, beginDocument, beginLinkSearch,
+    isRequestCurrent, invalidateLinkSearchPrefix, invalidateFetchFromPrefix,
+    markManual, clearAutomatic, fetchFromLink,
   }
 }
