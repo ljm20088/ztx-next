@@ -14,7 +14,6 @@ import com.ztx.erp.runtime.MetadataRuntimeSnapshot
 import com.ztx.erp.runtime.MetadataRuntimeSnapshots
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
-import com.ztx.erp.runtime.SchemaSynchronizer
 import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
@@ -182,28 +181,12 @@ internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, meta
     }
     require(activeTenant) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
 
-    val jdbcUrl = "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/$databaseName"
-    val migration = Flyway.configure()
-        .dataSource(jdbcUrl, config.databaseUser, config.databasePassword)
-        .locations("classpath:db/migration")
-        .schemas("platform", "pur", "md", "mfg")
-        .defaultSchema("platform")
-        .load()
-    if (config.flywayMode == "migrate") {
-        migration.migrate()
-    } else {
-        validateTenantMigrations(migration, databaseName)
-    }
-
-    val synchronizer = SchemaSynchronizer(jdbcUrl, config.databaseUser, config.databasePassword)
-    when (config.schemaSyncMode) {
-        "apply" -> synchronizer.synchronize(metadataRegistry)
-        "validate" -> synchronizer.validate(metadataRegistry)
-        "plan" -> synchronizer.diff(metadataRegistry).forEach { statement ->
-            println("[${statement.description}]")
-            if (statement.sql.isNotBlank()) println(statement.sql)
-        }
-    }
+    TenantDatabaseProvisioner(
+        "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/postgres",
+        config.databaseUser,
+        config.databasePassword,
+        metadataRegistry,
+    ).prepareExisting(databaseName, config.flywayMode, config.schemaSyncMode)
 }
 
 /**

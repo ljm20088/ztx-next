@@ -25,16 +25,47 @@ class TenantDatabaseProvisioner(
 
     fun prepare(databaseName: String) {
         createDatabaseIfMissing(databaseName)
+        prepareExisting(databaseName)
+    }
+
+    /**
+     * 对已登记的租户数据库执行统一准备策略；CLI 与租户开通流程共用迁移和 Schema 同步实现。
+     * 数据库登记状态由调用方在控制面校验，避免基础设施层依赖平台业务表结构。
+     */
+    fun prepareExisting(
+        databaseName: String,
+        flywayMode: String = "migrate",
+        schemaSyncMode: String = "apply",
+    ) {
         val jdbcUrl = jdbcUrl(databaseName)
-        Flyway.configure()
+        require(flywayMode in setOf("migrate", "validate")) { "Flyway 模式不合法：$flywayMode" }
+        require(schemaSyncMode in setOf("apply", "validate", "plan")) { "Schema 同步模式不合法：$schemaSyncMode" }
+
+        val migration = Flyway.configure()
             .dataSource(jdbcUrl, databaseUser, databasePassword)
             .locations("classpath:db/migration")
             .schemas("platform", "pur", "md", "mfg")
             .defaultSchema("platform")
             .load()
-            .migrate()
+        if (flywayMode == "migrate") {
+            migration.migrate()
+        } else {
+            migration.validate()
+            val pending = migration.info().pending()
+            require(pending.isEmpty()) {
+                "租户数据库存在 ${pending.size} 个待执行 Flyway 迁移：$databaseName"
+            }
+        }
 
-        SchemaSynchronizer(jdbcUrl, databaseUser, databasePassword).synchronize(metadataRegistry)
+        val synchronizer = SchemaSynchronizer(jdbcUrl, databaseUser, databasePassword)
+        when (schemaSyncMode) {
+            "apply" -> synchronizer.synchronize(metadataRegistry)
+            "validate" -> synchronizer.validate(metadataRegistry)
+            "plan" -> synchronizer.diff(metadataRegistry).forEach { statement ->
+                println("[${statement.description}]")
+                if (statement.sql.isNotBlank()) println(statement.sql)
+            }
+        }
     }
 
     /** 管理租户数据库连接及事务边界；业务 SQL 仍由对应 DocType 提供。 */

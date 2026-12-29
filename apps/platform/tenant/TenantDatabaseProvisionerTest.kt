@@ -27,6 +27,22 @@ class TenantDatabaseProvisionerTest {
         assertEquals("jdbc:postgresql://localhost:5432/ztx_t_3408516e", jdbcUrl)
     }
 
+    // 场景：CLI 与租户开通流程共享同一套受控迁移和 Schema 同步模式。
+    @Test
+    fun `租户数据库准备拒绝未知迁移与结构同步模式`() {
+        // Given：已构造租户数据库准备基础设施。
+        val provisioner = provisioner()
+
+        // When：传入未知的准备模式。
+        // Then：在建立数据库连接前拒绝不支持的模式。
+        assertThrows(IllegalArgumentException::class.java) {
+            provisioner.prepareExisting("ztx_t_3408516e", flywayMode = "repair")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            provisioner.prepareExisting("ztx_t_3408516e", schemaSyncMode = "drop")
+        }
+    }
+
     // 场景：租户数据库连接地址拒绝非服务端生成的数据库名。
     @Test
     fun `租户数据库连接地址拒绝不受控数据库名`() {
