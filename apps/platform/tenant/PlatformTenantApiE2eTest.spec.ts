@@ -76,7 +76,9 @@ test('未认证请求不能读取平台租户列表', async () => {
 test('平台租户 API 校验重复编码、更新与乐观锁', async ({ request }) => {
   // Given：平台管理员已登录，CI 已创建并开通当前租户。
   const tenantId = process.env.ZTX_PLATFORM_TENANT_ID
+  const tenantCode = process.env.ZTX_PLATFORM_TENANT_CODE
   expect(tenantId).toBeTruthy()
+  expect(tenantCode).toBeTruthy()
 
   // When：读取租户当前版本。
   const listResponse = await request.get(
@@ -91,7 +93,7 @@ test('平台租户 API 校验重复编码、更新与乐观锁', async ({ reques
   // When：使用已存在的租户编码再次创建。
   const duplicateResponse = await request.post(
     '/api/v1/platform/documents/Platform%20Tenant/actions/create',
-    { data: { code: tenant.code, name: 'Duplicate CI Tenant' } },
+    { data: { code: tenantCode, name: 'Duplicate CI Tenant' } },
   )
 
   // Then：重复编码被业务约束拒绝。
@@ -104,7 +106,7 @@ test('平台租户 API 校验重复编码、更新与乐观锁', async ({ reques
     {
       data: {
         id: tenantId,
-        code: tenant.code,
+        code: tenantCode,
         name: 'CI Tenant API Updated',
         version: initialVersion,
       },
@@ -123,7 +125,7 @@ test('平台租户 API 校验重复编码、更新与乐观锁', async ({ reques
     {
       data: {
         id: tenantId,
-        code: tenant.code,
+        code: tenantCode,
         name: 'Stale CI Tenant Update',
         version: initialVersion,
       },
