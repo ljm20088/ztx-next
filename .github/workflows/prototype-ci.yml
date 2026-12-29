@@ -223,18 +223,6 @@ jobs:
           test "$tenant_logout_status" = "204"
           tenant_revoked_session_status=$(curl --silent --output /tmp/ztx-tenant-revoked-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-setup-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
           test "$tenant_revoked_session_status" = "401"
-          tenant_list=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt 'http://127.0.0.1:8080/api/v1/platform/documents/Platform%20Tenant?page=1&pageSize=100')
-          printf '%s' "$tenant_list" | TENANT_ID="$tenant_id" python -c 'import json,os,sys; d=json.load(sys.stdin); t=next(x for x in d["items"] if x["id"] == os.environ["TENANT_ID"]); assert t["status"] == "ACTIVE"'
-          tenant_disable_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-disable.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/documents/Platform%20Tenant/actions/disable -H 'content-type: application/json' -d "{\"id\":\"$tenant_id\"}")
-          test "$tenant_disable_status" = "200"
-          python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-disable.json"))["status"] == "INACTIVE"'
-          disabled_session_status=$(curl --silent --output /tmp/ztx-tenant-disabled-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
-          test "$disabled_session_status" = "401"
-          tenant_enable_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -o /tmp/ztx-platform-tenant-enable.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/documents/Platform%20Tenant/actions/enable -H 'content-type: application/json' -d "{\"id\":\"$tenant_id\"}")
-          test "$tenant_enable_status" = "200"
-          python -c 'import json; assert json.load(open("/tmp/ztx-platform-tenant-enable.json"))["status"] == "ACTIVE"'
-          enabled_session_status=$(curl --silent --output /tmp/ztx-tenant-enabled-session.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me)
-          test "$enabled_session_status" = "200"
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND tenant_code='ci-tenant' AND status='ACTIVE' AND database_name='$tenant_database_name';" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant WHERE id='$tenant_id' AND version >= 1 AND created_by IS NOT NULL AND modified_by IS NOT NULL AND created_at IS NOT NULL AND modified_at IS NOT NULL;" | python -c 'import sys; assert int(sys.stdin.read()) == 1'
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.tenant_provisioning_task WHERE tenant_id='$tenant_id' AND status='SUCCEEDED' AND attempt IN (1,2);" | python -c 'import sys; assert int(sys.stdin.read()) == 2'
@@ -255,6 +243,8 @@ jobs:
           {
             echo "ZTX_TENANT_DATABASE_NAME=$tenant_database_name"
             echo "ZTX_TENANT_AUTH_COOKIE=ztx_tenant_session=$tenant_cookie_value"
+            echo "ZTX_PLATFORM_TENANT_ID=$tenant_id"
+            echo "ZTX_PLATFORM_TENANT_CODE=ci-tenant"
           } >> "$GITHUB_ENV"
           logout_status=$(curl --silent --show-error --max-time 10 -b /tmp/ztx-platform-login-cookie.txt -c /tmp/ztx-platform-login-cookie.txt -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/auth/logout)
           test "$logout_status" = "204"
@@ -453,10 +443,13 @@ jobs:
             cat /tmp/ztx-server-live.log || cat /tmp/ztx-server.log || true
             exit 1
           fi
-      - name: 平台字典真实 API 验收
+      - name: 平台真实 API 验收
         working-directory: frontend
         env:
           ZTX_PLATFORM_AUTH_COOKIE: ${{ env.ZTX_PLATFORM_AUTH_COOKIE }}
+          ZTX_TENANT_AUTH_COOKIE: ${{ env.ZTX_TENANT_AUTH_COOKIE }}
+          ZTX_PLATFORM_TENANT_ID: ${{ env.ZTX_PLATFORM_TENANT_ID }}
+          ZTX_PLATFORM_TENANT_CODE: ${{ env.ZTX_PLATFORM_TENANT_CODE }}
         run: pnpm --filter @ztx/erp-web test:e2e:platform-api
 
 
