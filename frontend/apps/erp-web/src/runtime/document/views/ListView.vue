@@ -15,6 +15,7 @@ import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } fr
 import { createXlsxWorkbook } from './xlsx-export'
 import { cloneListValue, createListStateSnapshot, normalizeListPageSize, normalizeListState, type WorkspaceListState } from './list-state'
 import { createListRequestLifecycle } from './list-request-lifecycle'
+import { getCorrectedListPage } from './list-pagination'
 
 const props = withDefaults(defineProps<{
   doctype?: string
@@ -297,19 +298,21 @@ async function load() {
       await loadFieldOptionDictionaries(definition.value.fields, dictionarySource.value)
       if (!isCurrentRequest()) return
     }
-    const result = await listDataSource.value.list(requestedDoctype, {
+    const query = {
       page: requestedPage,
       pageSize: requestedPageSize,
       filters: combinedFilters.value.children.length ? combinedFilters.value : undefined,
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
-    })
+    }
+    let result = await listDataSource.value.list(requestedDoctype, query)
     if (!isCurrentRequest()) return
-    const lastPage = requestedPageSize === 0 ? 1 : Math.max(1, Math.ceil(result.total / requestedPageSize))
-    if (requestedPage > lastPage) {
-      page.value = lastPage
-      await load()
-      return
+    const correctedPage = getCorrectedListPage(requestedPage, requestedPageSize, result.total)
+    if (correctedPage !== undefined) {
+      // 分页修正属于当前读取请求的一部分，不重新进入 load()，避免重复启动请求代次与忙碌状态。
+      page.value = correctedPage
+      result = await listDataSource.value.list(requestedDoctype, { ...query, page: correctedPage })
+      if (!isCurrentRequest()) return
     }
     rows.value = result.items
     total.value = result.total
