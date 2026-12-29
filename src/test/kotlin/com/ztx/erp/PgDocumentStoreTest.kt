@@ -19,16 +19,27 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
 import java.util.UUID
 import java.util.concurrent.CompletionException
 
+@Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PgDocumentStoreTest {
+    companion object {
+        @Container
+        @JvmField
+        val postgres = PostgreSQLContainer("postgres:18.6")
+            .withDatabaseName("ztx")
+            .withUsername("ztx")
+            .withPassword("ztx_local_dev_only")
+    }
     private lateinit var vertx: Vertx
     private lateinit var pool: Pool
     private lateinit var store: PgDocumentStore
@@ -38,17 +49,13 @@ class PgDocumentStoreTest {
 
     @BeforeAll
     fun connectToPostgres() {
-        assumeTrue(
-            System.getenv("ZTX_TEST_PG_ENABLED") == "true",
-            "设置 ZTX_TEST_PG_ENABLED=true 后运行真实 PostgreSQL 集成测试",
-        )
         vertx = Vertx.vertx()
         val connectOptions = PgConnectOptions()
-            .setHost(System.getenv("ZTX_TEST_PG_HOST") ?: "127.0.0.1")
-            .setPort(System.getenv("ZTX_TEST_PG_PORT")?.toInt() ?: 5432)
-            .setDatabase(System.getenv("ZTX_TEST_PG_DATABASE") ?: "ztx")
-            .setUser(System.getenv("ZTX_TEST_PG_USER") ?: "ztx")
-            .setPassword(System.getenv("ZTX_TEST_PG_PASSWORD") ?: "ztx_local_dev_only")
+            .setHost(postgres.host)
+            .setPort(postgres.getMappedPort(5432))
+            .setDatabase(postgres.databaseName)
+            .setUser(postgres.username)
+            .setPassword(postgres.password)
         pool = PgBuilder.pool()
             .with(PoolOptions().setMaxSize(4))
             .connectingTo(connectOptions)
