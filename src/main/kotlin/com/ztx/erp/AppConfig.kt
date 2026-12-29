@@ -22,6 +22,23 @@ data class AppConfig(
     companion object {
         fun load(): AppConfig = load(System.getenv())
 
+        internal fun resolveDatabasePassword(
+            profile: String,
+            environmentPassword: String?,
+            yamlPassword: String?,
+        ): String {
+            if (profile == "prod") {
+                return environmentPassword?.takeIf { it.isNotBlank() }
+                    ?: error("生产环境必须通过 DATABASE_PASSWORD 提供非空数据库密码")
+            }
+            if (environmentPassword != null) {
+                require(environmentPassword.isNotBlank()) { "DATABASE_PASSWORD 不能为空" }
+                return environmentPassword
+            }
+            return yamlPassword?.takeIf { it.isNotBlank() }
+                ?: error("缺少 database.password；生产环境请通过 DATABASE_PASSWORD 注入")
+        }
+
         internal fun load(environment: Map<String, String>): AppConfig {
             val defaults = readYaml("/application.yaml")
             val profile =
@@ -58,10 +75,12 @@ data class AppConfig(
             val mfaEncryptionKey = environment["ZTX_MFA_ENCRYPTION_KEY"]
                 ?: security["mfa-encryption-key"]?.toString().orEmpty()
 
-            // 普通连接参数统一来自 YAML；环境变量只覆盖密码等敏感值。
-            val databasePassword = environment["DATABASE_PASSWORD"]
-                ?: database["password"]?.toString()
-                ?: error("缺少 database.password；生产环境请通过 DATABASE_PASSWORD 注入")
+            // 普通连接参数统一来自 YAML；生产环境密码必须由部署环境显式注入。
+            val databasePassword = resolveDatabasePassword(
+                profile = profile,
+                environmentPassword = environment["DATABASE_PASSWORD"],
+                yamlPassword = database["password"]?.toString(),
+            )
 
             val platformDatabaseName = platformDatabase["name"]?.toString()
                 ?: error("配置项缺失：platform-database.name")

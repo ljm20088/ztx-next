@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class AppConfigTest {
@@ -109,4 +110,43 @@ class AppConfigTest {
         // Then：仅显式指定时才启用迁移写入模式。
         assertEquals("migrate", config.flywayMode)
     }
+    // 场景：生产密码必须由环境变量提供，不能回退到任何 YAML 密码。
+    @Test
+    fun `生产环境缺少数据库密码环境变量时拒绝启动`() {
+        // Given：生产配置意外包含 YAML 密码，但部署环境没有注入密码。
+        // When：解析生产数据库密码。
+        val failure = assertThrows(IllegalStateException::class.java) {
+            AppConfig.resolveDatabasePassword("prod", null, "yaml-password")
+        }
+
+        // Then：生产配置不得回退使用 YAML 密码。
+        assertEquals("生产环境必须通过 DATABASE_PASSWORD 提供非空数据库密码", failure.message)
+    }
+
+    // 场景：生产数据库密码为空白时必须拒绝启动。
+    @Test
+    fun `生产环境数据库密码为空白时拒绝启动`() {
+        // Given：生产环境变量只提供空白密码，YAML 还残留本地密码。
+        // When：解析生产数据库密码。
+        val failure = assertThrows(IllegalStateException::class.java) {
+            AppConfig.resolveDatabasePassword("prod", "  ", "ztx_local_dev_only")
+        }
+
+        // Then：空白环境变量不能触发 YAML 回退。
+        assertEquals("生产环境必须通过 DATABASE_PASSWORD 提供非空数据库密码", failure.message)
+    }
+
+    // 场景：非生产环境显式注入的空密码也必须拒绝。
+    @Test
+    fun `非生产环境显式空数据库密码时拒绝启动`() {
+        // Given：dev 环境变量显式设置了空密码。
+        // When：解析数据库密码。
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            AppConfig.resolveDatabasePassword("dev", "", "ztx_local_dev_only")
+        }
+
+        // Then：显式空值不能被静默忽略并回退到 YAML。
+        assertEquals("DATABASE_PASSWORD 不能为空", failure.message)
+    }
+
 }

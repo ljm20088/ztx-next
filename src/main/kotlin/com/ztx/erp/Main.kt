@@ -21,7 +21,9 @@ import com.ztx.erp.runtime.loadPlatformFromDirectory
 import com.ztx.erp.runtime.DocumentScope
 import com.ztx.erp.runtime.RequestContext
 import com.ztx.erp.runtime.loadFromDirectory
+import io.vertx.core.Future
 import io.vertx.core.Vertx
+import io.vertx.core.http.HttpServer
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.handler.BodyHandler
@@ -82,6 +84,30 @@ fun main(args: Array<String>) {
     }
 
     val vertx = Vertx.vertx()
+    var platformPoolForShutdown: Pool? = null
+    var tenantPoolsForShutdown: TenantAuthService? = null
+    var metadataWatcherForShutdown: MetadataFileWatcher? = null
+    var httpServerForShutdown: HttpServer? = null
+    val shutdownLock = Any()
+    var shutdownFuture: Future<Void>? = null
+
+    fun closeResources(): Future<Void> = synchronized(shutdownLock) {
+        shutdownFuture ?: closeApplicationResources(
+            closeMetadataWatcher = { metadataWatcherForShutdown?.close() },
+            closeHttpServer = { httpServerForShutdown?.close() ?: Future.succeededFuture<Void>() },
+            closeTenantPools = { tenantPoolsForShutdown?.close() ?: Future.succeededFuture<Void>() },
+            closePlatformPool = { platformPoolForShutdown?.close() ?: Future.succeededFuture<Void>() },
+            closeVertx = { vertx.close() },
+        ).also { shutdownFuture = it }
+    }
+
+    Runtime.getRuntime().addShutdownHook(
+        Thread({
+            runCatching { closeResources().toCompletionStage().toCompletableFuture().join() }
+                .onFailure { System.getLogger("com.ztx.erp.Main").log(System.Logger.Level.ERROR, "应用资源关闭失败", it) }
+        }, "ztx-application-shutdown"),
+    )
+
     val platformConnectOptions = PgConnectOptions()
         .setHost(config.databaseHost)
         .setPort(config.databasePort)
@@ -94,6 +120,7 @@ fun main(args: Array<String>) {
         .connectingTo(platformConnectOptions)
         .using(vertx)
         .build()
+    platformPoolForShutdown = platformDatabase
 
     // 启动时不连接任何租户业务库；每个请求通过租户会话解析出独立 Runtime。
     val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, null))
@@ -123,9 +150,7 @@ fun main(args: Array<String>) {
         val current = snapshots.current()
         checkNotNull(createRuntimeSnapshot(current.metadata, tenantPool, current.behaviors).documentRuntime)
     }
-    Runtime.getRuntime().addShutdownHook(
-        Thread { tenantAuthService.close().toCompletionStage().toCompletableFuture().join() },
-    )
+    tenantPoolsForShutdown = tenantAuthService
     val router = createRouter(
         vertx,
         null,
@@ -141,26 +166,85 @@ fun main(args: Array<String>) {
     )
     val metadataWatcher =
         if (config.metadataHotReloadEnabled) {
-            MetadataFileWatcher(metadataDirectory, snapshots) { updatedMetadata, previous ->
+            val watcher = MetadataFileWatcher(metadataDirectory, snapshots) { updatedMetadata, previous ->
                 createRuntimeSnapshot(updatedMetadata, null, previous.behaviors)
-            }.start()
+            }
+            metadataWatcherForShutdown = watcher
+            watcher.start()
         } else {
             null
         }
     if (metadataWatcher != null) {
-        Runtime.getRuntime().addShutdownHook(Thread { metadataWatcher.close() })
         println("[Metadata 热更新] 已启用，监控目录：${metadataDirectory.toAbsolutePath().normalize()}")
     }
 
     val server = vertx.createHttpServer()
+    httpServerForShutdown = server
     server.requestHandler(router)
     val listenFuture = server.listen(config.httpPort)
     listenFuture.onSuccess { println("${config.applicationName} Server listening on ${it.actualPort()}") }
-    listenFuture.onFailure {
-        metadataWatcher?.close()
-        System.err.println("Unable to start ${config.applicationName} Server: ${it.message}")
-        vertx.close()
+    listenFuture.onFailure { failure ->
+        System.err.println("Unable to start ${config.applicationName} Server: ${failure.message}")
+        closeResources().onComplete { closeResult ->
+            if (closeResult.failed()) {
+                System.err.println("Application cleanup after startup failure also failed: ${closeResult.cause().message}")
+            }
+            System.exit(1)
+        }
     }
+}
+
+
+/**
+ * 按依赖顺序关闭应用资源。单个资源关闭失败不会阻止后续资源释放；
+ * 全部步骤完成后再汇总并返回首个失败及其余 suppressed failures。
+ */
+internal fun closeApplicationResources(
+    closeMetadataWatcher: () -> Unit,
+    closeHttpServer: () -> Future<Void>,
+    closeTenantPools: () -> Future<Void>,
+    closePlatformPool: () -> Future<Void>,
+    closeVertx: () -> Future<Void>,
+): Future<Void> {
+    val logger = System.getLogger("com.ztx.erp.Main")
+    var firstFailure: Throwable? = null
+
+    fun recordFailure(resource: String, failure: Throwable) {
+        val previous = firstFailure
+        if (previous == null) {
+            firstFailure = failure
+        } else if (previous !== failure) {
+            previous.addSuppressed(failure)
+        }
+        logger.log(System.Logger.Level.ERROR, "关闭 $resource 失败", failure)
+    }
+
+    try {
+        closeMetadataWatcher()
+    } catch (failure: Throwable) {
+        recordFailure("Metadata Watcher", failure)
+    }
+
+    fun closeStep(resource: String, close: () -> Future<Void>): Future<Void> =
+        try {
+            close().recover { failure ->
+                recordFailure(resource, failure)
+                Future.succeededFuture<Void>()
+            }
+        } catch (failure: Throwable) {
+            recordFailure(resource, failure)
+            Future.succeededFuture<Void>()
+        }
+
+    return closeStep("HTTP Server", closeHttpServer)
+        .compose { closeStep("租户连接池", closeTenantPools) }
+        .compose { closeStep("平台连接池", closePlatformPool) }
+        .compose { closeStep("Vert.x", closeVertx) }
+        .compose {
+            firstFailure?.let { failure ->
+                Future.failedFuture<Void>(failure)
+            } ?: Future.succeededFuture<Void>()
+        }
 }
 
 /**
