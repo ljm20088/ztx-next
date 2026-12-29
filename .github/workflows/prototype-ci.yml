@@ -109,8 +109,7 @@ jobs:
             }
           }
           EOF
-          # 首次启动只准备平台控制面；业务结构将在第一个租户开通时初始化。
-          ./gradlew run --args='--prepare'
+          # 服务启动入口会自动创建并迁移平台控制面；租户业务库仍在租户开通时初始化。
           ./gradlew run > /tmp/ztx-server.log 2>&1 &
           echo $! > /tmp/ztx-server.pid
           : > /tmp/ztx-curl-trace.log

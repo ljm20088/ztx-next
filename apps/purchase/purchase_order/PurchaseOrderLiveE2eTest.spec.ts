@@ -1673,18 +1673,18 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const firstRowToExport = page.getByRole('checkbox', { name: '选择第 1 行' })
   const firstRowWasSelected = await firstRowToExport.isChecked()
   await firstRowToExport.check()
-  const expectedSelectedCount = selectedBeforeExport + (firstRowWasSelected ? 0 : 1)
-  await expect(selectionSummary).toContainText(`已选 ${expectedSelectedCount} 条`)
+  const expectedExportSelectedCount = selectedBeforeExport + (firstRowWasSelected ? 0 : 1)
+  await expect(selectionSummary).toContainText(`已选 ${expectedExportSelectedCount} 条`)
   await page.getByRole('button', { name: '导出', exact: true }).click()
   const selectedExport = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: `导出已选记录（${expectedSelectedCount}）` }).click()
+  await page.getByRole('menuitem', { name: `导出已选记录（${expectedExportSelectedCount}）` }).click()
   const selectedDownload = await selectedExport
   expect(selectedDownload.suggestedFilename()).toBe('purchase_order-selected.xlsx')
   const selectedXlsx = await readFile((await selectedDownload.path())!)
   const selectedWorkbook = selectedXlsx.toString('utf8')
   expect(selectedXlsx.toString('hex', 0, 4)).toBe('504b0304')
   expect(selectedWorkbook).toContain('xl/worksheets/sheet1.xml')
-  expect(selectedWorkbook.match(/<row r=/g)).toHaveLength(expectedSelectedCount + 1)
+  expect(selectedWorkbook.match(/<row r=/g)).toHaveLength(expectedExportSelectedCount + 1)
   expect(selectedWorkbook).toContain(supplierName)
 
   // Given 已选记录导出完成，When 导出当前页，Then XLSX 工作簿应包含当前页两条记录而非仅选中行。
