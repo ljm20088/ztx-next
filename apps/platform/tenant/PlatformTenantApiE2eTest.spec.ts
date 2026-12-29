@@ -58,6 +58,7 @@ test('未认证请求不能读取平台租户列表', async () => {
   // Given：不携带平台管理员会话。
   const anonymous = await playwrightRequest.newContext({
     baseURL: 'http://127.0.0.1:8080',
+    extraHTTPHeaders: { cookie: '' },
   })
   try {
     // When：请求平台租户列表。
