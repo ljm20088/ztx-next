@@ -15,7 +15,8 @@
     "test:e2e": "pnpm --filter @ztx/erp-web test:e2e",
     "lint": "eslint . --ext .js,.ts,.vue",
     "format:metadata": "prettier --write \"../apps/**/*.json\"",
-    "check": "prettier --check \"../apps/**/*.json\" && pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+    "check": "prettier --check \"../apps/**/*.json\" && pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "test:ci:real-api": "bash ../scripts/ci/real-api-acceptance.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.0",

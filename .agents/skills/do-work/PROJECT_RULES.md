@@ -31,6 +31,7 @@
 - 普通前端页面根据实际风险和变更范围选择测试方式；优先复用现有 Vitest、组件测试和 Playwright 测试设施。
 - Playwright 浏览器验收按职责归位：DocType 验收与对应 Metadata 放在同一 `apps/<模块>/<业务目录>/`；平台业务验收按所属业务目录组织；跨模块页面、工作区和共享 UI 验收放在 `frontend/apps/erp-web/acceptance/<功能>/`。不得创建集中式 `e2e/` 目录，也不得把 Playwright 验收文件放在应用 `src/` 中。
 - 重构时确保原有测试持续通过；不得为了通过测试而删除有效断言或绕过行为验证。
+- GitHub Actions Workflow 只负责环境准备、任务编排、命令调用与验收证据上传；较长的验证逻辑应封装为仓库脚本、Gradle/PNPM 命令或测试用例，不在 YAML 中内嵌长脚本。
 
 ## 4. 前端技术边界
 
