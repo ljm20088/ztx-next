@@ -172,6 +172,28 @@ describe('ZDataGrid', () => {
     wrapper.unmount()
   })
 
+  // 场景：DataGrid 重新挂载时从调用方持有的选择状态恢复已选记录。
+  it('从父级选择状态恢复已选记录', () => {
+    // Given：父级保存了跨工作区标签的已选记录，当前列表数据包含该记录。
+    const selectedRows = [{ id: 'row-2', name: 'PO-2' }]
+    const wrapper = mount(ZDataGrid, {
+      props: {
+        data: [{ id: 'row-1', name: 'PO-1' }, { id: 'row-2', name: 'PO-2' }],
+        columns: [{ accessorKey: 'name', header: '订单号' }],
+        selectedRows,
+      },
+    })
+
+    // When：DataGrid 根据父级记录 ID 初始化行选择状态。
+    const rows = wrapper.findAll('tbody tr')
+
+    // Then：对应记录复选框恢复勾选，其他记录保持未选。
+    expect(rows[0]?.attributes('data-selected')).toBeUndefined()
+    expect(rows[1]?.attributes('data-selected')).toBe('true')
+    expect(rows[1]?.find('input[type="checkbox"]').element).toHaveProperty('checked', true)
+    wrapper.unmount()
+  })
+
   // 场景：服务端排序模式只发出排序意图，不在当前页本地重排数据。
   it('服务端排序模式将表头排序交给父级处理', async () => {
     // Given 数据表格启用手动排序

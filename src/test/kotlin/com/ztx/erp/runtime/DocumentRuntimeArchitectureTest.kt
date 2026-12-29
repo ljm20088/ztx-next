@@ -22,7 +22,7 @@ class DocumentRuntimeArchitectureTest {
         // When：检查核心实现中的业务耦合标识。
         val source = coreFiles.joinToString("\n") { Files.readString(it) }
         val businessCoupling = Regex(
-            "Purchase Order|\\\\bSupplier\\\\b|\\\\bItem\\\\b|Work Order|purchase_order|\\\\bsupplier\\\\b|work_order",
+            "Purchase Order|\\bSupplier\\b|\\bItem\\b|Work Order|purchase_order|\\bsupplier\\b|work_order",
             RegexOption.IGNORE_CASE,
         )
 

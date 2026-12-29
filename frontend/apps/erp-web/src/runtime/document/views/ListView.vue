@@ -712,7 +712,7 @@ onUnmounted(() => {
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
       :show-row-number="true" :row-number-offset="(page - 1) * pageSize" :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
-      :preserve-selection-on-data-change="preserveSelectionOnActivation"
+      :preserve-selection-on-data-change="preserveSelectionOnActivation" :selected-rows="selectedRows"
       @sort-change="changeSort" @selection-rows="selectedRows = $event">
       <template #empty-state>
         <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
