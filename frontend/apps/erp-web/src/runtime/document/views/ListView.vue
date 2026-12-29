@@ -16,6 +16,7 @@ import { createXlsxWorkbook } from './xlsx-export'
 import { cloneListValue, createListStateSnapshot, normalizeListPageSize, normalizeListState, type WorkspaceListState } from './list-state'
 import { createListRequestLifecycle } from './list-request-lifecycle'
 import { getCorrectedListPage } from './list-pagination'
+import { createListMetadataLoader } from './list-metadata-lifecycle'
 
 const props = withDefaults(defineProps<{
   doctype?: string
@@ -117,6 +118,7 @@ watch(filtersOpen, open => {
 })
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 const listRequestLifecycle = createListRequestLifecycle()
+const listMetadataLoader = createListMetadataLoader()
 
 function persistListState() {
   if (!doctype.value) return
@@ -282,7 +284,10 @@ async function load() {
   error.value = ''
   try {
     if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
-      const meta = await listDataSource.value.getMetadata(requestedDoctype)
+      const meta = await listMetadataLoader.load(
+        requestedDoctype,
+        doctypeName => listDataSource.value.getMetadata(doctypeName),
+      )
       if (!isCurrentRequest()) return
       // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
       if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
