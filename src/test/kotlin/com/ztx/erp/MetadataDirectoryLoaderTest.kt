@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 
 class MetadataDirectoryLoaderTest {
+    // 场景：从工作区 apps 目录递归发现所有层级的 DocType JSON。
     @Test
     fun loadsAllDocTypeJsonFilesRecursivelyFromTheWorkspaceDirectory() {
         // Given：工作区 apps 目录中存在多个层级的 DocType JSON。

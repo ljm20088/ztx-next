@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DocumentBehaviorRegistryTest {
+    // 场景：替换行为覆盖默认行为，扩展按优先级组合。
     @Test
     fun primaryBehaviorCanBeOverriddenAndExtensionsAreComposed() {
         val registry =
@@ -45,6 +46,7 @@ class DocumentBehaviorRegistryTest {
         assertFalse(context.attributes.containsKey("ordinaryMethodCalled"))
     }
 
+    // 场景：缺少可选业务行为时不阻止 Runtime 启动。
     @Test
     fun missingOptionalBehaviorDoesNotPreventRuntimeStartup() {
         val registry = DocumentBehaviorRegistry.discover(metadata("Plain Document", "plain_document", "custom"))
@@ -52,6 +54,7 @@ class DocumentBehaviorRegistryTest {
         registry.validate("Plain Document", JsonObject(), DocumentContext(RequestContext.prototype()))
     }
 
+    // 场景：同一 DocType 出现多个替换行为时拒绝注册。
     @Test
     fun duplicateOverridesAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
@@ -66,6 +69,7 @@ class DocumentBehaviorRegistryTest {
     }
 
 
+    // 场景：替换行为必须继承默认业务行为类。
     @Test
     fun overrideMustInheritTheDefaultBehaviorClass() {
         assertThrows(IllegalArgumentException::class.java) {
@@ -76,6 +80,7 @@ class DocumentBehaviorRegistryTest {
         }
     }
 
+    // 场景：自定义 API 方法签名非法时发现失败。
     @Test
     fun invalidCustomApiSignatureFailsDiscovery() {
         assertThrows(IllegalArgumentException::class.java) {
@@ -87,6 +92,7 @@ class DocumentBehaviorRegistryTest {
     }
 
 
+    // 场景：附加业务行为实例可以处理通用操作。
     @Test
     fun additionalBehaviorInstancesCanHandleGenericActions() {
         // Given：一个由 Runtime 注入的 DocType 行为实例。

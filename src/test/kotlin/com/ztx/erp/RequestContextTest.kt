@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class RequestContextTest {
+    // 场景：平台请求上下文不包含企业租户身份。
     @Test
     fun platformContextHasNoTenantIdentity() {
         // Given：一个已通过平台会话认证的平台管理员 ID。
@@ -23,6 +24,7 @@ class RequestContextTest {
         assertEquals(adminId, context.userId)
     }
 
+    // 场景：企业请求上下文必须绑定可信租户身份。
     @Test
     fun tenantContextRequiresTenantIdentity() {
         // Given：平台作用域与企业租户 ID 不应同时出现。

@@ -34,6 +34,7 @@ class DocumentRuntimeScopeTest {
             arrayOf(DocumentStore::class.java),
         ) { _, _, _ -> null } as DocumentStore
 
+    // 场景：企业 Runtime 必须拒绝绑定平台 Metadata Registry。
     @Test
     fun tenantRuntimeRejectsPlatformRegistry() {
         // Given：准备平台 scope 的 Registry 和企业默认 Runtime。
@@ -49,6 +50,7 @@ class DocumentRuntimeScopeTest {
         org.junit.jupiter.api.Assertions.assertTrue(failure.message!!.contains("scope 不匹配"))
     }
 
+    // 场景：平台 Runtime 必须拒绝绑定企业 Metadata Registry。
     @Test
     fun platformRuntimeRejectsTenantRegistry() {
         // Given：准备 tenant scope 的 Registry。
@@ -64,6 +66,7 @@ class DocumentRuntimeScopeTest {
         org.junit.jupiter.api.Assertions.assertTrue(failure.message!!.contains("scope 不匹配"))
     }
 
+    // 场景：平台 Runtime 不得使用企业请求上下文执行操作。
     @Test
     fun platformRuntimeRejectsTenantContextForActionInvocation() {
         // Given：准备平台 Runtime 与企业请求上下文。
@@ -79,6 +82,7 @@ class DocumentRuntimeScopeTest {
         org.junit.jupiter.api.Assertions.assertTrue(failure.message!!.contains("作用域不匹配"))
     }
 
+    // 场景：平台 Runtime 接受平台作用域 Metadata Registry。
     @Test
     fun platformRuntimeAcceptsPlatformRegistry() {
         // Given：准备 platform scope 的 Registry。

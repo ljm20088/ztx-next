@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class MetadataDictionaryTest {
+    // 场景：Select 字段引用租户字典后无需在 Metadata 中重复维护选项。
     @Test
     fun `Select 字段可引用租户字典且不要求在 Metadata 中重复维护选项`() {
         val registry = MetadataRegistry.fromAll(
@@ -58,6 +59,7 @@ class MetadataDictionaryTest {
         assertEquals("Option Dictionary Item", platformDictionary.children.single().doctype)
     }
 
+    // 场景：字典引用只允许配置在 Select 字段上。
     @Test
     fun `dictionary 只允许用于 Select 字段`() {
         assertThrows(MetadataException::class.java) {

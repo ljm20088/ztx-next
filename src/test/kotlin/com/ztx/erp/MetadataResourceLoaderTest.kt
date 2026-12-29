@@ -14,6 +14,7 @@ import java.util.jar.Manifest
 import java.net.URLClassLoader
 
 class MetadataResourceLoaderTest {
+    // 场景：从 JAR 资源中自动发现 apps 下的 JSON Metadata。
     @Test
     fun `JAR 中的 apps JSON 元数据应自动发现`() {
         val jarPath = Files.createTempFile("ztx-metadata", ".jar")
@@ -53,6 +54,8 @@ class MetadataResourceLoaderTest {
             Files.deleteIfExists(jarPath)
         }
     }
+
+    // 场景：JSON Metadata 无效时错误信息包含资源路径。
     @Test
     fun `无效 JSON 元数据应报告资源路径`() {
         val failure = assertThrows(MetadataException::class.java) {

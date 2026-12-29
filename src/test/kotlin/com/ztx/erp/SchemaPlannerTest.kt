@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 class SchemaPlannerTest {
+    // 场景：正式 Metadata 生成主表、有效子表和索引结构计划。
     @Test
     fun `元数据应生成主表、有效子表和索引结构计划`() {
         val plan = SchemaPlanner().plan(MetadataRegistry.loadAll()).joinToString("\n") { it.sql }
@@ -22,6 +23,7 @@ class SchemaPlannerTest {
         assertFalse(plan.contains("\"code\""))
     }
 
+    // 场景：新增普通 DocType 只提供 Metadata 即可生成建表计划。
     @Test
     fun `新增普通 DocType 仅提供 Metadata 即可生成建表计划`() {
         val registry =
@@ -46,6 +48,7 @@ class SchemaPlannerTest {
         assertTrue(plan.contains("\"description\" TEXT"))
     }
 
+    // 场景：租户 Schema Planner 不生成平台控制面表结构。
     @Test
     fun `租户 Schema Planner 不得生成平台控制面表结构`() {
         // Given：注册一个映射既有控制面表的 PLATFORM DocType。

@@ -132,7 +132,8 @@ class SchemaSynchronizerPostgresTest {
         execute("ALTER TABLE pur.purchase_order_line VALIDATE CONSTRAINT ix_purchase_order_line_parent_fk")
         synchronizer.validate(withProbe)
 
-        // Given：Schema State 与 Flyway 历史已稳定，When 记录只读校验前的数据库状态。
+        // Given：Schema State 与 Flyway 历史已稳定。
+        // When：记录只读校验前的数据库状态。
         val schemaStateBefore = schemaStateFingerprint()
         val flywayHistoryBefore = scalar("SELECT count(*) FROM platform.flyway_schema_history WHERE success")
 

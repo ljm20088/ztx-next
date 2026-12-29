@@ -17,6 +17,7 @@ class MetadataFileWatcherTest {
     private fun json(label: String): String =
         """{"doctype":"Sample","table":"test.sample","fields":[{"name":"title","label":"$label","type":"Text"}]}"""
 
+    // 场景：开发模式文件变更发布新快照，非法 JSON 保留上一份快照。
     @Test
     fun devFileChangesPublishNewSnapshotsAndInvalidJsonKeepsThePreviousSnapshot() {
         // Given：创建一个临时 apps 目录，并加载初始 Metadata。

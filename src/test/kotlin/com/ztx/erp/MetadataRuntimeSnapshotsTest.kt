@@ -29,6 +29,7 @@ class MetadataRuntimeSnapshotsTest {
                 ),
         )
 
+    // 场景：Metadata 展示属性变更应发布完整原子快照。
     @Test
     fun metadataPresentationChangesPublishAnAtomicSnapshot() {
         // Given：当前 Runtime 使用旧标签和一个稳定的 Kotlin 行为注册表。
@@ -50,6 +51,7 @@ class MetadataRuntimeSnapshotsTest {
         assertTrue(snapshots.current().metadata !== original)
     }
 
+    // 场景：Schema 结构变更被拒绝时保留上一份有效快照。
     @Test
     fun schemaChangesAreRejectedAndPreviousSnapshotRemainsActive() {
         // Given：当前字段为 Text，新 JSON 将其改为 Decimal。

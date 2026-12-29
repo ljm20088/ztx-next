@@ -113,6 +113,7 @@ class DocumentRuntimeBddTest {
         assertEquals("Work Order", registry.raw("work_order").getString("doctype"))
     }
 
+    // 场景：重复 DocType 注册时报告全部冲突资源路径。
     @Test
     fun `重复 DocType 应报告全部冲突资源路径`() {
         val metadata = MetadataRegistry.loadAll().raw("work_order")
@@ -129,6 +130,7 @@ class DocumentRuntimeBddTest {
         assertTrue(failure.message!!.contains("apps/custom/work_order.json"))
     }
 
+    // 场景：缺少外部 Link 提供者时 Runtime 拒绝启动。
     @Test
     fun `未注册外部 Link 提供者时 Runtime 应拒绝启动`() {
         assertThrows(IllegalArgumentException::class.java) {
@@ -136,6 +138,7 @@ class DocumentRuntimeBddTest {
         }
     }
 
+    // 场景：模块资源目录缺失时 Metadata 加载明确失败。
     @Test
     fun `模块资源目录缺失时应明确失败`() {
         assertThrows(MetadataException::class.java) {
@@ -143,6 +146,7 @@ class DocumentRuntimeBddTest {
         }
     }
 
+    // 场景：不同 DocType 推导出相同技术标识时拒绝注册。
     @Test
     fun `doctype 推导出的技术标识重复时应拒绝注册`() {
         val workOrder = MetadataRegistry.loadAll().raw("work_order")
@@ -888,7 +892,8 @@ class DocumentRuntimeBddTest {
                     ),
                 )
 
-        // When / Then：多个父级引用时加载失败。
+        // When：加载包含多个父级引用的 Metadata。
+        // Then：Registry 应拒绝该结构并抛出 MetadataException。
         assertThrows(MetadataException::class.java) {
             MetadataRegistry.fromAll(
                 listOf(
@@ -1362,8 +1367,9 @@ class DocumentRuntimeBddTest {
             .put("views", JsonObject().put("list", JsonObject()
                 .put("fields", JsonArray().add("title"))
                 .put("search", JsonObject().put("defaultField", "missing").put("fields", JsonArray().add("title")))))
-        // When / Then：元数据校验定位到 defaultField。
+        // When：加载 defaultField 指向未声明字段的 Metadata。
         val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        // Then：错误消息应定位到 views.list.search.defaultField。
         assertTrue(failure.message!!.contains("views.list.search.defaultField"))
     }
 
@@ -1427,8 +1433,9 @@ class DocumentRuntimeBddTest {
             .put("views", JsonObject().put("list", JsonObject()
                 .put("fields", JsonArray().add("title"))
                 .put("quickFilters", JsonArray().add("missing"))))
-        // When / Then：元数据注册应定位并拒绝非法字段引用。
+        // When：注册引用了未声明字段的快速筛选配置。
         val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        // Then：错误消息应定位到 views.list.quickFilters。
         assertTrue(failure.message!!.contains("views.list.quickFilters"))
     }
 
@@ -1445,8 +1452,9 @@ class DocumentRuntimeBddTest {
             .put("views", JsonObject().put("list", JsonObject()
                 .put("fields", JsonArray().add("title"))
                 .put("quickFilters", JsonArray().add("title").add("title"))))
-        // When / Then：注册时明确指出 quickFilters 配置重复，而不是静默去重。
+        // When：注册重复声明同一字段的 quickFilters 配置。
         val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        // Then：Registry 拒绝重复配置并定位到 quickFilters。
         assertTrue(failure.message!!.contains("views.list.quickFilters"))
     }
 
@@ -1469,10 +1477,11 @@ class DocumentRuntimeBddTest {
             .put("table", "test.unsupported_quick_filter_line")
             .put("fields", JsonArray().add(JsonObject().put("name", "description").put("type", "Text")))
 
-        // When / Then：元数据注册应拒绝 Table 快速搜索，并定位到 quickFilters 配置。
+        // When：注册将 Table 字段配置为快速搜索项的 Metadata。
         val failure = assertThrows(MetadataException::class.java) {
             MetadataRegistry.fromAll(listOf(parent, child))
         }
+        // Then：注册被拒绝，并定位到字段类型错误与 quickFilters 配置。
         assertTrue(failure.message!!.contains("Table 字段不能用于快速搜索"))
         assertTrue(failure.message!!.contains("views.list.quickFilters"))
     }
@@ -1544,8 +1553,9 @@ class DocumentRuntimeBddTest {
                     .put("placeholder", "输入标题")
                     .put("width", 240)))))
 
-        // When / Then：Registry 在 Metadata 加载阶段拒绝旧对象配置。
+        // When：加载使用旧对象格式声明快速搜索项的 Metadata。
         val failure = assertThrows(IllegalArgumentException::class.java) { MetadataRegistry.from(invalid) }
+        // Then：Registry 拒绝旧格式并明确指出字段类型要求。
         assertTrue(failure.message!!.contains("快速搜索项必须是字符串字段名"))
     }
 
