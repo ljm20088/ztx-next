@@ -1106,8 +1106,10 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(pagination).toContainText(dateFilterResult.total + ' 条记录')
   // Given 列表可能已有跨标签保留的选择，When 再勾选当前页第一行，Then 摘要与导出菜单显示累加后的选择数量。
   const selectedBefore = Number((await pagination.innerText()).match(/已选 (\d+) 条/)?.[1] ?? 0)
-  await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
-  const expectedSelectedCount = selectedBefore + 1
+  const firstRowCheckbox = page.getByRole('checkbox', { name: '选择第 1 行' })
+  const wasAlreadySelected = await firstRowCheckbox.isChecked()
+  await firstRowCheckbox.check()
+  const expectedSelectedCount = selectedBefore + (wasAlreadySelected ? 0 : 1)
   await expect(pagination).toContainText(`已选 ${expectedSelectedCount} 条`)
   await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: `导出已选记录（${expectedSelectedCount}）` })).toBeVisible()
