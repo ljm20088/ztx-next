@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, request as playwrightRequest, test } from '@playwright/test'
 test('平台租户 API 支持列表、停用与启用，并即时撤销和恢复租户会话', async ({ request }) => {
   // Given：平台管理员已登录，CI 已创建并初始化租户管理员。
   const tenantId = process.env.ZTX_PLATFORM_TENANT_ID
@@ -8,7 +8,7 @@ test('平台租户 API 支持列表、停用与启用，并即时撤销和恢复
   expect(tenantCode).toBeTruthy()
   expect(tenantCookie).toContain('ztx_tenant_session=')
 
-  const tenantSession = await request.newContext({
+  const tenantSession = await playwrightRequest.newContext({
     baseURL: 'http://127.0.0.1:8080',
     extraHTTPHeaders: { cookie: tenantCookie! },
   })
