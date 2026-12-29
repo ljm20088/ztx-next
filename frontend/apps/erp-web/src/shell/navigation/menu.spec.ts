@@ -76,6 +76,11 @@ describe('当前路由对应的导航位置', () => {
     })
   })
 
+  it('当前范围不暴露企业组织和集团档案入口', () => {
+    const paths = menuModules.flatMap(module => module.categories).flatMap(category => category.features).map(feature => feature.path)
+    expect(paths.some(path => path.startsWith('/enterprise/companies') || path.startsWith('/enterprise/books') || path.startsWith('/enterprise/departments') || path.startsWith('/enterprise/group-master'))).toBe(false)
+  })
+
   it('未配置导航入口的 DocType 不伪造业务归属', () => {
     expect(findNavigationTarget('/developer/lists/unknown', 'unknown')).toBeUndefined()
   })
