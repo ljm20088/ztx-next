@@ -14,6 +14,8 @@ class TenantDatabaseProvisioner(
     private val databaseUser: String,
     private val databasePassword: String,
     private val metadataRegistry: MetadataRegistry,
+    private val flywayMode: String = "migrate",
+    private val schemaSyncMode: String = "apply",
 ) {
     fun jdbcUrl(databaseName: String): String {
         require(databaseName.matches(DATABASE_NAME_PATTERN)) {
@@ -25,7 +27,7 @@ class TenantDatabaseProvisioner(
 
     fun prepare(databaseName: String) {
         createDatabaseIfMissing(databaseName)
-        prepareExisting(databaseName)
+        prepareExisting(databaseName, flywayMode, schemaSyncMode)
     }
 
     /**

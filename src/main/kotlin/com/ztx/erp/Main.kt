@@ -104,6 +104,8 @@ fun main(args: Array<String>) {
         config.databaseUser,
         config.databasePassword,
         metadataRegistry,
+        config.flywayMode,
+        config.schemaSyncMode,
     )
     val platformTenant = PlatformTenant(
         vertx,
