@@ -14,7 +14,7 @@ import java.math.BigDecimal
 class PurchaseOrderBehaviorDiscoveryTest {
     // 场景：加载企业 Metadata 时应自动发现采购订单 Kotlin 业务类
     @Test
-    fun `加载企业 Metadata 后应发现采购订单业务行为()` {
+    fun `加载企业 Metadata 后应发现采购订单业务行为`() {
         // Given：按演示数据任务相同的方式加载企业 DocType Metadata。
         val metadata = MetadataRegistry.loadAll()
 
