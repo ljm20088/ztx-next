@@ -33,14 +33,17 @@ class TenantDatabaseProvisionerTest {
         // Given：已构造租户数据库准备基础设施。
         val provisioner = provisioner()
 
-        // When：传入未知的准备模式。
-        // Then：在建立数据库连接前拒绝不支持的模式。
+        // When：传入未知的 Flyway 迁移模式。
         assertThrows(IllegalArgumentException::class.java) {
             provisioner.prepareExisting("ztx_t_3408516e", flywayMode = "repair")
         }
+
+        // When：传入未知的 Schema 同步模式。
         assertThrows(IllegalArgumentException::class.java) {
             provisioner.prepareExisting("ztx_t_3408516e", schemaSyncMode = "drop")
         }
+
+        // Then：两种未知模式均在建立数据库连接前被拒绝。
     }
 
     // 场景：租户数据库连接地址拒绝非服务端生成的数据库名。
@@ -50,8 +53,9 @@ class TenantDatabaseProvisionerTest {
         val provisioner = provisioner()
 
         // When：尝试使用非法数据库名生成连接地址。
-        // Then：非法名称和 SQL 注入内容均被拒绝。
         assertThrows(IllegalArgumentException::class.java) { provisioner.jdbcUrl("postgres") }
+
+        // Then：SQL 注入内容也被拒绝。
         assertThrows(IllegalArgumentException::class.java) {
             provisioner.jdbcUrl("ztx_t_3408516e;DROP DATABASE postgres")
         }
