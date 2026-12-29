@@ -456,7 +456,7 @@ function setFieldValue(name: string, value: string) {
   const field = definition.value?.fields.find(candidate => candidate.name === name)
   const previousValue = document[name]
   if (field?.type === 'link' && previousValue !== value) formState.clearAutomatic(name, document)
-  else formState.markManual(document, name)
+  formState.markManual(document, name)
   document[name] = value
   if (!value) {
     delete linkLabels[name]
@@ -474,7 +474,7 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
   const previousValue = row[name]
   const key = childLinkKey(tableName, row, name)
   if (childField?.type === 'link' && previousValue !== value) formState.clearAutomatic(key, row)
-  else formState.markManual(row, name)
+  formState.markManual(row, name)
   row[name] = value
   if (!value) {
     const key = childLinkKey(tableName, row, name)
