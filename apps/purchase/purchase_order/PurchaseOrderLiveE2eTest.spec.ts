@@ -1669,7 +1669,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
 
   // Given 当前页有两条符合条件的采购订单且工作区可能保留先前选择，When 选中第一条并导出已选记录，Then XLSX 只包含当前全部已选记录。
   const selectionSummary = page.getByTestId('list-pagination')
-  const selectedBeforeExport = Number((await selectionSummary.innerText()).match(/已选 (\\d+) 条/)?.[1] ?? 0)
+  const selectedBeforeExport = Number((await selectionSummary.innerText()).match(/已选 (\d+) 条/)?.[1] ?? 0)
   const firstRowToExport = page.getByRole('checkbox', { name: '选择第 1 行' })
   const firstRowWasSelected = await firstRowToExport.isChecked()
   await firstRowToExport.check()

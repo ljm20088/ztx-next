@@ -746,7 +746,7 @@ jobs:
             echo "## 本次截图"
             echo
             if [ -d "$capture_dir" ]; then
-              find "$capture_dir" -maxdepth 1 -type f -name '*.png' -printf '%f\\n' | sort | while IFS= read -r file; do
+              find "$capture_dir" -maxdepth 1 -type f -name '*.png' -printf '%f\n' | sort | while IFS= read -r file; do
                 echo "- $file"
               done
             else
