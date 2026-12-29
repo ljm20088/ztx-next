@@ -4,8 +4,8 @@ import { defineConfig, devices } from '@playwright/test'
 const tenantAuthCookie = process.env.ZTX_TENANT_AUTH_COOKIE
 
 export default defineConfig({
-  testDir: './e2e',
-  testMatch: 'purchase-order-demo.spec.ts',
+  testDir: '../../../',
+  testMatch: '**/PurchaseOrderDemoE2eTest.spec.ts',
   fullyParallel: false,
   workers: process.env.CI ? 3 : 1,
   timeout: 30_000,

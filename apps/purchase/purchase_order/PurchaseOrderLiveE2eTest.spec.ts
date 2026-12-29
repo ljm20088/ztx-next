@@ -1104,18 +1104,21 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const pagination = page.getByRole('navigation', { name: '列表分页' })
   await expect(pagination).toBeVisible()
   await expect(pagination).toContainText(dateFilterResult.total + ' 条记录')
-  // Given 当前页有可选记录，When 勾选一行，Then 分页摘要和导出菜单显示相同的已选数量。
+  // Given 列表可能已有跨标签保留的选择，When 再勾选当前页第一行，Then 摘要与导出菜单显示累加后的选择数量。
+  const selectedBefore = Number((await pagination.innerText()).match(/已选 (\\d+) 条/)?.[1] ?? 0)
   await page.getByRole('checkbox', { name: '选择第 1 行' }).check()
-  await expect(pagination).toContainText('已选 1 条')
+  const expectedSelectedCount = selectedBefore + 1
+  await expect(pagination).toContainText(`已选 ${expectedSelectedCount} 条`)
   await page.getByRole('button', { name: '导出', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: /导出已选记录（1）/ })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: `导出已选记录（${expectedSelectedCount}）` })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: '第 2 页' })).toBeVisible()
   const pageTwoResponse = page.waitForResponse(response =>
     response.url().includes('/api/v1/documents/purchase_order?') && response.url().includes('page=2'))
   await page.getByRole('button', { name: '第 2 页' }).click()
   await pageTwoResponse
-  await expect(pagination).toContainText('已选 0 条')
+  // Then 切换分页不清空已选记录，选择状态与分页无关。
+  await expect(pagination).toContainText(`已选 ${expectedSelectedCount} 条`)
   await expect(page.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('tbody tr').first().locator('td').first()).toHaveText('21')
   await expect(page.getByRole('row')).toHaveCount(Math.min(20, dateFilterResult.total - 20) + 1)
