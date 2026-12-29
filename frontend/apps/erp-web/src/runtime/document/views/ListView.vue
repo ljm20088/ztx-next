@@ -279,6 +279,8 @@ async function load(options: { preserveSelection?: boolean } = {}) {
   const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
   const isCurrentRequest = () => generation === loadGeneration && doctype.value === requestedDoctype
+  // 必须在请求开始前通知 DataGrid：本轮数据替换需要保留选择，避免响应返回后才设置与子组件 data watcher 竞态。
+  preserveSelectionOnActivation.value = options.preserveSelection === true
   busy.value = true
   error.value = ''
   try {
@@ -313,7 +315,6 @@ async function load(options: { preserveSelection?: boolean } = {}) {
       await load(options)
       return
     }
-    if (options.preserveSelection) preserveSelectionOnActivation.value = true
     rows.value = result.items
     total.value = result.total
     if (options.preserveSelection) {
