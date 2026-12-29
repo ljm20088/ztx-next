@@ -136,14 +136,10 @@ jobs:
           test "$init_status" = "201"
           grep -Eiq '^set-cookie: ztx_platform_session=.*Path=/api/v1/platform;.*HttpOnly; SameSite=Strict' /tmp/ztx-platform-init-headers.txt
           python -c 'import json; d=json.load(open("/tmp/ztx-platform-init.json")); assert d["username"] == "ci.platform"; assert d["mfaEnabled"] is False'
+          platform_cookie_value=$(awk '$6 == "ztx_platform_session" { print $7; exit }' /tmp/ztx-platform-cookie.txt)
+          test -n "$platform_cookie_value"
+          echo "ZTX_PLATFORM_AUTH_COOKIE=ztx_platform_session=$platform_cookie_value" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-cookie.txt http://127.0.0.1:8080/api/v1/platform/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["username"] == "ci.platform"'
-          # 平台字典必须通过平台 Metadata / Document Runtime 管理，并与企业字典数据库隔离。
-          platform_dictionary_metadata=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-cookie.txt http://127.0.0.1:8080/api/v1/platform/metadata/Option%20Dictionary)
-          printf '%s' "$platform_dictionary_metadata" | python -c 'import json,sys; d=json.load(sys.stdin)["metadata"]; assert d["scope"] == "platform"; assert d["table"] == "platform.option_dictionary"'
-          platform_tenant_metadata=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-cookie.txt http://127.0.0.1:8080/api/v1/platform/metadata/Platform%20Tenant)
-          printf '%s' "$platform_tenant_metadata" | python -c 'import json,sys; d=json.load(sys.stdin)["metadata"]; s=next(f for f in d["fields"] if f["name"] == "status"); assert s["dictionary"] == "platform_tenant_status"; assert s["readOnly"] is True'
-          platform_dictionary_list=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-platform-cookie.txt 'http://127.0.0.1:8080/api/v1/platform/documents/Option%20Dictionary?page=1&pageSize=100')
-          platform_status_dictionary_id=$(printf '%s' "$platform_dictionary_list" | python -c 'import json,sys; d=json.load(sys.stdin); print(next(x["id"] for x in d["items"] if x["dictionary_code"] == "platform_tenant_status"))')
           # 平台租户状态字典必须由平台迁移真实初始化，包含完整且启用的生命周期状态。
           docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM platform.option_dictionary_item item JOIN platform.option_dictionary dictionary ON dictionary.id=item.option_dictionary_id WHERE dictionary.dictionary_code='platform_tenant_status' AND item.status='Active' AND (item.value,item.label) IN (('PENDING','待开通'),('PROVISIONING','开通中'),('ACTIVE','已启用'),('INACTIVE','已停用'),('FAILED','开通失败'));" | python -c 'import sys; assert int(sys.stdin.read()) == 5'
           # 平台字典子表必须提供 Runtime 读取和保留的创建时间，并为既有行回填默认值。
@@ -475,6 +471,12 @@ jobs:
             cat /tmp/ztx-server-live.log || cat /tmp/ztx-server.log || true
             exit 1
           fi
+      - name: 平台字典真实 API 验收
+        working-directory: frontend
+        env:
+          ZTX_PLATFORM_AUTH_COOKIE: ${{ env.ZTX_PLATFORM_AUTH_COOKIE }}
+        run: pnpm --filter @ztx/erp-web test:e2e:platform-api
+
       - name: 演示数据生成、幂等与安全重置验收
         env:
           ZTX_PROFILE: dev
