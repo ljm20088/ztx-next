@@ -30,11 +30,11 @@ class PurchaseOrderApiTest {
                 .requestHandler(
                     createRouter(vertx).also { router ->
                         // Given：该 HTTP 测试显式使用原型身份，不依赖生产路由隐式补充身份。
-                        router.route("/api/v1/purchase-orders/*").handler { context ->
+                        router.route("/api/v1/purchase-orders/*").order(-100).handler { context ->
                             context.put("ztx.requestContext", RequestContext.prototype())
                             context.next()
                         }
-                        router.route("/api/v1/test/purchase-orders/*").handler { context ->
+                        router.route("/api/v1/test/purchase-orders/*").order(-100).handler { context ->
                             context.put("ztx.requestContext", RequestContext.prototype())
                             context.next()
                         }
