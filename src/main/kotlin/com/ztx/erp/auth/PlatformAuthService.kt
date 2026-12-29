@@ -106,7 +106,7 @@ internal class PlatformAuthService(
                         """.trimIndent(),
                     ).execute(Tuple.of(normalizedUsername)).compose { rows ->
                         val row = rows.firstOrNull()
-                        val passwordMatches = row != null && verifyPassword(password, row.getString("password_hash"))
+                        val passwordMatches = verifyPassword(password, row?.getString("password_hash")) && row != null
                         val mfaIsEnabled = row?.getBoolean("mfa_enabled") == true
                         val encryptedSecret = row?.getString("mfa_secret_ciphertext")
                         val secret = if (mfaIsEnabled) {

@@ -473,7 +473,6 @@ internal class TenantAuthService(
         ).execute(Tuple.of(UUID.randomUUID(), userId, event, outcome, postgresInet(ip))).mapEmpty()
 
     private fun verifyPasswordAsync(password: String, encodedHash: String?): Future<Boolean> {
-        if (encodedHash == null) return Future.succeededFuture(false)
         val chars = password.toCharArray()
         val supplier: () -> Boolean = try {
             {

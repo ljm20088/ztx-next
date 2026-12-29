@@ -63,6 +63,20 @@ class CredentialHasherTest {
         assertFalse(rejected)
     }
 
+    // 场景：未知账号使用虚拟哈希执行相同的密码校验路径，但永远不能通过认证
+    @Test
+    fun `未知账号密码校验应执行虚拟哈希且始终失败`() {
+        // Given：用户提交密码，但系统中不存在对应账号的密码哈希。
+        val hasher = CredentialHasher()
+        val password = "Ztx-secure-2026".toCharArray()
+
+        // When：使用空哈希触发虚拟密码校验。
+        val accepted = hasher.verifyPassword(password, null)
+
+        // Then：执行虚拟哈希路径后仍必须拒绝未知账号。
+        assertFalse(accepted)
+    }
+
     // 场景：密码长度不足时不得生成可存储的密码哈希
     @Test
     fun `密码不足八个字符时应拒绝哈希`() {

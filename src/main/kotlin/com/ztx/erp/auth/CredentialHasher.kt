@@ -27,8 +27,10 @@ internal class CredentialHasher(
         ).joinToString("$")
     }
 
-    fun verifyPassword(password: CharArray, encoded: String): Boolean {
-        val parts = encoded.split("$")
+    fun verifyPassword(password: CharArray, encoded: String?): Boolean {
+        // 未知账号使用固定的虚拟 PBKDF2 哈希执行同等工作量，最终仍强制返回 false。
+        val effectiveHash = encoded ?: DUMMY_PASSWORD_HASH
+        val parts = effectiveHash.split("$")
         if (parts.size != 4 || parts[0] != PASSWORD_ALGORITHM) return false
         val iterations = parts[1].toIntOrNull() ?: return false
         if (iterations !in MIN_PASSWORD_ITERATIONS..MAX_PASSWORD_ITERATIONS) return false
@@ -36,7 +38,8 @@ internal class CredentialHasher(
         val expected = decode(parts[3]) ?: return false
         if (salt.size != SALT_BYTES || expected.size != DERIVED_BYTES) return false
         val actual = derivePassword(password, salt, iterations)
-        return MessageDigest.isEqual(expected, actual)
+        val matches = MessageDigest.isEqual(expected, actual)
+        return encoded != null && matches
     }
 
     fun issueSessionToken(): IssuedSessionToken {
@@ -83,6 +86,7 @@ internal class CredentialHasher(
         private const val DERIVED_BYTES = 32
         private const val SESSION_TOKEN_BYTES = 32
         private const val SHA256_BYTES = 32
+        private const val DUMMY_PASSWORD_HASH = "pbkdf2-sha256$600000$Q9NKPXIemm3oo9u5RJcDMA$fd6LZTWWP26u8S4K5RqrWju8mH1EkE7xzU5VQoLcHkM"
         private val ENCODER = Base64.getUrlEncoder().withoutPadding()
         private val DECODER = Base64.getUrlDecoder()
     }
