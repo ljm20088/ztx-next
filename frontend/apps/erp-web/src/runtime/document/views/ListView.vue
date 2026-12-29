@@ -129,6 +129,35 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 const listRequestLifecycle = createListRequestLifecycle()
 const listMetadataLoader = createListMetadataLoader()
 
+watch(
+  [listDataSource, dictionaryScopeKey],
+  ([source, scopeKey], [previousSource, previousScopeKey]) => {
+    if (source === previousSource && scopeKey === previousScopeKey) return
+    listRequestLifecycle.invalidate()
+    invalidateQuickLinkSearches()
+    if (source !== previousSource) selectedRows.value = []
+    actionBusyKey.value = ''
+    actionCredential.value = null
+    definition.value = null
+    rows.value = []
+    total.value = 0
+    quickFilterValues.value = {}
+    quickLinkOptions.value = {}
+    quickLinkLabels.value = {}
+    filters.value = { type: 'group', logic: 'and', children: [] }
+    appliedFilters.value = { type: 'group', logic: 'and', children: [] }
+    sortField.value = ''
+    sortDirection.value = 'desc'
+    page.value = 1
+    filtersOpen.value = false
+    moreOpen.value = false
+    exportOpen.value = false
+    error.value = ''
+    void load()
+  },
+  { flush: 'sync' },
+)
+
 function persistListState() {
   if (!doctype.value) return
   const state = createListStateSnapshot({
@@ -284,18 +313,25 @@ const columns = computed(() => {
 async function load() {
   const request = listRequestLifecycle.begin()
   const requestedDoctype = doctype.value
+  const requestedDataSource = listDataSource.value
+  const requestedDictionaryScopeKey = dictionaryScopeKey.value
   const requestedPage = pageSize.value === 0 ? 1 : page.value
   if (page.value !== requestedPage) page.value = requestedPage
   const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
-  const isCurrentRequest = () => listRequestLifecycle.isCurrent(request) && doctype.value === requestedDoctype
+  const isCurrentRequest = () =>
+    listRequestLifecycle.isCurrent(request) &&
+    doctype.value === requestedDoctype &&
+    listDataSource.value === requestedDataSource &&
+    dictionaryScopeKey.value === requestedDictionaryScopeKey
   busy.value = true
   error.value = ''
   try {
     if (!definition.value || normalizeDoctypeKey(definition.value.doctype) !== normalizeDoctypeKey(requestedDoctype)) {
       const meta = await listMetadataLoader.load(
         requestedDoctype,
-        doctypeName => listDataSource.value.getMetadata(doctypeName),
+        requestedDataSource,
+        doctypeName => requestedDataSource.getMetadata(doctypeName),
       )
       if (!isCurrentRequest()) return
       // 多个生命周期入口可能同时请求元数据；较晚返回的请求不能覆盖用户已经输入的快速搜索条件。
@@ -309,7 +345,7 @@ async function load() {
       }
     }
     if (definition.value && normalizeDoctypeKey(definition.value.doctype) === normalizeDoctypeKey(requestedDoctype)) {
-      await loadFieldOptionDictionaries(definition.value.fields, dictionarySource.value)
+      await loadFieldOptionDictionaries(definition.value.fields, requestedDataSource.dictionaries)
       if (!isCurrentRequest()) return
     }
     const query = {
@@ -319,13 +355,13 @@ async function load() {
       sortField: sortField.value || undefined,
       sortDirection: sortDirection.value,
     }
-    let result = await listDataSource.value.list(requestedDoctype, query)
+    let result = await requestedDataSource.list(requestedDoctype, query)
     if (!isCurrentRequest()) return
     const correctedPage = getCorrectedListPage(requestedPage, requestedPageSize, result.total)
     if (correctedPage !== undefined) {
       // 分页修正属于当前读取请求的一部分，不重新进入 load()，避免重复启动请求代次与忙碌状态。
       page.value = correctedPage
-      result = await listDataSource.value.list(requestedDoctype, { ...query, page: correctedPage })
+      result = await requestedDataSource.list(requestedDoctype, { ...query, page: correctedPage })
       if (!isCurrentRequest()) return
     }
     rows.value = result.items
@@ -370,14 +406,20 @@ function invalidateQuickLinkSearches() {
 }
 async function searchQuickLink(field: RuntimeField, query: string) {
   if (!field.target) return
+  const requestedDataSource = listDataSource.value
+  const requestedDictionaryScopeKey = dictionaryScopeKey.value
   const request = quickLinkSearchLifecycle.begin(field.name)
+  const isCurrentSearch = () =>
+    listDataSource.value === requestedDataSource &&
+    dictionaryScopeKey.value === requestedDictionaryScopeKey &&
+    quickLinkSearchLifecycle.isCurrent(field.name, request)
   try {
-    const result = await listDataSource.value.searchReferences(field.target, query)
-    // Given 输入框连续触发多个关联搜索，When 较早请求晚返回，Then 不得覆盖最新查询的候选项。
-    if (!quickLinkSearchLifecycle.isCurrent(field.name, request)) return
+    const result = await requestedDataSource.searchReferences(field.target, query)
+    // Given 连续触发关联搜索或切换数据源，When 较早请求晚返回，Then 不覆盖当前候选项。
+    if (!isCurrentSearch()) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: result.items }
   } catch {
-    if (!quickLinkSearchLifecycle.isCurrent(field.name, request)) return
+    if (!isCurrentSearch()) return
     quickLinkOptions.value = { ...quickLinkOptions.value, [field.name]: [] }
   }
 }
@@ -391,8 +433,14 @@ function isListActionVisible(action: RuntimeListAction, record: DocumentRecord):
 }
 
 async function runListAction(action: RuntimeListAction, record: DocumentRecord) {
-  const runAction = listDataSource.value.runAction
-  if (!runAction || actionBusyKey.value) return
+  if (actionBusyKey.value) return
+  const requestedDataSource = listDataSource.value
+  const requestedDoctype = doctype.value
+  const requestedDictionaryScopeKey = dictionaryScopeKey.value
+  const isCurrentAction = () =>
+    listDataSource.value === requestedDataSource &&
+    doctype.value === requestedDoctype &&
+    dictionaryScopeKey.value === requestedDictionaryScopeKey
   if (action.confirmation) {
     const confirmed = await confirmAction({
       title: action.confirmation.title,
@@ -400,20 +448,23 @@ async function runListAction(action: RuntimeListAction, record: DocumentRecord) 
       confirmLabel: action.confirmation.confirmLabel ?? action.label,
       tone: action.confirmation.tone ?? 'primary',
     })
-    if (!confirmed) return
+    if (!confirmed || !isCurrentAction()) return
   }
+  const runAction = requestedDataSource.runAction
+  if (!runAction || !isCurrentAction()) return
   actionBusyKey.value = String(record.id ?? action.name)
   actionCredential.value = null
   error.value = ''
   try {
-    const result = await runAction(doctype.value, action.name, record)
+    const result = await runAction(requestedDoctype, action.name, record)
+    if (!isCurrentAction()) return
     if (result?.oneTimeCredential) actionCredential.value = result.oneTimeCredential
     notify({ title: result?.message ?? action.label, tone: 'success' })
     await load()
   } catch (cause) {
-    error.value = formatApiError(cause)
+    if (isCurrentAction()) error.value = formatApiError(cause)
   } finally {
-    actionBusyKey.value = ''
+    if (isCurrentAction()) actionBusyKey.value = ''
   }
 }
 
@@ -468,7 +519,9 @@ function exportRows(
 
 async function exportAllRows() {
   if (busy.value || exportingAll.value || total.value <= 0) return
-  // 导出时固定本次查询条件与列定义；即使用户切换标签或修改筛选，也不改变正在生成的文件内容。
+  // 导出时固定本次数据源、查询条件与列定义；即使用户切换标签或修改筛选，也不混合不同数据源的结果。
+  const exportDataSource = listDataSource.value
+  const exportDictionaryScopeKey = dictionaryScopeKey.value
   const exportDoctype = doctype.value
   const exportFields = [...visibleFields.value]
   const exportLabel = definition.value?.label || exportDoctype
@@ -491,13 +544,16 @@ async function exportAllRows() {
         throw new Error(`当前已加载数据不完整：应有 ${loadedTotal} 条，实际显示 ${exportItems.length} 条。请刷新后重试。`)
       }
     } else {
-      const result = await listDataSource.value.list(exportDoctype, {
+      const result = await exportDataSource.list(exportDoctype, {
         page: 1,
         pageSize: 0,
         filters: exportFilters,
         sortField: exportSortField,
         sortDirection: exportSortDirection,
       })
+      if (listDataSource.value !== exportDataSource || dictionaryScopeKey.value !== exportDictionaryScopeKey) {
+        throw new Error('导出期间数据源或数据范围发生变化，请重新导出。')
+      }
       exportItems = result.items
       if (exportItems.length !== result.total) {
         throw new Error(`导出结果数量不完整：应有 ${result.total} 条，实际收到 ${exportItems.length} 条。请刷新后重试。`)
