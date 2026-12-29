@@ -7,7 +7,6 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
-import { createDetailRowKey } from '../form-request-lifecycle'
 import { isRuntimeFieldReadOnly, useFormRuntime } from '../form-runtime'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
@@ -62,7 +61,6 @@ let loadGeneration = 0
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
 
-const detailRowKey = createDetailRowKey()
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
@@ -506,30 +504,6 @@ function navigateLinkedDocument(event: Event, target: string, id: string) {
   }
   openLinkedDocument(target, id)
 }
-function addDetailRow(field: RuntimeField) {
-  const row: DocumentData = {}
-  for (const child of field.childFields ?? []) row[child.name] = child.defaultValue ?? ''
-  if (!Array.isArray(document[field.name])) document[field.name] = []
-  const rows = document[field.name] as DocumentData[]
-  rows.push(row)
-  detailRowKey(rows[rows.length - 1])
-}
-function removeDetailRow(field: RuntimeField, rowIndex: number) {
-  const rows = document[field.name]
-  if (!Array.isArray(rows)) return
-  const removed = rows[rowIndex] as DocumentData | undefined
-  if (!removed) return
-  const rowPrefix = field.name + '.' + detailRowKey(removed) + '.'
-  rows.splice(rowIndex, 1)
-  // 明细行使用稳定 rowKey；删除后使该行所有 Fetch From 请求失效。
-  formState.invalidateFetchFromPrefix(rowPrefix)
-  formState.invalidateLinkSearchPrefix(rowPrefix)
-  for (const key of Object.keys(linkOptions)) if (key.startsWith(rowPrefix)) delete linkOptions[key]
-  for (const key of Object.keys(linkLoading)) if (key.startsWith(rowPrefix)) delete linkLoading[key]
-  for (const key of Object.keys(linkLabels)) if (key.startsWith(rowPrefix)) delete linkLabels[key]
-  for (const key of Object.keys(linkDescriptions)) if (key.startsWith(rowPrefix)) delete linkDescriptions[key]
-  formState.clearFieldErrorsByPrefix(field.name + '[')
-}
 function detailCellId(tableName: string, rowIndex: number, columnIndex: number) {
   return tableName + '-' + rowIndex + '-' + columnIndex
 }
@@ -742,7 +716,7 @@ function linkIdentifierDisplay(field: RuntimeField) {
   return field.showIdentifier ? linkDescriptions[field.name] || '' : undefined
 }
 function childLinkKey(tableName: string, row: DocumentData, childName: string) {
-  return tableName + '.' + detailRowKey(row) + '.' + childName
+  return tableName + '.' + formState.detailRowKey(row) + '.' + childName
 }
 function childLinkDisplay(tableName: string, row: DocumentData, child: RuntimeField) {
   return linkLabels[childLinkKey(tableName, row, child.name)] || String(row[child.name + '_display'] ?? '')
@@ -943,7 +917,7 @@ onActivated(() => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(row, rowIndex) in detailRows(item.field)" :key="detailRowKey(row)" class="border-b border-ztx-border last:border-0">
+                  <tr v-for="(row, rowIndex) in detailRows(item.field)" :key="formState.detailRowKey(row)" class="border-b border-ztx-border last:border-0">
                     <td class="sticky left-0 z-10 bg-ztx-surface px-2 py-2 text-ztx-caption text-ztx-muted">{{ Number(rowIndex) + 1 }}</td>
                     <td v-for="(child, childIndex) in item.field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-1.5 align-top']">
                       <ZLinkSelect v-if="child.type === 'link' && child.target" :required="child.required"

@@ -1,6 +1,6 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { DocumentDataSource, LinkFetchContext } from './document-client'
-import { FormRequestLifecycle, type FormRequestToken } from './form-request-lifecycle'
+import { createDetailRowKey, FormRequestLifecycle, type FormRequestToken } from './form-request-lifecycle'
 import type { RuntimeField } from './metadata'
 
 type FormDocument = Record<string, unknown>
@@ -27,6 +27,7 @@ export function useFormRuntime(options: FormRuntimeOptions) {
   const linkLoading = reactive<Record<string, boolean>>({})
   const savedSnapshot = ref('')
   const requests = new FormRequestLifecycle()
+  const getDetailRowKey = createDetailRowKey()
   const manualGenerations = new WeakMap<FormDocument, Map<string, number>>()
   const automaticValues = new Map<string, { record: FormDocument; values: Map<string, unknown> }>()
   const activeLinkSearches = new Map<string, { target: string; field: RuntimeField; sourceField: string; record: FormDocument; query: string; contextFingerprint: string }>()
@@ -222,6 +223,38 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     }
   }
 
+  function detailRowKey(row: FormDocument) {
+    return getDetailRowKey(row)
+  }
+
+  function addDetailRow(field: RuntimeField) {
+    if (field.type !== 'table') return undefined
+    const row: FormDocument = {}
+    for (const child of field.childFields ?? []) row[child.name] = child.defaultValue ?? ''
+    if (!Array.isArray(document[field.name])) document[field.name] = []
+    const rows = document[field.name] as FormDocument[]
+    rows.push(row)
+    getDetailRowKey(row)
+    return row
+  }
+
+  function removeDetailRow(field: RuntimeField, rowIndex: number) {
+    const value = document[field.name]
+    if (!Array.isArray(value)) return
+    const rows = value as FormDocument[]
+    const removed = rows[rowIndex]
+    if (!removed) return
+    const rowPrefix = field.name + '.' + getDetailRowKey(removed) + '.'
+    rows.splice(rowIndex, 1)
+    invalidateFetchFromPrefix(rowPrefix)
+    invalidateLinkSearchPrefix(rowPrefix)
+    for (const state of [linkOptions, linkLoading, linkLabels, linkDescriptions]) {
+      for (const key of Object.keys(state)) if (key.startsWith(rowPrefix)) delete state[key]
+    }
+    clearFieldErrorsByPrefix(field.name + '[')
+    Object.keys(invalidDateFields).filter(key => key.startsWith(field.name + '[')).forEach(key => delete invalidDateFields[key])
+  }
+
   function setDateValidation(path: string, invalid: boolean) {
     if (invalid) invalidDateFields[path] = true
     else delete invalidDateFields[path]
@@ -275,7 +308,7 @@ export function useFormRuntime(options: FormRuntimeOptions) {
   return {
     document, linkLabels, linkDescriptions, linkOptions, fieldErrors, invalidDateFields,
     linkLoading, savedSnapshot, isDirty, snapshot, saveSnapshot, restoreSnapshot,
-    initializeDefaults, setDateValidation, clearFieldError, setFieldErrors,
+    initializeDefaults, detailRowKey, addDetailRow, removeDetailRow, setDateValidation, clearFieldError, setFieldErrors,
     clearFieldErrors, clearFieldErrorsByPrefix, beginDocument, beginLinkSearch,
     isRequestCurrent, searchLink, invalidateLinkSearchPrefix, invalidateFetchFromPrefix,
     markManual, clearAutomatic, fetchFromLink,

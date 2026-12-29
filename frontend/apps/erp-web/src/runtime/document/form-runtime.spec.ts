@@ -144,6 +144,48 @@ describe('useFormRuntimeState', () => {
     })
   })
 
+  // 场景：Runtime 创建明细行时按子字段 Metadata 默认值初始化并分配稳定身份。
+  it('创建具有默认值和稳定运行时身份的明细行', () => {
+    const { form } = createRuntime()
+    const table = { name: 'items', type: 'table', childFields: [
+      { name: 'item', type: 'link', defaultValue: 'item-1' },
+      { name: 'quantity', type: 'quantity' },
+    ] } as RuntimeField
+    // Given 当前单据包含一个 Metadata 明细表字段
+    // When Runtime 新增明细行
+    const row = form.addDetailRow(table)!
+    // Then 子字段默认值生效，行身份稳定且不会写入业务数据
+    expect(row).toEqual({ item: 'item-1', quantity: '' })
+    expect(form.detailRowKey(row)).toBe(form.detailRowKey(row))
+    expect(row).not.toHaveProperty('rowKey')
+    expect(form.document.items).toEqual([row])
+  })
+
+  // 场景：删除明细行只失效该行请求并清理对应状态，不影响其他行。
+  it('删除明细行时隔离清理该行 Link 状态', async () => {
+    let resolveRemoved!: (value: { items: Array<{ id: string; label: string }> }) => void
+    const pending = new Promise<{ items: Array<{ id: string; label: string }> }>(resolve => { resolveRemoved = resolve })
+    const searchReferences = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce({ items: [{ id: 'kept', label: '保留候选项' }] })
+    const { form } = createRuntime({ searchReferences })
+    const table = { name: 'items', type: 'table', childFields: [{ name: 'supplier', type: 'link', target: 'Supplier' }] } as RuntimeField
+    // Given 两条明细行分别有 Link 搜索请求
+    const removed = form.addDetailRow(table)!
+    const kept = form.addDetailRow(table)!
+    const removedKey = 'items.' + form.detailRowKey(removed) + '.supplier'
+    const keptKey = 'items.' + form.detailRowKey(kept) + '.supplier'
+    const removedSearch = form.searchLink('Supplier', removedKey, '旧', table.childFields![0]!, 'items.supplier', removed)
+    await form.searchLink('Supplier', keptKey, '新', table.childFields![0]!, 'items.supplier', kept)
+    // When 删除第一条明细行，旧请求随后返回
+    form.removeDetailRow(table, 0)
+    resolveRemoved({ items: [{ id: 'stale', label: '过期候选项' }] })
+    await removedSearch
+    // Then 被删行状态被清理，另一行候选项仍保留，旧响应不能重新写入
+    expect(form.linkOptions[removedKey]).toBeUndefined()
+    expect(form.linkLoading[removedKey]).toBeUndefined()
+    expect(form.linkOptions[keptKey]).toEqual([{ id: 'kept', label: '保留候选项' }])
+    expect(form.document.items).toEqual([kept])
+  })
+
   // 场景：readOnlyAfterCreate 只在已有单据生效，显式 readOnly 在新建和编辑时均生效。
   it('按单据生命周期统一判断主表与子表字段只读状态', () => {
     const createdOnly = { readOnlyAfterCreate: true }
