@@ -39,6 +39,7 @@ const doctype = computed(() => props.doctype || String(route.params.doctype ?? '
 const listDataSource = computed(() => props.dataSource ?? documentListDataSource)
 const dictionarySource = computed(() => listDataSource.value.dictionaries)
 const dictionaryScopeKey = computed(() => dictionarySource.value.scopeKey)
+const listSelectionKey = computed(() => `${normalizeDoctypeKey(doctype.value)}:${dictionaryScopeKey.value}`)
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 function readSavedListState(key: string): WorkspaceListState | undefined {
   const inMemory = normalizeListState(workspace.getListState(key))
@@ -90,7 +91,14 @@ const busy = ref(false)
 const actionBusyKey = ref('')
 const actionCredential = ref<OneTimeCredential | null>(null)
 const error = ref('')
-const selectedRows = ref<DocumentRecord[]>([])
+const selectedRows = ref<DocumentRecord[]>(workspace.getListSelection(listSelectionKey.value))
+watch(selectedRows, rows => {
+  workspace.setListSelection(listSelectionKey.value, rows)
+}, { flush: 'sync' })
+watch(listSelectionKey, (key, previousKey) => {
+  workspace.setListSelection(previousKey, selectedRows.value)
+  selectedRows.value = workspace.getListSelection(key)
+}, { flush: 'sync' })
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
 const exportOpen = ref(false)
@@ -577,7 +585,6 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
   if (routeName !== 'metadata-list' || !nextDoctype || activeListDoctype.value === nextDoctype) return
   activeListDoctype.value = nextDoctype
-  selectedRows.value = []
   const savedState = readSavedListState(nextDoctype)
   invalidateQuickLinkSearches()
   definition.value = null

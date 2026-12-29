@@ -26,6 +26,30 @@ describe('工作区标签', () => {
     expect(window.sessionStorage.getItem('ztx:workspace-session:v1') ?? '').not.toContain('one-time-secret')
   })
 
+  it('工作区标签切换时保留列表选择，但不把业务记录写入持久化会话', async () => {
+    // Given 列表中已有一条被选中的采购订单。
+    const store = useWorkspaceStore()
+    const selectedRows = [{ id: 'order-1', purchase_order_no: 'PO260001' }]
+    store.setListSelection('purchase_order:tenant', selectedRows)
+
+    // When 读取工作区中的选择并修改返回数组。
+    const restoredSelection = store.getListSelection('purchase_order:tenant')
+    restoredSelection.pop()
+    await nextTick()
+
+    // Then 选择按记录 ID 保留在当前应用内存中，调用方不能通过返回数组修改 Store。
+    expect(store.getListSelection('purchase_order:tenant')).toEqual(selectedRows)
+    const session = JSON.parse(window.sessionStorage.getItem('ztx:workspace-session:v1') ?? '{}')
+    expect(JSON.stringify(session)).not.toContain('PO260001')
+
+    // When 模拟浏览器刷新并重建工作区 Store。
+    setActivePinia(createPinia())
+    const refreshed = useWorkspaceStore()
+
+    // Then 业务记录选择不会写入可恢复会话，刷新后不恢复旧选择。
+    expect(refreshed.getListSelection('purchase_order:tenant')).toEqual([])
+  })
+
   it('分别维护平台和企业标签，不混合两种身份的工作区', () => {
     // Given 企业工作区默认只有不可关闭的首页标签
     const store = useWorkspaceStore()
