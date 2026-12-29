@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class DatabaseBootstrapTest {
-    // 平台数据库名称符合配置规则时生成安全的建库语句
+    // 场景：平台数据库名合法时生成安全的建库语句。
     @Test
     fun `平台数据库名称合法时应生成带标识符引用的建库语句`() {
         // Given：平台数据库使用受限字符集。
@@ -18,7 +18,7 @@ class DatabaseBootstrapTest {
         assertEquals("CREATE DATABASE \"ztx_platform\"", sql)
     }
 
-    // 平台数据库名称不合法时拒绝生成 SQL
+    // 场景：平台数据库名非法时拒绝生成建库语句。
     @Test
     fun `平台数据库名称非法时应拒绝生成建库语句`() {
         // Given：数据库名称包含 SQL 标识符边界字符。
@@ -36,7 +36,7 @@ class DatabaseBootstrapTest {
         )
     }
 
-    // PostgreSQL maintenance database 不能被当作平台控制面数据库
+    // 场景：PostgreSQL maintenance database 不能作为平台控制面数据库。
     @Test
     fun `平台数据库不能使用 postgres maintenance database`() {
         // Given：平台数据库名称与 PostgreSQL 内置维护数据库相同。

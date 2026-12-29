@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class AppConfigTest {
-    // 加载测试运行场景配置
+    // 场景：测试运行配置只配置平台数据库。
     @Test
     fun `加载测试运行场景配置时只配置平台数据库`() {
         // Given：指定 test 运行场景。
@@ -21,7 +21,7 @@ class AppConfigTest {
         assertEquals(false, config.secureCookies)
     }
 
-    // 普通数据库连接参数以 YAML 为唯一来源。
+    // 场景：普通数据库连接参数统一从 YAML 读取。
     @Test
     fun `普通数据库连接参数统一从 YAML 读取`() {
         // Given：只选择 dev 配置，不提供普通数据库配置环境变量。
@@ -42,7 +42,7 @@ class AppConfigTest {
         assertEquals(false, config.secureCookies)
     }
 
-    // MFA 加密密钥可由部署环境安全注入
+    // 场景：MFA 加密密钥支持环境变量覆盖。
     @Test
     fun `MFA 加密密钥应支持环境变量覆盖`() {
         // Given：dev 场景提供独立的 MFA 加密密钥。
@@ -56,7 +56,7 @@ class AppConfigTest {
         assertEquals(secret, config.mfaEncryptionKey)
     }
 
-    // 数据库密码可由部署环境注入
+    // 场景：数据库密码优先读取环境变量中的敏感值。
     @Test
     fun `数据库密码应优先使用环境变量中的敏感值`() {
         // Given：dev YAML 有本地默认密码，同时环境提供注入密码。
@@ -72,7 +72,7 @@ class AppConfigTest {
         assertEquals("ztx", config.databaseUser)
     }
 
-    // 生产环境默认只校验，不自动修改数据库结构
+    // 场景：生产环境默认使用只读数据库结构模式。
     @Test
     fun `生产环境默认使用只读数据库结构模式`() {
         // Given：生产密码通过环境变量注入。
@@ -93,7 +93,7 @@ class AppConfigTest {
         assertEquals(false, config.metadataHotReloadEnabled)
     }
 
-    // 部署任务可以显式启用平台数据库迁移
+    // 场景：生产部署任务可显式启用平台数据库迁移。
     @Test
     fun `生产部署任务可显式启用平台数据库迁移`() {
         // Given：部署任务明确授权执行平台数据库迁移。

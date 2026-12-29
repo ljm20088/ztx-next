@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class MetadataScopeTest {
-    // 平台 DocType 可以显式声明平台作用域，且不会被默认归入企业租户作用域。
+    // 场景：平台 DocType 显式声明平台作用域后，不会被归入企业租户作用域。
     @Test
     fun `显式平台作用域应解析为 PLATFORM`() {
         // Given：定义一个使用控制面 schema 的平台 DocType。
@@ -33,7 +33,7 @@ class MetadataScopeTest {
         assertEquals(DocumentScope.PLATFORM, definition.scope)
     }
 
-    // 未声明作用域的既有业务 DocType 应保持企业租户作用域，确保兼容。
+    // 场景：既有业务 DocType 未声明作用域时保持企业租户作用域。
     @Test
     fun `未声明作用域应默认为 TENANT`() {
         // Given：使用既有格式且没有 scope 字段的企业 DocType。
@@ -56,7 +56,7 @@ class MetadataScopeTest {
         assertEquals(DocumentScope.TENANT, definition.scope)
     }
 
-    // 未知作用域必须在 Metadata 加载阶段拒绝，不能静默回退到任一数据库。
+    // 场景：Metadata 声明未知作用域时必须在加载阶段拒绝注册。
     @Test
     fun `未知作用域应拒绝注册`() {
         // Given：定义一个使用未知 scope 值的 DocType。
@@ -80,7 +80,7 @@ class MetadataScopeTest {
         org.junit.jupiter.api.Assertions.assertTrue(failure.message!!.contains(".scope"))
     }
 
-    // Metadata 不提供物理列映射；字段名必须与数据库列名一致。
+    // 场景：Metadata 不允许为字段声明独立数据库列映射。
     @Test
     fun `字段不得声明数据库列映射`() {
         // Given：DocType 尝试通过 dbColumn 将字段名映射到另一列。
