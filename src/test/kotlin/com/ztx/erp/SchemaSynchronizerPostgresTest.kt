@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.MetadataResourceLoader
 import com.ztx.erp.runtime.SchemaSynchronizer
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
@@ -29,6 +30,7 @@ class SchemaSynchronizerPostgresTest {
             .withPassword("ztx_local_dev_only")
     }
 
+    private lateinit var metadataResources: List<Pair<String, JsonObject>>
     private lateinit var registry: MetadataRegistry
     private lateinit var synchronizer: SchemaSynchronizer
 
@@ -41,7 +43,8 @@ class SchemaSynchronizerPostgresTest {
             .defaultSchema("platform")
             .load()
             .migrate()
-        registry = MetadataRegistry.loadAll()
+        metadataResources = MetadataResourceLoader.discover(Thread.currentThread().contextClassLoader)
+        registry = MetadataRegistry.fromResources(metadataResources)
         synchronizer = SchemaSynchronizer(postgres.jdbcUrl, postgres.username, postgres.password)
     }
 
@@ -179,9 +182,9 @@ class SchemaSynchronizerPostgresTest {
     }
 
     private fun registryWithSupplierProbe(include: Boolean): MetadataRegistry {
-        val documents = registry.all().map { definition ->
-            val metadata = registry.raw(definition.doctype)
-            if (definition.doctype == "Supplier") {
+        val resources = metadataResources.map { (path, source) ->
+            val metadata = JsonObject(source.encode())
+            if (metadata.getString("doctype") == "Supplier") {
                 val fields = metadata.getJsonArray("fields") ?: JsonArray()
                 val updatedFields = JsonArray()
                 fields.forEach { value ->
@@ -198,9 +201,9 @@ class SchemaSynchronizerPostgresTest {
                 }
                 metadata.put("fields", updatedFields)
             }
-            metadata
+            path to metadata
         }
-        return MetadataRegistry.fromAll(documents)
+        return MetadataRegistry.fromResources(resources)
     }
 
     private fun execute(sql: String) {

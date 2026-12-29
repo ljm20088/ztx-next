@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onActivated, onDeactivated, onUnmounted, ref, useSlots, watch } from 'vue'
+import { computed, h, onActivated, onDeactivated, onUnmounted, ref, useSlots, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
 import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
@@ -89,7 +89,6 @@ const actionBusyKey = ref('')
 const actionCredential = ref<OneTimeCredential | null>(null)
 const error = ref('')
 const selectedRows = ref<DocumentRecord[]>([])
-const preserveSelectionOnActivation = ref(false)
 const filtersOpen = ref(false)
 const moreOpen = ref(false)
 const exportOpen = ref(false)
@@ -271,7 +270,7 @@ const columns = computed(() => {
   }]
 })
 
-async function load(options: { preserveSelection?: boolean } = {}) {
+async function load() {
   const generation = ++loadGeneration
   const requestedDoctype = doctype.value
   const requestedPage = pageSize.value === 0 ? 1 : page.value
@@ -279,8 +278,6 @@ async function load(options: { preserveSelection?: boolean } = {}) {
   const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
   const isCurrentRequest = () => generation === loadGeneration && doctype.value === requestedDoctype
-  // 必须在请求开始前通知 DataGrid：本轮数据替换需要保留选择，避免响应返回后才设置与子组件 data watcher 竞态。
-  preserveSelectionOnActivation.value = options.preserveSelection === true
   busy.value = true
   error.value = ''
   try {
@@ -312,16 +309,11 @@ async function load(options: { preserveSelection?: boolean } = {}) {
     const lastPage = requestedPageSize === 0 ? 1 : Math.max(1, Math.ceil(result.total / requestedPageSize))
     if (requestedPage > lastPage) {
       page.value = lastPage
-      await load(options)
+      await load()
       return
     }
     rows.value = result.items
     total.value = result.total
-    if (options.preserveSelection) {
-      // 等 DataGrid 按稳定记录 ID 恢复仍存在的勾选项后，再关闭本次保留标记。
-      await nextTick()
-      if (isCurrentRequest()) preserveSelectionOnActivation.value = false
-    }
   } catch (cause) {
     if (isCurrentRequest()) {
       error.value = formatApiError(cause)
@@ -331,7 +323,6 @@ async function load(options: { preserveSelection?: boolean } = {}) {
     if (isCurrentRequest()) {
       busy.value = false
       if (!error.value) emit('load-success')
-      if (options.preserveSelection) preserveSelectionOnActivation.value = false
     }
   }
 }
@@ -579,6 +570,7 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   // 从列表切到单据表单时，路由参数会暂时变化；不能把列表查询状态当作切换 DocType 清空。
   if (routeName !== 'metadata-list' || !nextDoctype || activeListDoctype.value === nextDoctype) return
   activeListDoctype.value = nextDoctype
+  selectedRows.value = []
   const savedState = readSavedListState(nextDoctype)
   invalidateQuickLinkSearches()
   definition.value = null
@@ -598,11 +590,10 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   pageSize.value = normalizePageSize(savedState?.pageSize)
   void load()
 })
-// Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件并重新向服务端读取当前页。
+// Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件与已选记录并重新向服务端读取当前页。
 onActivated(() => {
   restoreListState()
-  // 仅标签重新激活所触发的这次请求保留当前页勾选；其他查询请求一律清空。
-  void load({ preserveSelection: true })
+  void load()
 })
 onDeactivated(persistListState)
 onUnmounted(() => {
@@ -712,7 +703,7 @@ onUnmounted(() => {
 
     <ZDataGrid class="min-h-0 flex-1" :data="rows" :columns="columns" :page-size="100" :searchable="false" :show-pagination="false" :show-summary="false"
       :show-row-number="true" :row-number-offset="(page - 1) * pageSize" :storage-key="gridStorageKey" :pinned-columns="definition?.list.pinnedColumns ?? []" :sorting="sorting" :manual-sorting="true"
-      :preserve-selection-on-data-change="preserveSelectionOnActivation" :selected-rows="selectedRows"
+      :preserve-selection-on-data-change="true" :selected-rows="selectedRows"
       @sort-change="changeSort" @selection-rows="selectedRows = $event">
       <template #empty-state>
         <div v-if="busy" class="flex flex-col gap-4 px-4 py-5" role="status" aria-label="正在加载列表" aria-busy="true">
