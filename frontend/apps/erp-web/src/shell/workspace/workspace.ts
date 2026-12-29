@@ -1,21 +1,11 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type { OneTimeCredential } from '../../runtime/document/document-client'
+import type { WorkspaceListState } from '../../runtime/document/views/list-state'
+export type { WorkspaceListState } from '../../runtime/document/views/list-state'
 
 export interface WorkspaceTab { path: string; title: string; closable: boolean; dirty?: boolean }
 
-/** 列表查询状态按 DocType 保存在工作区，切换到单据表单后返回时恢复。 */
-export interface WorkspaceListState {
-  quickFilterValues: Record<string, string>
-  quickLinkLabels: Record<string, string>
-  filters: unknown
-  appliedFilters: unknown
-  sortField: string
-  sortDirection: 'asc' | 'desc'
-  page: number
-  /** 旧版本的 sessionStorage 记录可能没有 pageSize，读取时回退为默认值。 */
-  pageSize?: number
-}
 type WorkspaceMode = 'tenant' | 'platform'
 
 export const useWorkspaceStore = defineStore('workspace', () => {

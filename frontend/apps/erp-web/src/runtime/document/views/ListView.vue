@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onActivated, onDeactivated, onUnmounted, ref, useSlots, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useWorkspaceStore, type WorkspaceListState } from '../../../shell/workspace/workspace'
+import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { formatDateValue, ZAlert, ZButton, ZDataGrid, ZDatePicker, ZPagination, ZDropdownMenu, ZDropdownMenuItem, ZEmptyState, ZIconButton, ZInput, ZLinkSelect, ZPopover, ZSelect, ZStatusTag, ZSkeleton } from '@ztx/ui'
 import { ZDownload as Download, ZFilter as Filter, ZMoreHorizontal as MoreHorizontal, ZPlus as Plus, ZRefreshCw as RefreshCw, ZX as X } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
@@ -13,6 +13,7 @@ import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { createXlsxWorkbook } from './xlsx-export'
+import { cloneListValue, createListStateSnapshot, normalizeListState, type WorkspaceListState } from './list-state'
 
 const props = withDefaults(defineProps<{
   doctype?: string
@@ -36,11 +37,11 @@ const dictionarySource = computed(() => listDataSource.value.dictionaries)
 const dictionaryScopeKey = computed(() => dictionarySource.value.scopeKey)
 const documentRouteBase = computed(() => props.documentRouteBase ?? '')
 function readSavedListState(key: string): WorkspaceListState | undefined {
-  const inMemory = workspace.getListState(key)
+  const inMemory = normalizeListState(workspace.getListState(key))
   if (inMemory) return inMemory
   try {
     const stored = sessionStorage.getItem('ztx:list-state:' + key)
-    return stored ? JSON.parse(stored) as WorkspaceListState : undefined
+    return stored ? normalizeListState(JSON.parse(stored)) : undefined
   } catch {
     return undefined
   }
@@ -48,21 +49,18 @@ function readSavedListState(key: string): WorkspaceListState | undefined {
 const initialListState = readSavedListState(doctype.value)
 const definition = ref<RuntimeDefinition | null>(null)
 const rows = ref<DocumentRecord[]>([])
-function normalizePageSize(value: number | undefined) {
-  return Number.isInteger(value) && (value ?? -1) >= 0 && (value ?? 101) <= 100 ? value! : 20
-}
 const page = ref(initialListState?.page ?? 1)
-const pageSize = ref(normalizePageSize(initialListState?.pageSize))
+const pageSize = ref((initialListState?.pageSize ?? 20))
 const total = ref(0)
 const quickFilterValues = ref<Record<string, string>>({ ...(initialListState?.quickFilterValues ?? {}) })
 const quickLinkOptions = ref<Record<string, LinkOption[]>>({})
 const quickLinkSearchGeneration = new Map<string, number>()
 const quickLinkLabels = ref<Record<string, string>>({ ...(initialListState?.quickLinkLabels ?? {}) })
 const filters = ref<FilterGroup>(initialListState?.filters
-  ? JSON.parse(JSON.stringify(initialListState.filters)) as FilterGroup
+  ? cloneListValue(initialListState.filters) as FilterGroup
   : { type: 'group', logic: 'and', children: [] })
 const appliedFilters = ref<FilterGroup>(initialListState?.appliedFilters
-  ? JSON.parse(JSON.stringify(initialListState.appliedFilters)) as FilterGroup
+  ? cloneListValue(initialListState.appliedFilters) as FilterGroup
   : { type: 'group', logic: 'and', children: [] })
 const sortField = ref(initialListState?.sortField ?? '')
 const sortDirection = ref<'asc' | 'desc'>(initialListState?.sortDirection ?? 'desc')
@@ -120,16 +118,16 @@ let loadGeneration = 0
 
 function persistListState() {
   if (!doctype.value) return
-  const state: WorkspaceListState = {
-    quickFilterValues: { ...quickFilterValues.value },
-    quickLinkLabels: { ...quickLinkLabels.value },
-    filters: JSON.parse(JSON.stringify(filters.value)) as FilterGroup,
-    appliedFilters: JSON.parse(JSON.stringify(appliedFilters.value)) as FilterGroup,
+  const state = createListStateSnapshot({
+    quickFilterValues: quickFilterValues.value,
+    quickLinkLabels: quickLinkLabels.value,
+    filters: filters.value,
+    appliedFilters: appliedFilters.value,
     sortField: sortField.value,
     sortDirection: sortDirection.value,
     page: page.value,
     pageSize: pageSize.value,
-  }
+  })
   workspace.setListState(doctype.value, state)
   try {
     sessionStorage.setItem('ztx:list-state:' + doctype.value, JSON.stringify(state))
@@ -144,15 +142,15 @@ function restoreListState() {
   quickFilterValues.value = { ...savedState.quickFilterValues }
   quickLinkLabels.value = { ...savedState.quickLinkLabels }
   filters.value = savedState.filters
-    ? JSON.parse(JSON.stringify(savedState.filters)) as FilterGroup
+    ? cloneListValue(savedState.filters) as FilterGroup
     : { type: 'group', logic: 'and', children: [] }
   appliedFilters.value = savedState.appliedFilters
-    ? JSON.parse(JSON.stringify(savedState.appliedFilters)) as FilterGroup
+    ? cloneListValue(savedState.appliedFilters) as FilterGroup
     : { type: 'group', logic: 'and', children: [] }
   sortField.value = savedState.sortField
   sortDirection.value = savedState.sortDirection
   page.value = savedState.page
-  pageSize.value = normalizePageSize(savedState.pageSize)
+  pageSize.value = (savedState.pageSize ?? 20)
 }
 
 watch(
