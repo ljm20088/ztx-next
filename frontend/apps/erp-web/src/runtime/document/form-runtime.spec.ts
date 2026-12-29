@@ -148,7 +148,7 @@ describe('useFormRuntimeState', () => {
   it('按字段 Metadata 过滤条件执行作用域内的 Link 搜索', async () => {
     const searchReferences = vi.fn().mockResolvedValue({ items: [{ id: 'supplier-1', label: '供应商甲' }] })
     const { form } = createRuntime({ searchReferences })
-    const field = { name: 'supplier', type: 'link', filters: { enabled: true, category: { field: 'supplier_category' } } } as RuntimeField
+    const field = { name: 'supplier', type: 'link', filters: { enabled: 'true', category: { field: 'supplier_category' } } } as RuntimeField
     const record = { supplier_category: 'raw_material' }
     // Given 当前表单已填写动态过滤依赖字段
     // When 搜索供应商候选项

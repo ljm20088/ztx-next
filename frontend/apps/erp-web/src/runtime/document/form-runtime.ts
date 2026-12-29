@@ -95,6 +95,10 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     }
   })
 
+  function beginLinkSearch(key: string) {
+    return requests.begin('link-search:' + key)
+  }
+
   function isRequestCurrent(token: FormRequestToken) {
     return requests.isCurrent(token)
   }
@@ -268,7 +272,7 @@ export function useFormRuntime(options: FormRuntimeOptions) {
     document, linkLabels, linkDescriptions, linkOptions, fieldErrors, invalidDateFields,
     linkLoading, savedSnapshot, isDirty, snapshot, saveSnapshot, restoreSnapshot,
     initializeDefaults, setDateValidation, clearFieldError, setFieldErrors,
-    clearFieldErrors, clearFieldErrorsByPrefix, beginDocument,
+    clearFieldErrors, clearFieldErrorsByPrefix, beginDocument, beginLinkSearch,
     isRequestCurrent, searchLink, invalidateLinkSearchPrefix, invalidateFetchFromPrefix,
     markManual, clearAutomatic, fetchFromLink,
   }
