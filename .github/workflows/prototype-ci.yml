@@ -470,11 +470,6 @@ jobs:
           ZTX_PLATFORM_AUTH_COOKIE: ${{ env.ZTX_PLATFORM_AUTH_COOKIE }}
         run: pnpm --filter @ztx/erp-web test:e2e:platform-api
 
-      - name: 平台字典真实 API 验收
-        working-directory: frontend
-        env:
-          ZTX_PLATFORM_AUTH_COOKIE: ${{ env.ZTX_PLATFORM_AUTH_COOKIE }}
-        run: pnpm --filter @ztx/erp-web test:e2e:platform-api
 
       - name: 演示数据生成、幂等与安全重置验收
         env:
