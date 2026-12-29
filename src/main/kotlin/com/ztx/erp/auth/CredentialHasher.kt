@@ -86,7 +86,7 @@ internal class CredentialHasher(
         private const val DERIVED_BYTES = 32
         private const val SESSION_TOKEN_BYTES = 32
         private const val SHA256_BYTES = 32
-        private const val DUMMY_PASSWORD_HASH = "pbkdf2-sha256$600000$Q9NKPXIemm3oo9u5RJcDMA$fd6LZTWWP26u8S4K5RqrWju8mH1EkE7xzU5VQoLcHkM"
+        private const val DUMMY_PASSWORD_HASH = "pbkdf2-sha256\$600000\$Q9NKPXIemm3oo9u5RJcDMA\$fd6LZTWWP26u8S4K5RqrWju8mH1EkE7xzU5VQoLcHkM"
         private val ENCODER = Base64.getUrlEncoder().withoutPadding()
         private val DECODER = Base64.getUrlDecoder()
     }
