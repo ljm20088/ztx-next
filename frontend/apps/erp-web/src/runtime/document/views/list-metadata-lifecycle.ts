@@ -1,3 +1,5 @@
+import { normalizeDoctypeKey } from '../metadata'
+
 export type ListMetadataResult = {
   metadata: Record<string, unknown>
 }
@@ -13,7 +15,7 @@ export function createListMetadataLoader() {
     doctype: string,
     fetchMetadata: (doctype: string) => Promise<ListMetadataResult>,
   ): Promise<ListMetadataResult> {
-    const key = doctype.trim().toLowerCase()
+    const key = normalizeDoctypeKey(doctype)
     const existing = pending.get(key)
     if (existing) return existing
 
