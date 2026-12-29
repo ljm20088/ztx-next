@@ -14,6 +14,7 @@ import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-qu
 import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { createXlsxWorkbook } from './xlsx-export'
 import { cloneListValue, createListStateSnapshot, normalizeListPageSize, normalizeListState, type WorkspaceListState } from './list-state'
+import { createListRequestLifecycle } from './list-request-lifecycle'
 
 const props = withDefaults(defineProps<{
   doctype?: string
@@ -114,7 +115,7 @@ watch(filtersOpen, open => {
   }
 })
 let searchTimer: ReturnType<typeof setTimeout> | undefined
-let loadGeneration = 0
+const listRequestLifecycle = createListRequestLifecycle()
 
 function persistListState() {
   if (!doctype.value) return
@@ -269,13 +270,13 @@ const columns = computed(() => {
 })
 
 async function load() {
-  const generation = ++loadGeneration
+  const request = listRequestLifecycle.begin()
   const requestedDoctype = doctype.value
   const requestedPage = pageSize.value === 0 ? 1 : page.value
   if (page.value !== requestedPage) page.value = requestedPage
   const requestedPageSize = pageSize.value
   if (!requestedDoctype) return
-  const isCurrentRequest = () => generation === loadGeneration && doctype.value === requestedDoctype
+  const isCurrentRequest = () => listRequestLifecycle.isCurrent(request) && doctype.value === requestedDoctype
   busy.value = true
   error.value = ''
   try {
@@ -593,8 +594,12 @@ onActivated(() => {
   restoreListState()
   void load()
 })
-onDeactivated(persistListState)
+onDeactivated(() => {
+  listRequestLifecycle.invalidate()
+  persistListState()
+})
 onUnmounted(() => {
+  listRequestLifecycle.invalidate()
   persistListState()
   if (searchTimer) clearTimeout(searchTimer)
 })
