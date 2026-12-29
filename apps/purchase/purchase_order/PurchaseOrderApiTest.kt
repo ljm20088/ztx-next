@@ -3,6 +3,7 @@ package com.ztx.erp.purchase.purchaseorder
 import com.ztx.erp.createRouter
 
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.RequestContext
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.client.WebClient
@@ -26,7 +27,19 @@ class PurchaseOrderApiTest {
             client = WebClient.create(vertx)
             vertx
                 .createHttpServer()
-                .requestHandler(createRouter(vertx))
+                .requestHandler(
+                    createRouter(vertx).also { router ->
+                        // Given：该 HTTP 测试显式使用原型身份，不依赖生产路由隐式补充身份。
+                        router.route("/api/v1/purchase-orders/*").handler { context ->
+                            context.put("ztx.requestContext", RequestContext.prototype())
+                            context.next()
+                        }
+                        router.route("/api/v1/test/purchase-orders/*").handler { context ->
+                            context.put("ztx.requestContext", RequestContext.prototype())
+                            context.next()
+                        }
+                    },
+                )
                 .listen(0)
                 .onSuccess { port = it.actualPort() }
                 .toCompletionStage()
