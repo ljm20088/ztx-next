@@ -445,6 +445,27 @@ for tenant_code in demo-east demo-west; do
 done
 }
 
+run_tenant_demo_and_live_acceptance() {
+  local tenant_demo_status=0
+  local live_browser_status=0
+
+  # 租户级演示数据使用独立数据库；可与 CI 租户中的采购订单浏览器验收并行。
+  verify_tenant_demo_datasets &
+  local tenant_demo_pid=$!
+
+  (
+    cd "$ROOT_DIR/frontend"
+    pnpm --filter @ztx/erp-web test:e2e:live
+  ) || live_browser_status=$?
+
+  wait "$tenant_demo_pid" || tenant_demo_status=$?
+
+  if (( tenant_demo_status != 0 || live_browser_status != 0 )); then
+    echo "并行验收失败：租户演示数据=$tenant_demo_status，采购订单浏览器=$live_browser_status" >&2
+    return 1
+  fi
+}
+
 print_failure_diagnostics() {
 echo "=== CI API request trace ==="
 cat /tmp/ztx-curl-trace.log || true
@@ -470,10 +491,11 @@ case "$stage" in
   demo-seed) verify_demo_dataset_seed ;;
   demo-reset) verify_demo_dataset_reset ;;
   tenant-demo) verify_tenant_demo_datasets ;;
+  tenant-demo-live) run_tenant_demo_and_live_acceptance ;;
   diagnostics) print_failure_diagnostics ;;
   cleanup) stop_api_and_postgres ;;
   *)
-    echo "用法：real-api-acceptance.sh {start|tenant-persistence|demo-seed|demo-reset|tenant-demo|diagnostics|cleanup}" >&2
+    echo "用法：real-api-acceptance.sh {start|tenant-persistence|demo-seed|demo-reset|tenant-demo|tenant-demo-live|diagnostics|cleanup}" >&2
     exit 2
     ;;
 esac
