@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { createListStateSnapshot, normalizeListState } from './list-state'
+import { createListStateSnapshot, normalizeListPageSize, normalizeListState } from './list-state'
 
 describe('list-state', () => {
+  it('将分页大小规范化到列表支持的范围', () => {
+    // Given 分页大小来自旧版或损坏的持久化状态
+    // When 规范化分页大小
+    // Then 仅保留 0 到 100 的整数，其余回退到默认值
+    expect(normalizeListPageSize(0)).toBe(0)
+    expect(normalizeListPageSize(100)).toBe(100)
+    expect(normalizeListPageSize(101)).toBe(20)
+    expect(normalizeListPageSize(-1)).toBe(20)
+    expect(normalizeListPageSize(20.5)).toBe(20)
+    expect(normalizeListPageSize(undefined)).toBe(20)
+  })
+
   it('规范化并隔离从存储恢复的列表查询状态', () => {
     // Given 存储中混有无效字段、旧版本分页状态和可变筛选条件
     const stored = {

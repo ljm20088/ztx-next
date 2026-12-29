@@ -59,3 +59,8 @@ export function createListStateSnapshot(state: WorkspaceListState): WorkspaceLis
     pageSize: state.pageSize,
   }
 }
+
+/** 将持久化分页大小规范化为列表支持的范围；0 表示显示全部。 */
+export function normalizeListPageSize(value: unknown): number {
+  return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 100 ? Number(value) : 20
+}

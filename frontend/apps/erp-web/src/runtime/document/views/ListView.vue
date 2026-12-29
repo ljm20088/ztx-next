@@ -13,7 +13,7 @@ import FilterBuilder from './FilterBuilder.vue'
 import { combineFilters, isFilterComplete, type FilterGroup } from '../filter-query'
 import { getOptionLabel, getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { createXlsxWorkbook } from './xlsx-export'
-import { cloneListValue, createListStateSnapshot, normalizeListState, type WorkspaceListState } from './list-state'
+import { cloneListValue, createListStateSnapshot, normalizeListPageSize, normalizeListState, type WorkspaceListState } from './list-state'
 
 const props = withDefaults(defineProps<{
   doctype?: string
@@ -585,7 +585,7 @@ watch([() => route.name, doctype], ([routeName, nextDoctype]) => {
   sortDirection.value = savedState?.sortDirection ?? 'desc'
   rows.value = []
   page.value = savedState?.page ?? 1
-  pageSize.value = normalizePageSize(savedState?.pageSize)
+  pageSize.value = normalizeListPageSize(savedState?.pageSize)
   void load()
 })
 // Given 列表 Tab 从表单重新激活，When 页面恢复，Then 保留查询条件与已选记录并重新向服务端读取当前页。
