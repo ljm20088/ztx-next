@@ -21,6 +21,9 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.vertx.web.client)
+    testImplementation(platform(libs.testcontainers.bom))
+    testImplementation(libs.testcontainers.junit.jupiter)
+    testImplementation(libs.testcontainers.postgresql)
 }
 
 application {
@@ -69,6 +72,18 @@ tasks.register<JavaExec>("demoDataReset") {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.register<Test>("fastTest") {
+    group = "verification"
+    description = "运行 PostgreSQL DocumentStore 快速集成测试（Testcontainers）"
+    dependsOn(tasks.testClasses)
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching("com.ztx.erp.PgDocumentStoreTest")
+    }
 }
 
 // Windows Git Bash 下所有 JavaExec 子进程统一使用 UTF-8，避免 run 与演示数据任务输出不一致。
