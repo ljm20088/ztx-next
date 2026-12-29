@@ -112,4 +112,55 @@ describe('FormRuntime Fetch From', () => {
     expect(form.isRequestCurrent(search)).toBe(true)
     expect(record.description).toBe('已带出的说明')
   })
+
+  // 场景：顶层 Link 的 Fetch From 请求应携带当前单据的动态过滤依赖值。
+  it('按顶层字段作用域传递 Fetch From 过滤上下文', async () => {
+    const fetchValues = vi.fn().mockResolvedValue({ values: { description: '档案说明' } })
+    const form = createRuntime(fetchValues)
+    const filteredField: RuntimeField = {
+      ...referenceField,
+      filters: { warehouse: { field: 'warehouse' } },
+    }
+    const record = { reference: 'REF-A', warehouse: 'WH-A', description: '' }
+
+    // Given 顶层单据已填写动态过滤依赖字段
+    // When 选择顶层 Link 记录并执行 Fetch From
+    await form.fetchFromLink(filteredField, 'reference', 'reference', record, [
+      filteredField,
+      targetFields[1]!,
+    ], 'REF-A')
+
+    // Then 请求上下文包含顶层字段值和完整来源字段路径
+    expect(fetchValues).toHaveBeenCalledWith('Referenced Document', 'REF-A', {
+      sourceDoctype: 'Generic Document',
+      sourceField: 'reference',
+      sourceValues: { warehouse: 'WH-A' },
+    })
+  })
+
+  // 场景：明细行 Link 的 Fetch From 请求应从当前行读取动态过滤依赖值。
+  it('按明细行字段作用域传递 Fetch From 过滤上下文', async () => {
+    const fetchValues = vi.fn().mockResolvedValue({ values: { description: '档案说明' } })
+    const form = createRuntime(fetchValues)
+    const filteredField: RuntimeField = {
+      ...referenceField,
+      filters: { warehouse: { field: 'warehouse' } },
+    }
+    const row = { reference: 'REF-A', warehouse: 'WH-B', description: '' }
+
+    // Given 明细行已填写自身的动态过滤依赖字段
+    // When 选择该行的 Link 记录并执行 Fetch From
+    await form.fetchFromLink(filteredField, 'items.reference', 'items.row-a.reference', row, [
+      filteredField,
+      targetFields[1]!,
+    ], 'REF-A')
+
+    // Then 请求上下文使用当前行的字段值和子表来源路径
+    expect(fetchValues).toHaveBeenCalledWith('Referenced Document', 'REF-A', {
+      sourceDoctype: 'Generic Document',
+      sourceField: 'items.reference',
+      sourceValues: { warehouse: 'WH-B' },
+    })
+  })
+
 })
