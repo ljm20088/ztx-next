@@ -45,6 +45,8 @@ export class FormRequestLifecycle {
   }
 }
 
+import { toRaw } from 'vue'
+
 /**
  * Gives each in-memory detail row a stable key without adding runtime identity
  * to the business document or its persistence payload.
@@ -53,10 +55,12 @@ export function createDetailRowKey() {
   const keys = new WeakMap<object, string>()
   let nextKey = 0
   return (row: object): string => {
-    let key = keys.get(row)
+    // Vue reactive arrays expose proxies; use the underlying row so identity remains stable.
+    const identity = toRaw(row)
+    let key = keys.get(identity)
     if (!key) {
       key = 'row-' + (++nextKey)
-      keys.set(row, key)
+      keys.set(identity, key)
     }
     return key
   }
