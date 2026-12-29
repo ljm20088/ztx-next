@@ -15,6 +15,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  backend-fast:
+    if: github.event_name != 'workflow_dispatch'
+    name: 后端快速 PostgreSQL 测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Testcontainers PostgreSQL 快速集成测试
+        run: ./gradlew fastTest
+
+  backend-unit:
+    if: github.event_name != 'workflow_dispatch'
+    name: 后端其余自动化测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 运行其余后端测试
+        run: ./gradlew test -PskipFastTests
+
   backend:
     if: github.event_name != 'workflow_dispatch'
     name: 后端验证
@@ -50,11 +84,6 @@ jobs:
       - name: 安装真实 API 浏览器
         working-directory: frontend
         run: pnpm --filter @ztx/erp-web exec playwright install --with-deps chromium
-      - name: 后端测试
-        env:
-          ZTX_PROFILE: dev
-        run: ./gradlew test
-
       - name: 检查 Document Runtime 不依赖具体 DocType
         run: |
           core_files=(
