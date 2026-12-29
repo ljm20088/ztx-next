@@ -459,6 +459,10 @@ if [ -f /tmp/ztx-server.pid ]; then kill "$(cat /tmp/ztx-server.pid)" || true; f
 docker compose down -v
 }
 
+if [[ "${1:-}" == "--" ]]; then
+  shift
+fi
+
 stage="${1:-}"
 case "$stage" in
   start) start_api_and_initialize_tenant ;;
