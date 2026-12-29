@@ -7,9 +7,8 @@ import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import { calculatedFieldValue } from '../field-calculation'
-import { createDetailRowKey, FormRequestLifecycle } from '../form-request-lifecycle'
-import { useFormRuntimeState } from '../form-runtime'
-import { createFetchFromLinkBehavior } from '../fetch-from-link'
+import { createDetailRowKey } from '../form-request-lifecycle'
+import { useFormRuntime } from '../form-runtime'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import { confirmAction, notify } from '../../../shared/overlays'
 
@@ -40,7 +39,11 @@ const workspace = useWorkspaceStore()
 const definition = ref<RuntimeDefinition | null>(null)
 const numberRule = ref<DocumentNumberRule | null>(null)
 const oneTimeCredential = ref<OneTimeCredential | null>(null)
-const formState = useFormRuntimeState()
+const formState = useFormRuntime({
+  getDataSource: () => documentSource.value,
+  getDoctype: () => doctype.value,
+  onError: cause => { error.value = formatApiError(cause) },
+})
 const document = formState.document as DocumentData
 const linkOptions = formState.linkOptions as Record<string, ZLinkOption[]>
 const linkLabels = formState.linkLabels
@@ -58,7 +61,7 @@ const conflict = ref(false)
 let loadGeneration = 0
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
-const linkRequests = new FormRequestLifecycle()
+
 const detailRowKey = createDetailRowKey()
 type ActiveLinkSearch = {
   target: string
@@ -69,10 +72,7 @@ type ActiveLinkSearch = {
   contextFingerprint: string
 }
 const activeLinkSearches = new Map<string, ActiveLinkSearch>()
-const fetchFromLinkBehavior = createFetchFromLinkBehavior({
-  getDocumentGeneration: () => loadGeneration,
-  onError: cause => { error.value = formatApiError(cause) },
-})
+
 const doctype = computed(() => props.doctype || String(route.params.doctype ?? ''))
 const documentId = computed(() => route.params.id ? String(route.params.id) : '')
 const status = computed(() => {
@@ -382,7 +382,7 @@ async function hydrateLinkLabels(identity: { generation: number; path: string; d
 }
 
 async function load() {
-  linkRequests.beginDocument()
+  formState.beginDocument()
   const identity = {
     generation: ++loadGeneration,
     path: route.path,
@@ -396,7 +396,6 @@ async function load() {
   error.value = ''
   conflict.value = false
   message.value = ''
-  fetchFromLinkBehavior.reset()
   activeLinkSearches.clear()
   Object.keys(linkLoading).forEach(key => { linkLoading[key] = false })
   try {
@@ -456,8 +455,8 @@ function clearFieldError(path: string) {
 function setFieldValue(name: string, value: string) {
   const field = definition.value?.fields.find(candidate => candidate.name === name)
   const previousValue = document[name]
-  if (field?.type === 'link' && previousValue !== value) fetchFromLinkBehavior.clearAutomatic(name, document)
-  else fetchFromLinkBehavior.markManual(document, name)
+  if (field?.type === 'link' && previousValue !== value) formState.clearAutomatic(name, document)
+  else formState.markManual(document, name)
   document[name] = value
   if (!value) {
     delete linkLabels[name]
@@ -474,8 +473,8 @@ function setChildValue(tableName: string, rowIndex: number, name: string, value:
     ?.childFields?.find(candidate => candidate.name === name)
   const previousValue = row[name]
   const key = childLinkKey(tableName, row, name)
-  if (childField?.type === 'link' && previousValue !== value) fetchFromLinkBehavior.clearAutomatic(key, row)
-  else fetchFromLinkBehavior.markManual(row, name)
+  if (childField?.type === 'link' && previousValue !== value) formState.clearAutomatic(key, row)
+  else formState.markManual(row, name)
   row[name] = value
   if (!value) {
     const key = childLinkKey(tableName, row, name)
@@ -499,23 +498,7 @@ async function fetchFromLink(
   option: ZLinkOption,
 ) {
   setLinkLabel(trackingKey, option)
-  const mappings = scopeFields.filter(candidate => candidate.fetchFrom?.linkField === field.name)
-  const currentDefinition = definition.value
-  if (!field.target || mappings.length === 0 || !currentDefinition) return
-
-  const filterContext = linkSearchContext(field, sourceFieldPath, record)
-  await fetchFromLinkBehavior.fetch(
-    trackingKey,
-    record,
-    field.name,
-    option.id,
-    mappings,
-    () => documentSource.value.fetchReferenceValues(field.target!, option.id, {
-      sourceDoctype: currentDefinition.doctype,
-      sourceField: sourceFieldPath,
-      sourceValues: filterContext?.sourceValues ?? {},
-    }).then(result => result.values),
-  )
+  await formState.fetchFromLink(field, sourceFieldPath, trackingKey, record, scopeFields, option.id)
 }
 function onTopLevelLinkSelected(field: RuntimeField, option: ZLinkOption) {
   void fetchFromLink(field, field.name, field.name, document, definition.value?.fields ?? [], option)
@@ -580,11 +563,11 @@ async function searchLink(
   } else {
     activeLinkSearches.delete(key)
   }
-  const request = linkRequests.begin(key)
+  const request = formState.beginLinkSearch(key)
   linkLoading[key] = true
   try {
     const result = await documentSource.value.searchReferences(target, query, 20, context)
-    if (linkRequests.isCurrent(request)) linkOptions[key] = result.items
+    if (formState.isRequestCurrent(request)) linkOptions[key] = result.items
   } catch (cause) {
     if (linkRequests.isCurrent(request)) error.value = formatApiError(cause)
   } finally {
@@ -607,8 +590,8 @@ function removeDetailRow(field: RuntimeField, rowIndex: number) {
   const rowPrefix = field.name + '.' + detailRowKey(removed) + '.'
   rows.splice(rowIndex, 1)
   // 明细行使用稳定 rowKey；删除后使该行所有 Fetch From 请求失效。
-  fetchFromLinkBehavior.invalidatePrefix(rowPrefix)
-  linkRequests.invalidatePrefix(rowPrefix)
+  formState.invalidateFetchFromPrefix(rowPrefix)
+  formState.invalidateLinkSearchPrefix(rowPrefix)
   for (const key of activeLinkSearches.keys()) {
     if (key.startsWith(rowPrefix)) activeLinkSearches.delete(key)
   }
