@@ -938,15 +938,24 @@ class DocumentRuntimeBddTest {
     // 场景：结构化筛选值必须符合 Metadata 字段类型和格式
     @Test
     fun `列表筛选应拒绝字段类型不匹配和格式错误的值`() {
-        // Given：使用采购订单 Metadata 创建通用 Runtime。
+        // Given：使用采购订单 Metadata 和一个专用 Text 筛选字段创建通用 Runtime。
         val runtime = DocumentRuntime(
             MetadataRegistry.loadAll(),
             FakeDocumentStore(),
             externalReferences = testExternalReferences(),
         )
+        val textRuntime = DocumentRuntime(
+            MetadataRegistry.from(
+                JsonObject()
+                    .put("doctype", "Filter Value Probe")
+                    .put("table", "test.filter_value_probe")
+                    .put("fields", JsonArray().add(JsonObject().put("name", "subject").put("type", "Text"))),
+            ),
+            FakeDocumentStore(),
+        )
         val invalidText = JsonObject()
             .put("type", "condition")
-            .put("field", "purchase_order_no")
+            .put("field", "subject")
             .put("operator", "eq")
             .put("value", JsonObject().put("unexpected", "object"))
         val invalidLink = JsonObject()
@@ -967,7 +976,7 @@ class DocumentRuntimeBddTest {
 
         // When：分别提交不符合 Text、Link、Date 和 Select 字段类型的筛选值。
         val textFailure = assertThrows(DocumentValidationException::class.java) {
-            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidText))
+            textRuntime.list("filter_value_probe", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidText))
         }
         val linkFailure = assertThrows(DocumentValidationException::class.java) {
             runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidLink))
