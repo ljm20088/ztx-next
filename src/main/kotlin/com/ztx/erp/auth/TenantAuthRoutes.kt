@@ -121,10 +121,17 @@ internal class TenantAuthService(
             val database = pools.get(tenant.databaseName)
             val attemptKey = sha256Hex("${ip ?: "unknown"}|${code}|${normalizedUsername.lowercase()}")
             database.preparedQuery(
-                "SELECT locked_until FROM iam.tenant_login_attempt WHERE key_hash = $1",
-            ).execute(Tuple.of(attemptKey)).compose { attempts ->
-                val lockedUntil = attempts.firstOrNull()?.getOffsetDateTime("locked_until")
-                if (lockedUntil != null && lockedUntil.toInstant().isAfter(Instant.now())) {
+                """
+                INSERT INTO iam.tenant_login_attempt (key_hash)
+                VALUES ($1)
+                ON CONFLICT (key_hash) DO NOTHING
+                """.trimIndent(),
+            ).execute(Tuple.of(attemptKey)).compose {
+                database.preparedQuery(
+                    "SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked FROM iam.tenant_login_attempt WHERE key_hash = $1",
+                ).execute(Tuple.of(attemptKey))
+            }.compose { attempts ->
+                if (attempts.first().getBoolean("locked")) {
                     Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
                 } else {
                     database.preparedQuery(
@@ -157,7 +164,7 @@ internal class TenantAuthService(
                                     row.getString("username"),
                                     row.getString("role"),
                                 )
-                                issueSession(database, identity, userAgent, ip)
+                                issueSession(database, identity, userAgent, ip, attemptKey)
                             }
                         }
                     }
@@ -385,45 +392,64 @@ internal class TenantAuthService(
         identity: TenantUserIdentity,
         userAgent: String?,
         ip: String?,
+        attemptKey: String,
     ): Future<TenantLoginSession> {
         val token = credentials.issueSessionToken().rawToken
         val tokenHash = sha256Hex(token)
         return database.withTransaction<TenantLoginSession> { connection ->
             connection.preparedQuery(
                 """
-                DELETE FROM iam.tenant_login_attempt
+                SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
+                FROM iam.tenant_login_attempt
                 WHERE key_hash = $1
+                FOR UPDATE
                 """.trimIndent(),
-            ).execute(Tuple.of(sha256Hex("${ip ?: "unknown"}|${identity.tenantCode}|${identity.username.lowercase()}")))
-                .compose {
+            ).execute(Tuple.of(attemptKey)).compose { attempts ->
+                if (attempts.first().getBoolean("locked")) {
+                    Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
+                } else {
                     connection.preparedQuery(
                         """
-                        UPDATE iam.tenant_user
-                        SET last_login_at = clock_timestamp()
-                        WHERE id = $1
+                        UPDATE iam.tenant_login_attempt
+                        SET failed_count = 0, window_started_at = clock_timestamp(),
+                            locked_until = NULL, updated_at = clock_timestamp()
+                        WHERE key_hash = $1
                         """.trimIndent(),
-                    ).execute(Tuple.of(identity.userId))
-                }.compose {
-                    connection.preparedQuery(
-                        """
-                        INSERT INTO iam.tenant_session
-                            (id, user_id, token_hash, expires_at, user_agent, ip_address)
-                        VALUES ($1, $2, $3, clock_timestamp() + INTERVAL '8 hours', $4, $5::inet)
-                        """.trimIndent(),
-                    ).execute(
-                        Tuple.of(
-                            UUID.randomUUID(),
-                            identity.userId,
-                            tokenHash,
-                            userAgent?.take(512),
-                            postgresInet(ip),
-                        ),
-                    )
-                }.compose {
-                    recordAudit(connection, identity.userId, "LOGIN", "SUCCESS", ip)
-                }.map {
-                    TenantLoginSession(identity.tenantId, token, identity)
+                    ).execute(Tuple.of(attemptKey)).compose {
+                        connection.preparedQuery(
+                            """
+                            UPDATE iam.tenant_user
+                            SET last_login_at = clock_timestamp()
+                            WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL
+                            """.trimIndent(),
+                        ).execute(Tuple.of(identity.userId))
+                    }.compose { updated ->
+                        if (updated.rowCount() == 0) {
+                            Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
+                        } else {
+                            connection.preparedQuery(
+                                """
+                                INSERT INTO iam.tenant_session
+                                    (id, user_id, token_hash, expires_at, user_agent, ip_address)
+                                VALUES ($1, $2, $3, clock_timestamp() + INTERVAL '8 hours', $4, $5::inet)
+                                """.trimIndent(),
+                            ).execute(
+                                Tuple.of(
+                                    UUID.randomUUID(),
+                                    identity.userId,
+                                    tokenHash,
+                                    userAgent?.take(512),
+                                    postgresInet(ip),
+                                ),
+                            ).compose {
+                                recordAudit(connection, identity.userId, "LOGIN", "SUCCESS", ip)
+                            }.map {
+                                TenantLoginSession(identity.tenantId, token, identity)
+                            }
+                        }
+                    }
                 }
+            }
         }
     }
 
