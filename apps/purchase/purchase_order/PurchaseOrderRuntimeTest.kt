@@ -208,13 +208,15 @@ class PurchaseOrderRuntimeTest {
 
         // When：提交空明细数组。
         val failure =
-            assertThrows(DocumentValidationException::class.java) {
+            assertThrows(CompletionException::class.java) {
                 runtime.create("purchase_order", validOrder().put("items", JsonArray()))
+                    .toCompletionStage().toCompletableFuture().join()
             }
 
         // Then：由字段级 Metadata 返回 REQUIRED，且 Store 未被调用。
-        assertEquals("items", failure.field)
-        assertEquals("REQUIRED", failure.code)
+        val validation = failure.cause as DocumentValidationException
+        assertEquals("items", validation.field)
+        assertEquals("REQUIRED", validation.code)
         assertEquals(0, store.createCalls)
     }
 
@@ -242,13 +244,15 @@ class PurchaseOrderRuntimeTest {
 
         // When：通过 Runtime 创建包含无效明细的采购订单。
         val failure =
-            assertThrows(DocumentValidationException::class.java) {
+            assertThrows(CompletionException::class.java) {
                 runtime.create("purchase_order", invalid)
+                    .toCompletionStage().toCompletableFuture().join()
             }
 
         // Then：错误定位到明细数量字段，且 Store 未执行写入。
-        assertEquals("items[0].quantity", failure.field)
-        assertEquals("REQUIRED", failure.code)
+        val validation = failure.cause as DocumentValidationException
+        assertEquals("items[0].quantity", validation.field)
+        assertEquals("REQUIRED", validation.code)
         assertEquals(0, store.createCalls)
     }
 
@@ -288,9 +292,9 @@ class PurchaseOrderRuntimeTest {
     }
 
 
-    // 场景：采购订单扩展校验失败时阻止 DocumentStore 写入
+    // 场景：结构校验应在业务钩子前拒绝未声明字段
     @Test
-    fun `采购订单扩展校验失败时应阻止 Store 写入`() {
+    fun `采购订单应在业务钩子前拒绝未声明字段`() {
         // Given：采购订单通过主业务校验，但扩展声明拒绝本次保存。
         val store = FakeDocumentStore()
         val runtime =
@@ -307,8 +311,8 @@ class PurchaseOrderRuntimeTest {
                 runtime.create("purchase_order", rejected)
             }
 
-        // Then：扩展错误被传播，Store 没有收到写入调用。
-        assertEquals("EXTENSION_REJECTED", failure.code)
+        // Then：未声明字段在业务钩子执行前被拒绝，Store 没有收到写入调用。
+        assertEquals("UNKNOWN_FIELD", failure.code)
         assertEquals(0, store.createCalls)
     }
 
