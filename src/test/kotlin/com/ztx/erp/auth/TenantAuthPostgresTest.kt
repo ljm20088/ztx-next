@@ -300,6 +300,63 @@ class TenantAuthPostgresTest {
         }
     }
 
+    // 场景：租户用户被停用后，既有会话和后续登录都必须立即失效。
+    @Test
+    fun `租户用户停用后既有会话和新登录均应失效`() {
+        // Given：创建独立租户管理员并签发有效会话。
+        val isolatedUsername = "tenant.disabled.${UUID.randomUUID().toString().take(8)}"
+        val userId = createTenantUser(isolatedUsername)
+        val ip = "192.0.2.100"
+
+        try {
+            val login =
+                await(
+                    service.login(
+                        tenantCode,
+                        isolatedUsername,
+                        oldPassword,
+                        ip,
+                        "tenant-disabled-user-test",
+                    ),
+                )
+            val cookie = "${TenantAuthService.SESSION_COOKIE}=$tenantId.${login.rawToken}"
+            val activeSession = await(service.resolveSessionCookie(cookie))
+            assertTrue(activeSession != null)
+            activeSession?.poolLease?.release()
+
+            // When：直接将用户标记为停用，再分别校验旧会话和新登录。
+            DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
+                connection.prepareStatement(
+                    "UPDATE iam.tenant_user SET disabled_at = clock_timestamp() WHERE id = ?",
+                ).use { statement ->
+                    statement.setObject(1, userId)
+                    assertEquals(1, statement.executeUpdate())
+                }
+            }
+
+            // Then：停用后旧 Cookie 不再解析，正确密码也无法重新签发会话。
+            assertEquals(null, await(service.resolveSessionCookie(cookie)))
+            val failure =
+                runCatching {
+                    await(
+                        service.login(
+                            tenantCode,
+                            isolatedUsername,
+                            oldPassword,
+                            ip,
+                            "tenant-disabled-user-login",
+                        ),
+                    )
+                }.exceptionOrNull()
+            assertTrue(
+                generateSequence(failure) { it.cause }
+                    .any { it is TenantAuthenticationException },
+            )
+        } finally {
+            deleteTestUser(userId, isolatedUsername, listOf(ip))
+        }
+    }
+
     // 场景：同一租户账号的并发错误登录必须原子累计失败次数并触发锁定。
     @Test
     fun `租户并发错误登录达到阈值后必须锁定账号`() {
@@ -446,6 +503,15 @@ class TenantAuthPostgresTest {
                 ).use { statement ->
                     statement.setObject(1, userId)
                     statement.executeUpdate()
+                }
+                database.prepareStatement(
+                    "DELETE FROM audit.tenant_security_event WHERE source_ip = ?::inet AND user_id IS NULL",
+                ).use { statement ->
+                    sourceIps.forEach { ip ->
+                        statement.setString(1, ip)
+                        statement.addBatch()
+                    }
+                    statement.executeBatch()
                 }
                 database.prepareStatement(
                     "DELETE FROM iam.tenant_session WHERE user_id = ?",
