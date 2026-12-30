@@ -425,8 +425,8 @@ class PlatformAuthPostgresTest {
                     ORDER BY occurred_at, id
                     """.trimIndent(),
                 ).execute(Tuple.of(testAdmin.id, ip)),
-            ).map { rows ->
-                rows.map { Triple(it.getString("event_type"), it.getString("outcome"), it.getString("source_ip")) }
+            ).map { row ->
+                Triple(row.getString("event_type"), row.getString("outcome"), row.getString("source_ip"))
             }
             assertEquals(
                 listOf(
