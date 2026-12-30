@@ -738,17 +738,18 @@ class DocumentRuntimeBddTest {
 
         // When：提交缺少 description 的子表行。
         val failure =
-            assertThrows(DocumentValidationException::class.java) {
+            assertThrows(CompletionException::class.java) {
                 runtime.create(
                     "work_order",
                     JsonObject()
                         .put("subject", "装配工单")
                         .put("tasks", JsonArray().add(JsonObject())),
-                )
+                ).toCompletionStage().toCompletableFuture().join()
             }
 
         // Then：错误定位到明细描述，且 Store 不会被调用。
-        assertEquals("tasks[0].description", failure.field)
+        val validation = failure.cause as DocumentValidationException
+        assertEquals("tasks[0].description", validation.field)
         assertEquals(0, store.createCalls)
     }
 
