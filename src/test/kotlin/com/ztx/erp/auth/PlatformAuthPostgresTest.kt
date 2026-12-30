@@ -214,13 +214,14 @@ class PlatformAuthPostgresTest {
                             .toByteArray(StandardCharsets.UTF_8),
                     )
                 }
+                val responseStatus = connection.responseCode
                 val responseBody = connection.errorStream
                     ?.bufferedReader(StandardCharsets.UTF_8)
                     ?.use { it.readText() }
                     .orEmpty()
 
                 // Then：HTTP 层必须返回 429，并使用稳定的限流错误码。
-                assertEquals(429, connection.responseCode)
+                assertEquals(429, responseStatus)
                 assertTrue(responseBody.contains("PLATFORM_LOGIN_RATE_LIMITED"))
             } finally {
                 connection.disconnect()
