@@ -267,7 +267,7 @@ test('通用租户列表的长接口错误信息能够换行', async ({ page }) 
   await page.route(url => decodeURIComponent(url.pathname).startsWith('/api/v1/platform/documents/Platform Tenant'), route => route.fulfill({
     status: 400,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'TENANT_LIST_FAILED', message: longMessage } }),
+    body: JSON.stringify({ code: 'TENANT_LIST_FAILED', message: longMessage }),
   }))
 
   // When 租户列表读取失败。
