@@ -132,6 +132,7 @@ internal class PlatformAuthRoutes(
                 .end(adminJson(result.admin).encode())
         }.onFailure { failure ->
             val status = when (failure) {
+                is PlatformLoginLockedException -> 429
                 is PlatformAuthenticationException -> 401
                 is IllegalArgumentException -> 400
                 else -> 503
@@ -281,6 +282,7 @@ internal class PlatformAuthRoutes(
             401 -> "PLATFORM_AUTH_REQUIRED"
             403 -> "PLATFORM_INITIALIZATION_FORBIDDEN"
             409 -> "PLATFORM_AUTH_CONFLICT"
+            429 -> "PLATFORM_LOGIN_RATE_LIMITED"
             503 -> "PLATFORM_AUTH_UNAVAILABLE"
             else -> "PLATFORM_AUTH_REJECTED"
         }

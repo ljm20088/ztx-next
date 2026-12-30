@@ -163,10 +163,12 @@ class PlatformAuthPostgresTest {
         val lockedOutcome = service.login(admin.username, password, code, ip, "PlatformAuthPostgresTest")
             .toCompletionStage()
             .toCompletableFuture()
-            .handle { _, failure -> failure == null }
+            .handle { _, failure ->
+                generateSequence(failure) { it.cause }.any { it is PlatformLoginLockedException }
+            }
 
-        // Then：即使凭据正确，也必须在锁定期内拒绝登录。
-        assertFalse(lockedOutcome.get(10, TimeUnit.SECONDS))
+        // Then：即使凭据正确，也必须在锁定期内以限流异常拒绝登录。
+        assertTrue(lockedOutcome.get(10, TimeUnit.SECONDS))
     }
 
     @Test

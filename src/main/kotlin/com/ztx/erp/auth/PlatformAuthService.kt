@@ -28,7 +28,9 @@ data class MfaEnrollment(val secret: String, val otpauthUri: String)
 
 class PlatformAuthenticationException : RuntimeException("账号、密码或动态验证码不正确")
 
-private data class LoginOutcome(val login: PlatformLogin?)
+internal class PlatformLoginLockedException : RuntimeException("登录尝试次数过多，请 15 分钟后重试")
+
+private data class LoginOutcome(val login: PlatformLogin?, val failure: Throwable? = null)
 
 private data class LoginVerification(val passwordMatches: Boolean, val totpCounter: Long?) {
     fun authenticated(mfaEnabled: Boolean): Boolean = passwordMatches && (!mfaEnabled || totpCounter != null)
@@ -152,7 +154,7 @@ internal class PlatformAuthService(
         }.compose { attempts ->
             val locked = attempts.first().getBoolean("locked")
             if (locked) {
-                Future.failedFuture<LoginOutcome>(PlatformAuthenticationException())
+                Future.failedFuture<LoginOutcome>(PlatformLoginLockedException())
             } else {
                 database.preparedQuery(
                     """
@@ -196,7 +198,7 @@ internal class PlatformAuthService(
                                 ).execute(Tuple.of(attemptKey)).compose { attempts ->
                                     if (attempts.first().getBoolean("locked")) {
                                         recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "DENIED", ip)
-                                            .map { LoginOutcome(null) }
+                                            .map { LoginOutcome(null, PlatformLoginLockedException()) }
                                     } else {
                                         connection.preparedQuery(
                                             """
@@ -260,9 +262,11 @@ internal class PlatformAuthService(
                 }
             }
         }.compose<PlatformLogin> { outcome ->
-            val login: PlatformLogin? = outcome.login
-            if (login == null) Future.failedFuture(PlatformAuthenticationException())
-            else Future.succeededFuture(login)
+            when {
+                outcome.login != null -> Future.succeededFuture(outcome.login)
+                outcome.failure != null -> Future.failedFuture(outcome.failure)
+                else -> Future.failedFuture(PlatformAuthenticationException())
+            }
         }
     }
 
