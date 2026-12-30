@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import java.nio.ByteBuffer
-import java.nio.charset.StandardCharsets
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -14,10 +13,10 @@ class PlatformTotpTest {
         // Given：固定时间戳和当前时间窗口的有效动态验证码。
         val now = 1_700_000_000L
         val counter = now / 30
-        val code = totpCode(secret, counter)
+        val code = totpCode(SECRET, counter)
 
         // When：匹配动态验证码。
-        val matched = matchingTotpCounter(secret, code, now)
+        val matched = matchingTotpCounter(SECRET, code, now)
 
         // Then：返回验证码实际对应的计数器。
         assertEquals(counter, matched)
@@ -28,12 +27,12 @@ class PlatformTotpTest {
         // Given：当前时间窗口前后各一个窗口的有效验证码。
         val now = 1_700_000_000L
         val currentCounter = now / 30
-        val previousCode = totpCode(secret, currentCounter - 1)
-        val nextCode = totpCode(secret, currentCounter + 1)
+        val previousCode = totpCode(SECRET, currentCounter - 1)
+        val nextCode = totpCode(SECRET, currentCounter + 1)
 
         // When：分别匹配相邻窗口验证码。
-        val previousMatched = matchingTotpCounter(secret, previousCode, now)
-        val nextMatched = matchingTotpCounter(secret, nextCode, now)
+        val previousMatched = matchingTotpCounter(SECRET, previousCode, now)
+        val nextMatched = matchingTotpCounter(SECRET, nextCode, now)
 
         // Then：返回各自的真实计数器，供持久化层执行防重放比较。
         assertEquals(currentCounter - 1, previousMatched)
@@ -45,12 +44,12 @@ class PlatformTotpTest {
         // Given：超出前后一个窗口的验证码及非六位数字输入。
         val now = 1_700_000_000L
         val currentCounter = now / 30
-        val outsideWindowCode = totpCode(secret, currentCounter + 2)
+        val outsideWindowCode = totpCode(SECRET, currentCounter + 2)
 
         // When：匹配无效验证码。
-        val outsideWindow = matchingTotpCounter(secret, outsideWindowCode, now)
-        val nonNumeric = matchingTotpCounter(secret, "12A456", now)
-        val wrongLength = matchingTotpCounter(secret, "12345", now)
+        val outsideWindow = matchingTotpCounter(SECRET, outsideWindowCode, now)
+        val nonNumeric = matchingTotpCounter(SECRET, "12A456", now)
+        val wrongLength = matchingTotpCounter(SECRET, "12345", now)
 
         // Then：所有无效验证码均不匹配。
         assertNull(outsideWindow)
@@ -89,6 +88,6 @@ class PlatformTotpTest {
     }
 
     private companion object {
-        const val secret = "JBSWY3DPEHPK3PXP"
+        const val SECRET = "JBSWY3DPEHPK3PXP"
     }
 }
