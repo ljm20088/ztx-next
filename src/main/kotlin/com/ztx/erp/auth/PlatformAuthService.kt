@@ -94,10 +94,18 @@ internal class PlatformAuthService(
         val normalizedUsername = username.trim()
         val attemptKey = sha256Hex("${ip ?: "unknown"}|${normalizedUsername.lowercase()}")
         return database.preparedQuery(
-            "SELECT locked_until FROM iam.platform_login_attempt WHERE key_hash = $1",
-        ).execute(Tuple.of(attemptKey)).compose { attempts ->
-            val lockedUntil = attempts.firstOrNull()?.getOffsetDateTime("locked_until")
-            if (lockedUntil != null && lockedUntil.toInstant().isAfter(Instant.now())) {
+            """
+            INSERT INTO iam.platform_login_attempt (key_hash)
+            VALUES ($1)
+            ON CONFLICT (key_hash) DO NOTHING
+            """.trimIndent(),
+        ).execute(Tuple.of(attemptKey)).compose {
+            database.preparedQuery(
+                "SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked FROM iam.platform_login_attempt WHERE key_hash = $1",
+            ).execute(Tuple.of(attemptKey))
+        }.compose { attempts ->
+            val locked = attempts.first().getBoolean("locked")
+            if (locked) {
                 Future.failedFuture<LoginOutcome>(PlatformAuthenticationException())
             } else {
                 database.preparedQuery(
@@ -130,20 +138,34 @@ internal class PlatformAuthService(
                                     recordAudit(connection, adminId, event, "FAILURE", ip)
                                 }.map { LoginOutcome(null) }
                             } else {
-                                val admin = PlatformAdmin(
-                                    requireNotNull(adminId),
-                                    requireNotNull(adminUsername),
-                                    mfaEnabled,
-                                )
                                 connection.preparedQuery(
-                                    "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
-                                ).execute(Tuple.of(attemptKey)).compose {
-                                    connection.preparedQuery(
-                                        "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
-                                    ).execute(Tuple.of(admin.id))
-                                }.compose {
-                                    issueSession(connection, admin, userAgent, ip, "LOGIN")
-                                }.map { login -> LoginOutcome(login) }
+                                    """
+                                    SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
+                                    FROM iam.platform_login_attempt
+                                    WHERE key_hash = $1
+                                    FOR UPDATE
+                                    """.trimIndent(),
+                                ).execute(Tuple.of(attemptKey)).compose { attempts ->
+                                    if (attempts.first().getBoolean("locked")) {
+                                        recordAudit(connection, adminId, "LOGIN", "DENIED", ip)
+                                            .map { LoginOutcome(null) }
+                                    } else {
+                                        val admin = PlatformAdmin(
+                                            requireNotNull(adminId),
+                                            requireNotNull(adminUsername),
+                                            mfaEnabled,
+                                        )
+                                        connection.preparedQuery(
+                                            "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
+                                        ).execute(Tuple.of(attemptKey)).compose {
+                                            connection.preparedQuery(
+                                                "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
+                                            ).execute(Tuple.of(admin.id))
+                                        }.compose {
+                                            issueSession(connection, admin, userAgent, ip, "LOGIN")
+                                        }.map { login -> LoginOutcome(login) }
+                                    }
+                                }
                             }
                         }
                     }
