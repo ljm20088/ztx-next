@@ -51,7 +51,7 @@ function normalizeError(
   body: unknown,
   responseTraceId?: string,
 ): ApiError {
-  const envelope = isRecord(body) && 'error' in body ? body.error : body
+  const envelope = body
   const fallback = fallbackForStatus(status)
   if (isRecord(envelope)) {
     const code = typeof envelope.code === 'string' ? envelope.code : 'HTTP_ERROR'

@@ -288,15 +288,7 @@ internal class PlatformAuthRoutes(
                 failure,
             )
         }
-        context.response()
-            .setStatusCode(status)
-            .putHeader("cache-control", "no-store")
-            .putHeader("content-type", "application/json")
-            .end(
-                JsonObject()
-                    .put("error", JsonObject().put("code", code).put("message", message))
-                    .encode(),
-            )
+        com.ztx.erp.runtime.writeApiError(context, status, code, message)
     }
 
     private companion object {

@@ -552,11 +552,7 @@ internal class TenantAuthService(
 
     private fun writeFailure(context: RoutingContext, status: Int, code: String, message: String) {
         if (context.response().ended()) return
-        context.response()
-            .setStatusCode(status)
-            .putHeader("cache-control", "no-store")
-            .putHeader("content-type", "application/json")
-            .end(JsonObject().put("error", JsonObject().put("code", code).put("message", message)).encode())
+        com.ztx.erp.runtime.writeApiError(context, status, code, message)
     }
 
     companion object {
@@ -721,10 +717,6 @@ internal class TenantAuthRoutes(
                 failure,
             )
         }
-        context.response()
-            .setStatusCode(status)
-            .putHeader("cache-control", "no-store")
-            .putHeader("content-type", "application/json")
-            .end(JsonObject().put("error", JsonObject().put("code", code).put("message", message)).encode())
+        com.ztx.erp.runtime.writeApiError(context, status, code, message)
     }
 }

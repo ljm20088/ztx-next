@@ -248,24 +248,27 @@ internal fun writeFailure(
             "TENANT_PROVISION_FAILED" -> 503
             else -> if (badRequest) 400 else 500
         }
-    val message = failure.message ?: "请求处理失败"
-    val body =
-        JsonObject()
-            .put("code", validation?.code ?: if (badRequest) "INVALID_REQUEST" else "INTERNAL_ERROR")
-            .put("message", message)
-            .put(
-                "fieldErrors",
-                if (validation == null) {
-                    emptyList<Any>()
-                } else {
-                    listOf(
-                        JsonObject().put("field", validation.field).put("code", validation.code).put("message", message),
-                    )
-                },
-            ).put("traceId", context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString())
-    context
-        .response()
-        .setStatusCode(status)
-        .putHeader("content-type", "application/json")
-        .end(body.encode())
+    val traceId = context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString()
+    if (status >= 500) {
+        System.getLogger("com.ztx.erp.runtime.DocumentRoutes").log(
+            System.Logger.Level.ERROR,
+            "Document API failure traceId=$traceId",
+            failure,
+        )
+    }
+    val message = if (status >= 500) "服务暂时无法处理请求，请稍后重试" else failure.message ?: "请求处理失败"
+    val fieldErrors = JsonArray()
+    if (validation != null) {
+        fieldErrors.add(
+            JsonObject().put("field", validation.field).put("code", validation.code).put("message", message),
+        )
+    }
+    context.put("ztx.requestId", traceId)
+    com.ztx.erp.runtime.writeApiError(
+        context,
+        status,
+        validation?.code ?: if (badRequest) "INVALID_REQUEST" else "INTERNAL_ERROR",
+        message,
+        fieldErrors,
+    )
 }
