@@ -30,6 +30,52 @@ class PlatformAuthenticationException : RuntimeException("账号、密码或动�
 
 private data class LoginOutcome(val login: PlatformLogin?)
 
+private data class LoginVerification(val passwordMatches: Boolean, val totpCounter: Long?) {
+    fun authenticated(mfaEnabled: Boolean): Boolean = passwordMatches && (!mfaEnabled || totpCounter != null)
+}
+
+internal fun matchingTotpCounter(secret: String, code: String, nowEpochSeconds: Long): Long? {
+    if (!code.matches(Regex("[0-9]{6}"))) return null
+    val currentCounter = nowEpochSeconds / 30
+    return (1L downTo -1L).firstOrNull { window ->
+        val candidate = currentCounter + window
+        MessageDigest.isEqual(
+            totpCodeForCounter(secret, candidate).toByteArray(StandardCharsets.US_ASCII),
+            code.toByteArray(StandardCharsets.US_ASCII),
+        )
+    }?.let { currentCounter + it }
+}
+
+private fun totpCodeForCounter(secret: String, counter: Long): String {
+    val mac = Mac.getInstance("HmacSHA1")
+    mac.init(SecretKeySpec(decodeBase32(secret), "HmacSHA1"))
+    val digest = mac.doFinal(ByteBuffer.allocate(8).putLong(counter).array())
+    val offset = digest.last().toInt() and 0x0f
+    val binary = ((digest[offset].toInt() and 0x7f) shl 24) or
+        ((digest[offset + 1].toInt() and 0xff) shl 16) or
+        ((digest[offset + 2].toInt() and 0xff) shl 8) or
+        (digest[offset + 3].toInt() and 0xff)
+    return (binary % 1_000_000).toString().padStart(6, '0')
+}
+
+private fun decodeBase32(value: String): ByteArray {
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    val result = ArrayList<Byte>()
+    var buffer = 0
+    var bits = 0
+    value.uppercase().filterNot { it == '=' || it == ' ' }.forEach { character ->
+        val digit = alphabet.indexOf(character)
+        require(digit >= 0) { "MFA 密钥格式无效" }
+        buffer = (buffer shl 5) or digit
+        bits += 5
+        if (bits >= 8) {
+            result += ((buffer shr (bits - 8)) and 0xff).toByte()
+            bits -= 8
+        }
+    }
+    return result.toByteArray()
+}
+
 /** 平台身份和会话只使用独立控制面数据库，不读取业务数据库中的租户数据。 */
 internal class PlatformAuthService(
     private val vertx: Vertx,
@@ -128,11 +174,13 @@ internal class PlatformAuthService(
                                 runCatching { decrypt(ciphertext) }.getOrNull()
                             }
                         } else null
-                        val mfaMatches = !mfaEnabled || (secret != null && totp != null && verifyTotp(secret, totp))
-                        passwordMatches && mfaMatches
-                    }.compose<LoginOutcome> { authenticated ->
+                        val matchedCounter = if (mfaEnabled && secret != null && totp != null) {
+                            matchingTotpCounter(secret, totp, Instant.now().epochSecond)
+                        } else null
+                        LoginVerification(passwordMatches, matchedCounter)
+                    }.compose<LoginOutcome> { verification ->
                         database.withTransaction<LoginOutcome> { connection ->
-                            if (!authenticated) {
+                            if (!verification.authenticated(mfaEnabled)) {
                                 recordLoginFailure(connection, attemptKey).compose {
                                     val event = if (adminId != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
                                     recordAudit(connection, adminId, event, "FAILURE", ip)
@@ -147,7 +195,7 @@ internal class PlatformAuthService(
                                     """.trimIndent(),
                                 ).execute(Tuple.of(attemptKey)).compose { attempts ->
                                     if (attempts.first().getBoolean("locked")) {
-                                        recordAudit(connection, adminId, "LOGIN", "DENIED", ip)
+                                        recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "DENIED", ip)
                                             .map { LoginOutcome(null) }
                                     } else {
                                         val admin = PlatformAdmin(
@@ -155,15 +203,39 @@ internal class PlatformAuthService(
                                             requireNotNull(adminUsername),
                                             mfaEnabled,
                                         )
-                                        connection.preparedQuery(
-                                            "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
-                                        ).execute(Tuple.of(attemptKey)).compose {
+                                        val consumeTotpCounter: Future<Boolean> = if (mfaEnabled) {
                                             connection.preparedQuery(
-                                                "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
-                                            ).execute(Tuple.of(admin.id))
-                                        }.compose {
-                                            issueSession(connection, admin, userAgent, ip, "LOGIN")
-                                        }.map { login -> LoginOutcome(login) }
+                                                """
+                                                UPDATE iam.platform_admin
+                                                SET mfa_last_counter = $2
+                                                WHERE id = $1 AND mfa_enabled = TRUE
+                                                  AND (mfa_last_counter IS NULL OR mfa_last_counter < $2)
+                                                """.trimIndent(),
+                                            ).execute(Tuple.of(admin.id, requireNotNull(verification.totpCounter)))
+                                                .map { updated -> updated.rowCount() == 1 }
+                                        } else Future.succeededFuture(true)
+                                        consumeTotpCounter.compose { counterAccepted ->
+                                            if (!counterAccepted) {
+                                                recordLoginFailure(connection, attemptKey).compose {
+                                                    recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
+                                                }.map { LoginOutcome(null) }
+                                            } else {
+                                                connection.preparedQuery(
+                                                    """
+                                                    UPDATE iam.platform_login_attempt
+                                                    SET failed_count = 0, window_started_at = clock_timestamp(),
+                                                        locked_until = NULL, updated_at = clock_timestamp()
+                                                    WHERE key_hash = $1
+                                                    """.trimIndent(),
+                                                ).execute(Tuple.of(attemptKey)).compose {
+                                                    connection.preparedQuery(
+                                                        "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
+                                                    ).execute(Tuple.of(admin.id))
+                                                }.compose {
+                                                    issueSession(connection, admin, userAgent, ip, "LOGIN")
+                                                }.map { login -> LoginOutcome(login) }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -279,7 +351,7 @@ internal class PlatformAuthService(
             connection.preparedQuery(
                 """
                 UPDATE iam.platform_admin
-                SET mfa_secret_ciphertext = $2, mfa_enabled = FALSE, updated_at = clock_timestamp()
+                SET mfa_secret_ciphertext = $2, mfa_enabled = FALSE, mfa_last_counter = NULL, updated_at = clock_timestamp()
                 WHERE id = $1 AND mfa_enabled = FALSE
                 """.trimIndent(),
             ).execute(Tuple.of(admin.id, encryptedSecret)).compose { updated ->
@@ -307,17 +379,22 @@ internal class PlatformAuthService(
                 val secret = ciphertext?.takeIf { it.isNotBlank() }?.let {
                     runCatching { decrypt(it) }.getOrNull()
                 }
-                if (secret == null || !verifyTotp(secret, code)) {
+                val matchedCounter = secret?.let { matchingTotpCounter(it, code, Instant.now().epochSecond) }
+                if (ciphertext == null || matchedCounter == null) {
                     recordAudit(connection, admin.id, "MFA_ENABLED", "FAILURE", ip).map { false }
                 } else {
                     connection.preparedQuery(
                         """
                         UPDATE iam.platform_admin
-                        SET mfa_enabled = TRUE, updated_at = clock_timestamp()
-                        WHERE id = $1
+                        SET mfa_enabled = TRUE, mfa_last_counter = $2, updated_at = clock_timestamp()
+                        WHERE id = $1 AND mfa_enabled = FALSE AND mfa_secret_ciphertext = $3
                         """.trimIndent(),
-                    ).execute(Tuple.of(admin.id)).compose {
-                        recordAudit(connection, admin.id, "MFA_ENABLED", "SUCCESS", ip).map { true }
+                    ).execute(Tuple.of(admin.id, matchedCounter, ciphertext)).compose { updated ->
+                        if (updated.rowCount() == 0) {
+                            recordAudit(connection, admin.id, "MFA_ENABLED", "FAILURE", ip).map { false }
+                        } else {
+                            recordAudit(connection, admin.id, "MFA_ENABLED", "SUCCESS", ip).map { true }
+                        }
                     }
                 }
             }
@@ -483,28 +560,6 @@ internal class PlatformAuthService(
         return SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(bytes), "AES")
     }
 
-    private fun verifyTotp(secret: String, code: String): Boolean {
-        if (!code.matches(Regex("[0-9]{6}"))) return false
-        val counter = Instant.now().epochSecond / 30
-        return (-1L..1L).any { window ->
-            MessageDigest.isEqual(
-                totpCode(secret, counter + window).toByteArray(StandardCharsets.US_ASCII),
-                code.toByteArray(StandardCharsets.US_ASCII),
-            )
-        }
-    }
-
-    private fun totpCode(secret: String, counter: Long): String {
-        val mac = Mac.getInstance("HmacSHA1")
-        mac.init(SecretKeySpec(base32Decode(secret), "HmacSHA1"))
-        val digest = mac.doFinal(ByteBuffer.allocate(8).putLong(counter).array())
-        val offset = digest.last().toInt() and 0x0f
-        val binary = ((digest[offset].toInt() and 0x7f) shl 24) or
-            ((digest[offset + 1].toInt() and 0xff) shl 16) or
-            ((digest[offset + 2].toInt() and 0xff) shl 8) or
-            (digest[offset + 3].toInt() and 0xff)
-        return (binary % 1_000_000).toString().padStart(6, '0')
-    }
 
     private fun base32(bytes: ByteArray): String {
         val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -523,23 +578,6 @@ internal class PlatformAuthService(
         return result.toString()
     }
 
-    private fun base32Decode(value: String): ByteArray {
-        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
-        val result = ArrayList<Byte>()
-        var buffer = 0
-        var bits = 0
-        value.uppercase().filterNot { it == '=' || it == ' ' }.forEach { character ->
-            val digit = alphabet.indexOf(character)
-            require(digit >= 0) { "MFA 密钥格式无效" }
-            buffer = (buffer shl 5) or digit
-            bits += 5
-            if (bits >= 8) {
-                result += ((buffer shr (bits - 8)) and 0xff).toByte()
-                bits -= 8
-            }
-        }
-        return result.toByteArray()
-    }
 
     private fun randomBytes(size: Int): ByteArray = ByteArray(size).also(SECURE_RANDOM::nextBytes)
 
