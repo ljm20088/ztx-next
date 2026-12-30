@@ -183,14 +183,6 @@ class PgDocumentStore(
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,
-        context: RequestContext,
-    ): Future<JsonObject> = list(doctype, definition, page, pageSize, DocumentListQuery(), context)
-
-    override fun list(
-        doctype: String,
-        definition: DocumentDefinition,
-        page: Int,
-        pageSize: Int,
         query: DocumentListQuery,
         context: RequestContext,
     ): Future<JsonObject> {

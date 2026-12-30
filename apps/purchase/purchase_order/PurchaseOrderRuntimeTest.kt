@@ -495,17 +495,5 @@ class PurchaseOrderRuntimeTest {
             )
         }
 
-        override fun list(
-            doctype: String,
-            definition: com.ztx.erp.runtime.DocumentDefinition,
-            page: Int,
-            pageSize: Int,
-            context: com.ztx.erp.runtime.RequestContext,
-        ): Future<JsonObject> {
-            listCalls++
-            return Future.succeededFuture(
-                JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
-            )
-        }
     }
 }

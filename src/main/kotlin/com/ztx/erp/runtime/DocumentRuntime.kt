@@ -74,14 +74,6 @@ interface DocumentStore {
         context: RequestContext,
     ): Future<Boolean> = Future.failedFuture("删除操作未实现")
 
-    fun list(
-        doctype: String,
-        definition: DocumentDefinition,
-        page: Int,
-        pageSize: Int,
-        context: RequestContext,
-    ): Future<JsonObject>
-
     /** Query-aware listing is mandatory so filters and search cannot be silently ignored by a store. */
     fun list(
         doctype: String,
