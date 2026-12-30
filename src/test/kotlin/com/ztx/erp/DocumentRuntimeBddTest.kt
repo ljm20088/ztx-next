@@ -708,6 +708,29 @@ class DocumentRuntimeBddTest {
         assertEquals(0, store.createCalls)
     }
 
+    // 场景：通用 Runtime 在保存前限制单个子表的最大行数
+    @Test
+    fun `通用 Runtime 应拒绝超过上限的子表明细`() {
+        // Given：创建包含 1001 行的普通 DocType 子表数据。
+        val rows = JsonArray()
+        repeat(1_001) { index -> rows.add(JsonObject().put("description", "任务 $index")) }
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(workOrderMetadata(), store)
+
+        // When：提交超过通用子表行数上限的单据。
+        val failure = assertThrows(DocumentValidationException::class.java) {
+            runtime.create(
+                "work_order",
+                JsonObject().put("subject", "装配工单").put("tasks", rows),
+            )
+        }
+
+        // Then：在访问 DocumentStore 前按 Table 字段返回明确的行数限制错误。
+        assertEquals("CHILD_ROW_LIMIT_EXCEEDED", failure.code)
+        assertEquals("tasks", failure.field)
+        assertEquals(0, store.createCalls)
+    }
+
     // 场景：数据库表映射不允许包含 SQL 标识符注入内容
     @Test
     fun `非法数据库表映射应在元数据加载时被拒绝`() {

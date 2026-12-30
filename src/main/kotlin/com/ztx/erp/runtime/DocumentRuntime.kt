@@ -7,6 +7,8 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
+private const val MAX_CHILD_ROWS_PER_TABLE = 1_000
+
 data class DocumentListQuery(
     val search: String? = null,
     val filterField: String? = null,
@@ -944,6 +946,13 @@ class DocumentRuntime(
                             ?: throw DocumentValidationException("子表定义不存在", fieldPath, "UNKNOWN_CHILD")
                     if (field.required && rows.isEmpty()) {
                         throw DocumentValidationException("至少需要一条明细", fieldPath, "REQUIRED")
+                    }
+                    if (rows.size() > MAX_CHILD_ROWS_PER_TABLE) {
+                        throw DocumentValidationException(
+                            "单个子表最多允许 $MAX_CHILD_ROWS_PER_TABLE 行明细",
+                            fieldPath,
+                            "CHILD_ROW_LIMIT_EXCEEDED",
+                        )
                     }
                     val lineIds = rows.mapNotNull { (it as? JsonObject)?.getString("id") }
                     if (lineIds.size != lineIds.toSet().size) {
