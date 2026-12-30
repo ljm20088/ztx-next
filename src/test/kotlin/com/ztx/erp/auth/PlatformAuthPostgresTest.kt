@@ -300,6 +300,54 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    @Test
+    fun `管理员禁用与并发登录完成后会话不可认证`() {
+        // Given：创建独立管理员，准备与禁用操作并发执行的正确凭据登录。
+        val testAdmin = PlatformAdmin(UUID.randomUUID(), "disable-race-admin", false)
+        val testPassword = "Disable-Race-Password-2026"
+        val passwordHash = CredentialHasher().hashPassword(testPassword.toCharArray())
+        await(
+            database.preparedQuery(
+                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES ($1, $2, $3)",
+            ).execute(Tuple.of(testAdmin.id, testAdmin.username, passwordHash)),
+        )
+
+        try {
+            // When：并发发起登录和管理员禁用，等待两个数据库操作全部结束。
+            val login = service.login(
+                testAdmin.username,
+                testPassword,
+                null,
+                "192.0.2.71",
+                "disable-race-test",
+            ).toCompletionStage().toCompletableFuture()
+            val disable = database.preparedQuery(
+                "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+            ).execute(Tuple.of(testAdmin.id)).toCompletionStage().toCompletableFuture()
+            CompletableFuture.allOf(
+                login.handle { _, _ -> null },
+                disable,
+            ).get(60, TimeUnit.SECONDS)
+
+            // Then：无论登录先完成还是禁用先完成，禁用生效后都不能认证该会话。
+            login.getNow(null)?.let { issued ->
+                assertEquals(null, await(service.authenticate(issued.sessionToken)))
+            }
+            val disabled = await(
+                database.preparedQuery(
+                    "SELECT disabled_at IS NOT NULL AS is_disabled FROM iam.platform_admin WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first().getBoolean("is_disabled")
+            assertTrue(disabled)
+        } finally {
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin SET disabled_at = COALESCE(disabled_at, clock_timestamp()) WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+        }
+    }
+
     private fun <T> await(future: Future<T>): T =
         future.toCompletionStage().toCompletableFuture().get(60, TimeUnit.SECONDS)
 
