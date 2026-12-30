@@ -82,10 +82,9 @@ tasks.register<Test>("fastTest") {
     group = "verification"
     description = "运行 PostgreSQL 快速集成测试（Testcontainers）"
     dependsOn(tasks.testClasses)
-    testClassesDirs = sourceSets.test.get()
-        .output.classesDirs
-    classpath = sourceSets.test.get()
-        .runtimeClasspath
+    val testSourceSet = sourceSets.test.get()
+    testClassesDirs = testSourceSet.output.classesDirs
+    classpath = testSourceSet.runtimeClasspath
     useJUnitPlatform()
     filter {
         includeTestsMatching("com.ztx.erp.PgDocumentStoreTest")
