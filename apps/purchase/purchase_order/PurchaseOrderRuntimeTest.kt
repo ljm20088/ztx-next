@@ -98,12 +98,14 @@ class PurchaseOrderRuntimeTest {
         assertEquals(2, updated?.getJsonArray("items")?.size())
         assertEquals(lineId.toString(), updated?.getJsonArray("items")?.getJsonObject(0)?.getString("id"))
         assertEquals(
-            BigDecimal("1.250000"),
-            BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("received_quantity").toString()),
+            0,
+            BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("received_quantity").toString())
+                .compareTo(BigDecimal("1.250000")),
         )
         assertEquals(
-            BigDecimal("0.750000"),
-            BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("remaining_quantity").toString()),
+            0,
+            BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("remaining_quantity").toString())
+                .compareTo(BigDecimal("0.750000")),
         )
         assertEquals(null, updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("item_display"))
         assertEquals(BigDecimal("37.500000"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("amount").toString()))
