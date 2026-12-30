@@ -44,22 +44,29 @@ class TenantAuthPostgresTest {
     companion object {
         @Container
         @JvmField
-        val postgres = PostgreSQLContainer("postgres:18.6")
-            .withDatabaseName("ztx_tenant_auth_control_test")
-            .withUsername("ztx")
-            .withPassword("ztx_local_dev_only")
+        val postgres = createPostgresContainer()
+
+        private fun createPostgresContainer(): PostgreSQLContainer<*> {
+            val container = PostgreSQLContainer("postgres:18.6")
+            container.withDatabaseName("ztx_tenant_auth_control_test")
+            container.withUsername("ztx")
+            container.withPassword("ztx_local_dev_only")
+            return container
+        }
     }
 
     @BeforeAll
     fun initializeTenant() {
         val controlJdbcUrl = postgres.jdbcUrl
-        Flyway.configure()
-            .dataSource(controlJdbcUrl, postgres.username, postgres.password)
-            .locations("classpath:db/platform-migration")
-            .schemas("platform", "iam", "audit")
-            .defaultSchema("platform")
-            .load()
-            .migrate()
+        val platformMigration =
+            Flyway
+                .configure()
+                .dataSource(controlJdbcUrl, postgres.username, postgres.password)
+                .locations("classpath:db/platform-migration")
+                .schemas("platform", "iam", "audit")
+                .defaultSchema("platform")
+                .load()
+        platformMigration.migrate()
 
         tenantJdbcUrl = tenantJdbcUrl(tenantDatabaseName)
         DriverManager.getConnection(controlJdbcUrl, postgres.username, postgres.password).use { connection ->
@@ -67,49 +74,53 @@ class TenantAuthPostgresTest {
                 statement.execute("CREATE DATABASE \"$tenantDatabaseName\"")
             }
         }
-        Flyway.configure()
-            .dataSource(tenantJdbcUrl, postgres.username, postgres.password)
-            .locations("classpath:db/migration")
-            .schemas("platform", "pur", "md", "mfg")
-            .defaultSchema("platform")
-            .load()
-            .migrate()
+        val tenantMigration =
+            Flyway
+                .configure()
+                .dataSource(tenantJdbcUrl, postgres.username, postgres.password)
+                .locations("classpath:db/migration")
+                .schemas("platform", "pur", "md", "mfg")
+                .defaultSchema("platform")
+                .load()
+        tenantMigration.migrate()
 
         vertx = Vertx.vertx()
-        controlDatabase = PgBuilder.pool()
-            .with(PoolOptions().setMaxSize(8))
-            .connectingTo(
-                PgConnectOptions()
-                    .setHost(postgres.host)
-                    .setPort(postgres.getMappedPort(5432))
-                    .setDatabase(postgres.databaseName)
-                    .setUser(postgres.username)
-                    .setPassword(postgres.password),
-            )
-            .using(vertx)
-            .build()
+        val connectOptions =
+            PgConnectOptions()
+                .setHost(postgres.host)
+                .setPort(postgres.getMappedPort(5432))
+                .setDatabase(postgres.databaseName)
+                .setUser(postgres.username)
+                .setPassword(postgres.password)
+        val poolBuilder =
+            PgBuilder
+                .pool()
+                .with(PoolOptions().setMaxSize(8))
+                .connectingTo(connectOptions)
+        controlDatabase =
+            poolBuilder
+                .using(vertx)
+                .build()
 
         metadata = MetadataRegistry.loadAll()
         val passwordHasher = CredentialHasher()
         DriverManager.getConnection(controlJdbcUrl, postgres.username, postgres.password).use { connection ->
-            connection.prepareStatement(
-                """
-                INSERT INTO iam.platform_admin (id, username, password_hash)
-                VALUES (?, ?, ?)
-                """.trimIndent(),
-            ).use { statement ->
+            val insertAdmin = connection.prepareStatement(
+                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES (?, ?, ?)",
+            )
+            insertAdmin.use { statement ->
                 statement.setObject(1, ownerAdminId)
                 statement.setString(2, "tenant-auth-test-owner")
                 statement.setString(3, "test-owner-password-hash")
                 statement.executeUpdate()
             }
-            connection.prepareStatement(
-                """
+            val insertTenantSql = """
                 INSERT INTO platform.tenant (
                     id, tenant_code, tenant_name, status, database_name, created_by, modified_by
                 ) VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)
-                """.trimIndent(),
-            ).use { statement ->
+            """.trimIndent()
+            val insertTenant = connection.prepareStatement(insertTenantSql)
+            insertTenant.use { statement ->
                 statement.setObject(1, tenantId)
                 statement.setString(2, tenantCode)
                 statement.setString(3, "Tenant Auth Test")
@@ -120,20 +131,22 @@ class TenantAuthPostgresTest {
             }
         }
         DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
-            connection.prepareStatement(
+            val insertTenantInfo = connection.prepareStatement(
                 "INSERT INTO platform.tenant_info (id, code, name) VALUES (?, ?, ?)",
-            ).use { statement ->
+            )
+            insertTenantInfo.use { statement ->
                 statement.setObject(1, tenantId)
                 statement.setString(2, tenantCode)
                 statement.setString(3, "Tenant Auth Test")
                 statement.executeUpdate()
             }
-            connection.prepareStatement(
+            val insertTenantUser = connection.prepareStatement(
                 """
                 INSERT INTO iam.tenant_user (id, username, password_hash, role)
                 VALUES (?, ?, ?, 'TENANT_ADMIN')
                 """.trimIndent(),
-            ).use { statement ->
+            )
+            insertTenantUser.use { statement ->
                 statement.setObject(1, tenantUserId)
                 statement.setString(2, username)
                 statement.setString(3, passwordHasher.hashPassword(oldPassword.toCharArray()))
@@ -141,7 +154,8 @@ class TenantAuthPostgresTest {
             }
         }
 
-        service = TenantAuthService(
+        service =
+            TenantAuthService(
             vertx,
             controlDatabase,
             postgres.host,
@@ -164,18 +178,20 @@ class TenantAuthPostgresTest {
     @Test
     fun `已登出的租户会话不能继续修改密码`() {
         // Given：使用 ACTIVE 租户和有效企业管理员凭据签发会话。
-        val login = await(
-            service.login(
-                tenantCode,
-                username,
-                oldPassword,
-                sourceIp,
-                "tenant-auth-stale-session-test",
-            ),
-        )
+        val login =
+            await(
+                service.login(
+                    tenantCode,
+                    username,
+                    oldPassword,
+                    sourceIp,
+                    "tenant-auth-stale-session-test",
+                ),
+            )
         val cookie = "${TenantAuthService.SESSION_COOKIE}=$tenantId.${login.rawToken}"
-        val session = await(service.resolveSessionCookie(cookie))
-            ?: error("登录成功后应能解析租户会话")
+        val session =
+            await(service.resolveSessionCookie(cookie))
+                ?: error("登录成功后应能解析租户会话")
 
         try {
             // When：先撤销当前会话，并确认后续请求无法重新解析该会话。
@@ -183,71 +199,144 @@ class TenantAuthPostgresTest {
             assertEquals(null, await(service.resolveSessionCookie(cookie)))
 
             // When：使用已解析的旧会话对象尝试修改密码。
-            val failure = runCatching {
-                await(
-                    service.changePassword(
-                        session,
-                        oldPassword,
-                        newPassword,
-                        login.rawToken,
-                        sourceIp,
-                    ),
-                )
-            }.exceptionOrNull()
+            val failure =
+                runCatching {
+                    await(
+                        service.changePassword(
+                            session,
+                            oldPassword,
+                            newPassword,
+                            login.rawToken,
+                            sourceIp,
+                        ),
+                    )
+                }.exceptionOrNull()
 
             // Then：事务内会话锁校验拒绝请求，数据库中的旧密码仍然有效。
             assertTrue(
                 generateSequence(failure) { it.cause }
                     .any { it is TenantSessionExpiredException },
             )
-            val storedHash = DriverManager.getConnection(
-                tenantJdbcUrl,
-                postgres.username,
-                postgres.password,
-            ).use { connection ->
-                connection.prepareStatement(
-                    "SELECT password_hash FROM iam.tenant_user WHERE id = ?",
-                ).use { statement ->
-                    statement.setObject(1, tenantUserId)
-                    statement.executeQuery().use { rows ->
-                        check(rows.next())
-                        rows.getString("password_hash")
-                    }
-                }
-            }
+            val storedHash = readPasswordHash()
             val hasher = CredentialHasher()
             assertTrue(hasher.verifyPassword(oldPassword.toCharArray(), storedHash))
             assertFalse(hasher.verifyPassword(newPassword.toCharArray(), storedHash))
 
             // Then：失效会话不能认证，且没有写入密码修改成功审计。
-            val passwordChanges = DriverManager.getConnection(
-                tenantJdbcUrl,
-                postgres.username,
-                postgres.password,
-            ).use { connection ->
-                connection.prepareStatement(
-                    """
-                    SELECT count(*)
-                    FROM audit.tenant_security_event
-                    WHERE user_id = ? AND event_type = 'PASSWORD_CHANGED' AND outcome = 'SUCCESS'
-                    """.trimIndent(),
-                ).use { statement ->
-                    statement.setObject(1, tenantUserId)
-                    statement.executeQuery().use { rows ->
-                        check(rows.next())
-                        rows.getLong(1)
-                    }
-                }
-            }
-            assertEquals(0L, passwordChanges)
+            assertEquals(0L, countPasswordChangeAudits())
         } finally {
             session.poolLease.release()
+        }
+    }
+
+    // 场景：不能把当前密码再次提交为新密码，也不能因此撤销其他会话。
+    @Test
+    fun `租户密码修改必须更换为不同密码`() {
+        // Given：创建两个有效登录会话，其中一个用于提交相同的新密码。
+        val ip = "192.0.2.95"
+        val current =
+            await(
+                service.login(
+                    tenantCode,
+                    username,
+                    oldPassword,
+                    ip,
+                    "tenant-password-policy-test",
+                ),
+            )
+        val other =
+            await(
+                service.login(
+                    tenantCode,
+                    username,
+                    oldPassword,
+                    "192.0.2.96",
+                    "tenant-password-policy-test",
+                ),
+            )
+        val currentCookie = "${TenantAuthService.SESSION_COOKIE}=$tenantId.${current.rawToken}"
+        val currentSession =
+            await(service.resolveSessionCookie(currentCookie))
+                ?: error("登录成功后应能解析租户会话")
+
+        try {
+            // When：使用正确旧密码，但将同一密码作为新密码提交。
+            val failure =
+                runCatching {
+                    await(
+                        service.changePassword(
+                            currentSession,
+                            oldPassword,
+                            oldPassword,
+                            current.rawToken,
+                            ip,
+                        ),
+                    )
+                }.exceptionOrNull()
+            val policyFailure =
+                generateSequence(failure) { it.cause }
+                    .firstOrNull { it is IllegalArgumentException }
+
+            // Then：请求被拒绝，当前与其他会话仍有效，且不产生成功改密审计。
+            assertEquals("新密码不能与当前密码相同", policyFailure?.message)
+            val activeCurrentSession = await(service.resolveSessionCookie(currentCookie))
+            assertTrue(activeCurrentSession != null)
+            if (activeCurrentSession != null) {
+                activeCurrentSession.poolLease.release()
+            }
+            val otherCookie = "${TenantAuthService.SESSION_COOKIE}=$tenantId.${other.rawToken}"
+            val activeOtherSession = await(service.resolveSessionCookie(otherCookie))
+            assertTrue(activeOtherSession != null)
+            if (activeOtherSession != null) {
+                activeOtherSession.poolLease.release()
+            }
+            assertEquals(0L, countPasswordChangeAudits())
+        } finally {
+            currentSession.poolLease.release()
+        }
+    }
+
+    private fun readPasswordHash(): String {
+        val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
+        return connection.use { database ->
+            val statement = database.prepareStatement(
+                "SELECT password_hash FROM iam.tenant_user WHERE id = ?",
+            )
+            statement.use { query ->
+                query.setObject(1, tenantUserId)
+                val rows = query.executeQuery()
+                rows.use {
+                    check(it.next())
+                    it.getString(1)
+                }
+            }
+        }
+    }
+
+    private fun countPasswordChangeAudits(): Long {
+        val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
+        return connection.use { database ->
+            val statement = database.prepareStatement(
+                """
+                SELECT count(*)
+                FROM audit.tenant_security_event
+                WHERE user_id = ? AND event_type = 'PASSWORD_CHANGED'
+                  AND outcome = 'SUCCESS'
+                """.trimIndent(),
+            )
+            statement.use { query ->
+                query.setObject(1, tenantUserId)
+                val rows = query.executeQuery()
+                rows.use {
+                    check(it.next())
+                    it.getLong(1)
+                }
+            }
         }
     }
 
     private fun tenantJdbcUrl(databaseName: String): String =
         "jdbc:postgresql://${postgres.host}:${postgres.getMappedPort(5432)}/$databaseName"
 
-    private fun <T> await(future: Future<T>): T =
-        future.toCompletionStage().toCompletableFuture().join()
+    private fun <T> await(future: Future<T>): T = future.toCompletionStage().toCompletableFuture().join()
 }

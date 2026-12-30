@@ -467,48 +467,42 @@ internal class TenantAuthService(
                 if (currentHash == null) {
                     Future.failedFuture<Void>(TenantAuthenticationException())
                 } else {
-                    verifyPasswordAsync(oldPassword, currentHash).compose { matches ->
-                        if (!matches) {
-                            Future.failedFuture<Void>(IllegalArgumentException("当前密码不正确"))
-                        } else {
-                            hashPasswordAsync(newPassword).compose { newHash ->
-                                database.withTransaction<Void> { connection ->
+                    deriveNewPasswordHash(oldPassword, newPassword, currentHash).compose { newHash ->
+                        database.withTransaction<Void> { connection ->
+                            connection.preparedQuery(
+                                """
+                                SELECT id
+                                FROM iam.tenant_session
+                                WHERE user_id = $1
+                                  AND token_hash = $2
+                                  AND revoked_at IS NULL
+                                  AND expires_at > clock_timestamp()
+                                FOR UPDATE
+                                """.trimIndent(),
+                            ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose { sessions ->
+                                if (sessions.firstOrNull() == null) {
+                                    Future.failedFuture<Void>(TenantSessionExpiredException())
+                                } else {
                                     connection.preparedQuery(
                                         """
-                                        SELECT id
-                                        FROM iam.tenant_session
-                                        WHERE user_id = $1
-                                          AND token_hash = $2
-                                          AND revoked_at IS NULL
-                                          AND expires_at > clock_timestamp()
-                                        FOR UPDATE
+                                        UPDATE iam.tenant_user
+                                        SET password_hash = $2, updated_at = clock_timestamp()
+                                        WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL AND password_hash = $3
                                         """.trimIndent(),
-                                    ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose { sessions ->
-                                        if (sessions.firstOrNull() == null) {
-                                            Future.failedFuture<Void>(TenantSessionExpiredException())
+                                    ).execute(Tuple.of(session.identity.userId, newHash, currentHash)).compose { updated ->
+                                        if (updated.rowCount() == 0) {
+                                            Future.failedFuture<Void>("账号密码已被其他请求更新，请重新登录")
                                         } else {
                                             connection.preparedQuery(
                                                 """
-                                                UPDATE iam.tenant_user
-                                                SET password_hash = $2, updated_at = clock_timestamp()
-                                                WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL AND password_hash = $3
+                                                UPDATE iam.tenant_session
+                                                SET revoked_at = clock_timestamp()
+                                                WHERE user_id = $1
+                                                  AND token_hash <> $2
+                                                  AND revoked_at IS NULL
                                                 """.trimIndent(),
-                                            ).execute(Tuple.of(session.identity.userId, newHash, currentHash)).compose { updated ->
-                                                if (updated.rowCount() == 0) {
-                                                    Future.failedFuture<Void>("账号密码已被其他请求更新，请重新登录")
-                                                } else {
-                                                    connection.preparedQuery(
-                                                        """
-                                                        UPDATE iam.tenant_session
-                                                        SET revoked_at = clock_timestamp()
-                                                        WHERE user_id = $1
-                                                          AND token_hash <> $2
-                                                          AND revoked_at IS NULL
-                                                        """.trimIndent(),
-                                                    ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose {
-                                                        recordAudit(connection, session.identity.userId, "PASSWORD_CHANGED", "SUCCESS", ip)
-                                                    }
-                                                }
+                                            ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose {
+                                                recordAudit(connection, session.identity.userId, "PASSWORD_CHANGED", "SUCCESS", ip)
                                             }
                                         }
                                     }
@@ -699,16 +693,30 @@ internal class TenantAuthService(
         return vertx.executeBlocking(supplier, false)
     }
 
-    private fun hashPasswordAsync(password: String): Future<String> {
-        val chars = password.toCharArray()
+    private fun deriveNewPasswordHash(
+        oldPassword: String,
+        newPassword: String,
+        currentHash: String,
+    ): Future<String> {
+        val oldChars = oldPassword.toCharArray()
+        val newChars = newPassword.toCharArray()
         val supplier: () -> String = {
             try {
-                credentials.hashPassword(chars)
+                require(credentials.verifyPassword(oldChars, currentHash)) { "当前密码不正确" }
+                require(!credentials.verifyPassword(newChars, currentHash)) { "新密码不能与当前密码相同" }
+                credentials.hashPassword(newChars)
             } finally {
-                chars.fill('\u0000')
+                oldChars.fill('\u0000')
+                newChars.fill('\u0000')
             }
         }
-        return vertx.executeBlocking(supplier, false)
+        return try {
+            vertx.executeBlocking(supplier, false)
+        } catch (failure: Throwable) {
+            oldChars.fill('\u0000')
+            newChars.fill('\u0000')
+            Future.failedFuture<String>(failure)
+        }
     }
 
     private fun postgresInet(value: String?): Inet? =
