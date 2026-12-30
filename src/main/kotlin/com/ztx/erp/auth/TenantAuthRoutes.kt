@@ -50,6 +50,7 @@ internal data class TenantLoginSession(
 )
 
 internal class TenantAuthenticationException : RuntimeException("企业编码、用户名或密码不正确")
+internal class TenantSessionExpiredException : RuntimeException("企业登录已失效，请重新登录")
 internal class TenantLoginLockedException : RuntimeException("登录尝试次数过多，请 15 分钟后重试")
 internal class TenantDatabasePoolLimitException : RuntimeException("租户数据库连接池已达到并发上限，请稍后重试")
 
@@ -474,24 +475,40 @@ internal class TenantAuthService(
                                 database.withTransaction<Void> { connection ->
                                     connection.preparedQuery(
                                         """
-                                        UPDATE iam.tenant_user
-                                        SET password_hash = $2, updated_at = clock_timestamp()
-                                        WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL AND password_hash = $3
+                                        SELECT id
+                                        FROM iam.tenant_session
+                                        WHERE user_id = $1
+                                          AND token_hash = $2
+                                          AND revoked_at IS NULL
+                                          AND expires_at > clock_timestamp()
+                                        FOR UPDATE
                                         """.trimIndent(),
-                                    ).execute(Tuple.of(session.identity.userId, newHash, currentHash)).compose { updated ->
-                                        if (updated.rowCount() == 0) {
-                                            Future.failedFuture<Void>("账号密码已被其他请求更新，请重新登录")
+                                    ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose { sessions ->
+                                        if (sessions.firstOrNull() == null) {
+                                            Future.failedFuture<Void>(TenantSessionExpiredException())
                                         } else {
                                             connection.preparedQuery(
                                                 """
-                                                UPDATE iam.tenant_session
-                                                SET revoked_at = clock_timestamp()
-                                                WHERE user_id = $1
-                                                  AND token_hash <> $2
-                                                  AND revoked_at IS NULL
+                                                UPDATE iam.tenant_user
+                                                SET password_hash = $2, updated_at = clock_timestamp()
+                                                WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL AND password_hash = $3
                                                 """.trimIndent(),
-                                            ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose {
-                                                recordAudit(connection, session.identity.userId, "PASSWORD_CHANGED", "SUCCESS", ip)
+                                            ).execute(Tuple.of(session.identity.userId, newHash, currentHash)).compose { updated ->
+                                                if (updated.rowCount() == 0) {
+                                                    Future.failedFuture<Void>("账号密码已被其他请求更新，请重新登录")
+                                                } else {
+                                                    connection.preparedQuery(
+                                                        """
+                                                        UPDATE iam.tenant_session
+                                                        SET revoked_at = clock_timestamp()
+                                                        WHERE user_id = $1
+                                                          AND token_hash <> $2
+                                                          AND revoked_at IS NULL
+                                                        """.trimIndent(),
+                                                    ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose {
+                                                        recordAudit(connection, session.identity.userId, "PASSWORD_CHANGED", "SUCCESS", ip)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -830,6 +847,7 @@ internal class TenantAuthRoutes(
             context.response().setStatusCode(204).end()
         }.onFailure { failure ->
             fail(context, failure, when (failure) {
+                is TenantSessionExpiredException -> 401
                 is IllegalArgumentException -> 400
                 is TenantDatabasePoolLimitException -> 503
                 else -> 409

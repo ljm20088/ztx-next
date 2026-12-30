@@ -180,7 +180,14 @@ internal class PlatformAuthRoutes(
             sourceIp(context),
         ).onSuccess {
             context.response().setStatusCode(204).end()
-        }.onFailure { fail(context, it, if (it is IllegalArgumentException) 400 else 409) }
+        }.onFailure { failure ->
+            val status = when (failure) {
+                is PlatformSessionExpiredException -> 401
+                is IllegalArgumentException -> 400
+                else -> 409
+            }
+            fail(context, failure, status)
+        }
     }
 
     private fun enrollMfa(context: RoutingContext) = withAdmin(context) { admin ->

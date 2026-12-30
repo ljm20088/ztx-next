@@ -516,6 +516,88 @@ class PlatformAuthPostgresTest {
     }
 
     // 场景：并发修改同一管理员密码时仅一个更新可以提交。
+    // 场景：会话登出后，即使旧密码正确，也不能再修改账号密码。
+    @Test
+    fun `已登出的会话不能继续修改密码`() {
+        // Given：创建独立管理员并签发一个有效会话。
+        val testAdmin = PlatformAdmin(UUID.randomUUID(), "revoked-password-change-admin", false)
+        val oldPassword = "Revoked-Session-Old-Password-2026"
+        val newPassword = "Revoked-Session-New-Password-2026"
+        val ip = "192.0.2.93"
+        val attemptKey = sha256Hex("$ip|${testAdmin.username.lowercase()}")
+        await(
+            database.preparedQuery(
+                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES ($1, $2, $3)",
+            ).execute(
+                Tuple.of(
+                    testAdmin.id,
+                    testAdmin.username,
+                    CredentialHasher().hashPassword(oldPassword.toCharArray()),
+                ),
+            ),
+        )
+
+        try {
+            val login = await(
+                service.login(testAdmin.username, oldPassword, null, ip, "revoked-password-change-test"),
+            )
+
+            // When：先撤销当前会话，再使用该旧会话尝试修改密码。
+            await(service.logout(login.sessionToken, ip))
+            val failure = runCatching {
+                await(
+                    service.changePassword(
+                        login.admin,
+                        oldPassword,
+                        newPassword,
+                        login.sessionToken,
+                        ip,
+                    ),
+                )
+            }.exceptionOrNull()
+
+            // Then：服务层拒绝失效会话，原密码保持有效且不产生改密成功审计。
+            val expiredFailure = generateSequence(failure) { it.cause }
+                .firstOrNull { it is PlatformSessionExpiredException }
+            assertTrue(expiredFailure is PlatformSessionExpiredException)
+            assertEquals(null, await(service.authenticate(login.sessionToken)))
+            val storedHash = await(
+                database.preparedQuery(
+                    "SELECT password_hash FROM iam.platform_admin WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first().getString("password_hash")
+            val hasher = CredentialHasher()
+            assertTrue(hasher.verifyPassword(oldPassword.toCharArray(), storedHash))
+            assertFalse(hasher.verifyPassword(newPassword.toCharArray(), storedHash))
+            val passwordChanges = await(
+                database.preparedQuery(
+                    """
+                    SELECT count(*) AS total
+                    FROM audit.platform_security_event
+                    WHERE admin_id = $1 AND event_type = 'PASSWORD_CHANGED' AND outcome = 'SUCCESS'
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first().getLong("total")
+            assertEquals(0L, passwordChanges)
+        } finally {
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin_session SET revoked_at = COALESCE(revoked_at, clock_timestamp()) WHERE admin_id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
+                ).execute(Tuple.of(attemptKey)),
+            )
+        }
+    }
+
     @Test
     fun `并发修改密码仅允许一个新密码生效`() {
         // Given：创建独立管理员，并先签发当前会话和另一个待撤销会话。

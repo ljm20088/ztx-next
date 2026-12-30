@@ -27,6 +27,7 @@ data class PlatformLogin(val sessionToken: String, val admin: PlatformAdmin)
 data class MfaEnrollment(val secret: String, val otpauthUri: String)
 
 class PlatformAuthenticationException : RuntimeException("账号、密码或动态验证码不正确")
+internal class PlatformSessionExpiredException : RuntimeException("平台会话已失效，请重新登录")
 
 internal class PlatformLoginLockedException : RuntimeException("登录尝试次数过多，请 15 分钟后重试")
 
@@ -335,22 +336,38 @@ internal class PlatformAuthService(
                         else -> database.withTransaction<Void> { connection ->
                             connection.preparedQuery(
                                 """
-                                UPDATE iam.platform_admin
-                                SET password_hash = $2, updated_at = clock_timestamp()
-                                WHERE id = $1 AND disabled_at IS NULL AND password_hash = $3
+                                SELECT id
+                                FROM iam.platform_admin_session
+                                WHERE admin_id = $1
+                                  AND token_hash = $2
+                                  AND revoked_at IS NULL
+                                  AND expires_at > clock_timestamp()
+                                FOR UPDATE
                                 """.trimIndent(),
-                            ).execute(Tuple.of(admin.id, newHash, currentHash)).compose { updated ->
-                                if (updated.rowCount() == 0) {
-                                    Future.failedFuture("管理员密码已变更，请重新登录")
+                            ).execute(Tuple.of(admin.id, credentials.hashSessionToken(currentToken))).compose { sessions ->
+                                if (sessions.firstOrNull() == null) {
+                                    Future.failedFuture<Void>(PlatformSessionExpiredException())
                                 } else {
                                     connection.preparedQuery(
                                         """
-                                        UPDATE iam.platform_admin_session
-                                        SET revoked_at = clock_timestamp()
-                                        WHERE admin_id = $1 AND token_hash <> $2 AND revoked_at IS NULL
+                                        UPDATE iam.platform_admin
+                                        SET password_hash = $2, updated_at = clock_timestamp()
+                                        WHERE id = $1 AND disabled_at IS NULL AND password_hash = $3
                                         """.trimIndent(),
-                                    ).execute(Tuple.of(admin.id, credentials.hashSessionToken(currentToken))).compose {
-                                        recordAudit(connection, admin.id, "PASSWORD_CHANGED", "SUCCESS", ip)
+                                    ).execute(Tuple.of(admin.id, newHash, currentHash)).compose { updated ->
+                                        if (updated.rowCount() == 0) {
+                                            Future.failedFuture("管理员密码已变更，请重新登录")
+                                        } else {
+                                            connection.preparedQuery(
+                                                """
+                                                UPDATE iam.platform_admin_session
+                                                SET revoked_at = clock_timestamp()
+                                                WHERE admin_id = $1 AND token_hash <> $2 AND revoked_at IS NULL
+                                                """.trimIndent(),
+                                            ).execute(Tuple.of(admin.id, credentials.hashSessionToken(currentToken))).compose {
+                                                recordAudit(connection, admin.id, "PASSWORD_CHANGED", "SUCCESS", ip)
+                                            }
+                                        }
                                     }
                                 }
                             }
