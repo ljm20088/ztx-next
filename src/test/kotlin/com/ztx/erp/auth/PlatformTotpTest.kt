@@ -9,6 +9,18 @@ import javax.crypto.spec.SecretKeySpec
 
 class PlatformTotpTest {
     @Test
+    fun `RFC 6238 示例验证码返回对应计数器`() {
+        // Given：RFC 6238 测试密钥在时间戳 59 秒对应验证码 287082。
+        val secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+
+        // When：按当前时间窗口及允许的相邻窗口校验验证码。
+        val matched = matchingTotpCounter(secret, "287082", 59)
+
+        // Then：返回实际匹配的计数器，而不只是布尔值。
+        assertEquals(1L, matched)
+    }
+
+    @Test
     fun `当前时间窗口验证码返回对应计数器`() {
         // Given：固定时间戳和当前时间窗口的有效动态验证码。
         val now = 1_700_000_000L

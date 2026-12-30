@@ -90,32 +90,3 @@ class CredentialHasherTest {
         assertNotNull(failure)
     }
 }
-
-
-class TotpCounterTest {
-    @org.junit.jupiter.api.Test
-    fun `TOTP 应返回匹配的时间计数器`() {
-        // Given：RFC 6238 测试密钥在时间戳 59 秒对应验证码 287082。
-        val secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
-
-        // When：按当前时间窗口及允许的相邻窗口校验验证码。
-        val matched = matchingTotpCounter(secret, "287082", 59)
-
-        // Then：返回实际匹配的计数器，而不只是布尔值。
-        assertEquals(1L, matched)
-    }
-
-    @org.junit.jupiter.api.Test
-    fun `TOTP 应拒绝格式错误或不匹配的验证码`() {
-        // Given：一个合法格式的密钥和时间戳。
-        val secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
-
-        // When：分别提交错误数字和非六位验证码。
-        val wrong = matchingTotpCounter(secret, "000000", 59)
-        val malformed = matchingTotpCounter(secret, "12A456", 59)
-
-        // Then：两种无效验证码都不应产生可消费的计数器。
-        assertEquals(null, wrong)
-        assertEquals(null, malformed)
-    }
-}

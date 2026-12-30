@@ -333,7 +333,7 @@ internal class PlatformAuthService(
                                 """
                                 UPDATE iam.platform_admin
                                 SET password_hash = $2, updated_at = clock_timestamp()
-                                WHERE id = $1 AND password_hash = $3
+                                WHERE id = $1 AND disabled_at IS NULL AND password_hash = $3
                                 """.trimIndent(),
                             ).execute(Tuple.of(admin.id, newHash, currentHash)).compose { updated ->
                                 if (updated.rowCount() == 0) {
@@ -368,7 +368,7 @@ internal class PlatformAuthService(
                 """
                 UPDATE iam.platform_admin
                 SET mfa_secret_ciphertext = $2, mfa_enabled = FALSE, mfa_last_counter = NULL, updated_at = clock_timestamp()
-                WHERE id = $1 AND mfa_enabled = FALSE
+                WHERE id = $1 AND disabled_at IS NULL AND mfa_enabled = FALSE
                 """.trimIndent(),
             ).execute(Tuple.of(admin.id, encryptedSecret)).compose { updated ->
                 if (updated.rowCount() == 0) {
@@ -389,7 +389,7 @@ internal class PlatformAuthService(
     fun enableMfa(admin: PlatformAdmin, code: String, ip: String?): Future<Void> =
         database.withTransaction<Boolean> { connection ->
             connection.preparedQuery(
-                "SELECT mfa_secret_ciphertext FROM iam.platform_admin WHERE id = $1",
+                "SELECT mfa_secret_ciphertext FROM iam.platform_admin WHERE id = $1 AND disabled_at IS NULL",
             ).execute(Tuple.of(admin.id)).compose { rows ->
                 val ciphertext = rows.firstOrNull()?.getString("mfa_secret_ciphertext")
                 val secret = ciphertext?.takeIf { it.isNotBlank() }?.let {
@@ -403,7 +403,7 @@ internal class PlatformAuthService(
                         """
                         UPDATE iam.platform_admin
                         SET mfa_enabled = TRUE, mfa_last_counter = $2, updated_at = clock_timestamp()
-                        WHERE id = $1 AND mfa_enabled = FALSE AND mfa_secret_ciphertext = $3
+                        WHERE id = $1 AND disabled_at IS NULL AND mfa_enabled = FALSE AND mfa_secret_ciphertext = $3
                         """.trimIndent(),
                     ).execute(Tuple.of(admin.id, matchedCounter, ciphertext)).compose { updated ->
                         if (updated.rowCount() == 0) {

@@ -296,7 +296,7 @@ internal class TenantAuthService(
         }
         val database = pools.get(session.identity.databaseName)
         return database.preparedQuery(
-            "SELECT password_hash FROM iam.tenant_user WHERE id = $1 AND status = 'ACTIVE'",
+            "SELECT password_hash FROM iam.tenant_user WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL",
         ).execute(Tuple.of(session.identity.userId)).compose { rows ->
             val currentHash = rows.firstOrNull()?.getString("password_hash")
             if (currentHash == null) {
@@ -312,7 +312,7 @@ internal class TenantAuthService(
                                     """
                                     UPDATE iam.tenant_user
                                     SET password_hash = $2, updated_at = clock_timestamp()
-                                    WHERE id = $1 AND password_hash = $3
+                                    WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL AND password_hash = $3
                                     """.trimIndent(),
                                 ).execute(Tuple.of(session.identity.userId, newHash, currentHash)).compose { updated ->
                                     if (updated.rowCount() == 0) {

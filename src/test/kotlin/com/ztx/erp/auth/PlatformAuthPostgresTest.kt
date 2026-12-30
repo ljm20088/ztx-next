@@ -1,0 +1,221 @@
+package com.ztx.erp.auth
+
+import io.vertx.core.Future
+import io.vertx.core.Vertx
+import io.vertx.pgclient.PgBuilder
+import io.vertx.pgclient.PgConnectOptions
+import io.vertx.sqlclient.Pool
+import io.vertx.sqlclient.PoolOptions
+import io.vertx.sqlclient.Tuple
+import org.flywaydb.core.Flyway
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.time.Instant
+import java.util.Base64
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+@Testcontainers
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class PlatformAuthPostgresTest {
+    private val encryptionKey = "ztx-platform-auth-postgres-test-key-2026"
+    private val password = "Platform-Password-2026"
+    private lateinit var vertx: Vertx
+    private lateinit var database: Pool
+    private lateinit var service: PlatformAuthService
+    private lateinit var admin: PlatformAdmin
+
+    companion object {
+        @Container
+        @JvmField
+        val postgres = PostgreSQLContainer("postgres:18.6")
+            .withDatabaseName("ztx_platform_auth_test")
+            .withUsername("ztx")
+            .withPassword("ztx_local_dev_only")
+    }
+
+    @BeforeAll
+    fun initializePlatform() {
+        Flyway.configure()
+            .dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+            .locations("classpath:db/platform-migration")
+            .schemas("platform", "iam", "audit")
+            .defaultSchema("platform")
+            .load()
+            .migrate()
+
+        vertx = Vertx.vertx()
+        database = PgBuilder.pool()
+            .with(PoolOptions().setMaxSize(8))
+            .connectingTo(
+                PgConnectOptions()
+                    .setHost(postgres.host)
+                    .setPort(postgres.getMappedPort(5432))
+                    .setDatabase(postgres.databaseName)
+                    .setUser(postgres.username)
+                    .setPassword(postgres.password),
+            )
+            .using(vertx)
+            .build()
+        service = PlatformAuthService(vertx, database, encryptionKey)
+        admin = await(service.initialize("platform-admin", password, null, null)).admin
+
+        // Given：先通过与生产一致的 AES-GCM 格式设置启用 MFA 的管理员密钥。
+        val encryptedSecret = encryptSecret(SECRET, encryptionKey)
+
+        // When：将密文写入平台管理员记录并启用 MFA。
+        await(
+            database.preparedQuery(
+                "UPDATE iam.platform_admin SET mfa_secret_ciphertext = $2, mfa_enabled = TRUE WHERE id = $1",
+            ).execute(Tuple.of(admin.id, encryptedSecret)),
+        )
+    }
+
+    @AfterAll
+    fun closeResources() {
+        if (::database.isInitialized) await(database.close())
+        if (::vertx.isInitialized) await(vertx.close())
+    }
+
+    @Test
+    fun `并发登录只能消费一次相同动态验证码`() {
+        // Given：同一管理员和来源 IP 同时提交相同时间窗口的有效验证码。
+        val counter = Instant.now().epochSecond / 30 + 1
+        val code = totpCode(SECRET, counter)
+        val ip = "192.0.2.40"
+
+        // When：并发发起两次认证，并分别收集是否签发会话。
+        val outcomes = listOf(1, 2).map {
+            service.login(admin.username, password, code, ip, "PlatformAuthPostgresTest")
+                .toCompletionStage()
+                .toCompletableFuture()
+                .handle { _, failure -> failure == null }
+        }
+        CompletableFuture.allOf(*outcomes.toTypedArray()).get(60, TimeUnit.SECONDS)
+
+        // Then：只有一个请求成功，数据库只消费一次计数器且只签发一个登录会话。
+        assertEquals(1, outcomes.count { it.join() })
+        val counterRow = await(
+            database.preparedQuery(
+                "SELECT mfa_last_counter FROM iam.platform_admin WHERE id = $1",
+            ).execute(Tuple.of(admin.id)),
+        ).first()
+        assertEquals(counter, counterRow.getLong("mfa_last_counter"))
+
+        val activeSessions = await(
+            database.preparedQuery(
+                "SELECT count(*) AS total FROM iam.platform_admin_session WHERE admin_id = $1 AND revoked_at IS NULL",
+            ).execute(Tuple.of(admin.id)),
+        ).first().getLong("total")
+        assertEquals(2L, activeSessions)
+    }
+
+    @Test
+    fun `并发错误密码会原子累计失败次数并触发锁定`() {
+        // Given：同一平台账号从同一来源并发提交五次错误密码。
+        val ip = "192.0.2.41"
+        val wrongPassword = "Incorrect-Password-2026"
+
+        // When：并发执行登录失败请求。
+        val outcomes = (1..5).map {
+            service.login(admin.username, wrongPassword, null, ip, "PlatformAuthPostgresTest")
+                .toCompletionStage()
+                .toCompletableFuture()
+                .handle { _, failure -> failure == null }
+        }
+        CompletableFuture.allOf(*outcomes.toTypedArray()).get(60, TimeUnit.SECONDS)
+
+        // Then：五次失败均被拒绝，失败计数达到阈值并进入锁定期。
+        assertTrue(outcomes.none { it.join() })
+        val attemptKey = sha256Hex("$ip|\{admin.username.lowercase()}")
+        val attempt = await(
+            database.preparedQuery(
+                """
+                SELECT failed_count, COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
+                FROM iam.platform_login_attempt WHERE key_hash = $1
+                """.trimIndent(),
+            ).execute(Tuple.of(attemptKey)),
+        ).first()
+        assertEquals(5, attempt.getInteger("failed_count"))
+        assertTrue(attempt.getBoolean("locked"))
+
+        // When：锁定期内再次提交正确密码和有效验证码。
+        val code = totpCode(SECRET, Instant.now().epochSecond / 30 + 1)
+        val lockedOutcome = service.login(admin.username, password, code, ip, "PlatformAuthPostgresTest")
+            .toCompletionStage()
+            .toCompletableFuture()
+            .handle { _, failure -> failure == null }
+
+        // Then：即使凭据正确，也必须在锁定期内拒绝登录。
+        assertFalse(lockedOutcome.get(10, TimeUnit.SECONDS))
+    }
+
+    private fun <T> await(future: Future<T>): T =
+        future.toCompletionStage().toCompletableFuture().get(60, TimeUnit.SECONDS)
+
+    private fun encryptSecret(secret: String, key: String): String {
+        val iv = ByteArray(12).also(SecureRandom()::nextBytes)
+        val keyBytes = MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(StandardCharsets.UTF_8))
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
+        return Base64.getEncoder().encodeToString(
+            iv + cipher.doFinal(secret.toByteArray(StandardCharsets.UTF_8)),
+        )
+    }
+
+    private fun totpCode(secret: String, counter: Long): String {
+        val mac = Mac.getInstance("HmacSHA1")
+        mac.init(SecretKeySpec(decodeBase32(secret), "HmacSHA1"))
+        val digest = mac.doFinal(ByteBuffer.allocate(8).putLong(counter).array())
+        val offset = digest.last().toInt() and 0x0f
+        val binary = ((digest[offset].toInt() and 0x7f) shl 24) or
+            ((digest[offset + 1].toInt() and 0xff) shl 16) or
+            ((digest[offset + 2].toInt() and 0xff) shl 8) or
+            (digest[offset + 3].toInt() and 0xff)
+        return (binary % 1_000_000).toString().padStart(6, '0')
+    }
+
+    private fun decodeBase32(value: String): ByteArray {
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+        val result = ArrayList<Byte>()
+        var buffer = 0
+        var bits = 0
+        value.forEach { character ->
+            val digit = alphabet.indexOf(character)
+            require(digit >= 0)
+            buffer = (buffer shl 5) or digit
+            bits += 5
+            if (bits >= 8) {
+                result += ((buffer shr (bits - 8)) and 0xff).toByte()
+                bits -= 8
+            }
+        }
+        return result.toByteArray()
+    }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        const val SECRET = "JBSWY3DPEHPK3PXP"
+    }
+}
