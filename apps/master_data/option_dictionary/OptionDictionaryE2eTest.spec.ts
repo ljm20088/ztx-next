@@ -171,7 +171,7 @@ test('字典档案通过通用列表和通用表单新建、维护字典项与�
   await page.getByRole('option', { name: 'Disabled', exact: true }).click()
   const updateRequest = page.waitForRequest(request =>
     request.url().endsWith('/api/v1/documents/option_dictionary/' + dictionaryId) &&
-    request.method() === 'PUT',
+    request.method() === 'PATCH',
   )
   await page.getByTestId('document-save').click()
   const update = await updateRequest

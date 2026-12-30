@@ -106,7 +106,7 @@ test('平台管理员通过平台 Runtime 管理独立的控制面字典', async
       }
       return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(created) })
     }
-    if (route.request().method() === 'PUT' && created && url.pathname.endsWith('/' + String(created.id))) {
+    if (route.request().method() === 'PATCH' && created && url.pathname.endsWith('/' + String(created.id))) {
       const payload = route.request().postDataJSON() as Record<string, unknown>
       created = { ...created, ...payload, version: 2 }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(created) })
@@ -148,7 +148,7 @@ test('平台管理员通过平台 Runtime 管理独立的控制面字典', async
   await page.locator('[data-grid-cell="items-0-1"]').fill('已开启')
   const updateRequest = page.waitForRequest(request =>
     request.url().endsWith('/api/v1/platform/documents/Option%20Dictionary/30000000-0000-0000-0000-000000000099') &&
-    request.method() === 'PUT',
+    request.method() === 'PATCH',
   )
   await page.getByTestId('document-save').click()
   const update = await updateRequest
