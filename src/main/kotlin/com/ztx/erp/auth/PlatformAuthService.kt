@@ -120,7 +120,7 @@ internal class PlatformAuthService(
                         } else null
                         val mfaMatches = !mfaEnabled || (secret != null && totp != null && verifyTotp(secret, totp))
                         passwordMatches && mfaMatches
-                    }.compose { authenticated ->
+                    }.compose<LoginOutcome> { authenticated ->
                         database.withTransaction<LoginOutcome> { connection ->
                             if (!authenticated) {
                                 recordLoginFailure(connection, attemptKey).compose {
@@ -211,7 +211,7 @@ internal class PlatformAuthService(
                     val samePassword = oldMatches && verifyPassword(newPassword, currentHash)
                     val newHash = if (oldMatches && !samePassword) hashPassword(newPassword) else null
                     Triple(oldMatches, samePassword, newHash)
-                }.compose { (oldMatches, samePassword, newHash) ->
+                }.compose<Void> { (oldMatches, samePassword, newHash) ->
                     when {
                         !oldMatches -> Future.failedFuture<Void>(IllegalArgumentException("当前密码不正确"))
                         samePassword -> Future.failedFuture<Void>(IllegalArgumentException("新密码不能与当前密码相同"))
