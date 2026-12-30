@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentDefinition
+import com.ztx.erp.runtime.DocumentListQuery
 import com.ztx.erp.runtime.DocumentValidationException
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.PgDocumentStore
