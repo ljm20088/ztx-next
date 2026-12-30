@@ -42,6 +42,8 @@ class PlatformAuthPostgresTest {
     private lateinit var admin: PlatformAdmin
 
     companion object {
+        private const val SECRET = "JBSWY3DPEHPK3PXP"
+
         @Container
         @JvmField
         val postgres = PostgreSQLContainer("postgres:18.6")
@@ -215,7 +217,4 @@ class PlatformAuthPostgresTest {
             .digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private companion object {
-        const val SECRET = "JBSWY3DPEHPK3PXP"
-    }
 }
