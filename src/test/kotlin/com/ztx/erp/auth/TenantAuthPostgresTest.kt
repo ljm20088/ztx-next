@@ -19,8 +19,12 @@ import org.junit.jupiter.api.TestInstance
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.sql.DriverManager
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -295,6 +299,247 @@ class TenantAuthPostgresTest {
             currentSession.poolLease.release()
         }
     }
+
+    // 场景：同一租户账号的并发错误登录必须原子累计失败次数并触发锁定。
+    @Test
+    fun `租户并发错误登录达到阈值后必须锁定账号`() {
+        // Given：为本用例创建独立租户管理员，并使用同一来源同时提交五次错误密码。
+        val isolatedUsername = "tenant.lock.${UUID.randomUUID().toString().take(8)}"
+        val userId = createTenantUser(isolatedUsername)
+        val ip = "192.0.2.97"
+
+        try {
+            // When：并发提交五次错误凭据，等待所有请求完成。
+            val attempts =
+                (1..5).map {
+                    service.login(
+                        tenantCode,
+                        isolatedUsername,
+                        "Tenant-Auth-Wrong-Password-2026",
+                        ip,
+                        "tenant-concurrent-lockout-test",
+                    ).toCompletionStage().toCompletableFuture()
+                        .handle { _, failure -> failure == null }
+                }
+            CompletableFuture.allOf(*attempts.toTypedArray()).get(60, TimeUnit.SECONDS)
+
+            // Then：五次请求全部失败，且随后使用正确密码仍被锁定策略拒绝。
+            assertEquals(0, attempts.count { it.join() })
+            val lockedFailure =
+                runCatching {
+                    await(service.login(tenantCode, isolatedUsername, oldPassword, ip, "tenant-lockout-check"))
+                }.exceptionOrNull()
+            assertTrue(
+                generateSequence(lockedFailure) { it.cause }
+                    .any { it is TenantLoginLockedException },
+            )
+            assertEquals(5L, countLoginFailureAudits(userId))
+        } finally {
+            deleteTestUser(userId, isolatedUsername, listOf(ip))
+        }
+    }
+
+    // 场景：同一会话并发提交密码修改时，只能有一个请求更新密码并写入成功审计。
+    @Test
+    fun `租户并发修改密码仅允许一个请求成功`() {
+        // Given：创建独立管理员、当前会话和另一台设备的会话。
+        val isolatedUsername = "tenant.password.${UUID.randomUUID().toString().take(8)}"
+        val userId = createTenantUser(isolatedUsername)
+        val ip = "192.0.2.98"
+        val otherIp = "192.0.2.99"
+        val newPassword = "Tenant-Auth-Race-Password-2026"
+        val leasedSessions = mutableListOf<TenantRuntimeSession>()
+
+        try {
+            val currentLogin =
+                await(
+                    service.login(
+                        tenantCode,
+                        isolatedUsername,
+                        oldPassword,
+                        ip,
+                        "tenant-concurrent-password-test",
+                    ),
+                )
+            val otherLogin =
+                await(
+                    service.login(
+                        tenantCode,
+                        isolatedUsername,
+                        oldPassword,
+                        otherIp,
+                        "tenant-concurrent-password-test",
+                    ),
+                )
+            val currentCookie = "${TenantAuthService.SESSION_COOKIE}=$tenantId.${currentLogin.rawToken}"
+            val firstSession =
+                await(service.resolveSessionCookie(currentCookie))
+                    ?: error("当前会话应能被解析")
+            leasedSessions += firstSession
+            val secondSession =
+                await(service.resolveSessionCookie(currentCookie))
+                    ?: error("并发请求应能独立取得当前会话租约")
+            leasedSessions += secondSession
+
+            // When：两个请求同时使用同一旧密码和同一当前会话提交密码修改。
+            val outcomes =
+                listOf(firstSession, secondSession).map { session ->
+                    service.changePassword(
+                        session,
+                        oldPassword,
+                        newPassword,
+                        currentLogin.rawToken,
+                        ip,
+                    ).toCompletionStage().toCompletableFuture()
+                        .handle { _, failure -> failure == null }
+                }
+            CompletableFuture.allOf(*outcomes.toTypedArray()).get(60, TimeUnit.SECONDS)
+
+            // Then：只有一个请求成功，数据库只保存新密码并只记录一次成功审计。
+            assertEquals(1, outcomes.count { it.join() })
+            val storedHash = readPasswordHash(userId)
+            assertTrue(CredentialHasher().verifyPassword(newPassword.toCharArray(), storedHash))
+            assertEquals(1L, countPasswordChangeAudits(userId))
+
+            // Then：成功修改保留当前会话，同时撤销另一台设备的会话。
+            val activeCurrentSession = await(service.resolveSessionCookie(currentCookie))
+            assertTrue(activeCurrentSession != null)
+            activeCurrentSession?.poolLease?.release()
+            val otherCookie = "${TenantAuthService.SESSION_COOKIE}=$tenantId.${otherLogin.rawToken}"
+            assertEquals(null, await(service.resolveSessionCookie(otherCookie)))
+        } finally {
+            leasedSessions.forEach { it.poolLease.release() }
+            deleteTestUser(userId, isolatedUsername, listOf(ip, otherIp))
+        }
+    }
+
+    private fun createTenantUser(username: String): UUID {
+        val userId = UUID.randomUUID()
+        val passwordHash = CredentialHasher().hashPassword(oldPassword.toCharArray())
+        DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
+            connection.prepareStatement(
+                """
+                INSERT INTO iam.tenant_user (id, username, password_hash, role)
+                VALUES (?, ?, ?, 'TENANT_ADMIN')
+                """.trimIndent(),
+            ).use { statement ->
+                statement.setObject(1, userId)
+                statement.setString(2, username)
+                statement.setString(3, passwordHash)
+                statement.executeUpdate()
+            }
+        }
+        return userId
+    }
+
+    private fun deleteTestUser(
+        userId: UUID,
+        username: String,
+        sourceIps: List<String>,
+    ) {
+        val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
+        connection.use { database ->
+            database.autoCommit = false
+            try {
+                database.prepareStatement(
+                    "DELETE FROM audit.tenant_security_event WHERE user_id = ?",
+                ).use { statement ->
+                    statement.setObject(1, userId)
+                    statement.executeUpdate()
+                }
+                database.prepareStatement(
+                    "DELETE FROM iam.tenant_session WHERE user_id = ?",
+                ).use { statement ->
+                    statement.setObject(1, userId)
+                    statement.executeUpdate()
+                }
+                database.prepareStatement(
+                    "DELETE FROM iam.tenant_user WHERE id = ?",
+                ).use { statement ->
+                    statement.setObject(1, userId)
+                    statement.executeUpdate()
+                }
+                database.prepareStatement(
+                    "DELETE FROM iam.tenant_login_attempt WHERE key_hash = ?",
+                ).use { statement ->
+                    sourceIps.forEach { ip ->
+                        statement.setString(1, sha256Hex("$ip|${tenantCode}|${username.lowercase()}"))
+                        statement.addBatch()
+                    }
+                    statement.executeBatch()
+                }
+                database.commit()
+            } catch (failure: Throwable) {
+                database.rollback()
+                throw failure
+            }
+        }
+    }
+
+    private fun readPasswordHash(userId: UUID): String {
+        val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
+        return connection.use { database ->
+            val statement = database.prepareStatement(
+                "SELECT password_hash FROM iam.tenant_user WHERE id = ?",
+            )
+            statement.use { query ->
+                query.setObject(1, userId)
+                val rows = query.executeQuery()
+                rows.use {
+                    check(it.next())
+                    it.getString(1)
+                }
+            }
+        }
+    }
+
+    private fun countLoginFailureAudits(userId: UUID): Long {
+        val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
+        return connection.use { database ->
+            val statement = database.prepareStatement(
+                """
+                SELECT count(*)
+                FROM audit.tenant_security_event
+                WHERE user_id = ? AND event_type = 'LOGIN' AND outcome = 'FAILURE'
+                """.trimIndent(),
+            )
+            statement.use { query ->
+                query.setObject(1, userId)
+                val rows = query.executeQuery()
+                rows.use {
+                    check(it.next())
+                    it.getLong(1)
+                }
+            }
+        }
+    }
+
+    private fun countPasswordChangeAudits(userId: UUID): Long {
+        val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
+        return connection.use { database ->
+            val statement = database.prepareStatement(
+                """
+                SELECT count(*)
+                FROM audit.tenant_security_event
+                WHERE user_id = ? AND event_type = 'PASSWORD_CHANGED'
+                  AND outcome = 'SUCCESS'
+                """.trimIndent(),
+            )
+            statement.use { query ->
+                query.setObject(1, userId)
+                val rows = query.executeQuery()
+                rows.use {
+                    check(it.next())
+                    it.getLong(1)
+                }
+            }
+        }
+    }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun readPasswordHash(): String {
         val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
