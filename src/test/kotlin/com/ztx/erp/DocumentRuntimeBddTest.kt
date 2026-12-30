@@ -1,10 +1,14 @@
 package com.ztx.erp
 
+import com.ztx.erp.runtime.DocumentBehaviorExtension
+import com.ztx.erp.runtime.DocumentBehaviorRegistry
+import com.ztx.erp.runtime.DocumentContext
 import com.ztx.erp.runtime.DocumentListQuery
 import com.ztx.erp.runtime.DocumentNumberRule
 import com.ztx.erp.runtime.DocumentRuntime
 import com.ztx.erp.runtime.DocumentStore
 import com.ztx.erp.runtime.DocumentValidationException
+import com.ztx.erp.runtime.ZExtend
 import com.ztx.erp.runtime.ExternalReferenceProvider
 import com.ztx.erp.runtime.ExternalReferenceRegistry
 import com.ztx.erp.runtime.MetadataException
@@ -178,6 +182,46 @@ class DocumentRuntimeBddTest {
         assertEquals("asset_registry", registry.get("asset_registry").name)
         assertTrue(!raw.containsKey("name"))
         assertEquals("asset_name", raw.getJsonArray("fields").getJsonObject(0).getString("name"))
+    }
+
+    // 场景：业务钩子可补齐必填派生字段，但钩子执行前必须拒绝错误字段类型
+    @Test
+    fun `结构校验先于业务钩子且必填校验在钩子后执行`() {
+        // Given：DocType 有一个由 beforeSave 自动填充的必填派生字段。
+        val metadata = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Hooked Document")
+                .put("table", "test.hooked_document")
+                .put("fields", JsonArray()
+                    .add(JsonObject().put("name", "subject").put("type", "Text"))
+                    .add(JsonObject().put("name", "derived_value").put("type", "Text").put("required", true))),
+        )
+        val behavior = RequiredFieldExtension()
+        val registry = DocumentBehaviorRegistry.discover(metadata, additionalInstances = listOf(behavior))
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(metadata, store, behaviors = registry)
+
+        // When：先创建缺少派生字段的记录，再提交类型错误的主题。
+        val created = runtime.create("hooked_document", JsonObject().put("subject", "有效主题"))
+            .toCompletionStage().toCompletableFuture().join()
+        val failure = assertThrows(DocumentValidationException::class.java) {
+            runtime.create("hooked_document", JsonObject().put("subject", 123))
+        }
+
+        // Then：钩子填充的必填字段通过最终校验；结构错误在钩子运行前被拒绝。
+        assertEquals("由业务钩子生成", created.getString("derived_value"))
+        assertEquals(1, behavior.beforeSaveCalls)
+        assertEquals("INVALID_TYPE", failure.code)
+    }
+
+    @ZExtend("Hooked Document")
+    private class RequiredFieldExtension : DocumentBehaviorExtension {
+        var beforeSaveCalls = 0
+
+        override fun beforeSave(document: JsonObject, context: DocumentContext) {
+            beforeSaveCalls++
+            document.put("derived_value", "由业务钩子生成")
+        }
     }
 
     // 场景：系统编号规则生成主编号并拒绝客户端伪造
