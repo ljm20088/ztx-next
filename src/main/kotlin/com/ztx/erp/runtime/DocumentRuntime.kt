@@ -151,23 +151,15 @@ class DocumentRuntime(
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
         applyFieldDefaults(definition, data)
+
+        // 先验证请求结构、字段类型和只读输入，避免业务钩子处理畸形数据。
+        // 必填校验延后到钩子及自动编号完成后，允许服务端行为补齐派生字段。
+        validateDocument(definition, data, creating = true, submittedData = submittedData, validateRequired = false)
         val behaviorContext = DocumentContext(context)
         behaviors.beforeCreate(definition.doctype, data, behaviorContext)
         behaviors.validate(definition.doctype, data, behaviorContext)
         behaviors.beforeSave(definition.doctype, data, behaviorContext)
-
-        // 普通字段和子表校验保持同步；必填唯一文本字段的空值暂缓到编号规则读取后判断，
-        // 因为 AUTO 模式会由后端补齐该字段。
-        val candidateNumberFields = definition.fields
-            .filter { it.type == "Text" && it.required && it.unique }
-        val prevalidatedData = JsonObject(data.encode())
-        candidateNumberFields.forEach { field ->
-            val value = prevalidatedData.getValue(field.name)
-            if (value == null || (value is String && value.isBlank())) {
-                prevalidatedData.put(field.name, "__PENDING_NUMBER__")
-            }
-        }
-        validateDocument(definition, prevalidatedData, creating = true, submittedData = submittedData)
+        validateDocument(definition, data, creating = true, submittedData = submittedData, validateRequired = false)
 
         return store.getNumberRule(definition.doctype, context).compose { rule ->
             val numberField = rule?.takeIf { it.mode == "AUTO" }?.numberField
@@ -177,34 +169,32 @@ class DocumentRuntime(
                     DocumentValidationException("自动编号由系统生成，不能由请求指定", numberField, "READ_ONLY"),
                 )
             }
-            if (numberField != null) {
-                data.put(numberField, "__PENDING_NUMBER__")
-            }
-            validateDocument(definition, data, creating = true, submittedData = submittedData)
-            validateReferences(definition, data, context).compose {
-                dictionaryRuntime.validateValues(definition, data, context)
-            }.compose {
-                val generated: Future<Void> = if (rule != null && rule.mode == "AUTO") {
-                    store.nextNumber(rule, context).map { number ->
-                        data.put(rule.numberField, number)
-                        null
-                    }
-                } else {
-                    Future.succeededFuture()
+            if (numberField != null) data.put(numberField, "__PENDING_NUMBER__")
+
+            val generated: Future<Void> = if (rule != null && rule.mode == "AUTO") {
+                store.nextNumber(rule, context).map { number ->
+                    data.put(rule.numberField, number)
+                    null
                 }
-                generated.compose {
-                    validateDocument(definition, data, creating = true, submittedData = submittedData)
-                    val configuredRule = rule
-                    if (configuredRule == null) {
+            } else {
+                Future.succeededFuture()
+            }
+            generated.compose {
+                // 编号与业务钩子均完成后执行最终必填校验，再验证关联和字典值。
+                validateDocument(definition, data, creating = true, submittedData = submittedData)
+                validateReferences(definition, data, context).compose {
+                    dictionaryRuntime.validateValues(definition, data, context)
+                }.compose {
+                    if (rule == null) {
                         store.create(definition.doctype, definition, data, context)
                     } else {
-                        val numberValue = data.getValue(configuredRule.numberField)?.toString().orEmpty()
-                        store.isNumberAvailable(configuredRule, numberValue, null, context).compose { available ->
+                        val numberValue = data.getValue(rule.numberField)?.toString().orEmpty()
+                        store.isNumberAvailable(rule, numberValue, null, context).compose { available ->
                             if (!available) {
                                 Future.failedFuture(
                                     DocumentValidationException(
                                         "编号已存在，请输入其他编号",
-                                        configuredRule.numberField,
+                                        rule.numberField,
                                         "DUPLICATE_NUMBER",
                                     ),
                                 )
@@ -373,6 +363,14 @@ class DocumentRuntime(
                             }
                         }
                         dictionaryRuntime.validateOptionChanges(definition, current, data)
+                        // 钩子运行前先拒绝未知字段、错误类型及非法子表结构；必填留到钩子之后。
+                        validateDocument(
+                            definition,
+                            data,
+                            creating = false,
+                            submittedData = submittedData,
+                            validateRequired = false,
+                        )
                         val behaviorContext = DocumentContext(context)
                         behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
                         behaviors.validate(definition.doctype, data, behaviorContext)
@@ -893,13 +891,14 @@ class DocumentRuntime(
         data: JsonObject,
         creating: Boolean,
         submittedData: JsonObject = data,
+        validateRequired: Boolean = true,
     ) {
         val allowed = definition.fields.map { it.name }.toSet() + if (creating) emptySet() else setOf("version")
         val unknown = data.fieldNames().firstOrNull { it !in allowed }
         if (unknown != null) {
             throw DocumentValidationException("未知字段：$unknown", unknown, "UNKNOWN_FIELD")
         }
-        validateFields(definition.fields, data, "", definition.children, submittedData, creating)
+        validateFields(definition.fields, data, "", definition.children, submittedData, creating, validateRequired)
         if (creating && data.containsKey("version")) {
             throw DocumentValidationException("新建文档的版本由 Runtime 设置", "version", "READ_ONLY")
         }
@@ -912,6 +911,7 @@ class DocumentRuntime(
         children: List<ChildDefinition>,
         submittedData: JsonObject = data,
         creating: Boolean = false,
+        validateRequired: Boolean = true,
     ) {
         val childrenByTarget = children.associateBy { it.targetName }
         fields.forEach { field ->
@@ -921,7 +921,7 @@ class DocumentRuntime(
             }
             val value = data.getValue(field.name)
             if (value == null || (value is String && value.isBlank())) {
-                if (field.required) {
+                if (field.required && validateRequired) {
                     throw DocumentValidationException(field.label + "不能为空", fieldPath, "REQUIRED")
                 }
                 return@forEach
@@ -945,7 +945,7 @@ class DocumentRuntime(
                     val child =
                         childrenByTarget[field.target]
                             ?: throw DocumentValidationException("子表定义不存在", fieldPath, "UNKNOWN_CHILD")
-                    if (field.required && rows.isEmpty()) {
+                    if (field.required && validateRequired && rows.isEmpty()) {
                         throw DocumentValidationException("至少需要一条明细", fieldPath, "REQUIRED")
                     }
                     if (rows.size() > MAX_CHILD_ROWS_PER_TABLE) {
@@ -981,6 +981,7 @@ class DocumentRuntime(
                             emptyList(),
                             submittedRows?.getJsonObject(index) ?: JsonObject(),
                             creating,
+                            validateRequired,
                         )
                     }
                 }
