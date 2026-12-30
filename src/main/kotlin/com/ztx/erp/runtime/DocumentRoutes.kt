@@ -1,5 +1,6 @@
 package com.ztx.erp.runtime
 
+import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
@@ -205,22 +206,16 @@ private fun withRuntime(
 ) {
     val resolvedRuntime = context.get<DocumentRuntime>("ztx.documentRuntime") ?: runtime
     if (resolvedRuntime == null) {
-        context.response().setStatusCode(503).end(
-            JsonObject().put("code", "RUNTIME_NOT_READY").put("message", "Document Runtime 尚未就绪").encode(),
-        )
+        writeApiError(context, 503, "RUNTIME_NOT_READY", "Document Runtime 尚未就绪")
         return
     }
     val requestContext = context.get<RequestContext>("ztx.requestContext")
     if (requestContext == null) {
-        context.response().setStatusCode(401).end(
-            JsonObject().put("code", "AUTH_REQUIRED").put("message", "需要经过验证的平台管理员会话").encode(),
-        )
+        writeApiError(context, 401, "AUTH_REQUIRED", "需要经过验证的平台管理员会话")
         return
     }
     if (requestContext.scope != resolvedRuntime.scope()) {
-        context.response().setStatusCode(403).end(
-            JsonObject().put("code", "RUNTIME_SCOPE_MISMATCH").put("message", "请求身份与 Document Runtime 作用域不匹配").encode(),
-        )
+        writeApiError(context, 403, "RUNTIME_SCOPE_MISMATCH", "请求身份与 Document Runtime 作用域不匹配")
         return
     }
     if (requestContext.scope == DocumentScope.PLATFORM) {

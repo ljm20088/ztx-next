@@ -8,7 +8,7 @@ describe('shared API error handling', () => {
     }), { status: 503, headers: { 'content-type': 'application/json' } })))
     await expect(requestJson('/api/test')).rejects.toMatchObject({
       status: 503, detail: { code: 'DATABASE_UNAVAILABLE', traceId: 'trace-123', retryable: true },
-      message: '数据库暂不可用',
+      message: 'ZTX 服务暂时不可用，请稍后重试；如果问题持续，请联系管理员。',
     })
   })
   it('turns connection failures into actionable errors', async () => {
