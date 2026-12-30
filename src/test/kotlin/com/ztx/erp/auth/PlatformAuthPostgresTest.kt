@@ -416,7 +416,8 @@ class PlatformAuthPostgresTest {
             assertEquals(1L, sessions)
 
             // Then：审计记录必须区分首次成功登录和验证码重放失败。
-            val auditEvents = await(
+            val auditEvents = mutableListOf<Triple<String, String, String>>()
+            val auditRows = await(
                 database.preparedQuery(
                     """
                     SELECT event_type, outcome, host(source_ip) AS source_ip
@@ -425,8 +426,13 @@ class PlatformAuthPostgresTest {
                     ORDER BY occurred_at, id
                     """.trimIndent(),
                 ).execute(Tuple.of(testAdmin.id, ip)),
-            ).map { row ->
-                Triple(row.getString("event_type"), row.getString("outcome"), row.getString("source_ip"))
+            )
+            auditRows.forEach { row ->
+                auditEvents += Triple(
+                    row.getString("event_type"),
+                    row.getString("outcome"),
+                    row.getString("source_ip"),
+                )
             }
             assertEquals(
                 listOf(
