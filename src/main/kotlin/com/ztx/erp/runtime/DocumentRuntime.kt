@@ -455,6 +455,29 @@ class DocumentRuntime(
         return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context)
     }
 
+    private fun validateFilterValue(type: String, field: String, value: Any) {
+        when (type) {
+            "Text", "Select" -> {
+                if (value !is String) {
+                    throw DocumentValidationException("筛选值必须是字符串", field, "INVALID_FILTER_VALUE")
+                }
+            }
+            "Link" -> {
+                if (value !is String) {
+                    throw DocumentValidationException("关联筛选值必须是 UUID 字符串", field, "INVALID_ID")
+                }
+                parseId(value, field)
+            }
+            "Date" -> {
+                if (value !is String) {
+                    throw DocumentValidationException("日期筛选值必须是 YYYY-MM-DD 字符串", field, "INVALID_DATE")
+                }
+                parseDate(value, field)
+            }
+            "Money", "Quantity", "Decimal" -> parseDecimal(value, field)
+        }
+    }
+
     private fun validateFilterNode(
         node: JsonObject,
         definition: DocumentDefinition,
@@ -495,12 +518,14 @@ class DocumentRuntime(
                     require(value != null) { "筛选条件缺少值：$fieldName" }
                     when (operator) {
                         "in" -> {
-                            val values = value as? JsonArray ?: throw IllegalArgumentException("in 操作符的值必须是数组")
-                            require(values.size() in 1..50) { "in 操作符需要 1 到 50 个值" }
+                            val values = value as? JsonArray
+                                ?: throw DocumentValidationException("in 操作符的值必须是数组", fieldName, "INVALID_FILTER_VALUE")
+                            if (values.size() !in 1..50) {
+                                throw DocumentValidationException("in 操作符需要 1 到 50 个值", fieldName, "INVALID_FILTER_VALUE")
+                            }
+                            values.forEach { item -> validateFilterValue(type, fieldName, item) }
                         }
-                        "gt", "gte", "lt", "lte" -> {
-                            if (type == "Date") LocalDate.parse(value.toString()) else BigDecimal(value.toString())
-                        }
+                        else -> validateFilterValue(type, fieldName, value)
                     }
                 }
             }

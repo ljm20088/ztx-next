@@ -3,6 +3,7 @@ package com.ztx.erp.runtime
 import io.vertx.core.Future
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
+import io.vertx.pgclient.PgException
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.Row
 import io.vertx.sqlclient.SqlConnection
@@ -12,6 +13,11 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+
+private const val MAX_UNPAGED_ROWS = 5_000
+
+internal fun escapeLikePattern(value: String): String =
+    value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
 
 class PgDocumentStore(
     private val pool: Pool,
@@ -73,9 +79,12 @@ class PgDocumentStore(
                     }
                 }
             }
-        return transaction.compose { created: JsonObject ->
-            get(doctype, definition, id, context).map { loaded: JsonObject? -> loaded ?: created }
-        }
+        return mapUniqueConstraintFailure(
+            transaction.compose { created: JsonObject ->
+                get(doctype, definition, id, context).map { loaded: JsonObject? -> loaded ?: created }
+            },
+            definition,
+        )
     }
 
     override fun get(
@@ -143,13 +152,16 @@ class PgDocumentStore(
                     }
                 }
             }
-        return transaction.compose { updated: JsonObject? ->
-            if (updated == null) {
-                Future.succeededFuture<JsonObject?>(null)
-            } else {
-                get(doctype, definition, id, context)
-            }
-        }
+        return mapUniqueConstraintFailure(
+            transaction.compose { updated: JsonObject? ->
+                if (updated == null) {
+                    Future.succeededFuture<JsonObject?>(null)
+                } else {
+                    get(doctype, definition, id, context)
+                }
+            },
+            definition,
+        )
     }
 
     override fun delete(
@@ -209,9 +221,9 @@ class PgDocumentStore(
             val fields = query.searchFields.ifEmpty { definition.searchFields.ifEmpty { definition.listFields } }
                 .filter { definition.field(it) != null }
             if (fields.isNotEmpty()) {
-                val parameter = bind("%" + query.search.trim() + "%")
+                val parameter = bind("%" + escapeLikePattern(query.search.trim()) + "%")
                 conditions += fields.joinToString(" OR ", prefix = "(", postfix = ")") { field ->
-                    textExpression(field) + " ILIKE " + parameter
+                    textExpression(field) + " ILIKE " + parameter + " ESCAPE '!'"
                 }
             }
         }
@@ -247,13 +259,13 @@ class PgDocumentStore(
                             "$expression $symbol ${bind(value)}"
                         }
                         "contains", "starts_with", "ends_with" -> {
-                            val raw = node.getValue("value").toString()
+                            val raw = escapeLikePattern(node.getValue("value").toString())
                             val pattern = when (operator) {
                                 "starts_with" -> raw + "%"
                                 "ends_with" -> "%" + raw
                                 else -> "%" + raw + "%"
                             }
-                            "$expression ILIKE ${bind(pattern)}"
+                            "$expression ILIKE ${bind(pattern)} ESCAPE '!'"
                         }
                         "in" -> {
                             val values = node.getJsonArray("value") ?: throw IllegalArgumentException("in 操作符的值必须是数组")
@@ -270,7 +282,8 @@ class PgDocumentStore(
             compileFilter(filter)?.let { conditions += it }
         }
         if (!query.filterField.isNullOrBlank() && !query.filterValue.isNullOrBlank()) {
-            conditions += textExpression(query.filterField) + " ILIKE " + bind("%" + query.filterValue.trim() + "%")
+            conditions += textExpression(query.filterField) + " ILIKE " +
+                bind("%" + escapeLikePattern(query.filterValue.trim()) + "%") + " ESCAPE '!' "
         }
         val where = conditions.takeIf { it.isNotEmpty() }?.joinToString(" AND ") ?: "TRUE"
         val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} t WHERE $where"
@@ -281,7 +294,7 @@ class PgDocumentStore(
             if (definition.defaultSortDirection == "asc") "ASC" else "DESC"
         } else if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
         val pagination = if (pageSize == 0) {
-            ""
+            " LIMIT ${bind(MAX_UNPAGED_ROWS + 1)}"
         } else {
             " LIMIT ${bind(pageSize)} OFFSET ${bind((page - 1) * pageSize)}"
         }
@@ -296,16 +309,55 @@ class PgDocumentStore(
         val records = pool.preparedQuery(recordsSql).execute(recordsValues)
         return count.compose { totals ->
             records.compose { rows ->
-                loadListDocuments(definition, rows, context).map { items ->
-                    JsonObject()
-                        .put("items", items)
-                        .put("page", page)
-                        .put("pageSize", pageSize)
-                        .put("total", totals.first().getLong("total"))
+                if (pageSize == 0 && rows.size() > MAX_UNPAGED_ROWS) {
+                    Future.failedFuture<JsonObject>(
+                        DocumentValidationException(
+                            "一次性查询最多返回 ${MAX_UNPAGED_ROWS} 条记录，请增加筛选条件或使用分页查询",
+                            "pageSize",
+                            "RESULT_LIMIT_EXCEEDED",
+                        ),
+                    )
+                } else {
+                    loadListDocuments(definition, rows, context).map { items ->
+                        JsonObject()
+                            .put("items", items)
+                            .put("page", page)
+                            .put("pageSize", pageSize)
+                            .put("total", totals.first().getLong("total"))
+                    }
                 }
             }
         }
     }
+
+    private fun <T> mapUniqueConstraintFailure(
+        future: Future<T>,
+        definition: DocumentDefinition,
+    ): Future<T> =
+        future.recover { failure ->
+            val postgresFailure = generateSequence(failure) { it.cause }
+                .filterIsInstance<PgException>()
+                .firstOrNull()
+            if (postgresFailure?.sqlState != "23505") {
+                Future.failedFuture<T>(failure)
+            } else {
+                val table = definition.table.substringAfterLast('.')
+                val field = definition.fields.firstOrNull { candidate ->
+                    postgresFailure.constraint == "ix_${table}_unique_${candidate.name}".take(60)
+                }
+                val child = definition.children.firstOrNull { candidate ->
+                    val childTable = candidate.table.substringAfterLast('.')
+                    postgresFailure.constraint == "ix_${childTable}_parent_line_no".take(60)
+                }
+                Future.failedFuture<T>(
+                    DocumentValidationException(
+                        "数据与现有记录冲突，请检查唯一字段",
+                        field?.name ?: child?.name.orEmpty(),
+                        "UNIQUE_CONFLICT",
+                    ),
+                )
+            }
+        }
 
     private fun loadListDocuments(
         definition: DocumentDefinition,

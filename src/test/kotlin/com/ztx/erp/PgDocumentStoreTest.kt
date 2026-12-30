@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentDefinition
+import com.ztx.erp.runtime.DocumentValidationException
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.RequestContext
@@ -84,7 +85,8 @@ class PgDocumentStoreTest {
                 modified_by UUID NOT NULL,
                 modified_at TIMESTAMPTZ NOT NULL,
                 subject TEXT,
-                protected_value TEXT
+                protected_value TEXT,
+                CONSTRAINT ix_document_unique_subject UNIQUE (subject)
             )
             """.trimIndent(),
         )
@@ -110,7 +112,7 @@ class PgDocumentStoreTest {
                     .put(
                         "fields",
                         JsonArray()
-                            .add(JsonObject().put("name", "subject").put("type", "Text"))
+                            .add(JsonObject().put("name", "subject").put("type", "Text").put("unique", true))
                             .add(
                                 JsonObject()
                                     .put("name", "protected_value")
@@ -296,6 +298,90 @@ class PgDocumentStoreTest {
         assertEquals("原主题", reloaded.getString("subject"))
         assertEquals(1, reloaded.getJsonArray("lines").size())
         assertEquals("原明细", reloaded.getJsonArray("lines").getJsonObject(0).getString("description"))
+    }
+
+    // 场景：PostgreSQL 唯一约束冲突转换为可展示的字段校验错误
+    @Test
+    fun `唯一字段冲突应映射为业务冲突`() {
+        // Given：数据库中的主题字段具有与 Metadata 一致的唯一约束。
+        createDocument("唯一主题", JsonArray())
+
+        // When：再次创建相同主题的文档。
+        val failure = assertThrows(CompletionException::class.java) {
+            createDocument("唯一主题", JsonArray())
+        }
+
+        // Then：PostgreSQL 23505 被映射为 409 可识别的业务错误，并定位到主题字段。
+        val validation = failure.cause as DocumentValidationException
+        assertEquals("UNIQUE_CONFLICT", validation.code)
+        assertEquals("subject", validation.field)
+    }
+
+    // 场景：搜索和结构化 contains 中的 SQL LIKE 通配符应按字面量匹配
+    @Test
+    fun `搜索和 contains 筛选应转义 LIKE 通配符`() {
+        // Given：数据中分别存在百分号、下划线和普通字符。
+        val percentDocument = createDocument("needle%marker", JsonArray())
+        createDocument("needleXmarker", JsonArray())
+        createDocument("needle_marker", JsonArray())
+
+        // When：使用百分号搜索并执行百分号 contains 筛选。
+        val searchResult = await(
+            store.list(
+                definition.doctype,
+                definition,
+                1,
+                20,
+                DocumentListQuery(search = "%", searchFields = listOf("subject")),
+                context,
+            ),
+        )
+        val containsResult = await(
+            store.list(
+                definition.doctype,
+                definition,
+                1,
+                20,
+                DocumentListQuery(
+                    filters = JsonObject()
+                        .put("type", "condition")
+                        .put("field", "subject")
+                        .put("operator", "contains")
+                        .put("value", "%"),
+                ),
+                context,
+            ),
+        )
+
+        // Then：两种查询都只命中包含字面百分号的记录。
+        assertEquals(listOf(percentDocument.getString("id")), searchResult.getJsonArray("items")
+            .map { (it as JsonObject).getString("id") })
+        assertEquals(listOf(percentDocument.getString("id")), containsResult.getJsonArray("items")
+            .map { (it as JsonObject).getString("id") })
+    }
+
+    // 场景：全部数据查询必须有硬上限，避免无界读取
+    @Test
+    fun `全部查询超过上限时应拒绝无界读取`() {
+        // Given：数据库中一次性插入超过全部查询上限的记录。
+        val userId = context.userId
+        execute(
+            """
+            INSERT INTO "$schema".document
+                (id, version, created_by, created_at, modified_by, modified_at, subject)
+            SELECT md5(series::text)::uuid, 1, '$userId'::uuid, clock_timestamp(),
+                   '$userId'::uuid, clock_timestamp(), 'bulk-' || series::text
+            FROM generate_series(1, 5001) AS series
+            """.trimIndent(),
+        )
+
+        // When：请求 pageSize=0 的全部记录。
+        val failure = assertThrows(CompletionException::class.java) {
+            await(store.list(definition.doctype, definition, 1, 0, DocumentListQuery(), context))
+        }
+
+        // Then：Store 在加载文档前拒绝超过上限的无界读取。
+        assertEquals("RESULT_LIMIT_EXCEEDED", (failure.cause as DocumentValidationException).code)
     }
 
     private fun createDocument(subject: String, lines: JsonArray): JsonObject =

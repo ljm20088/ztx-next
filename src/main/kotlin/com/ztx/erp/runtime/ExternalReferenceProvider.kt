@@ -92,9 +92,9 @@ class PgExternalReferenceProvider(
         val display = displayFields[target] ?: return Future.failedFuture("外部 Link 未配置显示字段：$target")
         val searchable = searchFields[target] ?: listOf(display)
         val quotedTable = table.split(".").joinToString(".") { "\"$it\"" }
-        val conditions = searchable.joinToString(" OR ") { "\"$it\" ILIKE $1" }
+        val conditions = searchable.joinToString(" OR ") { "\"$it\" ILIKE $1 ESCAPE '!'" }
         val sql = "SELECT id, \"$display\" AS label FROM $quotedTable WHERE ($conditions) ORDER BY \"$display\" LIMIT $2"
-        return pool.preparedQuery(sql).execute(Tuple.of("%" + query.trim() + "%", limit)).map { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of("%" + escapeLikePattern(query.trim()) + "%", limit)).map { rows ->
             JsonArray().also { options ->
                 rows.forEach { row ->
                     val id = row.getUUID("id").toString()

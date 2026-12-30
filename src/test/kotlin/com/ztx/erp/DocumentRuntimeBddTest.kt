@@ -935,6 +935,57 @@ class DocumentRuntimeBddTest {
         }
     }
 
+    // 场景：结构化筛选值必须符合 Metadata 字段类型和格式
+    @Test
+    fun `列表筛选应拒绝字段类型不匹配和格式错误的值`() {
+        // Given：使用采购订单 Metadata 创建通用 Runtime。
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            FakeDocumentStore(),
+            externalReferences = testExternalReferences(),
+        )
+        val invalidText = JsonObject()
+            .put("type", "condition")
+            .put("field", "purchase_order_no")
+            .put("operator", "eq")
+            .put("value", JsonObject().put("unexpected", "object"))
+        val invalidLink = JsonObject()
+            .put("type", "condition")
+            .put("field", "supplier")
+            .put("operator", "eq")
+            .put("value", "not-a-uuid")
+        val invalidDate = JsonObject()
+            .put("type", "condition")
+            .put("field", "order_date")
+            .put("operator", "eq")
+            .put("value", "2026-99-99")
+        val invalidSelectSet = JsonObject()
+            .put("type", "condition")
+            .put("field", "status")
+            .put("operator", "in")
+            .put("value", JsonArray().add("Open").add(42))
+
+        // When：分别提交不符合 Text、Link、Date 和 Select 字段类型的筛选值。
+        val textFailure = assertThrows(DocumentValidationException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidText))
+        }
+        val linkFailure = assertThrows(DocumentValidationException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidLink))
+        }
+        val dateFailure = assertThrows(DocumentValidationException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidDate))
+        }
+        val selectFailure = assertThrows(DocumentValidationException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidSelectSet))
+        }
+
+        // Then：Runtime 在访问 Store 前返回明确的字段类型/格式校验错误。
+        assertEquals("INVALID_FILTER_VALUE", textFailure.code)
+        assertEquals("INVALID_ID", linkFailure.code)
+        assertEquals("INVALID_DATE", dateFailure.code)
+        assertEquals("INVALID_FILTER_VALUE", selectFailure.code)
+    }
+
     // 场景：Fetch From 仅返回当前 Link Metadata 明确映射的字段，并支持子表同级 Link。
     @Test
     fun `Fetch From 应按 Metadata 安全读取主表和子表关联字段`() {

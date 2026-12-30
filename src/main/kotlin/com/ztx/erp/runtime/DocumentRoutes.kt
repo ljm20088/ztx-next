@@ -249,7 +249,7 @@ internal fun writeFailure(
     val badRequest = validation != null || failure is IllegalArgumentException
     val status =
         when (validation?.code) {
-            "VERSION_CONFLICT", "NUMBER_LOCKED", "DUPLICATE_NUMBER",
+            "VERSION_CONFLICT", "NUMBER_LOCKED", "DUPLICATE_NUMBER", "UNIQUE_CONFLICT",
             "DICTIONARY_IN_USE", "DICTIONARY_OPTION_IN_USE", "DICTIONARY_CODE_IN_USE",
             "TENANT_STATE_CONFLICT", "TENANT_CODE_CONFLICT" -> 409
             "TENANT_PROVISION_FAILED" -> 503
@@ -257,7 +257,7 @@ internal fun writeFailure(
         }
     val message = if (status >= 500) "服务暂时无法处理请求，请稍后重试" else failure.message ?: "请求处理失败"
     val fieldErrors = JsonArray()
-    if (validation != null) {
+    if (validation?.field?.isNotBlank() == true) {
         fieldErrors.add(
             JsonObject().put("field", validation.field).put("code", validation.code).put("message", message),
         )
