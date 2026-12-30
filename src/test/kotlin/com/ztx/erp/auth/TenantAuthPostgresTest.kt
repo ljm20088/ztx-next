@@ -109,20 +109,22 @@ class TenantAuthPostgresTest {
         metadata = MetadataRegistry.loadAll()
         val passwordHasher = CredentialHasher()
         DriverManager.getConnection(controlJdbcUrl, postgres.username, postgres.password).use { connection ->
-            val insertAdmin = connection.prepareStatement(
-                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES (?, ?, ?)",
-            )
+            val insertAdmin =
+                connection.prepareStatement(
+                    "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES (?, ?, ?)",
+                )
             insertAdmin.use { statement ->
                 statement.setObject(1, ownerAdminId)
                 statement.setString(2, "tenant-auth-test-owner")
                 statement.setString(3, "test-owner-password-hash")
                 statement.executeUpdate()
             }
-            val insertTenantSql = """
-                INSERT INTO platform.tenant (
-                    id, tenant_code, tenant_name, status, database_name, created_by, modified_by
-                ) VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)
-            """.trimIndent()
+            val insertTenantSql =
+                """
+                    INSERT INTO platform.tenant (
+                        id, tenant_code, tenant_name, status, database_name, created_by, modified_by
+                    ) VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)
+                """.trimIndent()
             val insertTenant = connection.prepareStatement(insertTenantSql)
             insertTenant.use { statement ->
                 statement.setObject(1, tenantId)
@@ -135,21 +137,23 @@ class TenantAuthPostgresTest {
             }
         }
         DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
-            val insertTenantInfo = connection.prepareStatement(
-                "INSERT INTO platform.tenant_info (id, code, name) VALUES (?, ?, ?)",
-            )
+            val insertTenantInfo =
+                connection.prepareStatement(
+                    "INSERT INTO platform.tenant_info (id, code, name) VALUES (?, ?, ?)",
+                )
             insertTenantInfo.use { statement ->
                 statement.setObject(1, tenantId)
                 statement.setString(2, tenantCode)
                 statement.setString(3, "Tenant Auth Test")
                 statement.executeUpdate()
             }
-            val insertTenantUser = connection.prepareStatement(
-                """
-                INSERT INTO iam.tenant_user (id, username, password_hash, role)
-                VALUES (?, ?, ?, 'TENANT_ADMIN')
-                """.trimIndent(),
-            )
+            val insertTenantUser =
+                connection.prepareStatement(
+                    """
+                    INSERT INTO iam.tenant_user (id, username, password_hash, role)
+                    VALUES (?, ?, ?, 'TENANT_ADMIN')
+                    """.trimIndent(),
+                )
             insertTenantUser.use { statement ->
                 statement.setObject(1, tenantUserId)
                 statement.setString(2, username)
@@ -159,16 +163,16 @@ class TenantAuthPostgresTest {
         }
 
         service =
-            TenantAuthService(
-            vertx,
-            controlDatabase,
-            postgres.host,
-            postgres.getMappedPort(5432),
-            postgres.username,
-            postgres.password,
-        ) { pool ->
-            checkNotNull(createRuntimeSnapshot(metadata, pool).documentRuntime)
-        }
+                TenantAuthService(
+                    vertx,
+                    controlDatabase,
+                    postgres.host,
+                    postgres.getMappedPort(5432),
+                    postgres.username,
+                    postgres.password,
+                ) { pool ->
+                    checkNotNull(createRuntimeSnapshot(metadata, pool).documentRuntime)
+                }
     }
 
     @AfterAll
@@ -326,9 +330,11 @@ class TenantAuthPostgresTest {
 
             // When：直接将用户标记为停用，再分别校验旧会话和新登录。
             DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
-                connection.prepareStatement(
-                    "UPDATE iam.tenant_user SET disabled_at = clock_timestamp() WHERE id = ?",
-                ).use { statement ->
+                connection
+                    .prepareStatement(
+                        "UPDATE iam.tenant_user SET disabled_at = clock_timestamp() WHERE id = ?",
+                    )
+                    .use { statement ->
                     statement.setObject(1, userId)
                     assertEquals(1, statement.executeUpdate())
                 }
@@ -369,13 +375,16 @@ class TenantAuthPostgresTest {
             // When：并发提交五次错误凭据，等待所有请求完成。
             val attempts =
                 (1..5).map {
-                    service.login(
-                        tenantCode,
-                        isolatedUsername,
-                        "Tenant-Auth-Wrong-Password-2026",
-                        ip,
-                        "tenant-concurrent-lockout-test",
-                    ).toCompletionStage().toCompletableFuture()
+                    service
+                        .login(
+                            tenantCode,
+                            isolatedUsername,
+                            "Tenant-Auth-Wrong-Password-2026",
+                            ip,
+                            "tenant-concurrent-lockout-test",
+                        )
+                        .toCompletionStage()
+                        .toCompletableFuture()
                         .handle { _, failure -> failure == null }
                 }
             CompletableFuture.allOf(*attempts.toTypedArray()).get(60, TimeUnit.SECONDS)
@@ -441,13 +450,16 @@ class TenantAuthPostgresTest {
             // When：两个请求同时使用同一旧密码和同一当前会话提交密码修改。
             val outcomes =
                 listOf(firstSession, secondSession).map { session ->
-                    service.changePassword(
-                        session,
-                        oldPassword,
-                        newPassword,
-                        currentLogin.rawToken,
-                        ip,
-                    ).toCompletionStage().toCompletableFuture()
+                    service
+                        .changePassword(
+                            session,
+                            oldPassword,
+                            newPassword,
+                            currentLogin.rawToken,
+                            ip,
+                        )
+                        .toCompletionStage()
+                        .toCompletableFuture()
                         .handle { _, failure -> failure == null }
                 }
             CompletableFuture.allOf(*outcomes.toTypedArray()).get(60, TimeUnit.SECONDS)
@@ -473,13 +485,17 @@ class TenantAuthPostgresTest {
     private fun createTenantUser(username: String): UUID {
         val userId = UUID.randomUUID()
         val passwordHash = CredentialHasher().hashPassword(oldPassword.toCharArray())
-        DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
-            connection.prepareStatement(
-                """
-                INSERT INTO iam.tenant_user (id, username, password_hash, role)
-                VALUES (?, ?, ?, 'TENANT_ADMIN')
-                """.trimIndent(),
-            ).use { statement ->
+        DriverManager
+            .getConnection(tenantJdbcUrl, postgres.username, postgres.password)
+            .use { connection ->
+                connection
+                    .prepareStatement(
+                        """
+                        INSERT INTO iam.tenant_user (id, username, password_hash, role)
+                        VALUES (?, ?, ?, 'TENANT_ADMIN')
+                        """.trimIndent(),
+                    )
+                    .use { statement ->
                 statement.setObject(1, userId)
                 statement.setString(2, username)
                 statement.setString(3, passwordHash)
@@ -498,38 +514,48 @@ class TenantAuthPostgresTest {
         connection.use { database ->
             database.autoCommit = false
             try {
-                database.prepareStatement(
-                    "DELETE FROM audit.tenant_security_event WHERE user_id = ?",
-                ).use { statement ->
+                database
+                    .prepareStatement(
+                        "DELETE FROM audit.tenant_security_event WHERE user_id = ?",
+                    )
+                    .use { statement ->
                     statement.setObject(1, userId)
                     statement.executeUpdate()
                 }
-                database.prepareStatement(
-                    "DELETE FROM audit.tenant_security_event WHERE source_ip = ?::inet AND user_id IS NULL",
-                ).use { statement ->
+                database
+                    .prepareStatement(
+                        "DELETE FROM audit.tenant_security_event WHERE source_ip = ?::inet AND user_id IS NULL",
+                    )
+                    .use { statement ->
                     sourceIps.forEach { ip ->
                         statement.setString(1, ip)
                         statement.addBatch()
                     }
                     statement.executeBatch()
                 }
-                database.prepareStatement(
-                    "DELETE FROM iam.tenant_session WHERE user_id = ?",
-                ).use { statement ->
+                database
+                    .prepareStatement(
+                        "DELETE FROM iam.tenant_session WHERE user_id = ?",
+                    )
+                    .use { statement ->
                     statement.setObject(1, userId)
                     statement.executeUpdate()
                 }
-                database.prepareStatement(
-                    "DELETE FROM iam.tenant_user WHERE id = ?",
-                ).use { statement ->
+                database
+                    .prepareStatement(
+                        "DELETE FROM iam.tenant_user WHERE id = ?",
+                    )
+                    .use { statement ->
                     statement.setObject(1, userId)
                     statement.executeUpdate()
                 }
-                database.prepareStatement(
-                    "DELETE FROM iam.tenant_login_attempt WHERE key_hash = ?",
-                ).use { statement ->
+                database
+                    .prepareStatement(
+                        "DELETE FROM iam.tenant_login_attempt WHERE key_hash = ?",
+                    )
+                    .use { statement ->
                     sourceIps.forEach { ip ->
-                        statement.setString(1, sha256Hex("$ip|${tenantCode}|${username.lowercase()}"))
+                        statement.setString(1, sha256Hex("$ip|$tenantCode|${username.lowercase()}"))
                         statement.addBatch()
                     }
                     statement.executeBatch()
@@ -545,9 +571,10 @@ class TenantAuthPostgresTest {
     private fun readPasswordHash(userId: UUID): String {
         val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
         return connection.use { database ->
-            val statement = database.prepareStatement(
-                "SELECT password_hash FROM iam.tenant_user WHERE id = ?",
-            )
+            val statement =
+                database.prepareStatement(
+                    "SELECT password_hash FROM iam.tenant_user WHERE id = ?",
+                )
             statement.use { query ->
                 query.setObject(1, userId)
                 val rows = query.executeQuery()
@@ -562,13 +589,14 @@ class TenantAuthPostgresTest {
     private fun countLoginFailureAudits(userId: UUID): Long {
         val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
         return connection.use { database ->
-            val statement = database.prepareStatement(
-                """
-                SELECT count(*)
-                FROM audit.tenant_security_event
-                WHERE user_id = ? AND event_type = 'LOGIN' AND outcome = 'FAILURE'
-                """.trimIndent(),
-            )
+            val statement =
+                database.prepareStatement(
+                    """
+                    SELECT count(*)
+                    FROM audit.tenant_security_event
+                    WHERE user_id = ? AND event_type = 'LOGIN' AND outcome = 'FAILURE'
+                    """.trimIndent(),
+                )
             statement.use { query ->
                 query.setObject(1, userId)
                 val rows = query.executeQuery()
@@ -583,14 +611,15 @@ class TenantAuthPostgresTest {
     private fun countPasswordChangeAudits(userId: UUID): Long {
         val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
         return connection.use { database ->
-            val statement = database.prepareStatement(
-                """
-                SELECT count(*)
-                FROM audit.tenant_security_event
-                WHERE user_id = ? AND event_type = 'PASSWORD_CHANGED'
-                  AND outcome = 'SUCCESS'
-                """.trimIndent(),
-            )
+            val statement =
+                database.prepareStatement(
+                    """
+                    SELECT count(*)
+                    FROM audit.tenant_security_event
+                    WHERE user_id = ? AND event_type = 'PASSWORD_CHANGED'
+                      AND outcome = 'SUCCESS'
+                    """.trimIndent(),
+                )
             statement.use { query ->
                 query.setObject(1, userId)
                 val rows = query.executeQuery()
@@ -603,16 +632,18 @@ class TenantAuthPostgresTest {
     }
 
     private fun sha256Hex(value: String): String =
-        MessageDigest.getInstance("SHA-256")
+        MessageDigest
+            .getInstance("SHA-256")
             .digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
     private fun readPasswordHash(): String {
         val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
         return connection.use { database ->
-            val statement = database.prepareStatement(
-                "SELECT password_hash FROM iam.tenant_user WHERE id = ?",
-            )
+            val statement =
+                database.prepareStatement(
+                    "SELECT password_hash FROM iam.tenant_user WHERE id = ?",
+                )
             statement.use { query ->
                 query.setObject(1, tenantUserId)
                 val rows = query.executeQuery()
@@ -627,14 +658,15 @@ class TenantAuthPostgresTest {
     private fun countPasswordChangeAudits(): Long {
         val connection = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password)
         return connection.use { database ->
-            val statement = database.prepareStatement(
-                """
-                SELECT count(*)
-                FROM audit.tenant_security_event
-                WHERE user_id = ? AND event_type = 'PASSWORD_CHANGED'
-                  AND outcome = 'SUCCESS'
-                """.trimIndent(),
-            )
+            val statement =
+                database.prepareStatement(
+                    """
+                    SELECT count(*)
+                    FROM audit.tenant_security_event
+                    WHERE user_id = ? AND event_type = 'PASSWORD_CHANGED'
+                      AND outcome = 'SUCCESS'
+                    """.trimIndent(),
+                )
             statement.use { query ->
                 query.setObject(1, tenantUserId)
                 val rows = query.executeQuery()
