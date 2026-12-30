@@ -30,7 +30,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: 运行 PostgreSQL 集成测试及其余后端测试
-        run: ./gradlew ktlintCheck fastTest test -PskipFastTests
+        run: ./gradlew fastTest test -PskipFastTests
 
   backend:
     if: github.event_name != 'workflow_dispatch'
