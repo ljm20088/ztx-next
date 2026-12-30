@@ -170,6 +170,50 @@ class PlatformAuthPostgresTest {
     }
 
     @Test
+    fun `同一动态验证码成功登录后不能再次使用`() {
+        // Given：创建独立启用 MFA 的管理员，并生成当前时间窗口的验证码。
+        val testAdmin = PlatformAdmin(UUID.randomUUID(), "totp-replay-admin", true)
+        val passwordHash = CredentialHasher().hashPassword(password.toCharArray())
+        await(
+            database.preparedQuery(
+                """
+                INSERT INTO iam.platform_admin
+                    (id, username, password_hash, mfa_secret_ciphertext, mfa_enabled)
+                VALUES ($1, $2, $3, $4, TRUE)
+                """.trimIndent(),
+            ).execute(Tuple.of(testAdmin.id, testAdmin.username, passwordHash, encryptSecret(SECRET, encryptionKey))),
+        )
+        val code = totpCode(SECRET, Instant.now().epochSecond / 30)
+        val ip = "192.0.2.61"
+
+        try {
+            // When：先使用验证码登录，再以相同来源和相同验证码重放登录请求。
+            val first = runCatching {
+                await(service.login(testAdmin.username, password, code, ip, "totp-replay-test"))
+            }
+            val replay = runCatching {
+                await(service.login(testAdmin.username, password, code, ip, "totp-replay-test"))
+            }
+
+            // Then：首次登录成功，重放被拒绝，数据库只记录一个新会话。
+            assertTrue(first.isSuccess)
+            assertTrue(replay.isFailure)
+            val sessions = await(
+                database.preparedQuery(
+                    "SELECT count(*) AS total FROM iam.platform_admin_session WHERE admin_id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first().getLong("total")
+            assertEquals(1L, sessions)
+        } finally {
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+        }
+    }
+
+    @Test
     fun `修改密码保留当前会话并撤销其他活动会话`() {
         // Given：创建一个独立平台管理员，并为其签发两个有效会话。
         val testAdmin = PlatformAdmin(UUID.randomUUID(), "password-change-admin", false)
