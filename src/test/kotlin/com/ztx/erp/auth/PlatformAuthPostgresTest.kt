@@ -367,6 +367,92 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    // 场景：并发修改同一管理员密码时仅一个更新可以提交。
+    @Test
+    fun `并发修改密码仅允许一个新密码生效`() {
+        // Given：创建独立管理员，并先签发当前会话和另一个待撤销会话。
+        val testAdmin = PlatformAdmin(UUID.randomUUID(), "password-race-admin", false)
+        val originalPassword = "Password-Race-Original-2026"
+        val firstPassword = "Password-Race-First-2026"
+        val secondPassword = "Password-Race-Second-2026"
+        val hasher = CredentialHasher()
+        await(
+            database.preparedQuery(
+                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES ($1, $2, $3)",
+            ).execute(Tuple.of(testAdmin.id, testAdmin.username, hasher.hashPassword(originalPassword.toCharArray()))),
+        )
+
+        try {
+            val currentSession = await(
+                service.login(testAdmin.username, originalPassword, null, "192.0.2.81", "password-race-test"),
+            )
+            val otherSession = await(
+                service.login(testAdmin.username, originalPassword, null, "192.0.2.82", "password-race-test"),
+            )
+
+            // When：并发提交两个都基于旧密码的新密码修改请求。
+            val changes = listOf(firstPassword, secondPassword).map { newPassword ->
+                service.changePassword(
+                    currentSession.admin,
+                    originalPassword,
+                    newPassword,
+                    currentSession.sessionToken,
+                    "192.0.2.81",
+                ).toCompletionStage().toCompletableFuture().handle { _, failure -> failure == null }
+            }
+            CompletableFuture.allOf(*changes.toTypedArray()).get(60, TimeUnit.SECONDS)
+
+            // Then：只有一个修改成功，最终密码哈希只匹配其中一个新密码。
+            assertEquals(1, changes.count { it.join() })
+            val storedHash = await(
+                database.preparedQuery(
+                    "SELECT password_hash FROM iam.platform_admin WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first().getString("password_hash")
+            val firstPasswordMatches = hasher.verifyPassword(firstPassword.toCharArray(), storedHash)
+            val secondPasswordMatches = hasher.verifyPassword(secondPassword.toCharArray(), storedHash)
+            assertTrue(firstPasswordMatches != secondPasswordMatches)
+
+            // Then：当前会话继续有效，另一个会话已被撤销，成功审计只写入一次。
+            assertEquals(testAdmin.id, await(service.authenticate(currentSession.sessionToken))?.id)
+            assertEquals(null, await(service.authenticate(otherSession.sessionToken)))
+            val sessionStates = await(
+                database.preparedQuery(
+                    """
+                    SELECT
+                        count(*) FILTER (WHERE revoked_at IS NULL) AS active,
+                        count(*) FILTER (WHERE revoked_at IS NOT NULL) AS revoked
+                    FROM iam.platform_admin_session
+                    WHERE admin_id = $1
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first()
+            assertEquals(1L, sessionStates.getLong("active"))
+            assertEquals(1L, sessionStates.getLong("revoked"))
+            val successfulChanges = await(
+                database.preparedQuery(
+                    """
+                    SELECT count(*) AS total
+                    FROM audit.platform_security_event
+                    WHERE admin_id = $1 AND event_type = 'PASSWORD_CHANGED' AND outcome = 'SUCCESS'
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first().getLong("total")
+            assertEquals(1L, successfulChanges)
+        } finally {
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin_session SET revoked_at = COALESCE(revoked_at, clock_timestamp()) WHERE admin_id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+        }
+    }
+
     @Test
     fun `管理员禁用与并发登录完成后会话不可认证`() {
         // Given：创建独立管理员，准备与禁用操作并发执行的正确凭据登录。
