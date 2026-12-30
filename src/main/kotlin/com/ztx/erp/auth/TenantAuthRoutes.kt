@@ -220,7 +220,7 @@ internal class TenantDatabasePools(
                 closed = true
                 evictionTimerId?.let { vertx.cancelTimer(it) }
                 evictionTimerId = null
-                Future.all(pools.values.map { it.pool.close() }).mapEmpty().also {
+                Future.all(pools.values.map { it.pool.close() }).mapEmpty<Void>().also {
                     pools.clear()
                     closeFuture = it
                 }
