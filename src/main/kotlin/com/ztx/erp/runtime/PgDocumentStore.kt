@@ -305,28 +305,32 @@ class PgDocumentStore(
         val recordsValues = Tuple.tuple()
         countParameters.forEach(countValues::addValue)
         parameters.forEach(recordsValues::addValue)
-        val count = pool.preparedQuery(countSql).execute(countValues)
-        val records = pool.preparedQuery(recordsSql).execute(recordsValues)
-        return count.compose { totals ->
-            records.compose { rows ->
-                if (pageSize == 0 && rows.size() > MAX_UNPAGED_ROWS) {
-                    Future.failedFuture<JsonObject>(
-                        DocumentValidationException(
-                            "一次性查询最多返回 ${MAX_UNPAGED_ROWS} 条记录，请增加筛选条件或使用分页查询",
-                            "pageSize",
-                            "RESULT_LIMIT_EXCEEDED",
-                        ),
-                    )
-                } else {
-                    loadListDocuments(definition, rows, context).map { items ->
-                        JsonObject()
-                            .put("items", items)
-                            .put("page", page)
-                            .put("pageSize", pageSize)
-                            .put("total", totals.first().getLong("total"))
+        return pool.withTransaction<JsonObject> { connection ->
+            connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute()
+                .compose {
+                    connection.preparedQuery(countSql).execute(countValues)
+                }
+                .compose { totals ->
+                    connection.preparedQuery(recordsSql).execute(recordsValues).compose { rows ->
+                        if (pageSize == 0 && rows.size() > MAX_UNPAGED_ROWS) {
+                            Future.failedFuture<JsonObject>(
+                                DocumentValidationException(
+                                    "一次性查询最多返回 ${MAX_UNPAGED_ROWS} 条记录，请增加筛选条件或使用分页查询",
+                                    "pageSize",
+                                    "RESULT_LIMIT_EXCEEDED",
+                                ),
+                            )
+                        } else {
+                            loadListDocuments(definition, rows, context).map { items ->
+                                JsonObject()
+                                    .put("items", items)
+                                    .put("page", page)
+                                    .put("pageSize", pageSize)
+                                    .put("total", totals.first().getLong("total"))
+                            }
+                        }
                     }
                 }
-            }
         }
     }
 
