@@ -284,7 +284,7 @@ class PlatformAuthPostgresTest {
                     SELECT count(*) AS total
                     FROM audit.platform_security_event
                     WHERE admin_id = $1 AND event_type = 'LOGIN'
-                      AND outcome = 'SUCCESS' AND source_ip = $2::inet
+                      AND outcome = 'SUCCESS' AND host(source_ip) = $2
                     """.trimIndent(),
                 ).execute(Tuple.of(testAdmin.id, ip)),
             ).first().getLong("total")
@@ -355,7 +355,7 @@ class PlatformAuthPostgresTest {
                     SELECT count(*) AS total
                     FROM audit.platform_security_event
                     WHERE admin_id = $1 AND event_type = 'LOGOUT'
-                      AND outcome = 'SUCCESS' AND source_ip = $2::inet
+                      AND outcome = 'SUCCESS' AND host(source_ip) = $2
                     """.trimIndent(),
                 ).execute(Tuple.of(testAdmin.id, ip)),
             ).first().getLong("total")
@@ -422,7 +422,7 @@ class PlatformAuthPostgresTest {
                     """
                     SELECT event_type, outcome, host(source_ip) AS source_ip
                     FROM audit.platform_security_event
-                    WHERE admin_id = $1 AND source_ip = $2::inet
+                    WHERE admin_id = $1 AND host(source_ip) = $2
                     ORDER BY occurred_at, id
                     """.trimIndent(),
                 ).execute(Tuple.of(testAdmin.id, ip)),
