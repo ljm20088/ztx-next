@@ -321,44 +321,51 @@ class PgDocumentStoreTest {
     // 场景：搜索和结构化 contains 中的 SQL LIKE 通配符应按字面量匹配
     @Test
     fun `搜索和 contains 筛选应转义 LIKE 通配符`() {
-        // Given：数据中分别存在百分号、下划线和普通字符。
+        // Given：数据中分别存在百分号、下划线、转义字符和普通字符。
         val percentDocument = createDocument("needle%marker", JsonArray())
+        val underscoreDocument = createDocument("needle_marker", JsonArray())
+        val escapeDocument = createDocument("needle!marker", JsonArray())
         createDocument("needleXmarker", JsonArray())
-        createDocument("needle_marker", JsonArray())
 
-        // When：使用百分号搜索并执行百分号 contains 筛选。
-        val searchResult = await(
-            store.list(
-                definition.doctype,
-                definition,
-                1,
-                20,
-                DocumentListQuery(search = "%", searchFields = listOf("subject")),
-                context,
-            ),
+        // When：分别使用三种特殊字符执行普通搜索和 contains 筛选。
+        val expectedByTerm = listOf(
+            "%" to percentDocument,
+            "_" to underscoreDocument,
+            "!" to escapeDocument,
         )
-        val containsResult = await(
-            store.list(
-                definition.doctype,
-                definition,
-                1,
-                20,
-                DocumentListQuery(
-                    filters = JsonObject()
-                        .put("type", "condition")
-                        .put("field", "subject")
-                        .put("operator", "contains")
-                        .put("value", "%"),
+        expectedByTerm.forEach { (term, expected) ->
+            val searchResult = await(
+                store.list(
+                    definition.doctype,
+                    definition,
+                    1,
+                    20,
+                    DocumentListQuery(search = term, searchFields = listOf("subject")),
+                    context,
                 ),
-                context,
-            ),
-        )
+            )
+            val containsResult = await(
+                store.list(
+                    definition.doctype,
+                    definition,
+                    1,
+                    20,
+                    DocumentListQuery(
+                        filters = JsonObject()
+                            .put("type", "condition")
+                            .put("field", "subject")
+                            .put("operator", "contains")
+                            .put("value", term),
+                    ),
+                    context,
+                ),
+            )
 
-        // Then：两种查询都只命中包含字面百分号的记录。
-        assertEquals(listOf(percentDocument.getString("id")), searchResult.getJsonArray("items")
-            .map { (it as JsonObject).getString("id") })
-        assertEquals(listOf(percentDocument.getString("id")), containsResult.getJsonArray("items")
-            .map { (it as JsonObject).getString("id") })
+            // Then：搜索和 contains 都只命中字面包含该特殊字符的记录。
+            val expectedIds = listOf(expected.getString("id"))
+            assertEquals(expectedIds, searchResult.getJsonArray("items").map { (it as JsonObject).getString("id") })
+            assertEquals(expectedIds, containsResult.getJsonArray("items").map { (it as JsonObject).getString("id") })
+        }
     }
 
     // 场景：全部数据查询必须有硬上限，避免无界读取
