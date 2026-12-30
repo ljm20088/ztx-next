@@ -4,6 +4,7 @@ import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.SchemaPlanner
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
@@ -46,6 +47,40 @@ class SchemaPlannerTest {
         assertTrue(plan.contains("CREATE TABLE IF NOT EXISTS \"ci\".\"metadata_only_document\""))
         assertTrue(plan.contains("\"subject\" TEXT NOT NULL"))
         assertTrue(plan.contains("\"description\" TEXT"))
+    }
+
+    // 场景：超长索引名使用稳定哈希避免截断后发生碰撞
+    @Test
+    fun longUniqueConstraintNamesShouldNotCollide() {
+        // Given：两个唯一字段的约束名在旧 60 字符截断规则下会得到相同前缀。
+        val fieldPrefix = "long_attribute_" + "x".repeat(43)
+        val firstField = fieldPrefix + "a"
+        val secondField = fieldPrefix + "b"
+        val registry = MetadataRegistry.from(
+            JsonObject()
+                .put("doctype", "Long Index Name Document")
+                .put("table", "ci.doc")
+                .put(
+                    "fields",
+                    JsonArray()
+                        .add(JsonObject().put("name", firstField).put("type", "Text").put("unique", true))
+                        .add(JsonObject().put("name", secondField).put("type", "Text").put("unique", true))
+                        .add(JsonObject().put("name", "code").put("type", "Text").put("unique", true)),
+                ),
+        )
+
+        // When：生成表结构计划并提取唯一约束名称。
+        val plan = SchemaPlanner().plan(registry).joinToString("\n") { it.sql }
+        val constraintNames = Regex("""CONSTRAINT "([^"]+)" UNIQUE""")
+            .findAll(plan)
+            .map { it.groupValues[1] }
+            .toList()
+
+        // Then：名称互不碰撞且不超过 60 字符；短名称保持原有命名。
+        assertEquals(3, constraintNames.size)
+        assertEquals(3, constraintNames.distinct().size)
+        assertTrue(constraintNames.all { it.length <= 60 })
+        assertTrue(constraintNames.contains("ix_doc_unique_code"))
     }
 
     // 场景：租户 Schema Planner 不生成平台控制面表结构。

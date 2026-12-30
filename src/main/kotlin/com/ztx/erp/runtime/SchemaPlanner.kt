@@ -533,7 +533,15 @@ class SchemaPlanner {
     private fun indexName(
         table: String,
         suffix: String,
-    ): String = "ix_${table}_$suffix".take(60)
+    ): String {
+        val fullName = "ix_${table}_$suffix"
+        if (fullName.length <= 60) return fullName
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(fullName.toByteArray())
+            .take(8)
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        return fullName.take(43) + "_" + hash
+    }
 
     private val reservedColumns =
         setOf(

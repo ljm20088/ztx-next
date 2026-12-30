@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 
 internal data class TenantLocation(
     val id: UUID,
@@ -40,6 +40,7 @@ internal data class TenantRuntimeSession(
     val identity: TenantUserIdentity,
     val runtime: DocumentRuntime,
     val requestContext: RequestContext,
+    val poolLease: TenantDatabasePools.PoolLease,
 )
 
 internal data class TenantLoginSession(
@@ -50,38 +51,187 @@ internal data class TenantLoginSession(
 
 internal class TenantAuthenticationException : RuntimeException("企业编码、用户名或密码不正确")
 internal class TenantLoginLockedException : RuntimeException("登录尝试次数过多，请 15 分钟后重试")
+internal class TenantDatabasePoolLimitException : RuntimeException("租户数据库连接池已达到并发上限，请稍后重试")
 
-/** 数据库连接目标只能来自控制面登记的 ACTIVE 租户，不接受请求指定数据库名。 */
+/** 数据库连接目标只能来自控制面 ACTIVE 租户；池数量有上限，只有无活动租约的池可被回收。 */
 internal class TenantDatabasePools(
     private val vertx: Vertx,
     private val host: String,
     private val port: Int,
     private val username: String,
     private val password: String,
+    private val maxPoolCount: Int = DEFAULT_MAX_POOL_COUNT,
+    private val idleTimeoutNanos: Long = DEFAULT_IDLE_TIMEOUT_NANOS,
+    private val evictionIntervalMillis: Long = DEFAULT_EVICTION_INTERVAL_MILLIS,
+    private val nanoTime: () -> Long = System::nanoTime,
+    poolFactory: ((String) -> Pool)? = null,
 ) {
-    private val pools = ConcurrentHashMap<String, Pool>()
+    internal class PoolLease internal constructor(
+        val pool: Pool,
+        private val releaseAction: () -> Unit,
+    ) {
+        private var released = false
 
-    fun get(databaseName: String): Pool {
+        @Synchronized
+        fun release() {
+            if (!released) {
+                released = true
+                releaseAction()
+            }
+        }
+    }
+
+    private data class PoolEntry(
+        val pool: Pool,
+        var lastAccessNanos: Long,
+        var activeLeases: Int,
+    )
+
+    private val lock = Any()
+    private val pools = LinkedHashMap<String, PoolEntry>(16, 0.75f, true)
+    private val createPool: (String) -> Pool = poolFactory ?: { name ->
+        val options = PgConnectOptions()
+            .setHost(host)
+            .setPort(port)
+            .setDatabase(name)
+            .setUser(username)
+            .setPassword(password)
+        PgBuilder.pool()
+            .with(PoolOptions().setMaxSize(5))
+            .connectingTo(options)
+            .using(vertx)
+            .build()
+    }
+    private var closed = false
+    private var evictionTimerId: Long? = null
+    private var closeFuture: Future<Void>? = null
+
+    init {
+        require(maxPoolCount > 0) { "租户数据库连接池数量上限必须大于零" }
+        require(idleTimeoutNanos > 0) { "租户数据库连接池空闲时长必须大于零" }
+        require(evictionIntervalMillis >= 0) { "租户数据库连接池回收间隔不能小于零" }
+        if (evictionIntervalMillis > 0) {
+            evictionTimerId = vertx.setPeriodic(evictionIntervalMillis) { evictIdlePools() }
+        }
+    }
+
+    fun acquireLease(databaseName: String): PoolLease {
         require(databaseName.matches(Regex("ztx_[a-z0-9_]{1,48}"))) {
             "租户注册表中的数据库名称不合法"
         }
-        return pools.computeIfAbsent(databaseName) { name ->
-            val options = PgConnectOptions()
-                .setHost(host)
-                .setPort(port)
-                .setDatabase(name)
-                .setUser(username)
-                .setPassword(password)
-            PgBuilder.pool()
-                .with(PoolOptions().setMaxSize(5))
-                .connectingTo(options)
-                .using(vertx)
-                .build()
+        val (entry, evicted) = acquire(databaseName)
+        closeEvictedPools(evicted)
+        return PoolLease(entry.pool) { release(entry) }
+    }
+
+    fun <T> withPool(databaseName: String, action: (Pool) -> Future<T>): Future<T> {
+        val lease = try {
+            acquireLease(databaseName)
+        } catch (failure: Throwable) {
+            return Future.failedFuture(failure)
+        }
+        val operation = try {
+            action(lease.pool)
+        } catch (failure: Throwable) {
+            lease.release()
+            return Future.failedFuture(failure)
+        }
+        return operation.onComplete { lease.release() }
+    }
+
+    /** 供周期任务与测试调用；活动租约中的池不会被回收。 */
+    internal fun evictIdlePools(nowNanos: Long = nanoTime()): Int {
+        val evicted = synchronized(lock) {
+            if (closed) return@synchronized emptyList()
+            val removed = mutableListOf<Pool>()
+            val iterator = pools.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next().value
+                if (entry.activeLeases == 0 && nowNanos - entry.lastAccessNanos >= idleTimeoutNanos) {
+                    iterator.remove()
+                    removed += entry.pool
+                }
+            }
+            removed
+        }
+        closeEvictedPools(evicted)
+        return evicted.size
+    }
+
+    private fun acquire(databaseName: String): Pair<PoolEntry, List<Pool>> =
+        synchronized(lock) {
+            check(!closed) { "租户数据库连接池已关闭" }
+            val now = nanoTime()
+            val existing = pools[databaseName]
+            if (existing != null) {
+                existing.lastAccessNanos = now
+                existing.activeLeases += 1
+                existing to emptyList()
+            } else {
+                val idle = if (pools.size >= maxPoolCount) {
+                    pools.entries.firstOrNull { it.value.activeLeases == 0 }
+                        ?: throw TenantDatabasePoolLimitException()
+                } else {
+                    null
+                }
+                val createdPool = createPool(databaseName)
+                val evicted = if (idle == null) {
+                    emptyList()
+                } else {
+                    pools.remove(idle.key)
+                    listOf(idle.value.pool)
+                }
+                val entry = PoolEntry(createdPool, now, activeLeases = 1)
+                pools[databaseName] = entry
+                entry to evicted
+            }
+        }
+
+    private fun release(entry: PoolEntry) {
+        synchronized(lock) {
+            if (entry.activeLeases > 0) entry.activeLeases -= 1
+            entry.lastAccessNanos = nanoTime()
+        }
+    }
+
+    private fun closeEvictedPools(evicted: List<Pool>) {
+        evicted.forEach { pool ->
+            try {
+                pool.close().onFailure { failure ->
+                    System.getLogger(TenantDatabasePools::class.java.name).log(
+                        System.Logger.Level.WARNING,
+                        "Evicted tenant database pool could not be closed",
+                        failure,
+                    )
+                }
+            } catch (failure: Throwable) {
+                System.getLogger(TenantDatabasePools::class.java.name).log(
+                    System.Logger.Level.WARNING,
+                    "Evicted tenant database pool could not be closed",
+                    failure,
+                )
+            }
         }
     }
 
     fun close(): Future<Void> =
-        Future.all(pools.values.map { it.close() }).mapEmpty()
+        synchronized(lock) {
+            closeFuture ?: run {
+                closed = true
+                evictionTimerId?.let { vertx.cancelTimer(it) }
+                evictionTimerId = null
+                Future.all(pools.values.map { it.pool.close() }).mapEmpty().also {
+                    pools.clear()
+                    closeFuture = it
+                }
+            }
+        }
+
+    private companion object {
+        const val DEFAULT_MAX_POOL_COUNT = 16
+        const val DEFAULT_IDLE_TIMEOUT_NANOS = 30L * 60L * 1_000_000_000L
+        const val DEFAULT_EVICTION_INTERVAL_MILLIS = 60_000L
+    }
 }
 
 /**
@@ -118,53 +268,54 @@ internal class TenantAuthService(
         }
         return findTenant(code, activeOnly = true).compose<TenantLoginSession> { tenant: TenantLocation? ->
             if (tenant == null) return@compose Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
-            val database = pools.get(tenant.databaseName)
             val attemptKey = sha256Hex("${ip ?: "unknown"}|${code}|${normalizedUsername.lowercase()}")
-            database.preparedQuery(
-                """
-                INSERT INTO iam.tenant_login_attempt (key_hash)
-                VALUES ($1)
-                ON CONFLICT (key_hash) DO NOTHING
-                """.trimIndent(),
-            ).execute(Tuple.of(attemptKey)).compose {
+            pools.withPool(tenant.databaseName) { database ->
                 database.preparedQuery(
-                    "SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked FROM iam.tenant_login_attempt WHERE key_hash = $1",
-                ).execute(Tuple.of(attemptKey))
-            }.compose { attempts ->
-                if (attempts.first().getBoolean("locked")) {
-                    Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
-                } else {
+                    """
+                    INSERT INTO iam.tenant_login_attempt (key_hash)
+                    VALUES ($1)
+                    ON CONFLICT (key_hash) DO NOTHING
+                    """.trimIndent(),
+                ).execute(Tuple.of(attemptKey)).compose {
                     database.preparedQuery(
-                        """
-                        SELECT id, username, password_hash, role
-                        FROM iam.tenant_user
-                        WHERE lower(username) = lower($1)
-                          AND status = 'ACTIVE'
-                          AND disabled_at IS NULL
-                          AND EXISTS (
-                            SELECT 1 FROM platform.tenant_info
-                            WHERE id = $2
-                          )
-                        """.trimIndent(),
-                    ).execute(Tuple.of(normalizedUsername, tenant.id)).compose { rows ->
-                        val row = rows.firstOrNull()
-                        val passwordHash = row?.getString("password_hash")
-                        verifyPasswordAsync(password, passwordHash).compose { matches ->
-                            if (!matches || row == null) {
-                                recordLoginFailure(database, attemptKey, row?.getUUID("id"), ip)
-                                    .compose<TenantLoginSession> {
-                                        Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
-                                    }
-                            } else {
-                                val identity = TenantUserIdentity(
-                                    tenant.id,
-                                    tenant.code,
-                                    tenant.databaseName,
-                                    row.getUUID("id"),
-                                    row.getString("username"),
-                                    row.getString("role"),
-                                )
-                                issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
+                        "SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked FROM iam.tenant_login_attempt WHERE key_hash = $1",
+                    ).execute(Tuple.of(attemptKey))
+                }.compose { attempts ->
+                    if (attempts.first().getBoolean("locked")) {
+                        Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
+                    } else {
+                        database.preparedQuery(
+                            """
+                            SELECT id, username, password_hash, role
+                            FROM iam.tenant_user
+                            WHERE lower(username) = lower($1)
+                              AND status = 'ACTIVE'
+                              AND disabled_at IS NULL
+                              AND EXISTS (
+                                SELECT 1 FROM platform.tenant_info
+                                WHERE id = $2
+                              )
+                            """.trimIndent(),
+                        ).execute(Tuple.of(normalizedUsername, tenant.id)).compose { rows ->
+                            val row = rows.firstOrNull()
+                            val passwordHash = row?.getString("password_hash")
+                            verifyPasswordAsync(password, passwordHash).compose { matches ->
+                                if (!matches || row == null) {
+                                    recordLoginFailure(database, attemptKey, row?.getUUID("id"), ip)
+                                        .compose<TenantLoginSession> {
+                                            Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
+                                        }
+                                } else {
+                                    val identity = TenantUserIdentity(
+                                        tenant.id,
+                                        tenant.code,
+                                        tenant.databaseName,
+                                        row.getUUID("id"),
+                                        row.getString("username"),
+                                        row.getString("role"),
+                                    )
+                                    issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
+                                }
                             }
                         }
                     }
@@ -188,8 +339,12 @@ internal class TenantAuthService(
         }
         return findTenantBySessionLocator(locator, activeOnly = true).compose<TenantRuntimeSession?> { tenant: TenantLocation? ->
             if (tenant == null) return@compose Future.succeededFuture<TenantRuntimeSession?>(null)
-            val database = pools.get(tenant.databaseName)
-            database.preparedQuery(
+            val poolLease = try {
+                pools.acquireLease(tenant.databaseName)
+            } catch (failure: Throwable) {
+                return@compose Future.failedFuture<TenantRuntimeSession?>(failure)
+            }
+            poolLease.pool.preparedQuery(
                 """
                 SELECT tenant_user.id, tenant_user.username, tenant_user.role
                 FROM iam.tenant_session AS tenant_session
@@ -205,7 +360,11 @@ internal class TenantAuthService(
                   )
                 """.trimIndent(),
             ).execute(Tuple.of(sha256Hex(rawToken), tenant.id)).map<TenantRuntimeSession?> { rows ->
-                rows.firstOrNull()?.let { row ->
+                val row = rows.firstOrNull()
+                if (row == null) {
+                    poolLease.release()
+                    null
+                } else {
                     val identity = TenantUserIdentity(
                         tenant.id,
                         tenant.code,
@@ -216,11 +375,12 @@ internal class TenantAuthService(
                     )
                     TenantRuntimeSession(
                         identity,
-                        runtimeFactory(database),
+                        runtimeFactory(poolLease.pool),
                         RequestContext(tenant.id, identity.userId, requestId),
+                        poolLease,
                     )
                 }
-            }
+            }.onFailure { poolLease.release() }
         }
     }
 
@@ -237,6 +397,7 @@ internal class TenantAuthService(
                             if (session == null) {
                                 writeFailure(context, 401, "TENANT_AUTH_REQUIRED", "企业登录已失效，请重新登录")
                             } else {
+                                context.response().endHandler { session.poolLease.release() }
                                 context.put("ztx.requestId", requestId)
                                 context.put("ztx.requestContext", session.requestContext)
                                 context.put("ztx.documentRuntime", session.runtime)
@@ -268,19 +429,20 @@ internal class TenantAuthService(
         }
         return findTenantBySessionLocator(locator, activeOnly = false).compose<Void> { tenant: TenantLocation? ->
             if (tenant == null) return@compose Future.succeededFuture<Void>()
-            val database = pools.get(tenant.databaseName)
-            database.withTransaction<Void> { connection ->
-                connection.preparedQuery(
-                    """
-                    UPDATE iam.tenant_session
-                    SET revoked_at = clock_timestamp()
-                    WHERE token_hash = $1 AND revoked_at IS NULL
-                    RETURNING user_id
-                    """.trimIndent(),
-                ).execute(Tuple.of(sha256Hex(rawToken))).compose { rows ->
-                    val userId = rows.firstOrNull()?.getUUID("user_id")
-                    if (userId == null) Future.succeededFuture<Void>()
-                    else recordAudit(connection, userId, "LOGOUT", "SUCCESS", ip)
+            pools.withPool(tenant.databaseName) { database ->
+                database.withTransaction<Void> { connection ->
+                    connection.preparedQuery(
+                        """
+                        UPDATE iam.tenant_session
+                        SET revoked_at = clock_timestamp()
+                        WHERE token_hash = $1 AND revoked_at IS NULL
+                        RETURNING user_id
+                        """.trimIndent(),
+                    ).execute(Tuple.of(sha256Hex(rawToken))).compose { rows ->
+                        val userId = rows.firstOrNull()?.getUUID("user_id")
+                        if (userId == null) Future.succeededFuture<Void>()
+                        else recordAudit(connection, userId, "LOGOUT", "SUCCESS", ip)
+                    }
                 }
             }
         }
@@ -296,40 +458,41 @@ internal class TenantAuthService(
         if (!validPassword(newPassword)) {
             return Future.failedFuture(IllegalArgumentException("新密码至少 8 位，且必须同时包含字母和数字"))
         }
-        val database = pools.get(session.identity.databaseName)
-        return database.preparedQuery(
-            "SELECT password_hash FROM iam.tenant_user WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL",
-        ).execute(Tuple.of(session.identity.userId)).compose { rows ->
-            val currentHash = rows.firstOrNull()?.getString("password_hash")
-            if (currentHash == null) {
-                Future.failedFuture<Void>(TenantAuthenticationException())
-            } else {
-                verifyPasswordAsync(oldPassword, currentHash).compose { matches ->
-                    if (!matches) {
-                        Future.failedFuture<Void>(IllegalArgumentException("当前密码不正确"))
-                    } else {
-                        hashPasswordAsync(newPassword).compose { newHash ->
-                            database.withTransaction<Void> { connection ->
-                                connection.preparedQuery(
-                                    """
-                                    UPDATE iam.tenant_user
-                                    SET password_hash = $2, updated_at = clock_timestamp()
-                                    WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL AND password_hash = $3
-                                    """.trimIndent(),
-                                ).execute(Tuple.of(session.identity.userId, newHash, currentHash)).compose { updated ->
-                                    if (updated.rowCount() == 0) {
-                                        Future.failedFuture<Void>("账号密码已被其他请求更新，请重新登录")
-                                    } else {
-                                        connection.preparedQuery(
-                                            """
-                                            UPDATE iam.tenant_session
-                                            SET revoked_at = clock_timestamp()
-                                            WHERE user_id = $1
-                                              AND token_hash <> $2
-                                              AND revoked_at IS NULL
-                                            """.trimIndent(),
-                                        ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose {
-                                            recordAudit(connection, session.identity.userId, "PASSWORD_CHANGED", "SUCCESS", ip)
+        return pools.withPool(session.identity.databaseName) { database ->
+            database.preparedQuery(
+                "SELECT password_hash FROM iam.tenant_user WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL",
+            ).execute(Tuple.of(session.identity.userId)).compose { rows ->
+                val currentHash = rows.firstOrNull()?.getString("password_hash")
+                if (currentHash == null) {
+                    Future.failedFuture<Void>(TenantAuthenticationException())
+                } else {
+                    verifyPasswordAsync(oldPassword, currentHash).compose { matches ->
+                        if (!matches) {
+                            Future.failedFuture<Void>(IllegalArgumentException("当前密码不正确"))
+                        } else {
+                            hashPasswordAsync(newPassword).compose { newHash ->
+                                database.withTransaction<Void> { connection ->
+                                    connection.preparedQuery(
+                                        """
+                                        UPDATE iam.tenant_user
+                                        SET password_hash = $2, updated_at = clock_timestamp()
+                                        WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL AND password_hash = $3
+                                        """.trimIndent(),
+                                    ).execute(Tuple.of(session.identity.userId, newHash, currentHash)).compose { updated ->
+                                        if (updated.rowCount() == 0) {
+                                            Future.failedFuture<Void>("账号密码已被其他请求更新，请重新登录")
+                                        } else {
+                                            connection.preparedQuery(
+                                                """
+                                                UPDATE iam.tenant_session
+                                                SET revoked_at = clock_timestamp()
+                                                WHERE user_id = $1
+                                                  AND token_hash <> $2
+                                                  AND revoked_at IS NULL
+                                                """.trimIndent(),
+                                            ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose {
+                                                recordAudit(connection, session.identity.userId, "PASSWORD_CHANGED", "SUCCESS", ip)
+                                            }
                                         }
                                     }
                                 }
@@ -624,6 +787,7 @@ internal class TenantAuthRoutes(
             }.onFailure { failure ->
                 val status = when {
                     failure is TenantAuthenticationException -> 401
+                    failure is TenantDatabasePoolLimitException -> 503
                     failure is IllegalArgumentException -> 400
                     else -> 409
                 }
@@ -664,15 +828,23 @@ internal class TenantAuthRoutes(
         ).onSuccess {
             context.response().setStatusCode(204).end()
         }.onFailure { failure ->
-            fail(context, failure, if (failure is IllegalArgumentException) 400 else 409)
+            fail(context, failure, when (failure) {
+                is IllegalArgumentException -> 400
+                is TenantDatabasePoolLimitException -> 503
+                else -> 409
+            })
         }
     }
 
     private fun withSession(context: RoutingContext, action: (TenantRuntimeSession) -> Unit) {
         val cookie = context.request().getHeader("cookie")
         service.resolveSessionCookie(cookie).onSuccess { session ->
-            if (session == null) fail(context, TenantAuthenticationException(), 401)
-            else action(session)
+            if (session == null) {
+                fail(context, TenantAuthenticationException(), 401)
+            } else {
+                context.response().endHandler { session.poolLease.release() }
+                action(session)
+            }
         }.onFailure { fail(context, it, 503) }
     }
 
