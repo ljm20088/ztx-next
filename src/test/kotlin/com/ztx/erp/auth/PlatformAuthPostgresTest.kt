@@ -2,6 +2,9 @@ package com.ztx.erp.auth
 
 import io.vertx.core.Future
 import io.vertx.core.Vertx
+import io.vertx.core.json.JsonObject
+import io.vertx.ext.web.Router
+import io.vertx.ext.web.handler.BodyHandler
 import io.vertx.pgclient.PgBuilder
 import io.vertx.pgclient.PgConnectOptions
 import io.vertx.sqlclient.Pool
@@ -18,6 +21,8 @@ import org.junit.jupiter.api.TestInstance
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -169,6 +174,60 @@ class PlatformAuthPostgresTest {
 
         // Then：即使凭据正确，也必须在锁定期内以限流异常拒绝登录。
         assertTrue(lockedOutcome.get(10, TimeUnit.SECONDS))
+
+        // Given：为本机来源建立锁定记录，并启动真实平台认证 HTTP 路由。
+        val routeAttemptKey = sha256Hex("127.0.0.1|${admin.username.lowercase()}")
+        await(
+            database.preparedQuery(
+                """
+                INSERT INTO iam.platform_login_attempt (key_hash, failed_count, locked_until)
+                VALUES ($1, 5, clock_timestamp() + INTERVAL '15 minutes')
+                ON CONFLICT (key_hash) DO UPDATE SET
+                    failed_count = 5,
+                    locked_until = clock_timestamp() + INTERVAL '15 minutes'
+                """.trimIndent(),
+            ).execute(Tuple.of(routeAttemptKey)),
+        )
+        val router = Router.router(vertx)
+        router.route().handler(BodyHandler.create())
+        PlatformAuthRoutes(service, secureCookies = false).register(router)
+        val server = await(vertx.createHttpServer().requestHandler(router).listen(0, "127.0.0.1"))
+
+        try {
+            // When：通过真实 HTTP 登录入口提交正确凭据。
+            val connection = URL(
+                "http://127.0.0.1:${server.actualPort()}/api/v1/platform/auth/login",
+            ).openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty("content-type", "application/json")
+            try {
+                connection.outputStream.use { output ->
+                    output.write(
+                        JsonObject()
+                            .put("username", admin.username)
+                            .put("password", password)
+                            .put("totp", code)
+                            .encode()
+                            .toByteArray(StandardCharsets.UTF_8),
+                    )
+                }
+                val responseBody = connection.errorStream
+                    ?.bufferedReader(StandardCharsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
+
+                // Then：HTTP 层必须返回 429，并使用稳定的限流错误码。
+                assertEquals(429, connection.responseCode)
+                assertTrue(responseBody.contains("PLATFORM_LOGIN_RATE_LIMITED"))
+            } finally {
+                connection.disconnect()
+            }
+        } finally {
+            await(server.close())
+        }
     }
 
     @Test
@@ -231,6 +290,11 @@ class PlatformAuthPostgresTest {
             await(
                 database.preparedQuery(
                     "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin_session SET revoked_at = COALESCE(revoked_at, clock_timestamp()) WHERE admin_id = $1",
                 ).execute(Tuple.of(testAdmin.id)),
             )
         }
@@ -347,6 +411,11 @@ class PlatformAuthPostgresTest {
             await(
                 database.preparedQuery(
                     "UPDATE iam.platform_admin SET disabled_at = COALESCE(disabled_at, clock_timestamp()) WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin_session SET revoked_at = COALESCE(revoked_at, clock_timestamp()) WHERE admin_id = $1",
                 ).execute(Tuple.of(testAdmin.id)),
             )
         }
