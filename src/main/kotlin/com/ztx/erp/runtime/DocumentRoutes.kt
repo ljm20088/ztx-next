@@ -189,7 +189,8 @@ fun registerDocumentRoutes(
             }.onFailure { writeFailure(context, it) }
         }
     }
-    router.put(apiPrefix + "/documents/:doctype/:id").handler { context ->
+    // PUT 保留为兼容入口；单据更新语义是按提交字段合并，因此正式使用 PATCH。
+    fun handleDocumentUpdate(context: RoutingContext) {
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
@@ -209,6 +210,9 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
+    val documentUpdatePath = apiPrefix + "/documents/:doctype/:id"
+    router.patch(documentUpdatePath).handler(::handleDocumentUpdate)
+    router.put(documentUpdatePath).handler(::handleDocumentUpdate)
 }
 
 private fun withRuntime(

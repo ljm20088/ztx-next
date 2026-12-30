@@ -62,7 +62,7 @@ describe('DocumentClient', () => {
     expect(referenceUrl).toContain('sourceField=supplier')
     expect(decodeURIComponent(referenceUrl)).toContain('"region":"华东"')
     expect(fetchMock.mock.calls.map(call => (call[1] as RequestInit | undefined)?.method ?? 'GET'))
-      .toEqual(['POST', 'GET', 'PUT', 'GET'])
+      .toEqual(['POST', 'GET', 'PATCH', 'GET'])
   })
 
   // 场景：平台字典请求必须使用平台 Runtime 前缀，并保持独立作用域标识。

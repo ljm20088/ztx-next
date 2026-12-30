@@ -94,7 +94,7 @@ export class DocumentClient {
 
   update(doctype: string, id: string, document: Record<string, unknown>): Promise<DocumentRecord> {
     return this.request(this.endpoint('/documents/' + encodeURIComponent(doctype) + '/' + encodeURIComponent(id)), {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(document),
     })
