@@ -184,7 +184,7 @@ test('平台管理员会话不能用于访问企业业务工作区', async ({ pa
   }])
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 401, contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'TENANT_AUTH_REQUIRED', message: '租户登录已失效' } }),
+    body: JSON.stringify({ code: 'TENANT_AUTH_REQUIRED', message: '租户登录已失效' }),
   }))
 
   // When：平台会话尝试打开企业工作区
@@ -206,7 +206,7 @@ test('企业用户会话不能用于访问平台管理工作区', async ({ page 
   }])
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 401, contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' } }),
+    body: JSON.stringify({ code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' }),
   }))
   await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
     status: 200, contentType: 'application/json',

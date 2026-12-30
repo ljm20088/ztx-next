@@ -79,7 +79,7 @@ test('DocType 设计器忽略不可读取的定义并明确提示部分结果', 
     await page.route(`**/api/v1/metadata/${definition.name}`, route => route.fulfill({
       status: 404,
       contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'METADATA_NOT_FOUND', message: 'Metadata not found' } }),
+      body: JSON.stringify({ code: 'METADATA_NOT_FOUND', message: 'Metadata not found' }),
     }))
   }
 

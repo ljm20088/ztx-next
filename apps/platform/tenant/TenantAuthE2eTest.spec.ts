@@ -8,7 +8,7 @@ test('租户用户登录和会话失效后返回登录页', async ({ page }) => 
     contentType: 'application/json',
     body: JSON.stringify(authenticated
       ? { id: '00000000-0000-0000-0000-000000000007', username: 'tenant.admin', tenantId: '00000000-0000-0000-0000-000000000006', tenantCode: 'acme', role: 'TENANT_ADMIN' }
-      : { error: { code: 'TENANT_AUTH_REQUIRED', message: '租户登录已失效' } }),
+      : { code: 'TENANT_AUTH_REQUIRED', message: '租户登录已失效' }),
   }))
   await page.route('**/api/v1/tenant/auth/login', async route => {
     const body = route.request().postDataJSON()

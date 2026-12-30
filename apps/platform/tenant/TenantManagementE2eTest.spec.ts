@@ -49,7 +49,7 @@ test('平台管理员通过通用列表与表单创建并管理租户', async ({
   let tenantAuthCalls = 0
   await page.route('**/api/v1/tenant/auth/me', route => {
     tenantAuthCalls++
-    return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'TENANT_AUTH_REQUIRED', message: '未登录' } }) })
+    return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'TENANT_AUTH_REQUIRED', message: '未登录' }) })
   })
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(platformAdmin),

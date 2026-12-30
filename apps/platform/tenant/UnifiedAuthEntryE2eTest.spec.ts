@@ -44,7 +44,7 @@ test('未登录访问平台控制台跳转平台管理登录', async ({ page }) 
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' } }),
+    body: JSON.stringify({ code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' }),
   }))
   await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
     status: 200,
@@ -69,12 +69,12 @@ test('根入口在未登录时进入企业登录', async ({ page }) => {
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' } }),
+    body: JSON.stringify({ code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' }),
   }))
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'TENANT_AUTH_REQUIRED', message: '企业登录已失效' } }),
+    body: JSON.stringify({ code: 'TENANT_AUTH_REQUIRED', message: '企业登录已失效' }),
   }))
 
   // When：未登录用户打开系统根入口。
@@ -90,7 +90,7 @@ test('未登录访问企业业务页面应保留 redirect', async ({ page }) => 
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'TENANT_AUTH_REQUIRED', message: '企业登录已失效' } }),
+    body: JSON.stringify({ code: 'TENANT_AUTH_REQUIRED', message: '企业登录已失效' }),
   }))
 
   // When：用户直接访问带查询条件的业务列表。
@@ -185,7 +185,7 @@ test('根入口识别有效的企业会话', async ({ page }) => {
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' } }),
+    body: JSON.stringify({ code: 'PLATFORM_AUTH_REQUIRED', message: '平台登录已失效' }),
   }))
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 200,
@@ -218,7 +218,7 @@ test('平台初始化状态不可用时不显示认证表单', async ({ page }) 
   await page.route('**/api/v1/platform/auth/status', route => route.fulfill({
     status: 503,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'PLATFORM_AUTH_UNAVAILABLE', message: '认证服务暂不可用' } }),
+    body: JSON.stringify({ code: 'PLATFORM_AUTH_UNAVAILABLE', message: '认证服务暂不可用' }),
   }))
 
   // When：根入口无法读取平台初始化状态。

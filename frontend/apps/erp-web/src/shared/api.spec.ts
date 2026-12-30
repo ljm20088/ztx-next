@@ -30,7 +30,8 @@ describe('shared API error handling', () => {
       await requestJson('/api/test')
       throw new Error('expected requestJson to reject')
     } catch (cause) {
-      expect(formatApiError(cause)).toBe('ZTX 服务处理请求时发生错误，请稍后重试。')
+      expect(formatApiError(cause, false)).toBe('ZTX 服务处理请求时发生错误，请稍后重试。')
+      expect(formatApiError(cause)).toContain('safe-trace')
       expect(formatApiError(cause)).not.toContain('secret')
     }
   })

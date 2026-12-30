@@ -87,7 +87,7 @@ test('平台租户管理视觉基准：桌面 / Pad 横竖屏', async ({ page },
   await page.route('**/api/v1/tenant/auth/me', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'TENANT_AUTH_REQUIRED', message: '未登录' } }),
+    body: JSON.stringify({ code: 'TENANT_AUTH_REQUIRED', message: '未登录' }),
   }))
   await page.route('**/api/v1/platform/auth/me', route => route.fulfill({
     status: 200,
