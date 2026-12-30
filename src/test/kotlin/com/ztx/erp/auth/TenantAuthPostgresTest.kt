@@ -163,16 +163,16 @@ class TenantAuthPostgresTest {
         }
 
         service =
-                TenantAuthService(
-                    vertx,
-                    controlDatabase,
-                    postgres.host,
-                    postgres.getMappedPort(5432),
-                    postgres.username,
-                    postgres.password,
-                ) { pool ->
-                    checkNotNull(createRuntimeSnapshot(metadata, pool).documentRuntime)
-                }
+            TenantAuthService(
+                vertx,
+                controlDatabase,
+                postgres.host,
+                postgres.getMappedPort(5432),
+                postgres.username,
+                postgres.password,
+            ) { pool ->
+                checkNotNull(createRuntimeSnapshot(metadata, pool).documentRuntime)
+            }
     }
 
     @AfterAll
@@ -335,9 +335,9 @@ class TenantAuthPostgresTest {
                         "UPDATE iam.tenant_user SET disabled_at = clock_timestamp() WHERE id = ?",
                     )
                     .use { statement ->
-                    statement.setObject(1, userId)
-                    assertEquals(1, statement.executeUpdate())
-                }
+                        statement.setObject(1, userId)
+                        assertEquals(1, statement.executeUpdate())
+                    }
             }
 
             // Then：停用后旧 Cookie 不再解析，正确密码也无法重新签发会话。
@@ -496,12 +496,12 @@ class TenantAuthPostgresTest {
                         """.trimIndent(),
                     )
                     .use { statement ->
-                statement.setObject(1, userId)
-                statement.setString(2, username)
-                statement.setString(3, passwordHash)
-                statement.executeUpdate()
+                        statement.setObject(1, userId)
+                        statement.setString(2, username)
+                        statement.setString(3, passwordHash)
+                        statement.executeUpdate()
+                    }
             }
-        }
         return userId
     }
 
@@ -515,51 +515,43 @@ class TenantAuthPostgresTest {
             database.autoCommit = false
             try {
                 database
-                    .prepareStatement(
-                        "DELETE FROM audit.tenant_security_event WHERE user_id = ?",
-                    )
+                    .prepareStatement("DELETE FROM audit.tenant_security_event WHERE user_id = ?")
                     .use { statement ->
-                    statement.setObject(1, userId)
-                    statement.executeUpdate()
-                }
+                        statement.setObject(1, userId)
+                        statement.executeUpdate()
+                    }
                 database
                     .prepareStatement(
                         "DELETE FROM audit.tenant_security_event WHERE source_ip = ?::inet AND user_id IS NULL",
                     )
                     .use { statement ->
-                    sourceIps.forEach { ip ->
-                        statement.setString(1, ip)
-                        statement.addBatch()
+                        sourceIps.forEach { ip ->
+                            statement.setString(1, ip)
+                            statement.addBatch()
+                        }
+                        statement.executeBatch()
                     }
-                    statement.executeBatch()
-                }
                 database
-                    .prepareStatement(
-                        "DELETE FROM iam.tenant_session WHERE user_id = ?",
-                    )
+                    .prepareStatement("DELETE FROM iam.tenant_session WHERE user_id = ?")
                     .use { statement ->
-                    statement.setObject(1, userId)
-                    statement.executeUpdate()
-                }
-                database
-                    .prepareStatement(
-                        "DELETE FROM iam.tenant_user WHERE id = ?",
-                    )
-                    .use { statement ->
-                    statement.setObject(1, userId)
-                    statement.executeUpdate()
-                }
-                database
-                    .prepareStatement(
-                        "DELETE FROM iam.tenant_login_attempt WHERE key_hash = ?",
-                    )
-                    .use { statement ->
-                    sourceIps.forEach { ip ->
-                        statement.setString(1, sha256Hex("$ip|$tenantCode|${username.lowercase()}"))
-                        statement.addBatch()
+                        statement.setObject(1, userId)
+                        statement.executeUpdate()
                     }
-                    statement.executeBatch()
-                }
+                database
+                    .prepareStatement("DELETE FROM iam.tenant_user WHERE id = ?")
+                    .use { statement ->
+                        statement.setObject(1, userId)
+                        statement.executeUpdate()
+                    }
+                database
+                    .prepareStatement("DELETE FROM iam.tenant_login_attempt WHERE key_hash = ?")
+                    .use { statement ->
+                        sourceIps.forEach { ip ->
+                            statement.setString(1, sha256Hex("$ip|$tenantCode|${username.lowercase()}"))
+                            statement.addBatch()
+                        }
+                        statement.executeBatch()
+                    }
                 database.commit()
             } catch (failure: Throwable) {
                 database.rollback()
