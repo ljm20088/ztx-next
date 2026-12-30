@@ -82,6 +82,7 @@ interface DocumentStore {
         context: RequestContext,
     ): Future<JsonObject>
 
+    /** Query-aware listing is mandatory so filters and search cannot be silently ignored by a store. */
     fun list(
         doctype: String,
         definition: DocumentDefinition,
@@ -89,7 +90,7 @@ interface DocumentStore {
         pageSize: Int,
         query: DocumentListQuery,
         context: RequestContext,
-    ): Future<JsonObject> = list(doctype, definition, page, pageSize, context)
+    ): Future<JsonObject>
 
     fun getValue(
         doctype: String,
