@@ -1399,7 +1399,7 @@ class DocumentRuntimeBddTest {
                     JsonObject().put("items", items).put("total", items.size()).put("page", page).put("pageSize", pageSize),
                 )
             }
-            if (doctype != "Option Dictionary") return list(doctype, definition, page, pageSize, context)
+            if (doctype != "Option Dictionary") return list(doctype, definition, page, pageSize, query, context)
             val code = query.filters?.getJsonArray("children")?.getJsonObject(0)?.getString("value")
             val selected = testDictionaries.keys.filter { code == null || it == code }
             val items = JsonArray()

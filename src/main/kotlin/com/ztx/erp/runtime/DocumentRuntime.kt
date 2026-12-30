@@ -20,8 +20,7 @@ data class DocumentListQuery(
 )
 
 interface DocumentStore {
-    fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?> =
-        Future.succeededFuture(null)
+    fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?>
 
     fun saveNumberRule(rule: DocumentNumberRule, context: RequestContext): Future<DocumentNumberRule> =
         Future.failedFuture("编号规则存储未实现")
