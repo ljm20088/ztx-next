@@ -231,6 +231,154 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    // 场景：有效登录成功后应清零同来源的失败计数和锁定状态。
+    @Test
+    fun `成功登录会重置此前失败的登录计数`() {
+        // Given：创建独立管理员，并预置同一账号与来源的四次失败记录。
+        val testAdmin = PlatformAdmin(UUID.randomUUID(), "login-recovery-admin", false)
+        val testPassword = "Login-Recovery-Password-2026"
+        val ip = "192.0.2.91"
+        val attemptKey = sha256Hex("$ip|${testAdmin.username.lowercase()}")
+        await(
+            database.preparedQuery(
+                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES ($1, $2, $3)",
+            ).execute(
+                Tuple.of(
+                    testAdmin.id,
+                    testAdmin.username,
+                    CredentialHasher().hashPassword(testPassword.toCharArray()),
+                ),
+            ),
+        )
+        await(
+            database.preparedQuery(
+                """
+                INSERT INTO iam.platform_login_attempt (key_hash, failed_count, window_started_at)
+                VALUES ($1, 4, clock_timestamp() - INTERVAL '1 minute')
+                """.trimIndent(),
+            ).execute(Tuple.of(attemptKey)),
+        )
+
+        try {
+            // When：使用正确密码完成一次登录。
+            val login = await(
+                service.login(testAdmin.username, testPassword, null, ip, "login-recovery-test"),
+            )
+
+            // Then：登录成功，失败计数清零，锁定状态恢复为空。
+            assertEquals(testAdmin.id, login.admin.id)
+            val attempt = await(
+                database.preparedQuery(
+                    """
+                    SELECT failed_count, locked_until IS NULL AS unlocked
+                    FROM iam.platform_login_attempt
+                    WHERE key_hash = $1
+                    """.trimIndent(),
+                ).execute(Tuple.of(attemptKey)),
+            ).first()
+            assertEquals(0, attempt.getInteger("failed_count"))
+            assertTrue(attempt.getBoolean("unlocked"))
+            val successAudits = await(
+                database.preparedQuery(
+                    """
+                    SELECT count(*) AS total
+                    FROM audit.platform_security_event
+                    WHERE admin_id = $1 AND event_type = 'LOGIN'
+                      AND outcome = 'SUCCESS' AND source_ip = $2::inet
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id, ip)),
+            ).first().getLong("total")
+            assertEquals(1L, successAudits)
+        } finally {
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin_session SET revoked_at = COALESCE(revoked_at, clock_timestamp()) WHERE admin_id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
+                ).execute(Tuple.of(attemptKey)),
+            )
+        }
+    }
+
+    // 场景：重复登出必须保持幂等，且只记录一次成功审计。
+    @Test
+    fun `重复登出只撤销会话并记录一次审计`() {
+        // Given：创建独立管理员并取得一个有效平台会话。
+        val testAdmin = PlatformAdmin(UUID.randomUUID(), "logout-idempotent-admin", false)
+        val testPassword = "Logout-Idempotent-Password-2026"
+        val ip = "192.0.2.92"
+        val attemptKey = sha256Hex("$ip|${testAdmin.username.lowercase()}")
+        await(
+            database.preparedQuery(
+                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES ($1, $2, $3)",
+            ).execute(
+                Tuple.of(
+                    testAdmin.id,
+                    testAdmin.username,
+                    CredentialHasher().hashPassword(testPassword.toCharArray()),
+                ),
+            ),
+        )
+
+        try {
+            val login = await(
+                service.login(testAdmin.username, testPassword, null, ip, "logout-idempotent-test"),
+            )
+
+            // When：对同一会话连续执行两次登出。
+            await(service.logout(login.sessionToken, ip))
+            await(service.logout(login.sessionToken, ip))
+
+            // Then：会话已撤销，重复登出不再产生第二条成功审计。
+            assertEquals(null, await(service.authenticate(login.sessionToken)))
+            val session = await(
+                database.preparedQuery(
+                    """
+                    SELECT revoked_at IS NOT NULL AS revoked
+                    FROM iam.platform_admin_session
+                    WHERE admin_id = $1
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first()
+            assertTrue(session.getBoolean("revoked"))
+            val logoutAudits = await(
+                database.preparedQuery(
+                    """
+                    SELECT count(*) AS total
+                    FROM audit.platform_security_event
+                    WHERE admin_id = $1 AND event_type = 'LOGOUT'
+                      AND outcome = 'SUCCESS' AND source_ip = $2::inet
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id, ip)),
+            ).first().getLong("total")
+            assertEquals(1L, logoutAudits)
+        } finally {
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin_session SET revoked_at = COALESCE(revoked_at, clock_timestamp()) WHERE admin_id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    "DELETE FROM iam.platform_login_attempt WHERE key_hash = $1",
+                ).execute(Tuple.of(attemptKey)),
+            )
+        }
+    }
+
     @Test
     fun `同一动态验证码成功登录后不能再次使用`() {
         // Given：创建独立启用 MFA 的管理员，并生成当前时间窗口的验证码。
