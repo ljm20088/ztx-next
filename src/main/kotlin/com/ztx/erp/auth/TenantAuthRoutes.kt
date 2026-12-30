@@ -785,10 +785,11 @@ internal class TenantAuthRoutes(
                     .putHeader("content-type", "application/json")
                     .end(identityJson(session.identity).encode())
             }.onFailure { failure ->
-                val status = when {
-                    failure is TenantAuthenticationException -> 401
-                    failure is TenantDatabasePoolLimitException -> 503
-                    failure is IllegalArgumentException -> 400
+                val status = when (failure) {
+                    is TenantLoginLockedException -> 429
+                    is TenantAuthenticationException -> 401
+                    is TenantDatabasePoolLimitException -> 503
+                    is IllegalArgumentException -> 400
                     else -> 409
                 }
                 fail(context, failure, status)
