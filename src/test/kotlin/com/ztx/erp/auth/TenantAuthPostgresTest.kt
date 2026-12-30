@@ -50,7 +50,7 @@ class TenantAuthPostgresTest {
         @JvmField
         val postgres = createPostgresContainer()
 
-        private fun createPostgresContainer(): PostgreSQLContainer<*> {
+        private fun createPostgresContainer(): PostgreSQLContainer {
             val container = PostgreSQLContainer("postgres:18.6")
             container.withDatabaseName("ztx_tenant_auth_control_test")
             container.withUsername("ztx")
