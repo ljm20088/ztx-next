@@ -204,6 +204,27 @@ class PlatformAuthPostgresTest {
                 ).execute(Tuple.of(testAdmin.id)),
             ).first().getLong("total")
             assertEquals(1L, sessions)
+
+            // Then：审计记录必须区分首次成功登录和验证码重放失败。
+            val auditEvents = await(
+                database.preparedQuery(
+                    """
+                    SELECT event_type, outcome, host(source_ip) AS source_ip
+                    FROM audit.platform_security_event
+                    WHERE admin_id = $1 AND source_ip = $2::inet
+                    ORDER BY occurred_at, id
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id, ip)),
+            ).map { rows ->
+                rows.map { Triple(it.getString("event_type"), it.getString("outcome"), it.getString("source_ip")) }
+            }
+            assertEquals(
+                listOf(
+                    Triple("MFA_LOGIN", "SUCCESS", ip),
+                    Triple("MFA_LOGIN", "FAILURE", ip),
+                ),
+                auditEvents,
+            )
         } finally {
             await(
                 database.preparedQuery(
