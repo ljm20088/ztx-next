@@ -49,7 +49,12 @@ internal class PlatformAuthRoutes(
     fun authenticateDocumentRequest(context: RoutingContext): Future<RequestContext?> {
         val token = sessionToken(context) ?: return Future.succeededFuture(null)
         return service.authenticate(token).map { admin ->
-            admin?.let { RequestContext.platform(it.id) }
+            admin?.let {
+                RequestContext.platform(
+                    it.id,
+                    context.get<String>("ztx.requestId") ?: java.util.UUID.randomUUID().toString(),
+                )
+            }
         }
     }
 
@@ -281,14 +286,13 @@ internal class PlatformAuthRoutes(
         }
         val message = if (serverFailure) "认证服务暂不可用，请稍后重试"
         else failure.message ?: "认证请求被拒绝"
-        if (serverFailure) {
-            System.getLogger(PlatformAuthRoutes::class.java.name).log(
-                System.Logger.Level.ERROR,
-                "Platform authentication failure",
-                failure,
-            )
-        }
-        com.ztx.erp.runtime.writeApiError(context, status, code, message)
+        com.ztx.erp.runtime.writeApiError(
+            context,
+            status,
+            code,
+            message,
+            failure = if (serverFailure) failure else null,
+        )
     }
 
     private companion object {

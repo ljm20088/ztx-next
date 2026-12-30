@@ -24,11 +24,12 @@ fun registerBusinessRoutes(
             }
             requestFuture.onSuccess { request ->
                 when {
-                    request == null -> routing.response().setStatusCode(401).end(
-                        JsonObject().put("code", "AUTH_REQUIRED").put("message", "需要经过验证的会话").encode(),
-                    )
-                    request.scope != expectedScope -> routing.response().setStatusCode(403).end(
-                        JsonObject().put("code", "RUNTIME_SCOPE_MISMATCH").put("message", "请求身份与业务作用域不匹配").encode(),
+                    request == null -> writeApiError(routing, 401, "AUTH_REQUIRED", "需要经过验证的会话")
+                    request.scope != expectedScope -> writeApiError(
+                        routing,
+                        403,
+                        "RUNTIME_SCOPE_MISMATCH",
+                        "请求身份与业务作用域不匹配",
                     )
                     else -> {
                         routing.put("ztx.requestId", request.requestId)
@@ -53,9 +54,13 @@ fun registerBusinessRoutes(
                         }
                     }
                 }
-            }.onFailure {
-                routing.response().setStatusCode(503).end(
-                    JsonObject().put("code", "AUTH_UNAVAILABLE").put("message", "认证服务暂不可用").encode(),
+            }.onFailure { failure ->
+                writeApiError(
+                    routing,
+                    503,
+                    "AUTH_UNAVAILABLE",
+                    "认证服务暂不可用",
+                    failure = failure,
                 )
             }
         }

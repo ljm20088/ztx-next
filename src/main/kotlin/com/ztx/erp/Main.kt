@@ -34,6 +34,7 @@ import io.vertx.sqlclient.PoolOptions
 import org.flywaydb.core.Flyway
 import java.nio.file.Paths
 import java.sql.DriverManager
+import java.util.UUID
 
 fun main(args: Array<String>) {
     val config = AppConfig.load()
@@ -344,6 +345,12 @@ internal fun createRouter(
     platformMetadataRegistry: MetadataRegistry? = null,
 ): Router {
     val router = Router.router(vertx)
+    router.route("/api/v1/*").handler { context ->
+        val requestId = UUID.randomUUID().toString()
+        context.put("ztx.requestId", requestId)
+        context.response().putHeader("x-trace-id", requestId)
+        context.next()
+    }
     // 请求体必须在租户认证等异步中间件之前解析；每个 API 请求只执行一次 BodyHandler。
     router.route("/api/v1/*").handler(BodyHandler.create().setBodyLimit(10 * 1024 * 1024))
     listOf(
@@ -353,7 +360,12 @@ internal fun createRouter(
     ).forEach { path ->
         router.route(path).handler { context ->
             if ((context.body()?.length() ?: 0) > 16 * 1024) {
-                context.response().setStatusCode(413).end()
+                com.ztx.erp.runtime.writeApiError(
+                    context,
+                    413,
+                    "REQUEST_BODY_TOO_LARGE",
+                    "请求体超过允许大小",
+                )
             } else {
                 context.next()
             }
@@ -386,10 +398,15 @@ internal fun createRouter(
                         .put("platformDatabase", if (platformDatabase == null) "NOT_CONFIGURED" else "UP"),
                 )
             }.onFailure { failure ->
+                System.getLogger("com.ztx.erp.Main").log(
+                    System.Logger.Level.ERROR,
+                    "Readiness database check failed",
+                    failure,
+                )
                 ctx.response().setStatusCode(503).end(
                     JsonObject()
                         .put("status", "NOT_READY")
-                        .put("message", failure.message ?: "数据库连接失败")
+                        .put("message", "数据库连接暂时不可用")
                         .encode(),
                 )
             }
@@ -418,7 +435,7 @@ internal fun createRouter(
         val doctype = ctx.pathParam("doctype") ?: ""
         val definition = runCatching { snapshot.metadata.get(doctype) }.getOrNull()
         if (definition == null) {
-            ctx.response().setStatusCode(404).end()
+            com.ztx.erp.runtime.writeApiError(ctx, 404, "METADATA_NOT_FOUND", "Metadata 不存在")
             return@handler
         }
         ctx.response().putHeader("x-ztx-metadata-revision", snapshot.revision.toString())
@@ -478,19 +495,24 @@ internal fun createRouter(
                 platformAuthRoutes.authenticateDocumentRequest(context)
                     .onSuccess { requestContext ->
                         if (requestContext == null) {
-                            context.response().setStatusCode(401).end(
-                                JsonObject().put("code", "PLATFORM_AUTH_REQUIRED")
-                                    .put("message", "需要经过验证的平台管理员会话").encode(),
+                            com.ztx.erp.runtime.writeApiError(
+                                context,
+                                401,
+                                "PLATFORM_AUTH_REQUIRED",
+                                "需要经过验证的平台管理员会话",
                             )
                         } else {
                             context.put("ztx.requestContext", requestContext)
                             context.next()
                         }
                     }
-                    .onFailure {
-                        context.response().setStatusCode(503).end(
-                            JsonObject().put("code", "PLATFORM_AUTH_UNAVAILABLE")
-                                .put("message", "平台认证服务暂不可用").encode(),
+                    .onFailure { failure ->
+                        com.ztx.erp.runtime.writeApiError(
+                            context,
+                            503,
+                            "PLATFORM_AUTH_UNAVAILABLE",
+                            "平台认证服务暂不可用",
+                            failure = failure,
                         )
                     }
             }
@@ -501,7 +523,7 @@ internal fun createRouter(
                 resolvedPlatformMetadataRegistry.get(context.pathParam("doctype") ?: "")
             }.getOrNull()
             if (definition == null) {
-                context.response().setStatusCode(404).end()
+                com.ztx.erp.runtime.writeApiError(context, 404, "METADATA_NOT_FOUND", "Metadata 不存在")
             } else {
                 context.json(
                     JsonObject()

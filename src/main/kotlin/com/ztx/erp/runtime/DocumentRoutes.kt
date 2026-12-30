@@ -4,7 +4,6 @@ import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
-import java.util.UUID
 
 fun registerDocumentRoutes(
     router: Router,
@@ -55,8 +54,11 @@ fun registerDocumentRoutes(
                 sourceValues,
                 requestContext,
             ).onSuccess { values ->
-                if (values == null) context.response().setStatusCode(404).end()
-                else context.json(JsonObject().put("values", values))
+                if (values == null) {
+                    writeApiError(context, 404, "REFERENCE_NOT_FOUND", "引用记录不存在")
+                } else {
+                    context.json(JsonObject().put("values", values))
+                }
             }.onFailure { writeFailure(context, it) }
         }
     }
@@ -67,7 +69,11 @@ fun registerDocumentRoutes(
             if (id != null) {
                 documentRuntime.getReference(target, id, requestContext)
                     .onSuccess { option ->
-                        if (option == null) context.response().setStatusCode(404).end() else context.json(option)
+                        if (option == null) {
+                            writeApiError(context, 404, "REFERENCE_NOT_FOUND", "引用记录不存在")
+                        } else {
+                            context.json(option)
+                        }
                     }.onFailure { writeFailure(context, it) }
             } else {
                 val search = context.queryParam("q").firstOrNull().orEmpty()
@@ -142,7 +148,11 @@ fun registerDocumentRoutes(
                     context.pathParam("field") ?: "",
                     requestContext,
                 ).onSuccess { value ->
-                    if (value == null) context.response().setStatusCode(404).end() else context.json(value)
+                    if (value == null) {
+                        writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
+                    } else {
+                        context.json(value)
+                    }
                 }.onFailure { writeFailure(context, it) }
         }
     }
@@ -154,7 +164,11 @@ fun registerDocumentRoutes(
                     context.pathParam("id") ?: "",
                     requestContext,
                 ).onSuccess { document ->
-                    if (document == null) context.response().setStatusCode(404).end() else context.json(document)
+                    if (document == null) {
+                        writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
+                    } else {
+                        context.json(document)
+                    }
                 }.onFailure { writeFailure(context, it) }
         }
     }
@@ -171,7 +185,7 @@ fun registerDocumentRoutes(
                 requestContext,
             ).onSuccess { deleted ->
                 if (deleted) context.response().setStatusCode(204).end()
-                else context.response().setStatusCode(404).end()
+                else writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
             }.onFailure { writeFailure(context, it) }
         }
     }
@@ -188,9 +202,7 @@ fun registerDocumentRoutes(
                     requestContext,
                 ).onSuccess { document ->
                     if (document == null) {
-                        context.response().setStatusCode(404).end(
-                            JsonObject().put("code", "DOCUMENT_NOT_FOUND").put("message", "文档不存在").encode(),
-                        )
+                        writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
                     } else {
                         context.json(document)
                     }
@@ -243,14 +255,6 @@ internal fun writeFailure(
             "TENANT_PROVISION_FAILED" -> 503
             else -> if (badRequest) 400 else 500
         }
-    val traceId = context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString()
-    if (status >= 500) {
-        System.getLogger("com.ztx.erp.runtime.DocumentRoutes").log(
-            System.Logger.Level.ERROR,
-            "Document API failure traceId=$traceId",
-            failure,
-        )
-    }
     val message = if (status >= 500) "服务暂时无法处理请求，请稍后重试" else failure.message ?: "请求处理失败"
     val fieldErrors = JsonArray()
     if (validation != null) {
@@ -258,12 +262,12 @@ internal fun writeFailure(
             JsonObject().put("field", validation.field).put("code", validation.code).put("message", message),
         )
     }
-    context.put("ztx.requestId", traceId)
-    com.ztx.erp.runtime.writeApiError(
+    writeApiError(
         context,
         status,
         validation?.code ?: if (badRequest) "INVALID_REQUEST" else "INTERNAL_ERROR",
         message,
         fieldErrors,
+        failure,
     )
 }

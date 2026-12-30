@@ -230,7 +230,8 @@ internal class TenantAuthService(
                 if (context.request().method().name() == "OPTIONS") {
                     context.next()
                 } else {
-                    val requestId = UUID.randomUUID().toString()
+                    val requestId = context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString()
+                    context.put("ztx.requestId", requestId)
                     resolveSessionCookie(context.request().getHeader("cookie"), requestId)
                         .onSuccess { session ->
                             if (session == null) {
@@ -243,12 +244,13 @@ internal class TenantAuthService(
                                 context.next()
                             }
                         }.onFailure { failure ->
-                            System.getLogger(TenantAuthService::class.java.name).log(
-                                System.Logger.Level.ERROR,
-                                "Tenant session resolution failed",
+                            writeFailure(
+                                context,
+                                503,
+                                "TENANT_AUTH_UNAVAILABLE",
+                                "企业认证服务暂不可用，请稍后重试",
                                 failure,
                             )
-                            writeFailure(context, 503, "TENANT_AUTH_UNAVAILABLE", "企业认证服务暂不可用，请稍后重试")
                         }
                 }
             }
@@ -550,9 +552,14 @@ internal class TenantAuthService(
             .digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private fun writeFailure(context: RoutingContext, status: Int, code: String, message: String) {
-        if (context.response().ended()) return
-        com.ztx.erp.runtime.writeApiError(context, status, code, message)
+    private fun writeFailure(
+        context: RoutingContext,
+        status: Int,
+        code: String,
+        message: String,
+        failure: Throwable? = null,
+    ) {
+        com.ztx.erp.runtime.writeApiError(context, status, code, message, failure = failure)
     }
 
     companion object {
@@ -710,13 +717,12 @@ internal class TenantAuthRoutes(
             400, 401, 409, 429 -> failure.message ?: "企业认证请求被拒绝"
             else -> "企业认证服务暂不可用，请稍后重试"
         }
-        if (status >= 500) {
-            System.getLogger(TenantAuthRoutes::class.java.name).log(
-                System.Logger.Level.ERROR,
-                "Tenant authentication failure",
-                failure,
-            )
-        }
-        com.ztx.erp.runtime.writeApiError(context, status, code, message)
+        com.ztx.erp.runtime.writeApiError(
+            context,
+            status,
+            code,
+            message,
+            failure = if (status >= 500) failure else null,
+        )
     }
 }

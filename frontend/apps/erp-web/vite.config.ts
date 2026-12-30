@@ -25,6 +25,7 @@ export default defineConfig({
               response.end(JSON.stringify({
                 code: 'API_PROXY_UNAVAILABLE',
                 message: '后端 API 服务未启动或无法连接。请运行 ./ztx dev 启动完整环境。',
+                userMessage: '后端 API 服务未启动或无法连接。请运行 ./ztx dev 启动完整环境。',
                 traceId,
                 retryable: true,
               }))

@@ -11,7 +11,8 @@ internal fun writeApiError(
     status: Int,
     code: String,
     message: String,
-    fieldErrors: JsonArray? = null,
+    fieldErrors: JsonArray = JsonArray(),
+    failure: Throwable? = null,
 ) {
     if (context.response().ended()) return
     val traceId = context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString()
@@ -20,7 +21,14 @@ internal fun writeApiError(
         .put("code", code)
         .put("message", message)
         .put("traceId", traceId)
-    if (fieldErrors != null) body.put("fieldErrors", fieldErrors)
+        .put("fieldErrors", fieldErrors)
+    if (status >= 500 && failure != null) {
+        System.getLogger("com.ztx.erp.api").log(
+            System.Logger.Level.ERROR,
+            "API request failed traceId=$traceId code=$code",
+            failure,
+        )
+    }
     context.response()
         .setStatusCode(status)
         .putHeader("cache-control", "no-store")
