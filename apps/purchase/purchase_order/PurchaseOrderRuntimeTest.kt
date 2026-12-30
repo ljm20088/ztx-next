@@ -50,8 +50,8 @@ class PurchaseOrderRuntimeTest {
                         .put("quantity", 2)
                         .put("unit_price", BigDecimal("12.5"))
                         .put("amount", BigDecimal("25.000000"))
-                        .put("received_quantity", BigDecimal.ZERO)
-                        .put("remaining_quantity", BigDecimal("2.000000")))
+                        .put("received_quantity", BigDecimal("1.250000"))
+                        .put("remaining_quantity", BigDecimal("0.750000")))
                     .add(JsonObject()
                         .put("id", UUID.randomUUID().toString())
                         .put("line_no", 2)
@@ -97,6 +97,14 @@ class PurchaseOrderRuntimeTest {
         assertEquals(BigDecimal("42.500000"), BigDecimal(updated?.getValue("total_amount").toString()))
         assertEquals(2, updated?.getJsonArray("items")?.size())
         assertEquals(lineId.toString(), updated?.getJsonArray("items")?.getJsonObject(0)?.getString("id"))
+        assertEquals(
+            BigDecimal("1.250000"),
+            BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("received_quantity").toString()),
+        )
+        assertEquals(
+            BigDecimal("0.750000"),
+            BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("remaining_quantity").toString()),
+        )
         assertEquals(null, updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("item_display"))
         assertEquals(BigDecimal("37.500000"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("amount").toString()))
         assertEquals(BigDecimal("5.000000"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(1)?.getValue("amount").toString()))
@@ -155,6 +163,65 @@ class PurchaseOrderRuntimeTest {
 
         // Then：Runtime 根据数据库原值拒绝伪造请求，未调用 Store 更新。
         assertEquals("READ_ONLY", (failure.cause as DocumentValidationException).code)
+        assertEquals(0, store.updateCalls)
+    }
+
+    // 场景：普通更新 API 不能篡改已有采购明细的收货进度字段
+    @Test
+    fun `更新采购订单时应拒绝伪造已收数量和剩余待收数量`() {
+        // Given：数据库已有一条部分收货的采购明细。
+        val orderId = UUID.randomUUID()
+        val lineId = UUID.randomUUID()
+        val store = FakeDocumentStore().apply {
+            currentDocument = JsonObject()
+                .put("id", orderId.toString())
+                .put("version", 1L)
+                .put("purchase_order_no", "PO260001")
+                .put("supplier", supplierId)
+                .put("currency", currencyId)
+                .put("order_date", "2026-12-01")
+                .put("status", "Draft")
+                .put("items", JsonArray().add(JsonObject()
+                    .put("id", lineId.toString())
+                    .put("line_no", 1)
+                    .put("item", itemId)
+                    .put("unit", unitId)
+                    .put("quantity", 2)
+                    .put("unit_price", BigDecimal("12.5"))
+                    .put("amount", BigDecimal("25.000000"))
+                    .put("received_quantity", BigDecimal("1.250000"))
+                    .put("remaining_quantity", BigDecimal("0.750000"))))
+        }
+        val runtime = DocumentRuntime(
+            MetadataRegistry.loadAll(),
+            store,
+            externalReferences = testExternalReferences(),
+        )
+
+        // When：分别尝试通过普通更新请求篡改两个只读收货进度字段。
+        listOf(
+            "received_quantity" to 0,
+            "remaining_quantity" to 2,
+        ).forEach { (field, value) ->
+            val failure = assertThrows(CompletionException::class.java) {
+                runtime.update(
+                    "purchase_order",
+                    orderId.toString(),
+                    JsonObject()
+                        .put("version", 1L)
+                        .put("items", JsonArray().add(JsonObject()
+                            .put("id", lineId.toString())
+                            .put("item", itemId)
+                            .put("unit", unitId)
+                            .put("quantity", 2)
+                            .put("unit_price", 12.5)
+                            .put(field, value))),
+                ).toCompletionStage().toCompletableFuture().join()
+            }
+            // Then：每个字段都应由 Runtime 的只读校验拒绝，且不能进入 Store 更新。
+            assertEquals("READ_ONLY", (failure.cause as DocumentValidationException).code)
+            assertEquals("items[0].$field", (failure.cause as DocumentValidationException).field)
+        }
         assertEquals(0, store.updateCalls)
     }
 
