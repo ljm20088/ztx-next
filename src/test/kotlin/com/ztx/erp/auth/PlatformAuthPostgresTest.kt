@@ -143,7 +143,7 @@ class PlatformAuthPostgresTest {
 
         // Then：五次失败均被拒绝，失败计数达到阈值并进入锁定期。
         assertTrue(outcomes.none { it.join() })
-        val attemptKey = sha256Hex("$ip|\{admin.username.lowercase()}")
+        val attemptKey = sha256Hex("$ip|${admin.username.lowercase()}")
         val attempt = await(
             database.preparedQuery(
                 """
