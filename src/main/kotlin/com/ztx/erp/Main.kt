@@ -434,7 +434,7 @@ internal fun createRouter(
     registerBusinessRoutes(router, behaviorRegistry)
     platformDatabase?.let { controlPlane ->
         val resolvedPlatformMetadataRegistry = platformMetadataRegistry ?: MetadataRegistry.loadPlatformAll()
-        val platformAuthService = PlatformAuthService(controlPlane, mfaEncryptionKey)
+        val platformAuthService = PlatformAuthService(vertx, controlPlane, mfaEncryptionKey)
         val platformAuthRoutes = PlatformAuthRoutes(platformAuthService, secureCookies)
         platformAuthRoutes.register(router)
 
