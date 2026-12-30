@@ -30,6 +30,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.util.UUID
 import java.util.concurrent.CompletionException
+import java.util.concurrent.TimeUnit
 
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -335,6 +336,86 @@ class PgDocumentStoreTest {
 
         // Then：Store 返回 false，不会误报删除成功。
         assertEquals(false, deleted)
+    }
+
+    // 场景：列表快照事务释放唯一连接后再加载 Link 展示值
+    @Test
+    fun `列表应在快照事务释放后加载关联显示值`() {
+        // Given：列表含有 Link 字段，且专用连接池最多只允许一个连接。
+        execute("""ALTER TABLE "$schema".document ADD COLUMN supplier_id UUID""")
+        execute("""CREATE TABLE "$schema".supplier (id UUID PRIMARY KEY, supplier_name TEXT NOT NULL)""")
+        val linkRegistry = MetadataRegistry.fromAll(
+            listOf(
+                JsonObject()
+                    .put("doctype", "PG Store Test Document")
+                    .put("table", "$schema.document")
+                    .put(
+                        "fields",
+                        JsonArray()
+                            .add(JsonObject().put("name", "subject").put("type", "Text"))
+                            .add(JsonObject().put("name", "protected_value").put("type", "Text"))
+                            .add(
+                                JsonObject()
+                                    .put("name", "supplier")
+                                    .put("type", "Link")
+                                    .put("target", "PG Store Test Supplier"),
+                            ),
+                    ),
+                JsonObject()
+                    .put("doctype", "PG Store Test Supplier")
+                    .put("table", "$schema.supplier")
+                    .put("displayField", "supplier_name")
+                    .put(
+                        "fields",
+                        JsonArray().add(JsonObject().put("name", "supplier_name").put("type", "Text")),
+                    ),
+            ),
+        )
+        val linkDefinition = linkRegistry.get("PG Store Test Document")
+        val supplierId = UUID.randomUUID()
+        val documentId = UUID.randomUUID()
+        execute(
+            """INSERT INTO "$schema".supplier (id, supplier_name) VALUES ('$supplierId', '单连接池供应商')""",
+        )
+        execute(
+            """
+            INSERT INTO "$schema".document
+                (id, version, created_by, created_at, modified_by, modified_at, subject, protected_value, supplier_id)
+            VALUES ('$documentId', 1, '${context.userId}', now(), '${context.userId}', now(), '关联主题', '只读值', '$supplierId')
+            """.trimIndent(),
+        )
+        val singleConnectionPool =
+            PgBuilder.pool()
+                .with(PoolOptions().setMaxSize(1))
+                .connectingTo(
+                    PgConnectOptions()
+                        .setHost(postgres.host)
+                        .setPort(postgres.getMappedPort(5432))
+                        .setDatabase(postgres.databaseName)
+                        .setUser(postgres.username)
+                        .setPassword(postgres.password),
+                )
+                .using(vertx)
+                .build()
+        try {
+            val linkStore = PgDocumentStore(singleConnectionPool, linkRegistry)
+
+            // When：通过唯一连接执行列表查询，并加载关联档案展示字段。
+            val listed =
+                linkStore.list(linkDefinition.doctype, linkDefinition, 1, 20, DocumentListQuery(), context)
+                    .toCompletionStage()
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+
+            // Then：查询及时完成，且返回 Link 对应的档案名称。
+            assertEquals(1L, listed.getLong("total"))
+            assertEquals(
+                "单连接池供应商",
+                listed.getJsonArray("items").getJsonObject(0).getString("supplier_display"),
+            )
+        } finally {
+            await(singleConnectionPool.close())
+        }
     }
 
     // 场景：PostgreSQL 唯一约束冲突转换为可展示的字段校验错误

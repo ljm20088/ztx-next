@@ -305,17 +305,23 @@ class PgDocumentStore(
         val recordsValues = Tuple.tuple()
         countParameters.forEach(countValues::addValue)
         parameters.forEach(recordsValues::addValue)
-        return pool.withTransaction<Pair<Long, List<Row>>> { connection ->
-            connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute()
-                .compose {
-                    connection.preparedQuery(countSql).execute(countValues)
-                }
-                .compose { totals ->
-                    connection.preparedQuery(recordsSql).execute(recordsValues)
-                        .map { rows -> totals.first().getLong("total") to rows.toList() }
-                }
-        }.compose { (total, rows) ->
-            if (pageSize == 0 && rows.size > MAX_UNPAGED_ROWS) {
+        val snapshot: Future<Pair<Long, List<JsonObject>>> =
+            pool.withTransaction<Pair<Long, List<JsonObject>>> { connection ->
+                connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute()
+                    .compose {
+                        connection.preparedQuery(countSql).execute(countValues)
+                    }
+                    .compose { totals ->
+                        connection.preparedQuery(recordsSql).execute(recordsValues)
+                            .map { rows ->
+                                totals.first().getLong("total") to rows.map { row -> documentJson(row, definition) }
+                            }
+                    }
+            }
+        return snapshot.compose<JsonObject> { result ->
+            val total = result.first
+            val documents = result.second
+            if (pageSize == 0 && documents.size > MAX_UNPAGED_ROWS) {
                 Future.failedFuture<JsonObject>(
                     DocumentValidationException(
                         "一次性查询最多返回 ${MAX_UNPAGED_ROWS} 条记录，请增加筛选条件或使用分页查询",
@@ -324,7 +330,7 @@ class PgDocumentStore(
                     ),
                 )
             } else {
-                loadListDocuments(definition, rows, context).map { items ->
+                loadListDocuments(definition, documents, context).map { items ->
                     JsonObject()
                         .put("items", items)
                         .put("page", page)
@@ -366,14 +372,14 @@ class PgDocumentStore(
 
     private fun loadListDocuments(
         definition: DocumentDefinition,
-        rows: Iterable<Row>,
+        documents: Iterable<JsonObject>,
         context: RequestContext,
     ): Future<JsonArray> {
         var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
-        rows.forEach { row ->
+        documents.forEach { document ->
             result =
                 result.compose { items ->
-                    addLinkDisplays(definition.fields, documentJson(row, definition), context).map { items.add(it) }
+                    addLinkDisplays(definition.fields, document, context).map { items.add(it) }
                 }
         }
         return result
