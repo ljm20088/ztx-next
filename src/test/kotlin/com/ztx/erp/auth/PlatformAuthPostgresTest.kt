@@ -330,8 +330,10 @@ class PlatformAuthPostgresTest {
             ).get(60, TimeUnit.SECONDS)
 
             // Then：无论登录先完成还是禁用先完成，禁用生效后都不能认证该会话。
-            login.getNow(null)?.let { issued ->
-                assertEquals(null, await(service.authenticate(issued.sessionToken)))
+            if (!login.isCompletedExceptionally && !login.isCancelled) {
+                login.getNow(null)?.let { issued ->
+                    assertEquals(null, await(service.authenticate(issued.sessionToken)))
+                }
             }
             val disabled = await(
                 database.preparedQuery(
