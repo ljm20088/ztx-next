@@ -24,6 +24,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.Base64
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -166,6 +167,72 @@ class PlatformAuthPostgresTest {
 
         // Then：即使凭据正确，也必须在锁定期内拒绝登录。
         assertFalse(lockedOutcome.get(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `修改密码保留当前会话并撤销其他活动会话`() {
+        // Given：创建一个独立平台管理员，并为其签发两个有效会话。
+        val testAdmin = PlatformAdmin(UUID.randomUUID(), "password-change-admin", false)
+        val originalPassword = "Original-Password-2026"
+        val replacementPassword = "Replacement-Password-2026"
+        val passwordHash = CredentialHasher().hashPassword(originalPassword.toCharArray())
+        await(
+            database.preparedQuery(
+                "INSERT INTO iam.platform_admin (id, username, password_hash) VALUES ($1, $2, $3)",
+            ).execute(Tuple.of(testAdmin.id, testAdmin.username, passwordHash)),
+        )
+        try {
+            val currentSession = await(
+                service.login(testAdmin.username, originalPassword, null, "192.0.2.51", "password-change-test"),
+            )
+            val otherSession = await(
+                service.login(testAdmin.username, originalPassword, null, "192.0.2.52", "password-change-test"),
+            )
+
+            // When：使用第一个会话完成密码修改。
+            await(
+                service.changePassword(
+                    currentSession.admin,
+                    originalPassword,
+                    replacementPassword,
+                    currentSession.sessionToken,
+                    "192.0.2.51",
+                ),
+            )
+
+            // Then：当前会话仍有效，另一个会话立即失效。
+            assertEquals(testAdmin.id, await(service.authenticate(currentSession.sessionToken))?.id)
+            assertEquals(null, await(service.authenticate(otherSession.sessionToken)))
+            val sessionStates = await(
+                database.preparedQuery(
+                    """
+                    SELECT
+                        count(*) FILTER (WHERE revoked_at IS NULL) AS active,
+                        count(*) FILTER (WHERE revoked_at IS NOT NULL) AS revoked
+                    FROM iam.platform_admin_session
+                    WHERE admin_id = $1
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id)),
+            ).first()
+            assertEquals(1L, sessionStates.getLong("active"))
+            assertEquals(1L, sessionStates.getLong("revoked"))
+        } finally {
+            // 清理：禁用测试账号并撤销其所有剩余会话，避免影响后续测试。
+            await(
+                database.preparedQuery(
+                    "UPDATE iam.platform_admin SET disabled_at = clock_timestamp() WHERE id = $1",
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+            await(
+                database.preparedQuery(
+                    """
+                    UPDATE iam.platform_admin_session
+                    SET revoked_at = clock_timestamp()
+                    WHERE admin_id = $1 AND revoked_at IS NULL
+                    """.trimIndent(),
+                ).execute(Tuple.of(testAdmin.id)),
+            )
+        }
     }
 
     private fun <T> await(future: Future<T>): T =
