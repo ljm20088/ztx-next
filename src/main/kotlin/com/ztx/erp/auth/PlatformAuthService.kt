@@ -96,9 +96,7 @@ internal class PlatformAuthService(
         ).execute(Tuple.of(attemptKey)).compose { attempts ->
             val lockedUntil = attempts.firstOrNull()?.getOffsetDateTime("locked_until")
             if (lockedUntil != null && lockedUntil.toInstant().isAfter(Instant.now())) {
-                database.withTransaction<Void> { connection ->
-                    recordAudit(connection, null, "LOGIN", "DENIED", ip)
-                }.compose<PlatformLogin> { Future.failedFuture(PlatformAuthenticationException()) }
+                Future.failedFuture<LoginOutcome>(PlatformAuthenticationException())
             } else {
                 database.preparedQuery(
                     """
@@ -108,11 +106,13 @@ internal class PlatformAuthService(
                     """.trimIndent(),
                 ).execute(Tuple.of(normalizedUsername)).compose { rows ->
                     val row = rows.firstOrNull()
-                    val passwordHash = row?.getString("password_hash")
+                    val adminId: UUID? = row?.getUUID("id")
+                    val adminUsername: String? = row?.getString("username")
+                    val passwordHash: String? = row?.getString("password_hash")
                     val mfaEnabled = row?.getBoolean("mfa_enabled") == true
-                    val encryptedSecret = row?.getString("mfa_secret_ciphertext")
+                    val encryptedSecret: String? = row?.getString("mfa_secret_ciphertext")
                     offload {
-                        val passwordMatches = verifyPassword(password, passwordHash) && row != null
+                        val passwordMatches = verifyPassword(password, passwordHash) && adminId != null
                         val secret = if (mfaEnabled) {
                             encryptedSecret?.takeIf { it.isNotBlank() }?.let { ciphertext ->
                                 runCatching { decrypt(ciphertext) }.getOrNull()
@@ -124,13 +124,13 @@ internal class PlatformAuthService(
                         database.withTransaction<LoginOutcome> { connection ->
                             if (!authenticated) {
                                 recordLoginFailure(connection, attemptKey).compose {
-                                    val event = if (row != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
-                                    recordAudit(connection, row?.getUUID("id"), event, "FAILURE", ip)
-                                }.map(LoginOutcome(null))
+                                    val event = if (adminId != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
+                                    recordAudit(connection, adminId, event, "FAILURE", ip)
+                                }.map { LoginOutcome(null) }
                             } else {
                                 val admin = PlatformAdmin(
-                                    requireNotNull(row).getUUID("id"),
-                                    row.getString("username"),
+                                    requireNotNull(adminId),
+                                    requireNotNull(adminUsername),
                                     mfaEnabled,
                                 )
                                 connection.preparedQuery(
@@ -141,15 +141,16 @@ internal class PlatformAuthService(
                                     ).execute(Tuple.of(admin.id))
                                 }.compose {
                                     issueSession(connection, admin, userAgent, ip, "LOGIN")
-                                }.map(::LoginOutcome)
+                                }.map { login -> LoginOutcome(login) }
                             }
                         }
                     }
                 }
             }
         }.compose<PlatformLogin> { outcome ->
-            outcome.login?.let { Future.succeededFuture(it) }
-                ?: Future.failedFuture(PlatformAuthenticationException())
+            val login: PlatformLogin? = outcome.login
+            if (login == null) Future.failedFuture(PlatformAuthenticationException())
+            else Future.succeededFuture(login)
         }
     }
 
