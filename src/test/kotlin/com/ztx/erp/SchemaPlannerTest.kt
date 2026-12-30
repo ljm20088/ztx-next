@@ -65,7 +65,7 @@ class SchemaPlannerTest {
                     JsonArray()
                         .add(JsonObject().put("name", firstField).put("type", "Text").put("unique", true))
                         .add(JsonObject().put("name", secondField).put("type", "Text").put("unique", true))
-                        .add(JsonObject().put("name", "code").put("type", "Text").put("unique", true)),
+                        .add(JsonObject().put("name", "subject").put("type", "Text").put("unique", true)),
                 ),
         )
 
@@ -80,7 +80,7 @@ class SchemaPlannerTest {
         assertEquals(3, constraintNames.size)
         assertEquals(3, constraintNames.distinct().size)
         assertTrue(constraintNames.all { it.length <= 60 })
-        assertTrue(constraintNames.contains("ix_doc_unique_code"))
+        assertTrue(constraintNames.contains("ix_doc_unique_subject"))
     }
 
     // 场景：租户 Schema Planner 不生成平台控制面表结构。
