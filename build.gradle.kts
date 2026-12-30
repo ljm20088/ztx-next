@@ -82,8 +82,10 @@ tasks.register<Test>("fastTest") {
     group = "verification"
     description = "运行 PostgreSQL 快速集成测试（Testcontainers）"
     dependsOn(tasks.testClasses)
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
+    testClassesDirs = sourceSets.test.get()
+        .output.classesDirs
+    classpath = sourceSets.test.get()
+        .runtimeClasspath
     useJUnitPlatform()
     filter {
         includeTestsMatching("com.ztx.erp.PgDocumentStoreTest")
@@ -96,6 +98,6 @@ tasks.withType<JavaExec>().configureEach {
     jvmArgs(
         "-Dfile.encoding=UTF-8",
         "-Dsun.stdout.encoding=UTF-8",
-        "-Dsun.stderr.encoding=UTF-8"
+        "-Dsun.stderr.encoding=UTF-8",
     )
 }
