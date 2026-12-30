@@ -1,6 +1,7 @@
 package com.ztx.erp.auth
 
 import io.vertx.core.Future
+import io.vertx.core.Vertx
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.pgclient.data.Inet
@@ -31,6 +32,7 @@ private data class LoginOutcome(val login: PlatformLogin?)
 
 /** 平台身份和会话只使用独立控制面数据库，不读取业务数据库中的租户数据。 */
 internal class PlatformAuthService(
+    private val vertx: Vertx,
     private val database: Pool,
     private val mfaEncryptionKey: String,
     private val credentials: CredentialHasher = CredentialHasher(),
@@ -408,7 +410,7 @@ internal class PlatformAuthService(
         value?.let { Inet().setAddress(InetAddress.getByName(it)) }
 
     private fun <T> offload(block: () -> T): Future<T> =
-        Future.fromCompletionStage(java.util.concurrent.CompletableFuture.supplyAsync(block))
+        vertx.executeBlocking(block, false)
 
     private fun hashPassword(password: String): String {
         val chars = password.toCharArray()
