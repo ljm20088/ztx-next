@@ -301,6 +301,42 @@ class PgDocumentStoreTest {
         assertEquals("原明细", reloaded.getJsonArray("lines").getJsonObject(0).getString("description"))
     }
 
+    // 场景：删除必须匹配当前版本，并由数据库级联删除子表
+    @Test
+    fun `删除应校验版本并级联清理子表`() {
+        // Given：已创建包含一条明细的文档。
+        val created = createDocument("待删除主题", JsonArray().add(line("待删除明细", "只读值")))
+        val id = UUID.fromString(created.getString("id"))
+
+        // When：先使用过期版本删除，再使用当前版本删除。
+        val staleDelete = await(store.delete(definition.doctype, definition, id, 0L, context))
+        val currentDelete = await(store.delete(definition.doctype, definition, id, 1L, context))
+
+        // Then：过期版本不影响记录；当前版本删除成功且子表由外键级联清理。
+        assertEquals(false, staleDelete)
+        assertEquals(true, currentDelete)
+        assertNull(getDocument(id.toString()))
+        val childCount = await(
+            pool.preparedQuery("SELECT count(*) AS total FROM \"$schema\".document_line WHERE pg_store_test_document_id = $1")
+                .execute(io.vertx.sqlclient.Tuple.of(id))
+                .map { rows -> rows.first().getLong("total") },
+        )
+        assertEquals(0L, childCount)
+    }
+
+    // 场景：不存在的文档使用任意版本删除都返回未删除
+    @Test
+    fun `删除不存在的文档应返回 false`() {
+        // Given：生成一个数据库中不存在的文档 ID。
+        val missingId = UUID.randomUUID()
+
+        // When：尝试按指定版本删除。
+        val deleted = await(store.delete(definition.doctype, definition, missingId, 1L, context))
+
+        // Then：Store 返回 false，不会误报删除成功。
+        assertEquals(false, deleted)
+    }
+
     // 场景：PostgreSQL 唯一约束冲突转换为可展示的字段校验错误
     @Test
     fun `唯一字段冲突应映射为业务冲突`() {
