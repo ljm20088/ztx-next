@@ -185,13 +185,32 @@ fun main(args: Array<String>) {
     val listenFuture = server.listen(config.httpPort)
     listenFuture.onSuccess { println("${config.applicationName} Server listening on ${it.actualPort()}") }
     listenFuture.onFailure { failure ->
-        System.err.println("Unable to start ${config.applicationName} Server: ${failure.message}")
-        closeResources().onComplete { closeResult ->
-            if (closeResult.failed()) {
-                System.err.println("Application cleanup after startup failure also failed: ${closeResult.cause().message}")
-            }
-            System.exit(1)
+        handleServerListenFailure(
+            failure = failure,
+            closeResources = ::closeResources,
+            exitProcess = { status -> System.exit(status) },
+        )
+    }
+}
+
+/**
+ * 监听启动失败后，必须等待资源清理完成再退出；清理本身失败也不能阻止进程退出。
+ * 将退出动作注入，使启动失败路径可在测试中验证，而不结束测试 JVM。
+ */
+internal fun handleServerListenFailure(
+    failure: Throwable,
+    closeResources: () -> Future<Void>,
+    exitProcess: (Int) -> Unit,
+) {
+    System.err.println("Unable to start server: ${failure.message}")
+    val cleanup = runCatching(closeResources).getOrElse { cleanupFailure ->
+        Future.failedFuture<Void>(cleanupFailure)
+    }
+    cleanup.onComplete { closeResult ->
+        if (closeResult.failed()) {
+            System.err.println("Application cleanup after startup failure also failed: ${closeResult.cause().message}")
         }
+        exitProcess(1)
     }
 }
 

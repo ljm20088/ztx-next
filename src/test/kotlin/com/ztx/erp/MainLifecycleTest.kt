@@ -3,6 +3,8 @@ package com.ztx.erp
 import io.vertx.core.Future
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertNull
+import io.vertx.core.Promise
 import org.junit.jupiter.api.Test
 import java.util.concurrent.CompletionException
 
@@ -66,5 +68,61 @@ class MainLifecycleTest {
         // Then：关闭 Future 成功完成，且顺序满足资源依赖关系。
         result.toCompletionStage().toCompletableFuture().join()
         assertEquals(listOf("metadata-watcher", "http-server", "tenant-pools", "platform-pool", "vertx"), calls)
+    }
+
+    // 场景：HTTP 监听失败后，资源清理尚未完成时不能提前退出进程。
+    @Test
+    fun `监听失败时应等待资源清理完成再退出`() {
+        // Given：资源清理 Future 尚未完成，退出动作记录退出码。
+        val cleanup = Promise.promise<Void>()
+        var exitCode: Int? = null
+
+        // When：处理 HTTP 监听失败。
+        handleServerListenFailure(
+            failure = IllegalStateException("port already in use"),
+            closeResources = { cleanup.future() },
+            exitProcess = { exitCode = it },
+        )
+
+        // Then：清理完成前不退出，清理完成后以失败状态退出。
+        assertNull(exitCode)
+        cleanup.complete()
+        assertEquals(1, exitCode)
+    }
+
+    // 场景：资源清理失败时仍必须以非零状态退出，避免启动失败后进程悬挂。
+    @Test
+    fun `监听失败且资源清理失败时仍应退出`() {
+        // Given：资源清理 Future 异步失败。
+        val cleanupFailure = IllegalStateException("pool close failed")
+        var exitCode: Int? = null
+
+        // When：处理 HTTP 监听失败。
+        handleServerListenFailure(
+            failure = IllegalStateException("port already in use"),
+            closeResources = { Future.failedFuture<Void>(cleanupFailure) },
+            exitProcess = { exitCode = it },
+        )
+
+        // Then：清理失败不会阻止进程以非零状态退出。
+        assertEquals(1, exitCode)
+    }
+
+    // 场景：启动失败后的清理函数同步抛错时仍必须退出。
+    @Test
+    fun `启动失败清理同步抛错时仍应退出`() {
+        // Given：清理函数在返回 Future 前同步抛错。
+        val cleanupFailure = IllegalStateException("cleanup could not start")
+        var exitCode: Int? = null
+
+        // When：处理 HTTP 监听失败。
+        handleServerListenFailure(
+            failure = IllegalStateException("port already in use"),
+            closeResources = { throw cleanupFailure },
+            exitProcess = { exitCode = it },
+        )
+
+        // Then：同步清理异常被转换为失败 Future，进程仍以非零状态退出。
+        assertEquals(1, exitCode)
     }
 }
