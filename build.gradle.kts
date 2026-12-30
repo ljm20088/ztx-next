@@ -71,6 +71,15 @@ tasks.register<JavaExec>("demoDataReset") {
     providers.gradleProperty("tenantCode").orNull?.let { args(it) }
 }
 
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
     if (providers.gradleProperty("skipFastTests").isPresent) {
