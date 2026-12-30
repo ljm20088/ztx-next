@@ -164,7 +164,7 @@ internal class TenantAuthService(
                                     row.getString("username"),
                                     row.getString("role"),
                                 )
-                                issueSession(database, identity, userAgent, ip, attemptKey)
+                                issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
                             }
                         }
                     }
@@ -393,6 +393,7 @@ internal class TenantAuthService(
         userAgent: String?,
         ip: String?,
         attemptKey: String,
+        expectedPasswordHash: String,
     ): Future<TenantLoginSession> {
         val token = credentials.issueSessionToken().rawToken
         val tokenHash = sha256Hex(token)
@@ -421,8 +422,9 @@ internal class TenantAuthService(
                             UPDATE iam.tenant_user
                             SET last_login_at = clock_timestamp()
                             WHERE id = $1 AND status = 'ACTIVE' AND disabled_at IS NULL
+                              AND password_hash = $2
                             """.trimIndent(),
-                        ).execute(Tuple.of(identity.userId))
+                        ).execute(Tuple.of(identity.userId, expectedPasswordHash))
                     }.compose { updated ->
                         if (updated.rowCount() == 0) {
                             Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())

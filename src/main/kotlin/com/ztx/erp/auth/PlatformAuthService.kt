@@ -198,12 +198,26 @@ internal class PlatformAuthService(
                                         recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "DENIED", ip)
                                             .map { LoginOutcome(null) }
                                     } else {
-                                        val admin = PlatformAdmin(
-                                            requireNotNull(adminId),
-                                            requireNotNull(adminUsername),
-                                            mfaEnabled,
-                                        )
-                                        val consumeTotpCounter: Future<Boolean> = if (mfaEnabled) {
+                                        connection.preparedQuery(
+                                            """
+                                            SELECT mfa_enabled
+                                            FROM iam.platform_admin
+                                            WHERE id = $1 AND disabled_at IS NULL AND password_hash = $2
+                                            FOR UPDATE
+                                            """.trimIndent(),
+                                        ).execute(Tuple.of(requireNotNull(adminId), requireNotNull(passwordHash))).compose { currentAdmins ->
+                                            val currentAdmin = currentAdmins.firstOrNull()
+                                            if (currentAdmin == null || currentAdmin.getBoolean("mfa_enabled") != mfaEnabled) {
+                                                recordLoginFailure(connection, attemptKey).compose {
+                                                    recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "FAILURE", ip)
+                                                }.map { LoginOutcome(null) }
+                                            } else {
+                                                val admin = PlatformAdmin(
+                                                    requireNotNull(adminId),
+                                                    requireNotNull(adminUsername),
+                                                    mfaEnabled,
+                                                )
+                                                val consumeTotpCounter: Future<Boolean> = if (mfaEnabled) {
                                             connection.preparedQuery(
                                                 """
                                                 UPDATE iam.platform_admin
@@ -214,26 +228,28 @@ internal class PlatformAuthService(
                                             ).execute(Tuple.of(admin.id, requireNotNull(verification.totpCounter)))
                                                 .map { updated -> updated.rowCount() == 1 }
                                         } else Future.succeededFuture(true)
-                                        consumeTotpCounter.compose { counterAccepted ->
-                                            if (!counterAccepted) {
-                                                recordLoginFailure(connection, attemptKey).compose {
-                                                    recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
-                                                }.map { LoginOutcome(null) }
-                                            } else {
-                                                connection.preparedQuery(
-                                                    """
-                                                    UPDATE iam.platform_login_attempt
-                                                    SET failed_count = 0, window_started_at = clock_timestamp(),
-                                                        locked_until = NULL, updated_at = clock_timestamp()
-                                                    WHERE key_hash = $1
-                                                    """.trimIndent(),
-                                                ).execute(Tuple.of(attemptKey)).compose {
-                                                    connection.preparedQuery(
-                                                        "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
-                                                    ).execute(Tuple.of(admin.id))
-                                                }.compose {
-                                                    issueSession(connection, admin, userAgent, ip, "LOGIN")
-                                                }.map { login -> LoginOutcome(login) }
+                                                consumeTotpCounter.compose { counterAccepted ->
+                                                    if (!counterAccepted) {
+                                                        recordLoginFailure(connection, attemptKey).compose {
+                                                            recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
+                                                        }.map { LoginOutcome(null) }
+                                                    } else {
+                                                        connection.preparedQuery(
+                                                            """
+                                                            UPDATE iam.platform_login_attempt
+                                                            SET failed_count = 0, window_started_at = clock_timestamp(),
+                                                                locked_until = NULL, updated_at = clock_timestamp()
+                                                            WHERE key_hash = $1
+                                                            """.trimIndent(),
+                                                        ).execute(Tuple.of(attemptKey)).compose {
+                                                            connection.preparedQuery(
+                                                                "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
+                                                            ).execute(Tuple.of(admin.id))
+                                                        }.compose {
+                                                            issueSession(connection, admin, userAgent, ip, "LOGIN")
+                                                        }.map { login -> LoginOutcome(login) }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
