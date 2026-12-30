@@ -28,7 +28,9 @@ import org.junit.jupiter.api.TestInstance
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.lang.reflect.Proxy
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.CompletionException
 import java.util.concurrent.TimeUnit
 
@@ -416,6 +418,117 @@ class PgDocumentStoreTest {
         } finally {
             await(singleConnectionPool.close())
         }
+    }
+
+    // 场景：主列表和子表的 Link 展示值按目标表及展示字段批量加载
+    @Test
+    fun `列表和子表应批量加载 Link 展示值`() {
+        // Given：主表有两个指向同一目标的 Link 字段，多个主表和子表行共享目标表。
+        execute("""ALTER TABLE "$schema".document ADD COLUMN supplier_id UUID, ADD COLUMN alternate_supplier_id UUID""")
+        execute("""ALTER TABLE "$schema".document_line ADD COLUMN supplier_id UUID""")
+        execute("""CREATE TABLE "$schema".supplier (id UUID PRIMARY KEY, supplier_name TEXT NOT NULL)""")
+
+        val supplierOne = UUID.randomUUID()
+        val supplierTwo = UUID.randomUUID()
+        val supplierThree = UUID.randomUUID()
+        val supplierFour = UUID.randomUUID()
+        execute(
+            "INSERT INTO \"$schema\".supplier (id, supplier_name) VALUES " +
+                "('$supplierOne', '供应商 A'), ('$supplierTwo', '供应商 B'), " +
+                "('$supplierThree', '供应商 C'), ('$supplierFour', '供应商 D')",
+        )
+
+        val documentOne = UUID.randomUUID()
+        val documentTwo = UUID.randomUUID()
+        val lineOne = UUID.randomUUID()
+        val lineTwo = UUID.randomUUID()
+        val lineThree = UUID.randomUUID()
+        val auditUser = context.userId.toString()
+        execute(
+            "INSERT INTO \"$schema\".document " +
+                "(id, version, created_by, created_at, modified_by, modified_at, subject, protected_value, supplier_id, alternate_supplier_id) VALUES " +
+                "('$documentOne', 1, '$auditUser', now(), '$auditUser', now(), '单据 A', '只读值', '$supplierOne', '$supplierTwo'), " +
+                "('$documentTwo', 1, '$auditUser', now(), '$auditUser', now(), '单据 B', '只读值', '$supplierThree', '$supplierFour')",
+        )
+        execute(
+            "INSERT INTO \"$schema\".document_line " +
+                "(id, pg_store_test_document_id, line_no, description, protected_line_value, supplier_id) VALUES " +
+                "('$lineOne', '$documentOne', 1, '明细 A1', '只读值', '$supplierThree'), " +
+                "('$lineTwo', '$documentOne', 2, '明细 A2', '只读值', '$supplierFour'), " +
+                "('$lineThree', '$documentTwo', 1, '明细 B1', '只读值', '$supplierOne')",
+        )
+
+        val linkRegistry = MetadataRegistry.fromAll(
+            listOf(
+                JsonObject()
+                    .put("doctype", "PG Store Test Document")
+                    .put("table", "$schema.document")
+                    .put(
+                        "fields",
+                        JsonArray()
+                            .add(JsonObject().put("name", "subject").put("type", "Text"))
+                            .add(JsonObject().put("name", "protected_value").put("type", "Text").put("readOnly", true))
+                            .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "PG Store Test Supplier"))
+                            .add(JsonObject().put("name", "alternate_supplier").put("type", "Link").put("target", "PG Store Test Supplier"))
+                            .add(JsonObject().put("name", "lines").put("type", "Table").put("target", "pg_store_test_line")),
+                    ),
+                JsonObject()
+                    .put("doctype", "PG Store Test Line")
+                    .put("table", "$schema.document_line")
+                    .put(
+                        "fields",
+                        JsonArray()
+                            .add(JsonObject().put("name", "description").put("type", "Text"))
+                            .add(JsonObject().put("name", "protected_line_value").put("type", "Text").put("readOnly", true))
+                            .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "PG Store Test Supplier")),
+                    ),
+                JsonObject()
+                    .put("doctype", "PG Store Test Supplier")
+                    .put("table", "$schema.supplier")
+                    .put("displayField", "supplier_name")
+                    .put("fields", JsonArray().add(JsonObject().put("name", "supplier_name").put("type", "Text"))),
+            ),
+        )
+        val linkDefinition = linkRegistry.get("PG Store Test Document")
+        val displayQueryCount = AtomicInteger()
+        val countingPool = Proxy.newProxyInstance(
+            Pool::class.java.classLoader,
+            arrayOf(Pool::class.java),
+        ) { _, method, arguments ->
+            val sql = arguments?.firstOrNull() as? String
+            if (method.name == "preparedQuery" && sql?.contains("AS display_value") == true) {
+                displayQueryCount.incrementAndGet()
+            }
+            method.invoke(pool, *(arguments ?: emptyArray()))
+        } as Pool
+        val linkStore = PgDocumentStore(countingPool, linkRegistry)
+
+        // When：列出多个主单据，每个主单据有两个 Link 字段。
+        val listed = await(
+            linkStore.list(linkDefinition.doctype, linkDefinition, 1, 20, DocumentListQuery(), context),
+        )
+        val listedBySubject = listed.getJsonArray("items")
+            .map { it as JsonObject }
+            .associateBy { it.getString("subject") }
+
+        // Then：同一目标表及展示字段只执行一次批量查询，两个 Link 字段均正确回填。
+        assertEquals(2L, listed.getLong("total"))
+        assertEquals(1, displayQueryCount.get())
+        assertEquals("供应商 A", listedBySubject.getValue("单据 A").getString("supplier_display"))
+        assertEquals("供应商 B", listedBySubject.getValue("单据 A").getString("alternate_supplier_display"))
+
+        // When：读取单据及其多条子表行，分别批量加载主表和子表的 Link 展示值。
+        displayQueryCount.set(0)
+        val loaded = await(linkStore.get(linkDefinition.doctype, linkDefinition, documentOne, context))!!
+
+        // Then：主表两个 Link 字段合并为一次查询，子表所有行合并为另一次查询。
+        assertEquals(2, displayQueryCount.get())
+        assertEquals("供应商 A", loaded.getString("supplier_display"))
+        assertEquals("供应商 B", loaded.getString("alternate_supplier_display"))
+        val loadedLines = loaded.getJsonArray("lines")
+        assertEquals(2, loadedLines.size())
+        assertEquals("供应商 C", loadedLines.getJsonObject(0).getString("supplier_display"))
+        assertEquals("供应商 D", loadedLines.getJsonObject(1).getString("supplier_display"))
     }
 
     // 场景：PostgreSQL 唯一约束冲突转换为可展示的字段校验错误

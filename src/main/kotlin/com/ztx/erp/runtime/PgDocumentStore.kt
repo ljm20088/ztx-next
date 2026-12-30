@@ -15,6 +15,13 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 private const val MAX_UNPAGED_ROWS = 5_000
+private const val MAX_LINK_DISPLAY_BATCH_SIZE = 1_000
+
+private data class LinkDisplayBinding(
+    val fieldName: String,
+    val targetTable: String,
+    val displayColumn: String,
+)
 
 internal fun escapeLikePattern(value: String): String =
     value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
@@ -99,8 +106,8 @@ class PgDocumentStore(
             if (row == null) {
                 Future.succeededFuture<JsonObject?>(null)
             } else {
-                addLinkDisplays(definition.fields, documentJson(row, definition), context).compose { document ->
-                    loadChildren(definition, id, document, context).map { it as JsonObject? }
+                addLinkDisplays(definition.fields, listOf(documentJson(row, definition))).compose { documents ->
+                    loadChildren(definition, id, documents.first(), context).map { it as JsonObject? }
                 }
             }
         }
@@ -322,7 +329,7 @@ class PgDocumentStore(
                     ),
                 )
             } else {
-                loadListDocuments(definition, documents, context).map { items ->
+                loadListDocuments(definition, documents).map { items ->
                     JsonObject()
                         .put("items", items)
                         .put("page", page)
@@ -365,17 +372,10 @@ class PgDocumentStore(
     private fun loadListDocuments(
         definition: DocumentDefinition,
         documents: Iterable<JsonObject>,
-        context: RequestContext,
-    ): Future<JsonArray> {
-        var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
-        documents.forEach { document ->
-            result =
-                result.compose { items ->
-                    addLinkDisplays(definition.fields, document, context).map { items.add(it) }
-                }
+    ): Future<JsonArray> =
+        addLinkDisplays(definition.fields, documents.toList()).map { loaded ->
+            JsonArray().also { items -> loaded.forEach(items::add) }
         }
-        return result
-    }
 
     private fun saveChildren(
         connection: SqlConnection,
@@ -496,7 +496,7 @@ class PgDocumentStore(
             result =
                 result.compose { current ->
                     pool.preparedQuery(sql).execute(Tuple.of(parentId)).compose { rows ->
-                        loadChildDocuments(child, rows, context).map { lines -> current.put(child.name, lines) }
+                        loadChildDocuments(child, rows).map { lines -> current.put(child.name, lines) }
                     }
                 }
         }
@@ -506,40 +506,66 @@ class PgDocumentStore(
     private fun loadChildDocuments(
         child: ChildDefinition,
         rows: Iterable<Row>,
-        context: RequestContext,
     ): Future<JsonArray> {
-        var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
-        rows.forEach { row ->
-            result =
-                result.compose { items ->
-                    addLinkDisplays(child.fields, childJson(row, child), context).map { items.add(it) }
-                }
+        val documents = rows.map { row -> childJson(row, child) }
+        return addLinkDisplays(child.fields, documents).map { loaded ->
+            JsonArray().also { items -> loaded.forEach(items::add) }
         }
-        return result
     }
 
     private fun addLinkDisplays(
         fields: List<FieldDefinition>,
-        document: JsonObject,
-        context: RequestContext,
-    ): Future<JsonObject> {
-        var result: Future<JsonObject> = Future.succeededFuture(document)
-        fields.filter { it.type == "Link" }.forEach { field ->
-            val target = metadata.find(field.target.orEmpty()) ?: return@forEach
-            val displayField = target.displayField ?: return@forEach
-            val linkedId = document.getString(field.name) ?: return@forEach
-            val sql =
-                "SELECT ${quoteIdentifier(columnName(target.field(displayField) ?: return@forEach))} AS display_value " +
-                    "FROM ${tableName(target.table)} WHERE id = $1"
-            result =
-                result.compose { current ->
-                    pool.preparedQuery(sql).execute(Tuple.of(UUID.fromString(linkedId))).map { rows ->
-                        rows.firstOrNull()?.getValue("display_value")?.let { value ->
-                            current.put(field.name + "_display", value)
+        documents: List<JsonObject>,
+    ): Future<List<JsonObject>> {
+        val bindings = fields.asSequence()
+            .filter { it.type == "Link" }
+            .mapNotNull { field ->
+                val target = metadata.find(field.target.orEmpty()) ?: return@mapNotNull null
+                val displayField = target.displayField ?: return@mapNotNull null
+                val displayDefinition = target.field(displayField) ?: return@mapNotNull null
+                LinkDisplayBinding(
+                    fieldName = field.name,
+                    targetTable = tableName(target.table),
+                    displayColumn = columnName(displayDefinition),
+                )
+            }
+            .toList()
+        val groups = bindings.groupBy { it.targetTable to it.displayColumn }
+
+        var result: Future<List<JsonObject>> = Future.succeededFuture(documents)
+        groups.forEach { (target, targetBindings) ->
+            val (targetTable, displayColumn) = target
+            val linkedIds = documents.flatMap { document ->
+                targetBindings.mapNotNull { binding ->
+                    document.getString(binding.fieldName)?.let(UUID::fromString)
+                }
+            }.distinct()
+
+            linkedIds.chunked(MAX_LINK_DISPLAY_BATCH_SIZE).forEach { batch ->
+                val values = Tuple.tuple()
+                batch.forEach(values::addValue)
+                val placeholders = batch.indices.joinToString(", ") { index -> "\$" + (index + 1) }
+                val sql =
+                    "SELECT id, " + quoteIdentifier(displayColumn) + " AS display_value " +
+                    "FROM " + targetTable + " WHERE id IN (" + placeholders + ")"
+                result = result.compose { currentDocuments ->
+                    pool.preparedQuery(sql).execute(values).map { rows ->
+                        val displayValues = rows.associate { row ->
+                            row.getUUID("id") to row.getValue("display_value")
                         }
-                        current
+                        currentDocuments.forEach { document ->
+                            targetBindings.forEach { binding ->
+                                document.getString(binding.fieldName)?.let { linkedId ->
+                                    displayValues[UUID.fromString(linkedId)]?.let { displayValue ->
+                                        document.put(binding.fieldName + "_display", displayValue)
+                                    }
+                                }
+                            }
+                        }
+                        currentDocuments
                     }
                 }
+            }
         }
         return result
     }
