@@ -90,4 +90,35 @@ class MetadataDictionaryTest {
         // Then：解析阶段必须以 MetadataException 拒绝该定义。
         assertEquals(MetadataException::class.java, failure?.javaClass)
     }
+
+    // 场景：未知字段类型必须在 Metadata 加载阶段失败，而不是延迟到运行时。
+    @Test
+    fun `未知字段类型应在 Metadata 加载阶段报告字段位置`() {
+        // Given：Metadata 声明了当前 Runtime 不支持的字段类型。
+        val invalidMetadata = JsonObject(
+            """
+            {
+              "doctype": "Invalid Field Type Test",
+              "table": "test.invalid_field_type_test",
+              "fields": [
+                {
+                  "name": "mystery_value",
+                  "type": "Mystery"
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        // When：加载包含未知字段类型的 Metadata。
+        val failure = runCatching {
+            MetadataRegistry.fromAll(listOf(invalidMetadata))
+        }.exceptionOrNull()
+
+        // Then：加载阶段拒绝定义，并指出具体字段和类型。
+        assertEquals(MetadataException::class.java, failure?.javaClass)
+        kotlin.test.assertTrue(failure?.message.orEmpty().contains("mystery_value.type"))
+        kotlin.test.assertTrue(failure?.message.orEmpty().contains("Mystery"))
+    }
+
 }
