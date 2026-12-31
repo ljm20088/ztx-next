@@ -86,6 +86,7 @@ fun main(args: Array<String>) {
     }
 
     val vertx = Vertx.vertx()
+    val authCryptoExecutor = com.ztx.erp.auth.AuthCryptoExecutor(vertx)
     var platformPoolForShutdown: Pool? = null
     var tenantPoolsForShutdown: TenantAuthService? = null
     var metadataWatcherForShutdown: MetadataFileWatcher? = null
@@ -99,7 +100,7 @@ fun main(args: Array<String>) {
             closeHttpServer = { httpServerForShutdown?.close() ?: Future.succeededFuture<Void>() },
             closeTenantPools = { tenantPoolsForShutdown?.close() ?: Future.succeededFuture<Void>() },
             closePlatformPool = { platformPoolForShutdown?.close() ?: Future.succeededFuture<Void>() },
-            closeVertx = { vertx.close() },
+            closeVertx = { authCryptoExecutor.close().compose { vertx.close() } },
         ).also { shutdownFuture = it }
     }
 
@@ -148,6 +149,7 @@ fun main(args: Array<String>) {
         config.databasePort,
         config.databaseUser,
         config.databasePassword,
+        cryptoExecutor = authCryptoExecutor,
     ) { tenantPool ->
         val current = snapshots.current()
         checkNotNull(createRuntimeSnapshot(current.metadata, tenantPool, current.behaviors).documentRuntime)
@@ -165,6 +167,7 @@ fun main(args: Array<String>) {
         platformTenant,
         tenantAuthService,
         platformMetadataRegistry,
+        authCryptoExecutor = authCryptoExecutor,
     )
     val metadataWatcher =
         if (config.metadataHotReloadEnabled) {
@@ -363,6 +366,7 @@ internal fun createRouter(
     platformTenant: PlatformTenant? = null,
     tenantAuthService: TenantAuthService? = null,
     platformMetadataRegistry: MetadataRegistry? = null,
+    authCryptoExecutor: com.ztx.erp.auth.AuthCryptoExecutor? = null,
 ): Router {
     val router = Router.router(vertx)
     router.route("/api/v1/*").handler { context ->
@@ -492,7 +496,12 @@ internal fun createRouter(
     registerBusinessRoutes(router, behaviorRegistry)
     platformDatabase?.let { controlPlane ->
         val resolvedPlatformMetadataRegistry = platformMetadataRegistry ?: MetadataRegistry.loadPlatformAll()
-        val platformAuthService = PlatformAuthService(vertx, controlPlane, mfaEncryptionKey)
+        val platformAuthService = PlatformAuthService(
+            vertx,
+            controlPlane,
+            mfaEncryptionKey,
+            cryptoExecutor = authCryptoExecutor ?: com.ztx.erp.auth.AuthCryptoExecutor(vertx),
+        )
         val platformAuthRoutes = PlatformAuthRoutes(platformAuthService, secureCookies)
         platformAuthRoutes.register(router)
 
