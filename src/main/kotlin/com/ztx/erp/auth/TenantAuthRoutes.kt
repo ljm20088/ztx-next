@@ -264,18 +264,10 @@ internal class TenantAuthService(
             if (tenant == null) return@compose Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
             val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${code}|${normalizedUsername.lowercase()}")
             pools.withPool(tenant.databaseName) { database ->
-                database.preparedQuery(
-                    """
-                    INSERT INTO iam.tenant_login_attempt (key_hash)
-                    VALUES ($1)
-                    ON CONFLICT (key_hash) DO NOTHING
-                    """.trimIndent(),
-                ).execute(Tuple.of(attemptKey)).compose {
-                    database.preparedQuery(
-                        "SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked FROM iam.tenant_login_attempt WHERE key_hash = $1",
-                    ).execute(Tuple.of(attemptKey))
-                }.compose { attempts ->
-                    if (attempts.first().getBoolean("locked")) {
+                AuthLoginAttempts.ensure(database, AuthLoginAttemptScope.TENANT, attemptKey)
+                    .compose { AuthLoginAttempts.isLocked(database, AuthLoginAttemptScope.TENANT, attemptKey) }
+                    .compose { locked ->
+                    if (locked) {
                         Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
                     } else {
                         database.preparedQuery(
@@ -582,25 +574,20 @@ internal class TenantAuthService(
         val token = credentials.issueSessionToken().rawToken
         val tokenHash = AuthDigest.sha256Hex(token)
         return database.withTransaction<TenantLoginSession> { connection ->
-            connection.preparedQuery(
-                """
-                SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
-                FROM iam.tenant_login_attempt
-                WHERE key_hash = $1
-                FOR UPDATE
-                """.trimIndent(),
-            ).execute(Tuple.of(attemptKey)).compose { attempts ->
-                if (attempts.first().getBoolean("locked")) {
+            AuthLoginAttempts.isLocked(
+                connection,
+                AuthLoginAttemptScope.TENANT,
+                attemptKey,
+                forUpdate = true,
+            ).compose { locked ->
+                if (locked) {
                     Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
                 } else {
-                    connection.preparedQuery(
-                        """
-                        UPDATE iam.tenant_login_attempt
-                        SET failed_count = 0, window_started_at = clock_timestamp(),
-                            locked_until = NULL, updated_at = clock_timestamp()
-                        WHERE key_hash = $1
-                        """.trimIndent(),
-                    ).execute(Tuple.of(attemptKey)).compose {
+                    AuthLoginAttempts.reset(
+                        connection,
+                        AuthLoginAttemptScope.TENANT,
+                        attemptKey,
+                    ).compose {
                         connection.preparedQuery(
                             """
                             UPDATE iam.tenant_user
@@ -646,25 +633,7 @@ internal class TenantAuthService(
         ip: String?,
     ): Future<Void> =
         database.withTransaction<Void> { connection ->
-            connection.preparedQuery(
-                """
-                INSERT INTO iam.tenant_login_attempt (key_hash, failed_count)
-                VALUES ($1, 1)
-                ON CONFLICT (key_hash) DO UPDATE SET
-                    failed_count = CASE
-                        WHEN iam.tenant_login_attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                        THEN 1 ELSE iam.tenant_login_attempt.failed_count + 1 END,
-                    window_started_at = CASE
-                        WHEN iam.tenant_login_attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                        THEN clock_timestamp() ELSE iam.tenant_login_attempt.window_started_at END,
-                    locked_until = CASE
-                        WHEN (CASE
-                            WHEN iam.tenant_login_attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                            THEN 1 ELSE iam.tenant_login_attempt.failed_count + 1 END) >= 5
-                        THEN clock_timestamp() + INTERVAL '15 minutes' ELSE NULL END,
-                    updated_at = clock_timestamp()
-                """.trimIndent(),
-            ).execute(Tuple.of(keyHash)).compose {
+            AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.TENANT, keyHash).compose {
                 recordAudit(connection, userId, "LOGIN", "FAILURE", ip)
             }
         }
