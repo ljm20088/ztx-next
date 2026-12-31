@@ -1073,13 +1073,21 @@ class DocumentRuntimeBddTest {
             .put("field", "order_date")
             .put("operator", "contains")
             .put("value", "2026")
+        val unknownOperator = JsonObject()
+            .put("type", "condition")
+            .put("field", "order_date")
+            .put("operator", "not_a_supported_operator")
+            .put("value", "2026")
 
-        // Then：Runtime 在调用 Store 前拒绝两种不合法筛选。
+        // Then：Runtime 在调用 Store 前拒绝未声明字段、不兼容操作符和未知操作符。
         assertThrows(IllegalArgumentException::class.java) {
             runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = unknownField))
         }
         assertThrows(IllegalArgumentException::class.java) {
             runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = invalidOperator))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.list("purchase_order", 1, 20, RequestContext.prototype(), DocumentListQuery(filters = unknownOperator))
         }
     }
 

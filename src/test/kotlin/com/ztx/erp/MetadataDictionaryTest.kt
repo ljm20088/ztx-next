@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentScope
+import com.ztx.erp.runtime.FieldType
 import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
 import io.vertx.core.json.JsonObject
@@ -38,6 +39,8 @@ class MetadataDictionaryTest {
         val field = registry.get("Dictionary Test").field("status")!!
 
         // Then：字典引用保留，选项不在 Metadata 中重复维护。
+        assertEquals(FieldType.SELECT, field.type)
+        assertEquals("Select", field.type.metadataValue)
         assertEquals("purchase_order_status", field.dictionary)
         assertEquals(emptyList<String>(), field.options)
     }
@@ -118,6 +121,7 @@ class MetadataDictionaryTest {
 
         // Then：加载阶段拒绝定义，并指出具体字段和类型。
         assertEquals(MetadataException::class.java, failure?.javaClass)
+        assertTrue(failure?.message.orEmpty().contains("Invalid Field Type Test"))
         assertTrue(failure?.message.orEmpty().contains("mystery_value.type"))
         assertTrue(failure?.message.orEmpty().contains("Mystery"))
     }

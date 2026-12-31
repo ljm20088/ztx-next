@@ -71,7 +71,7 @@ class PgDocumentStore(
     ): Future<JsonObject> {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now()
-        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
+        val fields = definition.fields.filter { it.type != FieldType.TABLE && data.containsKey(it.name) }
         val columns =
             listOf(
                 "id",
@@ -143,7 +143,7 @@ class PgDocumentStore(
         data: JsonObject,
         context: RequestContext,
     ): Future<JsonObject?> {
-        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
+        val fields = definition.fields.filter { it.type != FieldType.TABLE && data.containsKey(it.name) }
         val values = Tuple.tuple()
         fields.forEach { field ->
             values.addValue(databaseValue(field, data.getValue(field.name)))
@@ -221,7 +221,7 @@ class PgDocumentStore(
             return "$" + parameters.size
         }
         fun referenceExpression(field: FieldDefinition): String? {
-            if (field.type != "Link") return null
+            if (field.type != FieldType.LINK) return null
             val target = metadata.find(field.target.orEmpty()) ?: return null
             val displayField = target.displayField ?: return null
             return "(SELECT link_target.${quoteIdentifier(columnName(target.field(displayField) ?: return null))} FROM ${tableName(target.table)} link_target " +
@@ -262,38 +262,47 @@ class PgDocumentStore(
                     val field = definition.field(fieldName)
                         ?: throw IllegalArgumentException("未知筛选字段：$fieldName")
                     val expression = "t.${quoteIdentifier(columnName(field))}"
-                    val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                    val operatorToken = node.getString("operator")
+                        ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                    val operator = FilterOperator.fromToken(operatorToken)
+                        ?: throw IllegalArgumentException("不支持的筛选操作符：$operatorToken")
                     return when (operator) {
-                        "is_set" -> "$expression IS NOT NULL"
-                        "is_not_set" -> "$expression IS NULL"
-                        "eq", "ne", "gt", "gte", "lt", "lte" -> {
-                            val symbol = when (operator) {
-                                "eq" -> "="; "ne" -> "<>"; "gt" -> ">"; "gte" -> ">="; "lt" -> "<"; else -> "<="
-                            }
+                        FilterOperator.IS_SET -> "$expression IS NOT NULL"
+                        FilterOperator.IS_NOT_SET -> "$expression IS NULL"
+                        FilterOperator.EQ,
+                        FilterOperator.NE,
+                        FilterOperator.GT,
+                        FilterOperator.GTE,
+                        FilterOperator.LT,
+                        FilterOperator.LTE -> {
+                            val symbol = requireNotNull(operator.comparisonSymbol)
                             val raw = node.getValue("value")
-                            val value = when (field?.type) {
-                                "Date" -> LocalDate.parse(raw.toString())
-                                "Link" -> UUID.fromString(raw.toString())
-                                "Money", "Quantity", "Decimal" -> BigDecimal(raw.toString())
+                            val value = when (field.type) {
+                                FieldType.DATE -> LocalDate.parse(raw.toString())
+                                FieldType.LINK -> UUID.fromString(raw.toString())
+                                FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL ->
+                                    BigDecimal(raw.toString())
                                 else -> raw.toString()
                             }
                             "$expression $symbol ${bind(value)}"
                         }
-                        "contains", "starts_with", "ends_with" -> {
+                        FilterOperator.CONTAINS,
+                        FilterOperator.STARTS_WITH,
+                        FilterOperator.ENDS_WITH -> {
                             val raw = escapeLikePattern(node.getValue("value").toString())
                             val pattern = when (operator) {
-                                "starts_with" -> raw + "%"
-                                "ends_with" -> "%" + raw
+                                FilterOperator.STARTS_WITH -> raw + "%"
+                                FilterOperator.ENDS_WITH -> "%" + raw
                                 else -> "%" + raw + "%"
                             }
                             "$expression ILIKE ${bind(pattern)} ESCAPE '!'"
                         }
-                        "in" -> {
-                            val values = node.getJsonArray("value") ?: throw IllegalArgumentException("in 操作符的值必须是数组")
+                        FilterOperator.IN -> {
+                            val values = node.getJsonArray("value")
+                                ?: throw IllegalArgumentException("in 操作符的值必须是数组")
                             val placeholders = values.map { value -> bind(value.toString()) }
                             "$expression IN (${placeholders.joinToString(", ")})"
                         }
-                        else -> throw IllegalArgumentException("不支持的筛选操作符：$operator")
                     }
                 }
                 else -> throw IllegalArgumentException("未知筛选条件节点类型")
@@ -464,7 +473,7 @@ class PgDocumentStore(
             lines.forEachIndexed { index, value ->
                 val line = value as JsonObject
                 val requestedId = line.getString("id")?.let(UUID::fromString)
-                val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
+                val fields = child.fields.filter { it.type != FieldType.TABLE && line.containsKey(it.name) }
                 chain = chain.compose {
                     if (requestedId != null && requestedId in ids) {
                         val assignments = listOf("\"line_no\" = ${placeholder(1)}") +
@@ -540,7 +549,7 @@ class PgDocumentStore(
         documents: List<JsonObject>,
     ): Future<List<JsonObject>> {
         val bindings = fields.asSequence()
-            .filter { it.type == "Link" }
+            .filter { it.type == FieldType.LINK }
             .mapNotNull { field ->
                 val target = metadata.find(field.target.orEmpty()) ?: return@mapNotNull null
                 val displayField = target.displayField ?: return@mapNotNull null
@@ -602,7 +611,7 @@ class PgDocumentStore(
                 .put("version", row.getLong("version"))
                 .put("created_at", row.getOffsetDateTime("created_at")?.toString())
                 .put("modified_at", row.getOffsetDateTime("modified_at")?.toString())
-        definition.fields.filter { it.type != "Table" }.forEach { field ->
+        definition.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
             document.put(field.name, jsonValue(row.getValue(columnName(field))))
         }
         return document
@@ -617,14 +626,14 @@ class PgDocumentStore(
                 .put("id", row.getUUID("id").toString())
                 .put("line_no", row.getInteger("line_no"))
                 .put("created_at", row.getOffsetDateTime("created_at")?.toString())
-        child.fields.filter { it.type != "Table" }.forEach { field ->
+        child.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
             document.put(field.name, jsonValue(row.getValue(columnName(field))))
         }
         return document
     }
 
     private fun columnName(field: FieldDefinition): String =
-        if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
+        if (field.type == FieldType.LINK && !field.name.endsWith("_id")) "${field.name}_id" else field.name
 
     private fun databaseValue(
         field: FieldDefinition,
@@ -632,9 +641,10 @@ class PgDocumentStore(
     ): Any? =
         when {
             value == null -> null
-            field.type == "Link" -> UUID.fromString(value.toString())
-            field.type == "Date" -> LocalDate.parse(value.toString())
-            field.type in setOf("Money", "Quantity", "Decimal") -> BigDecimal(value.toString())
+            field.type == FieldType.LINK -> UUID.fromString(value.toString())
+            field.type == FieldType.DATE -> LocalDate.parse(value.toString())
+            field.type in setOf(FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL) ->
+                BigDecimal(value.toString())
             else -> value
         }
 

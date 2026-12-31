@@ -19,6 +19,38 @@ data class DocumentListQuery(
     val filters: JsonObject? = null,
 )
 
+enum class FilterOperator(
+    val token: String,
+    val comparisonSymbol: String? = null,
+) {
+    EQ("eq", "="),
+    NE("ne", "<>"),
+    GT("gt", ">"),
+    GTE("gte", ">="),
+    LT("lt", "<"),
+    LTE("lte", "<="),
+    CONTAINS("contains"),
+    STARTS_WITH("starts_with"),
+    ENDS_WITH("ends_with"),
+    IS_SET("is_set"),
+    IS_NOT_SET("is_not_set"),
+    IN("in");
+
+    companion object {
+        fun fromToken(token: String): FilterOperator? = entries.firstOrNull { it.token == token }
+
+        fun allowedFor(fieldType: FieldType): Set<FilterOperator> =
+            when (fieldType) {
+                FieldType.TEXT -> setOf(EQ, NE, CONTAINS, STARTS_WITH, ENDS_WITH, IS_SET, IS_NOT_SET)
+                FieldType.LINK -> setOf(EQ, NE, IS_SET, IS_NOT_SET)
+                FieldType.SELECT -> setOf(EQ, NE, IN, IS_SET, IS_NOT_SET)
+                FieldType.DATE, FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL ->
+                    setOf(EQ, NE, GT, GTE, LT, LTE, IS_SET, IS_NOT_SET)
+                FieldType.TABLE -> emptySet()
+            }
+    }
+}
+
 interface DocumentStore {
     fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?>
 
@@ -307,7 +339,7 @@ class DocumentRuntime(
                         // 子表数组一旦提交即表示完整目标集合，未提交的子表保持原样。
                         val data = JsonObject().put("version", version)
                         definition.fields.forEach { field ->
-                            if (field.type == "Table") {
+                            if (field.type == FieldType.TABLE) {
                                 val currentRows = childRowsForUpdate(definition, field, current.getJsonArray(field.name) ?: JsonArray())
                                 if (!submittedData.containsKey(field.name)) {
                                     data.put(field.name, JsonArray(currentRows.encode()))
@@ -494,26 +526,27 @@ class DocumentRuntime(
         }
     }
 
-    private fun validateFilterValue(type: String, field: String, value: Any) {
+    private fun validateFilterValue(type: FieldType, field: String, value: Any) {
         when (type) {
-            "Text", "Select" -> {
+            FieldType.TEXT, FieldType.SELECT -> {
                 if (value !is String) {
                     throw DocumentValidationException("筛选值必须是字符串", field, "INVALID_FILTER_VALUE")
                 }
             }
-            "Link" -> {
+            FieldType.LINK -> {
                 if (value !is String) {
                     throw DocumentValidationException("关联筛选值必须是 UUID 字符串", field, "INVALID_ID")
                 }
                 parseId(value, field)
             }
-            "Date" -> {
+            FieldType.DATE -> {
                 if (value !is String) {
                     throw DocumentValidationException("日期筛选值必须是 YYYY-MM-DD 字符串", field, "INVALID_DATE")
                 }
                 parseDate(value, field)
             }
-            "Money", "Quantity", "Decimal" -> parseDecimal(value, field)
+            FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL -> parseDecimal(value, field)
+            FieldType.TABLE -> throw IllegalArgumentException("Table 字段不能用于筛选")
         }
     }
 
@@ -542,21 +575,19 @@ class DocumentRuntime(
                 val allowed = (definition.filterFields + definition.quickFilterFields).toSet()
                 require(fieldName in allowed) { "不允许筛选字段：$fieldName" }
                 val field = definition.field(fieldName)
-                val type = field?.type ?: "Text"
-                val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
-                val allowedOperators = when (type) {
-                    "Text" -> setOf("eq", "ne", "contains", "starts_with", "ends_with", "is_set", "is_not_set")
-                    "Link" -> setOf("eq", "ne", "is_set", "is_not_set")
-                    "Select" -> setOf("eq", "ne", "in", "is_set", "is_not_set")
-                    "Date", "Money", "Quantity", "Decimal" -> setOf("eq", "ne", "gt", "gte", "lt", "lte", "is_set", "is_not_set")
-                    else -> emptySet()
+                val type = field?.type ?: FieldType.TEXT
+                val operatorToken = node.getString("operator")
+                    ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                val operator = FilterOperator.fromToken(operatorToken)
+                    ?: throw IllegalArgumentException("不支持的筛选操作符：$operatorToken")
+                require(operator in FilterOperator.allowedFor(type)) {
+                    "字段 $fieldName 不支持操作符：$operatorToken"
                 }
-                require(operator in allowedOperators) { "字段 $fieldName 不支持操作符：$operator" }
-                if (operator != "is_set" && operator != "is_not_set") {
+                if (operator != FilterOperator.IS_SET && operator != FilterOperator.IS_NOT_SET) {
                     val value = node.getValue("value")
                     require(value != null) { "筛选条件缺少值：$fieldName" }
                     when (operator) {
-                        "in" -> {
+                        FilterOperator.IN -> {
                             val values = value as? JsonArray
                                 ?: throw DocumentValidationException("in 操作符的值必须是数组", fieldName, "INVALID_FILTER_VALUE")
                             if (values.size() !in 1..50) {
@@ -597,9 +628,9 @@ class DocumentRuntime(
         val linkField = when {
             sourceDoctype == null && sourceFieldPath == null -> {
                 val configured = metadata.all().any { source ->
-                    source.fields.any { it.type == "Link" && it.target == target && it.filters.isNotEmpty() } ||
+                    source.fields.any { it.type == FieldType.LINK && it.target == target && it.filters.isNotEmpty() } ||
                         source.children.any { child ->
-                            child.fields.any { it.type == "Link" && it.target == target && it.filters.isNotEmpty() }
+                            child.fields.any { it.type == FieldType.LINK && it.target == target && it.filters.isNotEmpty() }
                         }
                 }
                 require(!configured) { "该关联目标启用了 Metadata 筛选，搜索必须提供来源字段上下文" }
@@ -615,7 +646,7 @@ class DocumentRuntime(
                     2 -> source.children.firstOrNull { it.name == parts[0] }?.fields?.firstOrNull { it.name == parts[1] }
                     else -> null
                 } ?: throw IllegalArgumentException("未知关联来源字段：$sourceFieldPath")
-                require(field.type == "Link" && field.target == target) { "关联来源字段与目标 DocType 不匹配" }
+                require(field.type == FieldType.LINK && field.target == target) { "关联来源字段与目标 DocType 不匹配" }
                 field
             }
         }
@@ -733,7 +764,7 @@ class DocumentRuntime(
         }
         val linkField = scopeFields.firstOrNull { it.name == parts.last() }
             ?: throw IllegalArgumentException("未知 Fetch From 来源字段：" + sourceFieldPath)
-        require(linkField.type == "Link" && linkField.target == target) {
+        require(linkField.type == FieldType.LINK && linkField.target == target) {
             "Fetch From 来源字段与目标 DocType 不匹配"
         }
         val configuredFields = scopeFields.filter { it.fetchFrom?.linkField == linkField.name }
@@ -788,7 +819,7 @@ class DocumentRuntime(
             chain = chain.compose {
                 store.getNumberRule(definition.doctype, context).map { rule ->
                     val numberFields = definition.fields
-                        .filter { it.type == "Text" && it.unique && it.required }
+                        .filter { it.type == FieldType.TEXT && it.unique && it.required }
                         .map { JsonObject().put("name", it.name).put("label", it.label) }
                     result.add(
                         JsonObject()
@@ -814,7 +845,7 @@ class DocumentRuntime(
         val numberField = input.getString("numberField")?.trim().orEmpty()
         val field = definition.field(numberField)
             ?: throw DocumentValidationException("编号字段未在 Metadata 中声明", "numberField", "INVALID_NUMBER_FIELD")
-        if (field.type != "Text" || !field.required || !field.unique) {
+        if (field.type != FieldType.TEXT || !field.required || !field.unique) {
             throw DocumentValidationException("编号字段必须是必填且唯一的 Text 字段", "numberField", "INVALID_NUMBER_FIELD")
         }
         val mode = input.getString("mode")?.uppercase() ?: "MANUAL"
@@ -871,7 +902,7 @@ class DocumentRuntime(
                 field.name,
                 documentOperation,
             )
-            if (field.type == "Table") {
+            if (field.type == FieldType.TABLE) {
                 val child = definition.children.firstOrNull { it.name == field.name } ?: return@fieldLoop
                 submitted.getJsonArray(field.name)?.forEach rowLoop@{ rawRow ->
                     val row = rawRow as? JsonObject ?: return@rowLoop
@@ -900,7 +931,7 @@ class DocumentRuntime(
                 filtered.remove(field.name)
                 return@fieldLoop
             }
-            if (field.type == "Table") {
+            if (field.type == FieldType.TABLE) {
                 val child = definition.children.firstOrNull { it.name == field.name } ?: return@fieldLoop
                 val rows = filtered.getJsonArray(field.name) ?: return@fieldLoop
                 val filteredRows = JsonArray()
@@ -949,7 +980,7 @@ class DocumentRuntime(
                 if (!target.containsKey(field.name) && field.defaultValue != null) {
                     target.put(field.name, field.defaultValue)
                 }
-                if (field.type == "Table") {
+                if (field.type == FieldType.TABLE) {
                     val child = children.firstOrNull { it.targetName == field.target } ?: return@forEach
                     val rows = target.getJsonArray(field.name) ?: return@forEach
                     rows.forEach rowLoop@{ rowValue ->
@@ -978,14 +1009,14 @@ class DocumentRuntime(
 
         // 只比较客户端实际提交的只读字段与数据库原值。
         // beforeUpdate / beforeSave 可以合法地重新计算只读派生值。
-        definition.fields.filter { it.readOnly && it.type != "Table" && submitted.containsKey(it.name) }
+        definition.fields.filter { it.readOnly && it.type != FieldType.TABLE && submitted.containsKey(it.name) }
             .forEach { field ->
                 if (!sameValue(current.getValue(field.name), submitted.getValue(field.name))) {
                     throw DocumentValidationException("字段只读，不能由请求修改", field.name, "READ_ONLY")
                 }
             }
         definition.children.forEach { child ->
-            val tableField = definition.fields.firstOrNull { it.type == "Table" && it.target == child.targetName }
+            val tableField = definition.fields.firstOrNull { it.type == FieldType.TABLE && it.target == child.targetName }
                 ?: return@forEach
             val oldRows = current.getJsonArray(tableField.name) ?: JsonArray()
             val submittedRows = submitted.getJsonArray(tableField.name) ?: return@forEach
@@ -1018,7 +1049,7 @@ class DocumentRuntime(
             ?: return JsonArray(sourceRows.encode())
         val displayFields = child.fields
             .filter { field ->
-                field.type == "Link" && metadata.find(field.target.orEmpty())?.displayField != null
+                field.type == FieldType.LINK && metadata.find(field.target.orEmpty())?.displayField != null
             }
             .map { it.name + "_display" }
             .filterNot { name -> child.fields.any { it.name == name } }
@@ -1073,18 +1104,18 @@ class DocumentRuntime(
                 return@forEach
             }
             when (field.type) {
-                "Text" ->
+                FieldType.TEXT ->
                     if (value !is String) {
                         throw DocumentValidationException("必须是文本", fieldPath, "INVALID_TYPE")
                     }
-                "Select" ->
+                FieldType.SELECT ->
                     if (field.dictionary.isNullOrBlank() && value.toString() !in field.options) {
                         throw DocumentValidationException("字段值不在允许选项内", fieldPath, "INVALID_OPTION")
                     }
-                "Link" -> parseId(value.toString(), fieldPath)
-                "Date" -> parseDate(value.toString(), fieldPath)
-                "Money", "Quantity", "Decimal" -> parseDecimal(value, fieldPath)
-                "Table" -> {
+                FieldType.LINK -> parseId(value.toString(), fieldPath)
+                FieldType.DATE -> parseDate(value.toString(), fieldPath)
+                FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL -> parseDecimal(value, fieldPath)
+                FieldType.TABLE -> {
                     val rows =
                         value as? JsonArray
                             ?: throw DocumentValidationException("必须是明细数组", fieldPath, "INVALID_TYPE")
@@ -1167,14 +1198,14 @@ class DocumentRuntime(
             )
         }
 
-        definition.fields.filter { it.type == "Link" }.forEach { field ->
+        definition.fields.filter { it.type == FieldType.LINK }.forEach { field ->
             collectReference(field, data.getValue(field.name), data, field.name)
         }
         definition.children.forEach { child ->
             val rows = data.getJsonArray(child.name) ?: return@forEach
             rows.forEachIndexed { index, value ->
                 val row = value as JsonObject
-                child.fields.filter { it.type == "Link" }.forEach { field ->
+                child.fields.filter { it.type == FieldType.LINK }.forEach { field ->
                     collectReference(field, row.getValue(field.name), row, "${child.name}[$index].${field.name}")
                 }
             }
@@ -1250,15 +1281,15 @@ class DocumentRuntime(
             validation
         }
     }
-    private fun matchesFilter(type: String, actual: Any?, expected: Any?): Boolean {
+    private fun matchesFilter(type: FieldType, actual: Any?, expected: Any?): Boolean {
         if (actual == null || expected == null) return false
         return when (type) {
-            "Money", "Quantity", "Decimal" -> try {
+            FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL -> try {
                 BigDecimal(actual.toString()).compareTo(BigDecimal(expected.toString())) == 0
             } catch (_: Exception) {
                 false
             }
-            "Link" -> actual.toString().equals(expected.toString(), ignoreCase = true)
+            FieldType.LINK -> actual.toString().equals(expected.toString(), ignoreCase = true)
             else -> actual.toString() == expected.toString()
         }
     }

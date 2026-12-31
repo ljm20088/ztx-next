@@ -245,7 +245,7 @@ class SchemaPlanner {
     private fun tableSpecs(definition: DocumentDefinition): List<SchemaTable> {
         val mainParts = splitTable(definition.table)
         val mainColumns = commonDocumentColumns().toMutableList()
-        definition.fields.filter { it.type != "Table" }.forEach { field ->
+        definition.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
             val column = columnName(field)
             require(column !in reservedColumns) {
                 "字段 ${field.name} 与系统列冲突"
@@ -281,7 +281,7 @@ class SchemaPlanner {
                         SchemaColumn("line_no", "INTEGER", true),
                         SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
                     )
-                child.fields.filter { it.type != "Table" }.forEach { field ->
+                child.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
                     val column = columnName(field)
                     require(column !in reservedColumns && column != parentColumn) {
                         "子表字段 ${field.name} 与系统列冲突"
@@ -494,20 +494,20 @@ class SchemaPlanner {
         }
     }
     private fun columnName(field: FieldDefinition): String =
-        if (field.type == "Link" && !field.name.endsWith("_id")) {
+        if (field.type == FieldType.LINK && !field.name.endsWith("_id")) {
             "${field.name}_id"
         } else {
             field.name
         }
 
-    private fun sqlType(type: String): String =
+    private fun sqlType(type: FieldType): String =
         when (type) {
-            "Text", "Select" -> "TEXT"
-            "Link" -> "UUID"
-            "Date" -> "DATE"
-            "Money", "Quantity" -> "NUMERIC(20,6)"
-            "Decimal" -> "NUMERIC(12,6)"
-            else -> throw IllegalArgumentException("字段类型不能映射为数据库列：$type")
+            FieldType.TEXT, FieldType.SELECT -> "TEXT"
+            FieldType.LINK -> "UUID"
+            FieldType.DATE -> "DATE"
+            FieldType.MONEY, FieldType.QUANTITY -> "NUMERIC(20,6)"
+            FieldType.DECIMAL -> "NUMERIC(12,6)"
+            FieldType.TABLE -> throw IllegalArgumentException("Table 不能映射为数据库列")
         }
 
     private fun splitTable(value: String): Pair<String, String> {

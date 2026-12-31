@@ -110,9 +110,9 @@ internal object MetadataSnapshotCompatibility {
         fields.map { field ->
             FieldShape(
                 name = field.name,
-                type = field.type,
+                type = field.type.metadataValue,
                 // Table.required 是父单据层面的明细校验，不对应数据库列约束。
-                required = field.required && field.type != "Table",
+                required = field.required && field.type != FieldType.TABLE,
                 target = field.target,
                 unique = field.unique,
             )
