@@ -138,102 +138,93 @@ internal class PlatformAuthService(
     ): Future<PlatformLogin> {
         val normalizedUsername = username.trim()
         val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${normalizedUsername.lowercase()}")
+        var reservationHeld = false
         return AuthLoginAttempts.ensure(database, AuthLoginAttemptScope.PLATFORM, attemptKey)
-            .compose { AuthLoginAttempts.isLocked(database, AuthLoginAttemptScope.PLATFORM, attemptKey) }
-            .compose { locked ->
-            if (locked) {
-                Future.failedFuture<LoginOutcome>(PlatformLoginLockedException())
-            } else {
-                database.preparedQuery(
-                    """
-                    SELECT id, username, password_hash, mfa_secret_ciphertext, mfa_enabled
-                    FROM iam.platform_admin
-                    WHERE lower(username) = lower($1) AND disabled_at IS NULL
-                    """.trimIndent(),
-                ).execute(Tuple.of(normalizedUsername)).compose { rows ->
-                    val row = rows.firstOrNull()
-                    val adminId: UUID? = row?.getUUID("id")
-                    val adminUsername: String? = row?.getString("username")
-                    val passwordHash: String? = row?.getString("password_hash")
-                    val mfaEnabled = row?.getBoolean("mfa_enabled") == true
-                    val encryptedSecret: String? = row?.getString("mfa_secret_ciphertext")
-                    cryptoExecutor.execute {
-                        val passwordMatches = verifyPassword(password, passwordHash) && adminId != null
-                        val secret = if (mfaEnabled) {
-                            encryptedSecret?.takeIf { it.isNotBlank() }?.let { ciphertext ->
-                                runCatching { decrypt(ciphertext) }.getOrNull()
-                            }
-                        } else null
-                        val matchedCounter = if (mfaEnabled && secret != null && totp != null) {
-                            matchingTotpCounter(secret, totp, Instant.now().epochSecond)
-                        } else null
-                        LoginVerification(passwordMatches, matchedCounter)
-                    }.compose<LoginOutcome> { verification ->
-                        database.withTransaction<LoginOutcome> { connection ->
-                            if (!verification.authenticated(mfaEnabled)) {
-                                AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
-                                    val event = if (adminId != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
-                                    recordAudit(connection, adminId, event, "FAILURE", ip)
-                                }.map { LoginOutcome(null) }
-                            } else {
-                                AuthLoginAttempts.isLocked(
-                                    connection,
-                                    AuthLoginAttemptScope.PLATFORM,
-                                    attemptKey,
-                                    forUpdate = true,
-                                ).compose { locked ->
-                                    if (locked) {
-                                        recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "DENIED", ip)
-                                            .map { LoginOutcome(null, PlatformLoginLockedException()) }
-                                    } else {
-                                        connection.preparedQuery(
-                                            """
-                                            SELECT mfa_enabled
-                                            FROM iam.platform_admin
-                                            WHERE id = $1 AND disabled_at IS NULL AND password_hash = $2
-                                            FOR UPDATE
-                                            """.trimIndent(),
-                                        ).execute(Tuple.of(requireNotNull(adminId), requireNotNull(passwordHash))).compose { currentAdmins ->
-                                            val currentAdmin = currentAdmins.firstOrNull()
-                                            if (currentAdmin == null || currentAdmin.getBoolean("mfa_enabled") != mfaEnabled) {
-                                                AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
-                                                    recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "FAILURE", ip)
-                                                }.map { LoginOutcome(null) }
-                                            } else {
-                                                val admin = PlatformAdmin(
-                                                    requireNotNull(adminId),
-                                                    requireNotNull(adminUsername),
-                                                    mfaEnabled,
-                                                )
-                                                val consumeTotpCounter: Future<Boolean> = if (mfaEnabled) {
-                                            connection.preparedQuery(
-                                                """
-                                                UPDATE iam.platform_admin
-                                                SET mfa_last_counter = $2
-                                                WHERE id = $1 AND mfa_enabled = TRUE
-                                                  AND (mfa_last_counter IS NULL OR mfa_last_counter < $2)
-                                                """.trimIndent(),
-                                            ).execute(Tuple.of(admin.id, requireNotNull(verification.totpCounter)))
-                                                .map { updated -> updated.rowCount() == 1 }
-                                        } else Future.succeededFuture(true)
-                                                consumeTotpCounter.compose { counterAccepted ->
-                                                    if (!counterAccepted) {
-                                                        AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
-                                                            recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
-                                                        }.map { LoginOutcome(null) }
-                                                    } else {
-                                                        AuthLoginAttempts.reset(
-                                                            connection,
-                                                            AuthLoginAttemptScope.PLATFORM,
-                                                            attemptKey,
-                                                        ).compose {
-                                                            connection.preparedQuery(
-                                                                "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
-                                                            ).execute(Tuple.of(admin.id))
-                                                        }.compose {
-                                                            issueSession(connection, admin, userAgent, ip, "LOGIN")
-                                                        }.map { login -> LoginOutcome(login) }
-                                                    }
+            .compose { AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.PLATFORM, attemptKey) }
+            .compose { reserved ->
+                if (!reserved) {
+                    Future.failedFuture<LoginOutcome>(PlatformLoginLockedException())
+                } else {
+                    reservationHeld = true
+                    database.preparedQuery(
+                        """
+                        SELECT id, username, password_hash, mfa_secret_ciphertext, mfa_enabled
+                        FROM iam.platform_admin
+                        WHERE lower(username) = lower($1) AND disabled_at IS NULL
+                        """.trimIndent(),
+                    ).execute(Tuple.of(normalizedUsername)).compose { rows ->
+                        val row = rows.firstOrNull()
+                        val adminId: UUID? = row?.getUUID("id")
+                        val adminUsername: String? = row?.getString("username")
+                        val passwordHash: String? = row?.getString("password_hash")
+                        val mfaEnabled = row?.getBoolean("mfa_enabled") == true
+                        val encryptedSecret: String? = row?.getString("mfa_secret_ciphertext")
+                        cryptoExecutor.execute {
+                            val passwordMatches = verifyPassword(password, passwordHash) && adminId != null
+                            val secret = if (mfaEnabled) {
+                                encryptedSecret?.takeIf { it.isNotBlank() }?.let { ciphertext ->
+                                    runCatching { decrypt(ciphertext) }.getOrNull()
+                                }
+                            } else null
+                            val matchedCounter = if (mfaEnabled && secret != null && totp != null) {
+                                matchingTotpCounter(secret, totp, Instant.now().epochSecond)
+                            } else null
+                            LoginVerification(passwordMatches, matchedCounter)
+                        }.compose<LoginOutcome> { verification ->
+                            database.withTransaction<LoginOutcome> { connection ->
+                                if (!verification.authenticated(mfaEnabled)) {
+                                    AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
+                                        val event = if (adminId != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
+                                        recordAudit(connection, adminId, event, "FAILURE", ip)
+                                    }.map { LoginOutcome(null) }
+                                } else {
+                                    connection.preparedQuery(
+                                        """
+                                        SELECT mfa_enabled
+                                        FROM iam.platform_admin
+                                        WHERE id = $1 AND disabled_at IS NULL AND password_hash = $2
+                                        FOR UPDATE
+                                        """.trimIndent(),
+                                    ).execute(Tuple.of(requireNotNull(adminId), requireNotNull(passwordHash))).compose { currentAdmins ->
+                                        val currentAdmin = currentAdmins.firstOrNull()
+                                        if (currentAdmin == null || currentAdmin.getBoolean("mfa_enabled") != mfaEnabled) {
+                                            AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
+                                                recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "FAILURE", ip)
+                                            }.map { LoginOutcome(null) }
+                                        } else {
+                                            val admin = PlatformAdmin(
+                                                requireNotNull(adminId),
+                                                requireNotNull(adminUsername),
+                                                mfaEnabled,
+                                            )
+                                            val consumeTotpCounter: Future<Boolean> = if (mfaEnabled) {
+                                                connection.preparedQuery(
+                                                    """
+                                                    UPDATE iam.platform_admin
+                                                    SET mfa_last_counter = $2
+                                                    WHERE id = $1 AND mfa_enabled = TRUE
+                                                      AND (mfa_last_counter IS NULL OR mfa_last_counter < $2)
+                                                    """.trimIndent(),
+                                                ).execute(Tuple.of(admin.id, requireNotNull(verification.totpCounter)))
+                                                    .map { updated -> updated.rowCount() == 1 }
+                                            } else Future.succeededFuture(true)
+                                            consumeTotpCounter.compose { counterAccepted ->
+                                                if (!counterAccepted) {
+                                                    AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
+                                                        recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
+                                                    }.map { LoginOutcome(null) }
+                                                } else {
+                                                    AuthLoginAttempts.reset(
+                                                        connection,
+                                                        AuthLoginAttemptScope.PLATFORM,
+                                                        attemptKey,
+                                                    ).compose {
+                                                        connection.preparedQuery(
+                                                            "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
+                                                        ).execute(Tuple.of(admin.id))
+                                                    }.compose {
+                                                        issueSession(connection, admin, userAgent, ip, "LOGIN")
+                                                    }.map { login -> LoginOutcome(login) }
                                                 }
                                             }
                                         }
@@ -244,13 +235,29 @@ internal class PlatformAuthService(
                     }
                 }
             }
-        }.compose<PlatformLogin> { outcome ->
-            when {
-                outcome.login != null -> Future.succeededFuture(outcome.login)
-                outcome.failure != null -> Future.failedFuture(outcome.failure)
-                else -> Future.failedFuture(PlatformAuthenticationException())
+            .map { outcome ->
+                reservationHeld = false
+                outcome
             }
-        }
+            .recover { failure ->
+                if (!reservationHeld) {
+                    Future.failedFuture(failure)
+                } else {
+                    AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, attemptKey)
+                        .recover { releaseFailure ->
+                            failure.addSuppressed(releaseFailure)
+                            Future.succeededFuture()
+                        }
+                        .compose<LoginOutcome> { Future.failedFuture(failure) }
+                }
+            }
+            .compose<PlatformLogin> { outcome ->
+                when {
+                    outcome.login != null -> Future.succeededFuture(outcome.login)
+                    outcome.failure != null -> Future.failedFuture(outcome.failure)
+                    else -> Future.failedFuture(PlatformAuthenticationException())
+                }
+            }
     }
 
     fun authenticate(rawToken: String): Future<PlatformAdmin?> {
