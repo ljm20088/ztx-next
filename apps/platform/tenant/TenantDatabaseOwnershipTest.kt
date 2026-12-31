@@ -1,6 +1,7 @@
 package com.ztx.erp.auth
 
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.TenantDatabaseNames
 import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -66,9 +67,10 @@ class TenantDatabaseOwnershipTest {
     @Test
     fun `物理数据库归属不匹配时应在迁移前拒绝复用`() {
         // Given：目标数据库已有 tenant_info，且归属另一租户。
-        val databaseName = databaseName()
-        val registeredTenantId = UUID.randomUUID()
-        val requestedTenantId = UUID.randomUUID()
+        val registeredTenantId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val requestedTenantId = UUID.fromString("00000000-0000-4000-8001-000000000001")
+        val databaseName = TenantDatabaseNames.forTenant(registeredTenantId).also(createdDatabases::add)
+        assertEquals(databaseName, TenantDatabaseNames.forTenant(requestedTenantId))
         createDatabase(databaseName)
         createTenantInfo(databaseName, registeredTenantId)
 
