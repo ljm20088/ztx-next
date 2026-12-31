@@ -148,6 +148,14 @@ tenant_login_status=$(curl --silent --show-error --max-time 30 -D /tmp/ztx-tenan
 test "$tenant_login_status" = "200"
 grep -Eiq "^set-cookie: ztx_tenant_session=${tenant_id}[.].*Path=/api/v1;.*HttpOnly; SameSite=Strict" /tmp/ztx-tenant-login-headers.txt
 curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["username"] == "tenant.admin"'
+# 租户认证同样必须在 BodyHandler 读取阶段限流，超限请求不能创建登录尝试记录。
+tenant_attempts_before=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_login_attempt;")
+oversized_tenant_body=$(python -c 'import json; print(json.dumps({"tenantCode":"ci-tenant","username":"oversized.ci","password":"A"*20000}))')
+oversized_tenant_login_status=$(curl --silent --show-error --max-time 10 --http1.1 -o /tmp/ztx-tenant-oversized-login.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/login -H 'content-type: application/json' -H 'Transfer-Encoding: chunked' --data-binary "$oversized_tenant_body")
+test "$oversized_tenant_login_status" = "413"
+grep -q 'REQUEST_BODY_TOO_LARGE' /tmp/ztx-tenant-oversized-login.json
+tenant_attempts_after=$(docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -tAc "SELECT count(*) FROM iam.tenant_login_attempt;")
+test "$tenant_attempts_before" = "$tenant_attempts_after"
 # 创建真实 TENANT_USER 账号，复用 CI 管理员已生成的密码哈希，避免在脚本中实现密码算法。
 tenant_user_id=$(python -c 'import uuid; print(uuid.uuid4())')
 docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c "INSERT INTO iam.tenant_user (id, username, password_hash, role) SELECT '$tenant_user_id', 'tenant.user', password_hash, 'TENANT_USER' FROM iam.tenant_user WHERE username='tenant.admin';"
