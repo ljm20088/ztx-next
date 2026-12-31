@@ -44,7 +44,7 @@ class DocumentRuntimePermissionTest {
             when (method.name) {
                 "get" -> Future.succeededFuture(JsonObject(document.encode()))
                 "getNumberRule" -> Future.succeededFuture(null)
-                "create" -> Future.succeededFuture(JsonObject((arguments[2] as JsonObject).encode()))
+                "create" -> Future.succeededFuture(JsonObject((arguments[1] as JsonObject).encode()))
                 "list" -> Future.succeededFuture(
                     JsonObject()
                         .put("items", JsonArray().add(JsonObject(document.encode())))
