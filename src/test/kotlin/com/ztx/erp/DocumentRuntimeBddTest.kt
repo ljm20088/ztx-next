@@ -489,15 +489,14 @@ class DocumentRuntimeBddTest {
         val invalidReference = "not-a-uuid"
 
         // When：使用非法 ID 保存单据。
-        val invalidIdFailure = assertThrows(CompletionException::class.java) {
+        val invalidIdValidation = assertThrows(DocumentValidationException::class.java) {
             runtime.create(
                 "reference_batch_document",
                 data.copy().put("supplier", invalidReference),
-            ).toCompletionStage().toCompletableFuture().join()
+            )
         }
 
         // Then：Runtime 在批量查询前拒绝非法 ID，并保持字段路径且不写入主单。
-        val invalidIdValidation = invalidIdFailure.cause as DocumentValidationException
         assertEquals("INVALID_ID", invalidIdValidation.code)
         assertEquals("supplier", invalidIdValidation.field)
         assertEquals(1, store.createCalls)
