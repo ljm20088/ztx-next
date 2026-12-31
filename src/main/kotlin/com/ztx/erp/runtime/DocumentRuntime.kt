@@ -112,8 +112,8 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext,
     ): Future<JsonObject> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.EXECUTE_ACTION)
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.EXECUTE_ACTION, definition, action)
         return behaviors.invokeAction(
             definition.doctype,
             action,
@@ -136,8 +136,8 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.CREATE)
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.CREATE, definition)
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
         applyFieldDefaults(definition, data)
@@ -203,8 +203,8 @@ class DocumentRuntime(
         id: String,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
         return store.get(definition.doctype, definition, parseId(id), context)
     }
 
@@ -214,11 +214,11 @@ class DocumentRuntime(
         version: Long,
         context: RequestContext = RequestContext.prototype(),
     ): Future<Boolean> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.DELETE)
+        val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.DELETE, definition)
         if (version <= 0) {
             throw DocumentValidationException("删除文档需要有效版本号", "version", "VERSION_REQUIRED")
         }
-        val definition = metadata.get(doctype)
         val documentId = parseId(id)
         return store.get(definition.doctype, definition, documentId, context).compose { current ->
             when {
@@ -246,11 +246,11 @@ class DocumentRuntime(
         field: String,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD)
         val definition = metadata.get(doctype)
         if (definition.field(field) == null) {
             throw DocumentValidationException("未知字段：$field", field, "UNKNOWN_FIELD")
         }
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, field)
         return store.getValue(definition.doctype, definition, parseId(id), field, context)
     }
 
@@ -260,8 +260,8 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.UPDATE)
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.UPDATE, definition)
         val documentId = parseId(id)
         val version =
             input.getLong("version")
@@ -425,7 +425,8 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
         query: DocumentListQuery = DocumentListQuery(),
     ): Future<JsonObject> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.LIST)
+        val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.LIST, definition)
         require(page >= 1) { "page 必须大于或等于 1" }
         require(pageSize in 0..100) { "pageSize 必须为 0（全部数据）或 1 到 100 之间" }
         require(query.search == null || query.search.length <= 100) { "search 最多允许 100 个字符" }
@@ -433,7 +434,6 @@ class DocumentRuntime(
         require(query.sortDirection.equals("asc", ignoreCase = true) || query.sortDirection.equals("desc", ignoreCase = true)) {
             "sortDirection 只能是 asc 或 desc"
         }
-        val definition = metadata.get(doctype)
         val allowedFilterFields = (definition.filterFields + definition.quickFilterFields).toSet()
         val allowedSearchFields = definition.searchFields.toSet()
         val allowedSortFields = definition.sortFields.toSet()
@@ -545,10 +545,10 @@ class DocumentRuntime(
         sourceValues: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonArray> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         require(search.length <= 100) { "关联搜索最多允许 100 个字符" }
         require(limit in 1..50) { "关联查询 limit 必须在 1 到 50 之间" }
         val definition = metadata.find(target)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
         if (definition == null) return externalReferences.search(target, search, limit, context)
 
         val linkField = when {
@@ -634,8 +634,8 @@ class DocumentRuntime(
         id: String,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         val definition = metadata.find(target)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
         if (definition == null) return externalReferences.getOption(target, parseId(id), context)
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
         return store.get(target, definition, parseId(id), context).map { document ->
@@ -662,8 +662,11 @@ class DocumentRuntime(
         sourceValues: JsonObject = JsonObject(),
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         val source = metadata.get(sourceDoctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, source)
+        val targetDefinition = metadata.find(target)
+            ?: throw IllegalArgumentException("Fetch From 暂只支持内部 DocType 目标")
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, targetDefinition)
         val parts = sourceFieldPath.split(".")
         val scopeFields = when (parts.size) {
             1 -> source.fields
@@ -678,8 +681,6 @@ class DocumentRuntime(
         }
         val configuredFields = scopeFields.filter { it.fetchFrom?.linkField == linkField.name }
         require(configuredFields.isNotEmpty()) { "该 Link 字段没有声明 Fetch From 映射" }
-        val targetDefinition = metadata.find(target)
-            ?: throw IllegalArgumentException("Fetch From 暂只支持内部 DocType 目标")
         return store.get(targetDefinition.doctype, targetDefinition, parseId(id), context).compose { sourceDocument ->
             if (sourceDocument == null) {
                 Future.succeededFuture<JsonObject?>(null)
@@ -741,8 +742,8 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
-        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.MANAGE_NUMBER_RULES)
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.MANAGE_NUMBER_RULES, definition)
         val numberField = input.getString("numberField")?.trim().orEmpty()
         val field = definition.field(numberField)
             ?: throw DocumentValidationException("编号字段未在 Metadata 中声明", "numberField", "INVALID_NUMBER_FIELD")
