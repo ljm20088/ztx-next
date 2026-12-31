@@ -879,6 +879,10 @@ class DocumentRuntime(
     ): JsonObject {
         val filtered = JsonObject(document.encode())
         definition.fields.forEach fieldLoop@{ field ->
+            if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, field.name)) {
+                filtered.remove(field.name)
+                return@fieldLoop
+            }
             if (field.type == "Table") {
                 val child = definition.children.firstOrNull { it.name == field.name } ?: return@fieldLoop
                 val rows = filtered.getJsonArray(field.name) ?: return@fieldLoop
