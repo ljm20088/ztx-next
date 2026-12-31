@@ -845,7 +845,7 @@ class DocumentRuntime(
         context: RequestContext,
         documentOperation: DocumentOperation,
     ) {
-        definition.fields.filter { submitted.containsKey(it.name) }.forEach { field ->
+        definition.fields.filter { submitted.containsKey(it.name) }.forEach fieldLoop@{ field ->
             DocumentPermissionEvaluator.requireFieldWrite(
                 context,
                 expectedScope,
@@ -854,9 +854,9 @@ class DocumentRuntime(
                 documentOperation,
             )
             if (field.type == "Table") {
-                val child = definition.children.firstOrNull { it.name == field.name } ?: return@forEach
-                submitted.getJsonArray(field.name)?.forEach { rawRow ->
-                    val row = rawRow as? JsonObject ?: return@forEach
+                val child = definition.children.firstOrNull { it.name == field.name } ?: return@fieldLoop
+                submitted.getJsonArray(field.name)?.forEach rowLoop@{ rawRow ->
+                    val row = rawRow as? JsonObject ?: return@rowLoop
                     child.fields.filter { row.containsKey(it.name) }.forEach { childField ->
                         DocumentPermissionEvaluator.requireFieldWrite(
                             context,
@@ -877,13 +877,13 @@ class DocumentRuntime(
         context: RequestContext,
     ): JsonObject {
         val filtered = JsonObject(document.encode())
-        definition.fields.forEach { field ->
+        definition.fields.forEach fieldLoop@{ field ->
             if (field.type == "Table") {
-                val child = definition.children.firstOrNull { it.name == field.name } ?: return@forEach
-                val rows = filtered.getJsonArray(field.name) ?: return@forEach
+                val child = definition.children.firstOrNull { it.name == field.name } ?: return@fieldLoop
+                val rows = filtered.getJsonArray(field.name) ?: return@fieldLoop
                 val filteredRows = JsonArray()
-                rows.forEach { rawRow ->
-                    val row = rawRow as? JsonObject ?: return@forEach
+                rows.forEach rowLoop@{ rawRow ->
+                    val row = rawRow as? JsonObject ?: return@rowLoop
                     val filteredRow = JsonObject(row.encode())
                     child.fields.forEach { childField ->
                         val fieldPath = field.name + "." + childField.name
