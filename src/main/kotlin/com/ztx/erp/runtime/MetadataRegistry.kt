@@ -65,6 +65,7 @@ data class DocumentDefinition(
     val defaultSortDirection: String = "desc",
     val statusField: String? = null,
     val editableValues: List<String> = emptyList(),
+    val permissions: List<PermissionRule> = emptyList(),
 ) {
     private val fieldsByName by lazy(LazyThreadSafetyMode.PUBLICATION) { fields.associateBy { it.name } }
     private val childrenByTarget by lazy(LazyThreadSafetyMode.PUBLICATION) { children.associateBy { it.targetName } }
@@ -350,7 +351,105 @@ class MetadataRegistry private constructor(
                 defaultSortDirection = defaultSort?.getString("direction")?.lowercase() ?: "desc",
                 statusField = statusField,
                 editableValues = editableValues,
+                permissions = parsePermissions(
+                    json.getValue("permissions"),
+                    parseScope(json.getString("scope"), json.getString("doctype") ?: "doctype"),
+                    json.getString("doctype") ?: "doctype",
+                ),
             )
+        }
+
+        private fun parsePermissions(
+            value: Any?,
+            scope: DocumentScope,
+            doctype: String,
+        ): List<PermissionRule> {
+            if (value == null) return emptyList()
+            val permissions = value as? JsonObject
+                ?: throw MetadataException("permissions 必须是对象", "$doctype.permissions")
+            if (permissions.fieldNames() != setOf("rules")) {
+                throw MetadataException("permissions 只允许 rules 配置", "$doctype.permissions")
+            }
+            val rules = permissions.getJsonArray("rules")
+                ?: throw MetadataException("permissions.rules 必须是数组", "$doctype.permissions.rules")
+            return rules.mapIndexed { index, value ->
+                val location = "$doctype.permissions.rules[$index]"
+                val rule = value as? JsonObject
+                    ?: throw MetadataException("权限规则必须是对象", location)
+                val allowedKeys = setOf("role", "resource", "operation", "effect", "name")
+                if (rule.fieldNames().any { it !in allowedKeys } ||
+                    !rule.fieldNames().containsAll(setOf("role", "resource", "operation", "effect"))
+                ) {
+                    throw MetadataException("权限规则字段无效", location)
+                }
+                val role = when (rule.getString("role")) {
+                    "TENANT_ADMIN" -> RequestPrincipalRole.TENANT_ADMIN
+                    "TENANT_USER" -> RequestPrincipalRole.TENANT_USER
+                    "PLATFORM_ADMIN" -> RequestPrincipalRole.PLATFORM_ADMIN
+                    else -> throw MetadataException("权限规则角色无效", "$location.role")
+                }
+                if ((scope == DocumentScope.TENANT && role == RequestPrincipalRole.PLATFORM_ADMIN) ||
+                    (scope == DocumentScope.PLATFORM && role != RequestPrincipalRole.PLATFORM_ADMIN)
+                ) {
+                    throw MetadataException("权限规则角色与 DocType 作用域不匹配", "$location.role")
+                }
+                val resource = runCatching {
+                    PermissionResource.valueOf(rule.getString("resource")?.uppercase() ?: "")
+                }.getOrElse {
+                    throw MetadataException("权限资源只能是 DOCUMENT、FIELD 或 ACTION", "$location.resource")
+                }
+                val operation = runCatching {
+                    DocumentOperation.valueOf(rule.getString("operation")?.uppercase() ?: "")
+                }.getOrElse {
+                    throw MetadataException("权限操作无效", "$location.operation")
+                }
+                val effect = runCatching {
+                    PermissionEffect.valueOf(rule.getString("effect")?.uppercase() ?: "")
+                }.getOrElse {
+                    throw MetadataException("权限效果只能是 ALLOW 或 DENY", "$location.effect")
+                }
+                val name = when (val configured = rule.getValue("name")) {
+                    null -> null
+                    is String -> configured.trim().takeIf { it.isNotEmpty() }
+                        ?: throw MetadataException("权限规则 name 不能为空", "$location.name")
+                    else -> throw MetadataException("权限规则 name 必须是字符串", "$location.name")
+                }
+                val validOperation = when (resource) {
+                    PermissionResource.DOCUMENT -> {
+                        if (name != null) throw MetadataException("DOCUMENT 权限规则不允许 name", "$location.name")
+                        operation in setOf(
+                            DocumentOperation.READ,
+                            DocumentOperation.LIST,
+                            DocumentOperation.CREATE,
+                            DocumentOperation.UPDATE,
+                            DocumentOperation.DELETE,
+                            DocumentOperation.MANAGE_NUMBER_RULES,
+                        )
+                    }
+                    PermissionResource.FIELD -> {
+                        if (name == null) throw MetadataException("FIELD 权限规则必须声明 name", "$location.name")
+                        operation in setOf(DocumentOperation.READ_FIELD, DocumentOperation.WRITE_FIELD)
+                    }
+                    PermissionResource.ACTION -> {
+                        if (name == null) throw MetadataException("ACTION 权限规则必须声明 name", "$location.name")
+                        operation == DocumentOperation.EXECUTE_ACTION
+                    }
+                }
+                if (!validOperation) {
+                    throw MetadataException("权限资源与操作不匹配", location)
+                }
+                if (name != null && name != "*" &&
+                    !name.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*"))
+                ) {
+                    throw MetadataException("权限规则 name 格式无效", "$location.name")
+                }
+                PermissionRule(role, resource, operation, effect, name)
+            }.also { parsed ->
+                val duplicate = parsed.groupBy { it }.entries.firstOrNull { it.value.size > 1 }
+                if (duplicate != null) {
+                    throw MetadataException("权限规则重复声明", "$doctype.permissions.rules")
+                }
+            }
         }
 
         private fun parseFields(
