@@ -140,13 +140,13 @@ class DocumentRuntimePermissionTest {
                     {
                       "doctype": "Permission Target",
                       "table": "test.permission_target",
-                      "identifierField": "code",
+                      "identifierField": "target_code",
                       "displayField": "secret",
-                      "listFields": ["secret", "code"],
-                      "searchFields": ["secret", "code"],
+                      "listFields": ["secret", "target_code"],
+                      "searchFields": ["secret", "target_code"],
                       "fields": [
                         { "name": "secret", "type": "Text" },
-                        { "name": "code", "type": "Text", "unique": true }
+                        { "name": "target_code", "type": "Text", "unique": true }
                       ],
                       "permissions": {
                         "rules": [
@@ -158,7 +158,7 @@ class DocumentRuntimePermissionTest {
                 ),
             ),
         )
-        val target = JsonObject().put("id", documentId).put("secret", "机密显示名").put("code", "TGT-001")
+        val target = JsonObject().put("id", documentId).put("secret", "机密显示名").put("target_code", "TGT-001")
         val store = Proxy.newProxyInstance(
             DocumentStore::class.java.classLoader,
             arrayOf(DocumentStore::class.java),
