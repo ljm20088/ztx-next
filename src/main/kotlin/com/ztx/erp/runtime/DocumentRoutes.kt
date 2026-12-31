@@ -253,6 +253,7 @@ internal fun writeFailure(
     val badRequest = validation != null || failure is IllegalArgumentException
     val status =
         when (validation?.code) {
+            "PERMISSION_DENIED", "RUNTIME_SCOPE_MISMATCH" -> 403
             "VERSION_CONFLICT", "NUMBER_LOCKED", "DUPLICATE_NUMBER", "UNIQUE_CONFLICT",
             "DICTIONARY_IN_USE", "DICTIONARY_OPTION_IN_USE", "DICTIONARY_CODE_IN_USE",
             "TENANT_STATE_CONFLICT", "TENANT_CODE_CONFLICT" -> 409
