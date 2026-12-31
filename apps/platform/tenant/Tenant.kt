@@ -47,6 +47,18 @@ internal fun normalizeTenantName(name: String): String {
     return normalized
 }
 
+internal fun tenantUniqueConstraintFailure(failure: SQLException): DocumentValidationException {
+    val detail = failure.message.orEmpty().lowercase()
+    return when {
+        "database_name" in detail ->
+            DocumentValidationException("租户数据库名称已被占用，请重试开通", "databaseName", "TENANT_DATABASE_NAME_CONFLICT")
+        "tenant_code" in detail ->
+            DocumentValidationException("租户编码已被使用", "tenant_code", "TENANT_CODE_CONFLICT")
+        else ->
+            DocumentValidationException("租户记录存在唯一性冲突", "tenant", "TENANT_UNIQUE_CONFLICT")
+    }
+}
+
 /** 数据库名只由不可变租户 UUID 生成；业务编码不参与基础设施身份命名。 */
 internal fun tenantDatabaseName(id: UUID): String = TenantDatabaseNames.forTenant(id)
 
@@ -120,7 +132,7 @@ internal class PlatformTenant(
             val mapped = when {
                 failure is DocumentValidationException -> failure
                 failure is SQLException && failure.sqlState == "23505" ->
-                    DocumentValidationException("租户编码已被使用", "tenant_code", "TENANT_CODE_CONFLICT")
+                    tenantUniqueConstraintFailure(failure)
                 failure.message?.startsWith("租户开通失败") == true ->
                     DocumentValidationException(failure.message ?: "租户开通失败", "status", "TENANT_PROVISION_FAILED")
                 failure is IllegalArgumentException ->
