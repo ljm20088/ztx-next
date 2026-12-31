@@ -13,7 +13,11 @@ class SchemaPlannerTest {
     // 场景：正式 Metadata 生成主表、有效子表和索引结构计划。
     @Test
     fun `元数据应生成主表、有效子表和索引结构计划`() {
+        // Given：加载当前租户正式 Metadata。
+        // When：生成主表、子表和索引结构计划。
         val plan = SchemaPlanner().plan(MetadataRegistry.loadAll()).joinToString("\n") { it.sql }
+
+        // Then：计划只包含当前 Metadata 声明的结构，并保留业务字段约束。
         assertFalse(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request\""))
         assertFalse(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request_task\""))
         assertTrue(plan.contains("NUMERIC(12,6)"))
@@ -27,6 +31,7 @@ class SchemaPlannerTest {
     // 场景：新增普通 DocType 只提供 Metadata 即可生成建表计划。
     @Test
     fun `新增普通 DocType 仅提供 Metadata 即可生成建表计划`() {
+        // Given：定义只包含普通字段的最小 DocType Metadata。
         val registry =
             MetadataRegistry.from(
                 JsonObject()
@@ -42,14 +47,16 @@ class SchemaPlannerTest {
                     ),
             )
 
+        // When：根据 Metadata 生成建表计划。
         val plan = SchemaPlanner().plan(registry).joinToString("\n") { it.sql }
 
+        // Then：建表计划包含 DocType 表及其字段定义。
         assertTrue(plan.contains("CREATE TABLE IF NOT EXISTS \"ci\".\"metadata_only_document\""))
         assertTrue(plan.contains("\"subject\" TEXT NOT NULL"))
         assertTrue(plan.contains("\"description\" TEXT"))
     }
 
-    // 场景：超长索引名使用稳定哈希避免截断后发生碰撞
+    // 场景：超长索引名使用稳定哈希避免截断后发生碰撞。
     @Test
     fun longUniqueConstraintNamesShouldNotCollide() {
         // Given：两个唯一字段的约束名在旧 60 字符截断规则下会得到相同前缀。
