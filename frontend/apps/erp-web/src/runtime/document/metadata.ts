@@ -106,7 +106,7 @@ function normalizeRoundingMode(value: unknown): NonNullable<RuntimeCalculation['
     'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP', 'CEILING', 'FLOOR',
   ]
   if (value === undefined || value === null) return 'HALF_UP'
-  if (typeof value === 'string' && supported.includes(value as NonNullable<RuntimeCalculation['roundingMode'])) {
+  if (typeof value === 'string' && supported.includes(value as NonNullable<RuntimeCalculation['roundingMode']>) {
     return value as NonNullable<RuntimeCalculation['roundingMode']>
   }
   throw new Error('不支持的金额舍入规则：' + String(value))
