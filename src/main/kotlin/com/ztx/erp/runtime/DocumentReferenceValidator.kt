@@ -134,7 +134,7 @@ internal class DocumentReferenceValidator(
         }
     }
 
-    private fun matchesFilter(type: FieldType, actual: Any?, expected: Any?): Boolean {
+    internal fun matchesFilter(type: FieldType, actual: Any?, expected: Any?): Boolean {
         if (actual == null || expected == null) return false
         return when (type) {
             FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL -> try {

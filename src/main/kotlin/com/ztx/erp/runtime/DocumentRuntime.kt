@@ -782,7 +782,7 @@ class DocumentRuntime(
                     val targetField = targetDefinition.field(filter.targetField)
                     expected == null || targetField == null ||
                         (expected is String && expected.isBlank()) ||
-                        !matchesFilter(targetField.type, sourceDocument.getValue(filter.targetField), expected)
+                        !referenceValidator.matchesFilter(targetField.type, sourceDocument.getValue(filter.targetField), expected)
                 }
                 if (mismatch != null) {
                     Future.failedFuture<JsonObject?>(
