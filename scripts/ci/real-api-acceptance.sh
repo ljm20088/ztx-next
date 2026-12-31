@@ -106,7 +106,7 @@ tenant_create_status=$(curl --silent --show-error --max-time 180 -b /tmp/ztx-pla
 test "$tenant_create_status" = "200"
 tenant_id=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-create.json")); t=d["tenant"]; assert t["code"] == "ci-tenant"; assert t["status"] == "ACTIVE"; assert t["lastError"] is None; assert t["version"] >= 1; print(t["id"])')
 tenant_initial_version=$(python -c 'import json; print(json.load(open("/tmp/ztx-platform-tenant-create.json"))["tenant"]["version"])')
-tenant_database_name=$(python -c 'import json,re; t=json.load(open("/tmp/ztx-platform-tenant-create.json"))["tenant"]; n=t["databaseName"]; assert re.fullmatch(r"ztx_t_[0-9a-f]{8}", n); assert len(n) == 14; assert "ci-tenant" not in n; print(n)')
+tenant_database_name=$(python -c 'import json,re; t=json.load(open("/tmp/ztx-platform-tenant-create.json"))["tenant"]; n=t["databaseName"]; assert re.fullmatch(r"ztx_[0-9a-f]{16}", n); assert len(n) == 20; assert "ci-tenant" not in n; print(n)')
 tenant_setup_token=$(python -c 'import json; d=json.load(open("/tmp/ztx-platform-tenant-create.json")); t=d["setupToken"]; assert isinstance(t,str) and len(t) >= 40; print(t)')
 original_tenant_setup_token="$tenant_setup_token"
 docker compose exec -T postgres psql -U ztx -d ztx_platform -v ON_ERROR_STOP=1 -c "UPDATE platform.tenant SET status='FAILED', last_error='CI retry scenario', provisioning_lease_until=NULL WHERE id='$tenant_id';"
