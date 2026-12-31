@@ -27,6 +27,33 @@ class TenantDatabaseProvisionerTest {
         assertEquals("jdbc:postgresql://localhost:5432/ztx_t_3408516e", jdbcUrl)
     }
 
+    // 场景：新租户数据库名使用 16 位十六进制后缀，且不依赖可修改的租户编码。
+    @Test
+    fun `租户数据库名使用 64 位随机空间并保持旧库兼容`() {
+        // Given：一个不可变的随机租户 UUID。
+        val tenantId = java.util.UUID.fromString("3408516e-1234-5678-9abc-def012345678")
+
+        // When：根据 UUID 生成新租户数据库名。
+        val databaseName = tenantDatabaseName(tenantId)
+
+        // Then：新名称使用 ztx_ 前缀和 16 位十六进制后缀。
+        assertEquals("ztx_3408516e12345678", databaseName)
+        assertEquals(
+            "jdbc:postgresql://localhost:5432/ztx_3408516e12345678",
+            provisioner().jdbcUrl(databaseName),
+        )
+
+        // Then：已有两种 8 位数据库名仍可连接，不要求重命名存量数据库。
+        assertEquals(
+            "jdbc:postgresql://localhost:5432/ztx_3408516e",
+            provisioner().jdbcUrl("ztx_3408516e"),
+        )
+        assertEquals(
+            "jdbc:postgresql://localhost:5432/ztx_t_3408516e",
+            provisioner().jdbcUrl("ztx_t_3408516e"),
+        )
+    }
+
     // 场景：CLI 与租户开通流程共享同一套受控迁移和 Schema 同步模式。
     @Test
     fun `租户数据库准备拒绝未知迁移与结构同步模式`() {
