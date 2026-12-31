@@ -48,6 +48,7 @@ class DemoDatasetSafetyTest {
         // When：检查目标数据库安全边界
         // Then：允许写入
         assertDoesNotThrow {
+            DemoDatasetSafety.requireTenantDatabaseName("ztx_1234567890abcdef")
             DemoDatasetSafety.requireTenantDatabaseName("ztx_12345678")
             DemoDatasetSafety.requireTenantDatabaseName("ztx_t_12345678")
         }
