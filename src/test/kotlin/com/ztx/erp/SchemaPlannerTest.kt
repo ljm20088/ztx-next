@@ -14,8 +14,10 @@ class SchemaPlannerTest {
     @Test
     fun `元数据应生成主表、有效子表和索引结构计划`() {
         // Given：加载当前租户正式 Metadata。
+        val registry = MetadataRegistry.loadAll()
+
         // When：生成主表、子表和索引结构计划。
-        val plan = SchemaPlanner().plan(MetadataRegistry.loadAll()).joinToString("\n") { it.sql }
+        val plan = SchemaPlanner().plan(registry).joinToString("\n") { it.sql }
 
         // Then：计划只包含当前 Metadata 声明的结构，并保留业务字段约束。
         assertFalse(plan.contains("CREATE TABLE IF NOT EXISTS \"mtn\".\"maintenance_request\""))
