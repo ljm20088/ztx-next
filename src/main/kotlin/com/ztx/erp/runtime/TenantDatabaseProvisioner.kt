@@ -104,6 +104,7 @@ class TenantDatabaseProvisioner(
     }
 
     private companion object {
-        val DATABASE_NAME_PATTERN = Regex("(?:ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})")
+        // 新库使用 16 位十六进制后缀；已有 8 位命名在迁移期继续可读，不重命名物理数据库。
+        val DATABASE_NAME_PATTERN = Regex("(?:ztx_[0-9a-f]{16}|ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})")
     }
 }
