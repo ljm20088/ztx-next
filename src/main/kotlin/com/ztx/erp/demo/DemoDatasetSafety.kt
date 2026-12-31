@@ -25,7 +25,7 @@ object DemoDatasetSafety {
     }
 
     fun requireTenantDatabaseName(databaseName: String) {
-        require(databaseName.matches(Regex("(?:ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})"))) {
+        require(databaseName.matches(Regex("(?:ztx_[0-9a-f]{16}|ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})"))) {
             "演示数据只允许写入平台注册表中服务端生成的租户数据库"
         }
     }
