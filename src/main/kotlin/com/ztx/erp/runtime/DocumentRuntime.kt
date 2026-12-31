@@ -112,9 +112,7 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext,
     ): Future<JsonObject> {
-        require(context.scope == expectedScope) {
-            "请求身份与 Document Runtime 作用域不匹配"
-        }
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.EXECUTE_ACTION)
         val definition = metadata.get(doctype)
         return behaviors.invokeAction(
             definition.doctype,
@@ -138,6 +136,7 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.CREATE)
         val definition = metadata.get(doctype)
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
@@ -204,6 +203,7 @@ class DocumentRuntime(
         id: String,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         val definition = metadata.get(doctype)
         return store.get(definition.doctype, definition, parseId(id), context)
     }
@@ -214,6 +214,7 @@ class DocumentRuntime(
         version: Long,
         context: RequestContext = RequestContext.prototype(),
     ): Future<Boolean> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.DELETE)
         if (version <= 0) {
             throw DocumentValidationException("删除文档需要有效版本号", "version", "VERSION_REQUIRED")
         }
@@ -245,6 +246,7 @@ class DocumentRuntime(
         field: String,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD)
         val definition = metadata.get(doctype)
         if (definition.field(field) == null) {
             throw DocumentValidationException("未知字段：$field", field, "UNKNOWN_FIELD")
@@ -258,6 +260,7 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.UPDATE)
         val definition = metadata.get(doctype)
         val documentId = parseId(id)
         val version =
@@ -422,6 +425,7 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
         query: DocumentListQuery = DocumentListQuery(),
     ): Future<JsonObject> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.LIST)
         require(page >= 1) { "page 必须大于或等于 1" }
         require(pageSize in 0..100) { "pageSize 必须为 0（全部数据）或 1 到 100 之间" }
         require(query.search == null || query.search.length <= 100) { "search 最多允许 100 个字符" }
@@ -541,6 +545,7 @@ class DocumentRuntime(
         sourceValues: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonArray> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         require(search.length <= 100) { "关联搜索最多允许 100 个字符" }
         require(limit in 1..50) { "关联查询 limit 必须在 1 到 50 之间" }
         val definition = metadata.find(target)
@@ -629,6 +634,7 @@ class DocumentRuntime(
         id: String,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         val definition = metadata.find(target)
         if (definition == null) return externalReferences.getOption(target, parseId(id), context)
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
@@ -656,6 +662,7 @@ class DocumentRuntime(
         sourceValues: JsonObject = JsonObject(),
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ)
         val source = metadata.get(sourceDoctype)
         val parts = sourceFieldPath.split(".")
         val scopeFields = when (parts.size) {
@@ -706,6 +713,7 @@ class DocumentRuntime(
     }
 
     fun listNumberRules(context: RequestContext = RequestContext.prototype()): Future<JsonArray> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.MANAGE_NUMBER_RULES)
         val result = JsonArray()
         var chain: Future<Void> = Future.succeededFuture()
         metadata.all().forEach { definition ->
@@ -733,6 +741,7 @@ class DocumentRuntime(
         input: JsonObject,
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.MANAGE_NUMBER_RULES)
         val definition = metadata.get(doctype)
         val numberField = input.getString("numberField")?.trim().orEmpty()
         val field = definition.field(numberField)
