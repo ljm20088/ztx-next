@@ -18,12 +18,21 @@ cat > apps/custom/ci_metadata_probe.json <<'EOF'
   "table": "ci.ci_metadata_probe",
   "label": "CI 元数据探针",
   "fields": [
-    {"name":"subject","label":"主题","type":"Text","required":true},
-    {"name":"description","label":"描述","type":"Text"}
+    {"name":"subject","label":"主题","type":"Text"},
+    {"name":"description","label":"描述","type":"Text"},
+    {"name":"public_note","label":"公开备注","type":"Text"}
   ],
+  "permissions": {
+    "rules": [
+      {"role":"TENANT_USER","resource":"DOCUMENT","operation":"CREATE","effect":"ALLOW"},
+      {"role":"TENANT_USER","resource":"DOCUMENT","operation":"UPDATE","effect":"ALLOW"},
+      {"role":"TENANT_USER","resource":"FIELD","name":"description","operation":"READ_FIELD","effect":"DENY"},
+      {"role":"TENANT_USER","resource":"FIELD","name":"subject","operation":"WRITE_FIELD","effect":"DENY"}
+    ]
+  },
   "views": {
-    "list": {"fields":["subject"]},
-    "form": {"sections":[{"label":"基本信息","fields":["subject","description"]}]}
+    "list": {"fields":["subject","description","public_note"],"search":{"fields":["subject","description","public_note"],"defaultField":"description"}},
+    "form": {"sections":[{"label":"基本信息","fields":["subject","description","public_note"]}]}
   }
 }
 EOF
@@ -131,6 +140,13 @@ tenant_login_status=$(curl --silent --show-error --max-time 30 -D /tmp/ztx-tenan
 test "$tenant_login_status" = "200"
 grep -Eiq "^set-cookie: ztx_tenant_session=${tenant_id}[.].*Path=/api/v1;.*HttpOnly; SameSite=Strict" /tmp/ztx-tenant-login-headers.txt
 curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["username"] == "tenant.admin"'
+# 创建真实 TENANT_USER 账号，复用 CI 管理员已生成的密码哈希，避免在脚本中实现密码算法。
+tenant_user_id=$(python -c 'import uuid; print(uuid.uuid4())')
+docker compose exec -T postgres psql -U ztx -d "$tenant_database_name" -v ON_ERROR_STOP=1 -c "INSERT INTO iam.tenant_user (id, username, password_hash, role) SELECT '$tenant_user_id', 'tenant.user', password_hash, 'TENANT_USER' FROM iam.tenant_user WHERE username='tenant.admin';"
+tenant_user_login_status=$(curl --silent --show-error --max-time 30 -D /tmp/ztx-tenant-user-login-headers.txt -c /tmp/ztx-tenant-user-cookie.txt -o /tmp/ztx-tenant-user-login.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/tenant/auth/login -H 'content-type: application/json' -d '{"tenantCode":"ci-tenant","username":"tenant.user","password":"TenantAdminCi123"}')
+test "$tenant_user_login_status" = "200"
+python -c 'import json; d=json.load(open("/tmp/ztx-tenant-user-login.json")); assert d["username"] == "tenant.user"; assert d["role"] == "TENANT_USER"'
+curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt http://127.0.0.1:8080/api/v1/tenant/auth/me | python -c 'import json,sys; d=json.load(sys.stdin); assert d["username"] == "tenant.user"; assert d["role"] == "TENANT_USER"'
 unauthenticated_document_status=$(curl --silent --output /tmp/ztx-tenant-unauthorized-document.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/documents/supplier)
 test "$unauthenticated_document_status" = "401"
 unauthenticated_number_rules_status=$(curl --silent --output /tmp/ztx-tenant-unauthorized-number-rules.json --write-out '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/v1/number-rules)
@@ -198,13 +214,33 @@ curl() {
   fi
 }
 docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT to_regclass('ci.ci_metadata_probe') IS NOT NULL;" | grep -q '^t$'
-probe=$(curl --fail --silent --show-error --max-time 10 -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"subject":"Metadata-only document","description":"No Kotlin class or Flyway migration"}')
-probe_id=$(printf '%s' "$probe" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "Metadata-only document"; assert d["version"] == 1; print(d["id"])')
-curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["description"] == "No Kotlin class or Flyway migration"'
-probe_update=$(curl --fail --silent --show-error --max-time 10 -X PUT "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Updated metadata-only document","description":"Generic Runtime CRUD"}')
+probe=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"subject":"Metadata-only document","description":"No Kotlin class or Flyway migration","public_note":"Public note"}')
+probe_id=$(printf '%s' "$probe" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"] == "Metadata-only document"; assert d["description"] == "No Kotlin class or Flyway migration"; assert d["version"] == 1; print(d["id"])')
+curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["description"] == "No Kotlin class or Flyway migration"'
+probe_update=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt -X PUT "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id" -H 'content-type: application/json' -d '{"version":1,"subject":"Updated metadata-only document","description":"Generic Runtime CRUD","public_note":"Updated public note"}')
 printf '%s' "$probe_update" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] == 2; assert d["subject"] == "Updated metadata-only document"'
-curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["subject"] == "Updated metadata-only document"'
-curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "Updated metadata-only document"'
+curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt 'http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe?page=1&pageSize=10' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] == 1; assert d["items"][0]["subject"] == "Updated metadata-only document"'
+curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-login-cookie.txt "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id/values/subject" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["value"] == "Updated metadata-only document"'
+# TENANT_USER 的真实会话必须执行 Metadata 字段裁剪和 Runtime 读写授权。
+user_metadata=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt http://127.0.0.1:8080/api/v1/metadata/ci_metadata_probe)
+printf '%s' "$user_metadata" | python -c 'import json,sys; m=json.load(sys.stdin)["metadata"]; f={x["name"]:x for x in m["fields"]}; assert set(f)=={"subject","public_note"}; assert f["subject"]["readOnly"] is True; assert f["public_note"]["readOnly"] is False; assert m["views"]["list"]["fields"]==["subject","public_note"]; assert m["views"]["list"]["search"]["fields"]==["subject","public_note"]'
+user_document=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id")
+printf '%s' "$user_document" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["subject"]=="Updated metadata-only document"; assert "description" not in d'
+user_list=$(curl --fail --silent --show-error --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt 'http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe?page=1&pageSize=10')
+printf '%s' "$user_list" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["total"]==1; assert "description" not in d["items"][0]'
+user_field_status=$(curl --silent --output /tmp/ztx-user-secret-field.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$probe_id/values/description")
+test "$user_field_status" = "403"
+user_search_status=$(curl --silent --output /tmp/ztx-user-secret-search.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt 'http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe?page=1&pageSize=10&searchFields=description&search=secret')
+test "$user_search_status" = "403"
+user_denied_create_status=$(curl --silent --output /tmp/ztx-user-denied-create.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"subject":"Forbidden subject"}')
+test "$user_denied_create_status" = "403"
+user_allowed_create_status=$(curl --silent --output /tmp/ztx-user-allowed-create.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"public_note":"Allowed by Metadata"}')
+test "$user_allowed_create_status" = "201"
+printf '%s' "$(cat /tmp/ztx-user-allowed-create.json)" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["public_note"]=="Allowed by Metadata"; assert "description" not in d'
+user_denied_action_status=$(curl --silent --output /tmp/ztx-user-denied-action.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X POST "http://127.0.0.1:8080/api/v1/purchase-orders/$probe_id/summary" -H 'content-type: application/json' -d '{}')
+test "$user_denied_action_status" = "403"
+user_number_rules_status=$(curl --silent --output /tmp/ztx-user-number-rules.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt http://127.0.0.1:8080/api/v1/number-rules)
+test "$user_number_rules_status" = "403"
 docker compose exec -T postgres psql -U ztx  -d "$tenant_database_name" -tAc "SELECT count(*) FROM information_schema.columns WHERE (table_schema, table_name, column_name, data_type, is_nullable) IN (('mfg','work_order','status','text','NO'), ('mfg','work_order','subject','text','NO'), ('mfg','work_order_task','operation','text','NO'), ('mfg','work_order_task','work_center','text','YES'));" | python -c 'import sys; assert sys.stdin.read().strip() == "4"'
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/health/live
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/metadata/purchase_order | grep -q '"valid":true'
