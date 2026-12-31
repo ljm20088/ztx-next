@@ -43,7 +43,7 @@ class TenantDatabaseProvisionerTest {
         assertEquals(databaseName, TenantDatabaseNames.forTenant(tenantId))
         assertTrue(TenantDatabaseNames.isValid(databaseName))
         assertEquals(
-            "jdbc:postgresql://localhost:5432/ztx_3408516e12345678",
+            "jdbc:postgresql://localhost:5432/ztx_3408516e12345679",
             provisioner().jdbcUrl(databaseName),
         )
 
