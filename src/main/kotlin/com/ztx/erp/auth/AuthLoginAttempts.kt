@@ -116,12 +116,16 @@ internal object AuthLoginAttempts {
         reservationId: UUID,
     ): Future<Void> =
         connection.preparedQuery(
-            """
-            DELETE FROM ${scope.reservationTable}
-            WHERE reservation_id = $1 AND key_hash = $2 AND expires_at > clock_timestamp()
-            RETURNING reservation_id
-            """.trimIndent(),
-        ).execute(Tuple.of(reservationId, keyHash)).compose { deleted ->
+            "SELECT key_hash FROM ${scope.tableName} WHERE key_hash = $1 FOR UPDATE",
+        ).execute(Tuple.of(keyHash)).compose {
+            connection.preparedQuery(
+                """
+                DELETE FROM ${scope.reservationTable}
+                WHERE reservation_id = $1 AND key_hash = $2 AND expires_at > clock_timestamp()
+                RETURNING reservation_id
+                """.trimIndent(),
+            ).execute(Tuple.of(reservationId, keyHash))
+        }.compose { deleted ->
             if (deleted.rowCount() == 0) Future.succeededFuture()
             else connection.preparedQuery(
                 """
@@ -153,12 +157,16 @@ internal object AuthLoginAttempts {
         reservationId: UUID,
     ): Future<Void> =
         connection.preparedQuery(
-            """
-            DELETE FROM ${scope.reservationTable}
-            WHERE reservation_id = $1 AND key_hash = $2
-            RETURNING reservation_id
-            """.trimIndent(),
-        ).execute(Tuple.of(reservationId, keyHash)).compose { deleted ->
+            "SELECT key_hash FROM ${scope.tableName} WHERE key_hash = $1 FOR UPDATE",
+        ).execute(Tuple.of(keyHash)).compose {
+            connection.preparedQuery(
+                """
+                DELETE FROM ${scope.reservationTable}
+                WHERE reservation_id = $1 AND key_hash = $2 AND expires_at > clock_timestamp()
+                RETURNING reservation_id
+                """.trimIndent(),
+            ).execute(Tuple.of(reservationId, keyHash))
+        }.compose { deleted ->
             if (deleted.rowCount() == 0) Future.succeededFuture()
             else connection.preparedQuery(
                 """
