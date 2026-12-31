@@ -157,6 +157,32 @@ class PgDocumentStoreTest {
         schema = null
     }
 
+    // 场景：批量检查关联记录存在性并忽略不存在的 ID
+    @Test
+    fun `批量查询应只返回实际存在的文档 ID`() {
+        // Given：数据库中已创建两条文档，并额外准备一个不存在的 ID。
+        val first = createDocument("批量引用 A", JsonArray())
+        val second = createDocument("批量引用 B", JsonArray())
+        val firstId = UUID.fromString(first.getString("id"))
+        val secondId = UUID.fromString(second.getString("id"))
+        val missingId = UUID.randomUUID()
+
+        // When：一次提交多个 ID 查询，并额外执行空集合查询。
+        val found = await(
+            store.existingIds(
+                definition.doctype,
+                definition,
+                setOf(firstId, secondId, missingId),
+                context,
+            ),
+        )
+        val empty = await(store.existingIds(definition.doctype, definition, emptySet(), context))
+
+        // Then：结果只包含存在的 ID，空集合直接返回空结果。
+        assertEquals(setOf(firstId, secondId), found)
+        assertTrue(empty.isEmpty())
+    }
+
     // 场景：更新完整子表集合时保留已有行身份与创建时间
     @Test
     fun `更新子表集合应保留已有行 ID 和 created_at`() {
