@@ -191,7 +191,7 @@ class DocumentRuntime(
         behaviors.beforeCreate(definition.doctype, data, behaviorContext)
         behaviors.validate(definition.doctype, data, behaviorContext)
         behaviors.beforeSave(definition.doctype, data, behaviorContext)
-        applyCalculatedFields(definition, data)
+        DocumentCalculationEngine.apply(definition, data, ::parseDecimal)
         validateDocument(definition, data, creating = true, submittedData = submittedData, validateRequired = false)
 
         return store.getNumberRule(definition.doctype, context).compose { rule ->
@@ -420,7 +420,7 @@ class DocumentRuntime(
                         if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
                             data.put(numberField, current.getValue(numberField))
                         }
-                        applyCalculatedFields(definition, data)
+                        DocumentCalculationEngine.apply(definition, data, ::parseDecimal)
                         validateReadOnlyChanges(definition, current, submittedData)
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
                         validateReferences(definition, data, context).compose {
@@ -1157,54 +1157,6 @@ class DocumentRuntime(
                     }
                 }
             }
-        }
-    }
-
-    private fun applyCalculatedFields(definition: DocumentDefinition, data: JsonObject) {
-        applyMultiplicationCalculations(definition.fields, data, "")
-        definition.children.forEach { child ->
-            val rows = data.getJsonArray(child.name) ?: return@forEach
-            rows.forEachIndexed { index, value ->
-                val row = value as? JsonObject ?: return@forEachIndexed
-                applyMultiplicationCalculations(child.fields, row, "${child.name}[$index]")
-            }
-        }
-        definition.fields.forEach { field ->
-            val calculation = field.calculation ?: return@forEach
-            if (calculation.operation != FieldCalculationOperation.SUM) return@forEach
-            val tableName = calculation.table!!
-            val tableField = definition.field(tableName)!!
-            val child = definition.child(tableField.target!!)!!
-            val sourceField = child.fields.first { it.name == calculation.field }
-            var total = BigDecimal.ZERO
-            data.getJsonArray(tableName, JsonArray()).forEachIndexed { index, value ->
-                val row = value as? JsonObject ?: return@forEachIndexed
-                val raw = row.getValue(sourceField.name)
-                if (raw != null && !(raw is String && raw.isBlank())) {
-                    total = total.add(parseDecimal(raw, "$tableName[$index].${sourceField.name}", sourceField.numericPrecision))
-                }
-            }
-            data.put(field.name, total.setScale(calculation.precision, calculation.roundingMode.javaRoundingMode))
-        }
-    }
-
-    private fun applyMultiplicationCalculations(fields: List<FieldDefinition>, values: JsonObject, location: String) {
-        fields.forEach { field ->
-            val calculation = field.calculation ?: return@forEach
-            if (calculation.operation != FieldCalculationOperation.MULTIPLY) return@forEach
-            var product = BigDecimal.ONE
-            calculation.fields.forEach { sourceName ->
-                val sourceField = fields.first { it.name == sourceName }
-                val raw = values.getValue(sourceName)
-                val factor = if (raw == null || (raw is String && raw.isBlank())) {
-                    BigDecimal.ZERO
-                } else {
-                    val fieldPath = if (location.isBlank()) sourceName else "$location.$sourceName"
-                    parseDecimal(raw, fieldPath, sourceField.numericPrecision)
-                }
-                product = product.multiply(factor)
-            }
-            values.put(field.name, product.setScale(calculation.precision, calculation.roundingMode.javaRoundingMode))
         }
     }
 
