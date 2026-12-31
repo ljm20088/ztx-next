@@ -5,19 +5,21 @@ import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.SqlClient
 import io.vertx.sqlclient.SqlConnection
 import io.vertx.sqlclient.Tuple
+import java.util.UUID
 
 /** SQL 表名只能由代码中的固定作用域选择，绝不接受请求数据拼接。 */
-internal enum class AuthLoginAttemptScope(val tableName: String) {
-    PLATFORM("iam.platform_login_attempt"),
-    TENANT("iam.tenant_login_attempt"),
+internal enum class AuthLoginAttemptScope(val tableName: String, val reservationTable: String) {
+    PLATFORM("iam.platform_login_attempt", "iam.platform_login_reservation"),
+    TENANT("iam.tenant_login_attempt", "iam.tenant_login_reservation"),
 }
 
 /**
- * 平台与租户登录共用原子尝试预留。
- * PBKDF2 前只执行短 SQL 更新，不在密码计算期间持有连接或行锁。
+ * 平台与租户登录共用请求级预留。
+ * 每次 PBKDF2 前创建有期限的唯一令牌；进程退出后，过期预留可被后续请求回收。
  */
 internal object AuthLoginAttempts {
     const val MAX_ATTEMPTS = 5
+    private const val RESERVATION_TTL = "5 minutes"
 
     fun ensure(pool: Pool, scope: AuthLoginAttemptScope, keyHash: String): Future<Void> =
         pool.preparedQuery(
@@ -29,34 +31,77 @@ internal object AuthLoginAttempts {
         ).execute(Tuple.of(keyHash)).mapEmpty()
 
     /**
-     * 在密码验证前原子预留一个额度。失败计数与在途数之和达到阈值后，
-     * 新请求无法进入 PBKDF2；窗口过期时旧失败计数和锁定状态同时重置。
+     * 锁定账号尝试行，在同一事务内清理过期令牌、检查额度并创建新令牌。
+     * 返回 null 表示额度耗尽或仍处于锁定期。
      */
-    fun reserve(pool: Pool, scope: AuthLoginAttemptScope, keyHash: String): Future<Boolean> =
-        pool.preparedQuery(
-            """
-            UPDATE ${scope.tableName}
-            SET failed_count = CASE
-                    WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes' THEN 0
-                    ELSE failed_count
-                END,
-                window_started_at = CASE
-                    WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                    THEN clock_timestamp() ELSE window_started_at END,
-                locked_until = CASE
-                    WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                    THEN NULL ELSE locked_until END,
-                in_flight_count = in_flight_count + 1,
-                updated_at = clock_timestamp()
-            WHERE key_hash = $1
-              AND COALESCE(locked_until > clock_timestamp(), FALSE) = FALSE
-              AND (CASE
-                    WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes' THEN 0
-                    ELSE failed_count
-                  END) + in_flight_count < $2
-            RETURNING key_hash
-            """.trimIndent(),
-        ).execute(Tuple.of(keyHash, MAX_ATTEMPTS)).map { rows -> rows.rowCount() == 1 }
+    fun reserve(pool: Pool, scope: AuthLoginAttemptScope, keyHash: String): Future<UUID?> =
+        pool.withTransaction<UUID?> { connection ->
+            connection.preparedQuery(
+                """
+                SELECT failed_count, window_started_at, locked_until
+                FROM ${scope.tableName}
+                WHERE key_hash = $1
+                FOR UPDATE
+                """.trimIndent(),
+            ).execute(Tuple.of(keyHash)).compose { rows ->
+                val attempt = rows.firstOrNull()
+                    ?: return@compose Future.failedFuture<UUID?>(IllegalStateException("登录尝试记录不存在"))
+                connection.preparedQuery(
+                    "DELETE FROM ${scope.reservationTable} WHERE key_hash = $1 AND expires_at <= clock_timestamp()",
+                ).execute(Tuple.of(keyHash)).compose {
+                    val expired = attempt.getOffsetDateTime("window_started_at")
+                        .isBefore(java.time.OffsetDateTime.now().minusMinutes(15))
+                    val resetWindow: Future<Void> = if (expired) {
+                        connection.preparedQuery(
+                            """
+                            UPDATE ${scope.tableName}
+                            SET failed_count = 0, window_started_at = clock_timestamp(),
+                                locked_until = NULL, updated_at = clock_timestamp()
+                            WHERE key_hash = $1
+                            """.trimIndent(),
+                        ).execute(Tuple.of(keyHash)).mapEmpty()
+                    } else Future.succeededFuture()
+                    resetWindow.compose {
+                        connection.preparedQuery(
+                            """
+                            SELECT
+                                CASE WHEN $2 THEN 0 ELSE $3 END AS failed_count,
+                                COALESCE($4 > clock_timestamp(), FALSE) AS locked
+                            """.trimIndent(),
+                        ).execute(
+                            Tuple.of(
+                                keyHash,
+                                expired,
+                                attempt.getInteger("failed_count"),
+                                if (expired) null else attempt.getOffsetDateTime("locked_until"),
+                            ),
+                        ).compose { stateRows ->
+                            val state = stateRows.first()
+                            if (state.getBoolean("locked")) {
+                                Future.succeededFuture<UUID?>(null)
+                            } else {
+                                connection.preparedQuery(
+                                    "SELECT count(*) AS total FROM ${scope.reservationTable} WHERE key_hash = $1",
+                                ).execute(Tuple.of(keyHash)).compose { activeRows ->
+                                    val active = activeRows.first().getLong("total")
+                                    if (state.getInteger("failed_count") + active >= MAX_ATTEMPTS) {
+                                        Future.succeededFuture<UUID?>(null)
+                                    } else {
+                                        val token = UUID.randomUUID()
+                                        connection.preparedQuery(
+                                            """
+                                            INSERT INTO ${scope.reservationTable} (reservation_id, key_hash, expires_at)
+                                            VALUES ($1, $2, clock_timestamp() + INTERVAL '$RESERVATION_TTL')
+                                            """.trimIndent(),
+                                        ).execute(Tuple.of(token, keyHash)).map(token)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
     fun isLocked(
         client: SqlClient,
@@ -76,63 +121,76 @@ internal object AuthLoginAttempts {
         }
     }
 
-    /** 验证失败：释放预留额度，并原子增加失败计数。 */
+    /** 只有仍有效且属于当前请求的令牌才能记失败并消耗额度。 */
     fun recordFailure(
         connection: SqlConnection,
         scope: AuthLoginAttemptScope,
         keyHash: String,
+        reservationId: UUID,
     ): Future<Void> =
         connection.preparedQuery(
             """
-            UPDATE ${scope.tableName}
-            SET failed_count = CASE
-                    WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes' THEN 1
-                    ELSE failed_count + 1
-                END,
-                window_started_at = CASE
-                    WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                    THEN clock_timestamp() ELSE window_started_at END,
-                locked_until = CASE
-                    WHEN (CASE
+            DELETE FROM ${scope.reservationTable}
+            WHERE reservation_id = $1 AND key_hash = $2 AND expires_at > clock_timestamp()
+            RETURNING reservation_id
+            """.trimIndent(),
+        ).execute(Tuple.of(reservationId, keyHash)).compose { deleted ->
+            if (deleted.rowCount() == 0) Future.succeededFuture()
+            else connection.preparedQuery(
+                """
+                UPDATE ${scope.tableName}
+                SET failed_count = CASE
                         WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes' THEN 1
                         ELSE failed_count + 1
-                    END) >= $2
-                    THEN clock_timestamp() + INTERVAL '15 minutes' ELSE NULL END,
-                in_flight_count = GREATEST(in_flight_count - 1, 0),
-                updated_at = clock_timestamp()
-            WHERE key_hash = $1
-            """.trimIndent(),
-        ).execute(Tuple.of(keyHash, MAX_ATTEMPTS)).mapEmpty()
+                    END,
+                    window_started_at = CASE
+                        WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes'
+                        THEN clock_timestamp() ELSE window_started_at END,
+                    locked_until = CASE
+                        WHEN (CASE
+                            WHEN window_started_at < clock_timestamp() - INTERVAL '15 minutes' THEN 1
+                            ELSE failed_count + 1
+                        END) >= $2
+                        THEN clock_timestamp() + INTERVAL '15 minutes' ELSE NULL END,
+                    updated_at = clock_timestamp()
+                WHERE key_hash = $1
+                """.trimIndent(),
+            ).execute(Tuple.of(keyHash, MAX_ATTEMPTS)).mapEmpty()
+        }
 
-    /** 验证成功：释放预留额度并清零当前组合的失败窗口。 */
+    /** 成功只清除当前请求的预留；不会误释放其他并发请求。 */
     fun reset(
         connection: SqlConnection,
         scope: AuthLoginAttemptScope,
         keyHash: String,
+        reservationId: UUID,
     ): Future<Void> =
         connection.preparedQuery(
             """
-            UPDATE ${scope.tableName}
-            SET failed_count = 0, window_started_at = clock_timestamp(),
-                locked_until = NULL,
-                in_flight_count = GREATEST(in_flight_count - 1, 0),
-                updated_at = clock_timestamp()
-            WHERE key_hash = $1
+            DELETE FROM ${scope.reservationTable}
+            WHERE reservation_id = $1 AND key_hash = $2
+            RETURNING reservation_id
             """.trimIndent(),
-        ).execute(Tuple.of(keyHash)).mapEmpty()
+        ).execute(Tuple.of(reservationId, keyHash)).compose { deleted ->
+            if (deleted.rowCount() == 0) Future.succeededFuture()
+            else connection.preparedQuery(
+                """
+                UPDATE ${scope.tableName}
+                SET failed_count = 0, window_started_at = clock_timestamp(),
+                    locked_until = NULL, updated_at = clock_timestamp()
+                WHERE key_hash = $1
+                """.trimIndent(),
+            ).execute(Tuple.of(keyHash)).mapEmpty()
+        }
 
-    /** 请求在验证完成前发生基础设施错误时，只释放预留，不记为密码失败。 */
+    /** 基础设施异常只释放当前令牌；重复释放是无副作用的。 */
     fun release(
         pool: Pool,
         scope: AuthLoginAttemptScope,
         keyHash: String,
+        reservationId: UUID,
     ): Future<Void> =
         pool.preparedQuery(
-            """
-            UPDATE ${scope.tableName}
-            SET in_flight_count = GREATEST(in_flight_count - 1, 0),
-                updated_at = clock_timestamp()
-            WHERE key_hash = $1
-            """.trimIndent(),
-        ).execute(Tuple.of(keyHash)).mapEmpty()
+            "DELETE FROM ${scope.reservationTable} WHERE reservation_id = $1 AND key_hash = $2",
+        ).execute(Tuple.of(reservationId, keyHash)).mapEmpty()
 }
