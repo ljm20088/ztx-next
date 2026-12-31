@@ -3,6 +3,7 @@ package com.ztx.erp.auth
 import io.vertx.core.Vertx
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -79,16 +80,18 @@ class AuthCryptoExecutorTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val timerFired = CountDownLatch(1)
-        val result = CompletableFuture<Pair<Boolean, Boolean>>()
+        val eventLoopThreadId = CompletableFuture<Long>()
+        val result = CompletableFuture<Pair<Long, Boolean>>()
 
         try {
             // When：从 Event Loop 提交 PBKDF2 验证，并让 Worker 在验证前短暂等待。
             vertx.getOrCreateContext().runOnContext {
+                eventLoopThreadId.complete(Thread.currentThread().id)
                 val verification = executor.execute {
-                    val onEventLoop = Vertx.currentContext()?.isEventLoopContext ?: false
+                    val workerThreadId = Thread.currentThread().id
                     started.countDown()
                     check(release.await(5, TimeUnit.SECONDS))
-                    onEventLoop to hasher.verifyPassword(password, encoded)
+                    workerThreadId to hasher.verifyPassword(password, encoded)
                 }
                 vertx.setTimer(10) { timerFired.countDown() }
                 verification.onComplete { completed ->
@@ -101,8 +104,8 @@ class AuthCryptoExecutorTest {
 
             // Then：计时器在密码计算期间仍可执行，密码校验确实运行于非 Event Loop 线程。
             release.countDown()
-            val (onEventLoop, accepted) = result.get(5, TimeUnit.SECONDS)
-            assertFalse(onEventLoop)
+            val (workerThreadId, accepted) = result.get(5, TimeUnit.SECONDS)
+            assertNotEquals(eventLoopThreadId.get(5, TimeUnit.SECONDS), workerThreadId)
             assertTrue(accepted)
         } finally {
             release.countDown()
