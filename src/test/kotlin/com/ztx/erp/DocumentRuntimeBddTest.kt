@@ -422,6 +422,64 @@ class DocumentRuntimeBddTest {
         assertEquals(0, missingDependency.size())
     }
 
+    // 场景：主表和子表的同目标 Link 应合并批量查询并保留缺失引用定位
+    @Test
+    fun `保存单据应按目标 DocType 批量校验主表和子表 Link`() {
+        // Given：主表和明细都引用同一供应商，主表还引用另一种 DocType。
+        val supplier = JsonObject()
+            .put("doctype", "Supplier")
+            .put("table", "test.supplier")
+            .put("fields", JsonArray().add(JsonObject().put("name", "supplier_name").put("type", "Text")))
+        val item = JsonObject()
+            .put("doctype", "Item")
+            .put("table", "test.item")
+            .put("fields", JsonArray().add(JsonObject().put("name", "item_name").put("type", "Text")))
+        val line = JsonObject()
+            .put("doctype", "Reference Batch Line")
+            .put("table", "test.reference_batch_line")
+            .put("fields", JsonArray().add(
+                JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"),
+            ))
+        val document = JsonObject()
+            .put("doctype", "Reference Batch Document")
+            .put("table", "test.reference_batch_document")
+            .put("fields", JsonArray()
+                .add(JsonObject().put("name", "supplier").put("type", "Link").put("target", "Supplier"))
+                .add(JsonObject().put("name", "alternate_supplier").put("type", "Link").put("target", "Supplier"))
+                .add(JsonObject().put("name", "item").put("type", "Link").put("target", "Item"))
+                .add(JsonObject().put("name", "lines").put("type", "Table").put("target", "reference_batch_line")))
+        val registry = MetadataRegistry.fromAll(listOf(document, line, supplier, item))
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(registry, store, testExternalReferences())
+        val supplierId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val data = JsonObject()
+            .put("supplier", supplierId.toString())
+            .put("alternate_supplier", supplierId.toString())
+            .put("item", itemId.toString())
+            .put("lines", JsonArray().add(JsonObject().put("supplier", supplierId.toString())))
+
+        // When：保存包含重复供应商引用、不同目标和子表引用的单据。
+        runtime.create("reference_batch_document", data).toCompletionStage().toCompletableFuture().join()
+
+        // Then：每个目标 DocType 只批量查询一次，重复 UUID 去重，且缺失引用仍定位到原字段。
+        assertEquals(2, store.existingIdsQueries.size)
+        assertEquals(setOf(supplierId), store.existingIdsQueries.single { it.first == "Supplier" }.second)
+        assertEquals(setOf(itemId), store.existingIdsQueries.single { it.first == "Item" }.second)
+
+        val missingSupplierId = UUID.randomUUID()
+        store.missingReferenceIds += "Supplier" to missingSupplierId
+        val failure = assertThrows(CompletionException::class.java) {
+            runtime.create(
+                "reference_batch_document",
+                data.copy().put("supplier", missingSupplierId.toString()),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+        val validation = failure.cause as DocumentValidationException
+        assertEquals("INVALID_REFERENCE", validation.code)
+        assertEquals("supplier", validation.field)
+        assertEquals(1, store.createCalls)
+    }
     // 场景：保存单据时服务端必须重新校验 Link 的 Metadata 筛选条件
     @Test
     fun `保存单据时应拒绝不符合 Link 筛选条件的关联记录`() {
@@ -1269,6 +1327,8 @@ class DocumentRuntimeBddTest {
         var currentDocument: JsonObject? = null
         var deleteCalls = 0
         var deleteResult = true
+        val existingIdsQueries = mutableListOf<Pair<String, Set<UUID>>>()
+        val missingReferenceIds = mutableSetOf<Pair<String, UUID>>()
         val disabledDictionaryOptions = mutableSetOf<Pair<String, String>>()
 
         override fun isNumberAvailable(
@@ -1294,6 +1354,16 @@ class DocumentRuntimeBddTest {
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<Boolean> = Future.succeededFuture(true)
+        override fun existingIds(
+            doctype: String,
+            definition: com.ztx.erp.runtime.DocumentDefinition,
+            ids: Set<UUID>,
+            context: com.ztx.erp.runtime.RequestContext,
+        ): Future<Set<UUID>> {
+            existingIdsQueries += doctype to ids
+            val missing = ids.filterTo(mutableSetOf()) { id -> doctype to id in missingReferenceIds }
+            return Future.succeededFuture(ids - missing)
+        }
 
         override fun create(
             doctype: String,
