@@ -80,6 +80,7 @@ internal class PlatformAuthService(
     private val database: Pool,
     private val mfaEncryptionKey: String,
     private val credentials: CredentialHasher = CredentialHasher(),
+    private val cryptoExecutor: AuthCryptoExecutor = AuthCryptoExecutor(vertx),
 ) {
     fun initializationStatus(): Future<Boolean> =
         database.preparedQuery("SELECT EXISTS (SELECT 1 FROM iam.platform_admin) AS initialized")
@@ -103,7 +104,7 @@ internal class PlatformAuthService(
         if (!PasswordPolicy.isValid(password)) {
             return Future.failedFuture(IllegalArgumentException("密码至少 8 位，且必须同时包含字母和数字"))
         }
-        return offload { hashPassword(password) }.compose { passwordHash ->
+        return cryptoExecutor.execute { hashPassword(password) }.compose { passwordHash ->
             database.withTransaction<PlatformLogin> { connection ->
                 connection.preparedQuery("SELECT pg_advisory_xact_lock(724193810233)")
                 .execute()
@@ -156,7 +157,7 @@ internal class PlatformAuthService(
                     val passwordHash: String? = row?.getString("password_hash")
                     val mfaEnabled = row?.getBoolean("mfa_enabled") == true
                     val encryptedSecret: String? = row?.getString("mfa_secret_ciphertext")
-                    offload {
+                    cryptoExecutor.execute {
                         val passwordMatches = verifyPassword(password, passwordHash) && adminId != null
                         val secret = if (mfaEnabled) {
                             encryptedSecret?.takeIf { it.isNotBlank() }?.let { ciphertext ->
@@ -305,7 +306,7 @@ internal class PlatformAuthService(
             if (currentHash == null) {
                 Future.failedFuture<Void>(IllegalArgumentException("当前密码不正确"))
             } else {
-                offload {
+                cryptoExecutor.execute {
                     val oldMatches = verifyPassword(oldPassword, currentHash)
                     val samePassword = oldMatches && verifyPassword(newPassword, currentHash)
                     val newHash = if (oldMatches && !samePassword) hashPassword(newPassword) else null
@@ -504,9 +505,6 @@ internal class PlatformAuthService(
 
     private fun postgresInet(value: String?): Inet? =
         value?.let { Inet().setAddress(InetAddress.getByName(it)) }
-
-    private fun <T> offload(block: () -> T): Future<T> =
-        vertx.executeBlocking(block, false)
 
     private fun hashPassword(password: String): String {
         val chars = password.toCharArray()
