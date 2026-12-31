@@ -67,18 +67,20 @@ describe('元数据字段计算', () => {
   })
 
   it('先按来源字段精度归一化输入，再执行金额计算', () => {
+    // Given：数量和单价都声明六位输入精度，数量值位于归一化边界。
     const calculationFields: RuntimeField[] = [
       { name: 'quantity', type: 'quantity', precision: 6 },
       { name: 'unit_price', type: 'money', precision: 6 },
     ]
 
+    // When：使用通用十进制计算器执行金额预览。
     const result = evaluateFieldCalculation({
       operation: 'multiply',
       fields: ['quantity', 'unit_price'],
       precision: 2,
     }, {}, { quantity: '1.0000004', unit_price: '12500.000000' }, [], calculationFields)
 
-    // Given / When / Then：服务端会先把数量 1.0000004 归一化为 1.000000，浏览器预览必须一致。
+    // Then：先按来源精度将数量归一化为 1.000000，预览金额与服务端一致。
     expect(result).toBe('12500.00')
   })
 
