@@ -1,6 +1,7 @@
 package com.ztx.erp.auth
 
 import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.TenantDatabaseNames
 import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -38,6 +39,8 @@ class TenantDatabaseProvisionerTest {
 
         // Then：新名称使用 ztx_ 前缀和 16 位十六进制后缀。
         assertEquals("ztx_3408516e12345678", databaseName)
+        assertEquals(databaseName, TenantDatabaseNames.forTenant(tenantId))
+        assertTrue(TenantDatabaseNames.isValid(databaseName))
         assertEquals(
             "jdbc:postgresql://localhost:5432/ztx_3408516e12345678",
             provisioner().jdbcUrl(databaseName),
@@ -82,7 +85,7 @@ class TenantDatabaseProvisionerTest {
         // When：尝试使用非法数据库名生成连接地址。
         assertThrows(IllegalArgumentException::class.java) { provisioner.jdbcUrl("postgres") }
 
-        // Then：SQL 注入内容也被拒绝。
+        // Then：新格式与两种存量格式均可用，SQL 注入内容被拒绝。
         assertThrows(IllegalArgumentException::class.java) {
             provisioner.jdbcUrl("ztx_t_3408516e;DROP DATABASE postgres")
         }
