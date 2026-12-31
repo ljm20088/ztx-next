@@ -6,6 +6,7 @@ import com.ztx.erp.runtime.ZExtend
 import com.ztx.erp.runtime.DocumentValidationException
 import com.ztx.erp.runtime.TenantDatabaseNames
 import com.ztx.erp.runtime.TenantDatabaseProvisioner
+import io.vertx.pgclient.PgException
 import io.vertx.core.Future
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
@@ -47,12 +48,12 @@ internal fun normalizeTenantName(name: String): String {
     return normalized
 }
 
-internal fun tenantUniqueConstraintFailure(failure: SQLException): DocumentValidationException {
-    val detail = failure.message.orEmpty().lowercase()
+internal fun tenantUniqueConstraintFailure(constraint: String?, detail: String?): DocumentValidationException {
+    val identity = "${constraint.orEmpty()} ${detail.orEmpty()}".lowercase()
     return when {
-        "database_name" in detail ->
+        "database_name" in identity ->
             DocumentValidationException("租户数据库名称已被占用，请重试开通", "databaseName", "TENANT_DATABASE_NAME_CONFLICT")
-        "tenant_code" in detail ->
+        "tenant_code" in identity ->
             DocumentValidationException("租户编码已被使用", "tenant_code", "TENANT_CODE_CONFLICT")
         else ->
             DocumentValidationException("租户记录存在唯一性冲突", "tenant", "TENANT_UNIQUE_CONFLICT")
@@ -131,8 +132,10 @@ internal class PlatformTenant(
         recover { failure ->
             val mapped = when {
                 failure is DocumentValidationException -> failure
+                failure is PgException && failure.sqlState == "23505" ->
+                    tenantUniqueConstraintFailure(failure.constraint, failure.detail)
                 failure is SQLException && failure.sqlState == "23505" ->
-                    tenantUniqueConstraintFailure(failure)
+                    tenantUniqueConstraintFailure(null, failure.message)
                 failure.message?.startsWith("租户开通失败") == true ->
                     DocumentValidationException(failure.message ?: "租户开通失败", "status", "TENANT_PROVISION_FAILED")
                 failure is IllegalArgumentException ->
