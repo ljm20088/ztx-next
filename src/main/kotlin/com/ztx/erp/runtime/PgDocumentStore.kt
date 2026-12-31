@@ -50,7 +50,18 @@ class PgDocumentStore(
         if (ids.isEmpty()) return Future.succeededFuture(emptySet())
         var result: Future<Set<UUID>> = Future.succeededFuture(emptySet())
         ids.toList().chunked(MAX_LINK_DISPLAY_BATCH_SIZE).forEach { batch ->
-            val placeholders = batch.indices.joinToString(", ") { "${'
+            val placeholders = batch.indices.joinToString(", ") { "\\$${it + 1}" }
+            val sql = "SELECT id FROM ${tableName(definition.table)} WHERE id IN ($placeholders)"
+            val parameters = Tuple.tuple()
+            batch.forEach(parameters::addValue)
+            result = result.compose { found ->
+                pool.preparedQuery(sql).execute(parameters).map { rows ->
+                    found + rows.map { row -> row.getUUID("id") }.toSet()
+                }
+            }
+        }
+        return result
+    }
     override fun create(
         doctype: String,
         definition: DocumentDefinition,
