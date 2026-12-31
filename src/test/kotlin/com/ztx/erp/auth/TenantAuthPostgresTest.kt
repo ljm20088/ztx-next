@@ -304,6 +304,66 @@ class TenantAuthPostgresTest {
         }
     }
 
+    // 场景：租户用户成功登录后，之前累计的失败次数必须清零。
+    @Test
+    fun `成功登录会重置此前累计的租户登录失败次数`() {
+        // Given：创建独立租户管理员，并确定同一登录尝试键。
+        val isolatedUsername = "tenant.reset." + UUID.randomUUID().toString().take(8)
+        val userId = createTenantUser(isolatedUsername)
+        val ip = "192.0.2.102"
+        val attemptKey = sha256Hex(ip + "|" + tenantCode + "|" + isolatedUsername.lowercase())
+        var cookie: String? = null
+
+        try {
+            // When：使用同一来源和账号连续提交四次错误密码。
+            repeat(4) {
+                val failure = runCatching {
+                    await(service.login(tenantCode, isolatedUsername, "Tenant-Auth-Wrong-Password-2026", ip, "tenant-login-reset-test"))
+                }.exceptionOrNull()
+                assertTrue(
+                    generateSequence(failure) { it.cause }
+                        .any { it is TenantAuthenticationException },
+                )
+            }
+
+            // Then：四次失败均已记录，账号尚未达到锁定阈值。
+            assertEquals(4L, countLoginFailureAudits(userId))
+
+            // When：使用正确密码登录同一租户账号。
+            val successfulLogin = await(
+                service.login(tenantCode, isolatedUsername, oldPassword, ip, "tenant-login-reset-test"),
+            )
+            cookie = TenantAuthService.SESSION_COOKIE + "=" + tenantId + "." + successfulLogin.rawToken
+
+            // When：成功登录重置计数后，再提交一次错误密码。
+            val nextFailure = runCatching {
+                await(service.login(tenantCode, isolatedUsername, "Tenant-Auth-Wrong-Password-2026", ip, "tenant-login-reset-test"))
+            }.exceptionOrNull()
+
+            // Then：新的错误登录仍被认证拒绝，但计数从零重新累计为一且没有锁定。
+            assertTrue(
+                generateSequence(nextFailure) { it.cause }
+                    .any { it is TenantAuthenticationException },
+            )
+            val attemptState = DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
+                connection.prepareStatement(
+                    "SELECT failed_count, COALESCE(locked_until > clock_timestamp(), FALSE) AS locked FROM iam.tenant_login_attempt WHERE key_hash = ?",
+                ).use { statement ->
+                    statement.setString(1, attemptKey)
+                    statement.executeQuery().use { rows ->
+                        check(rows.next())
+                        rows.getInt("failed_count") to rows.getBoolean("locked")
+                    }
+                }
+            }
+            assertEquals(1, attemptState.first)
+            assertFalse(attemptState.second)
+            assertEquals(5L, countLoginFailureAudits(userId))
+        } finally {
+            cookie?.let { await(service.logout(it, ip)) }
+            deleteTestUser(userId, isolatedUsername, listOf(ip))
+        }
+    }
     // 场景：租户用户被停用后，既有会话和后续登录都必须立即失效。
     @Test
     fun `租户用户停用后既有会话和新登录均应失效`() {
