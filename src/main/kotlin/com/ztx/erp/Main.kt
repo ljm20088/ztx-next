@@ -37,6 +37,8 @@ import java.nio.file.Paths
 import java.sql.DriverManager
 import java.util.UUID
 
+private val logger = System.getLogger("com.ztx.erp.Main")
+
 fun main(args: Array<String>) {
     val config = AppConfig.load()
 
@@ -107,7 +109,7 @@ fun main(args: Array<String>) {
     Runtime.getRuntime().addShutdownHook(
         Thread({
             runCatching { closeResources().toCompletionStage().toCompletableFuture().join() }
-                .onFailure { System.getLogger("com.ztx.erp.Main").log(System.Logger.Level.ERROR, "应用资源关闭失败", it) }
+                .onFailure { logger.log(System.Logger.Level.ERROR, "应用资源关闭失败", it) }
         }, "ztx-application-shutdown"),
     )
 
@@ -180,14 +182,14 @@ fun main(args: Array<String>) {
             null
         }
     if (metadataWatcher != null) {
-        println("[Metadata 热更新] 已启用，监控目录：${metadataDirectory.toAbsolutePath().normalize()}")
+        logger.log(System.Logger.Level.INFO, "Metadata 热更新已启用，监控目录：${metadataDirectory.toAbsolutePath().normalize()}")
     }
 
     val server = vertx.createHttpServer()
     httpServerForShutdown = server
     server.requestHandler(router)
     val listenFuture = server.listen(config.httpPort)
-    listenFuture.onSuccess { println("${config.applicationName} Server listening on ${it.actualPort()}") }
+    listenFuture.onSuccess { logger.log(System.Logger.Level.INFO, "{0} Server listening on {1}", config.applicationName, it.actualPort()) }
     listenFuture.onFailure { failure ->
         handleServerListenFailure(
             failure = failure,
@@ -206,13 +208,13 @@ internal fun handleServerListenFailure(
     closeResources: () -> Future<Void>,
     exitProcess: (Int) -> Unit,
 ) {
-    System.err.println("Unable to start server: ${failure.message}")
+    logger.log(System.Logger.Level.ERROR, "HTTP Server 启动失败", failure)
     val cleanup = runCatching(closeResources).getOrElse { cleanupFailure ->
         Future.failedFuture<Void>(cleanupFailure)
     }
     cleanup.onComplete { closeResult ->
         if (closeResult.failed()) {
-            System.err.println("Application cleanup after startup failure also failed: ${closeResult.cause().message}")
+            logger.log(System.Logger.Level.ERROR, "HTTP Server 启动失败后的资源清理也失败", closeResult.cause())
         }
         exitProcess(1)
     }
@@ -230,7 +232,6 @@ internal fun closeApplicationResources(
     closePlatformPool: () -> Future<Void>,
     closeVertx: () -> Future<Void>,
 ): Future<Void> {
-    val logger = System.getLogger("com.ztx.erp.Main")
     var firstFailure: Throwable? = null
 
     fun recordFailure(resource: String, failure: Throwable) {
