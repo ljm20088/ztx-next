@@ -8,6 +8,7 @@ junit-platform = "1.14.1"
 snakeyaml = "2.4"
 testcontainers = "2.0.5"
 ktlint = "15.0.1"
+detekt = "2.0.0-alpha.7"
 
 [libraries]
 vertx-core = { module = "io.vertx:vertx-core", version.ref = "vertx" }
@@ -27,3 +28,4 @@ testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgr
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
