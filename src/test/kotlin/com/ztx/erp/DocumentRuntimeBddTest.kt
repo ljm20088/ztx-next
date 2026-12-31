@@ -484,6 +484,23 @@ class DocumentRuntimeBddTest {
         assertEquals("INVALID_REFERENCE", validation.code)
         assertEquals("supplier", validation.field)
         assertEquals(1, store.createCalls)
+
+        // Given：准备不符合 UUID 格式的关联值。
+        val invalidReference = "not-a-uuid"
+
+        // When：使用非法 ID 保存单据。
+        val invalidIdFailure = assertThrows(CompletionException::class.java) {
+            runtime.create(
+                "reference_batch_document",
+                data.copy().put("supplier", invalidReference),
+            ).toCompletionStage().toCompletableFuture().join()
+        }
+
+        // Then：Runtime 在批量查询前拒绝非法 ID，并保持字段路径且不写入主单。
+        val invalidIdValidation = invalidIdFailure.cause as DocumentValidationException
+        assertEquals("INVALID_ID", invalidIdValidation.code)
+        assertEquals("supplier", invalidIdValidation.field)
+        assertEquals(1, store.createCalls)
     }
 
     // 场景：保存单据时服务端必须重新校验 Link 的 Metadata 筛选条件
