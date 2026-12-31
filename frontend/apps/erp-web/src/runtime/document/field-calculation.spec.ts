@@ -41,6 +41,31 @@ describe('元数据字段计算', () => {
     }, document, undefined, fields[0]?.childFields)).toBe('25.00')
   })
 
+  it('使用精确十进制乘法，避免 1.005 等浮点舍入偏差', () => {
+    expect(evaluateFieldCalculation({
+      operation: 'multiply',
+      fields: ['quantity', 'price'],
+      precision: 2,
+    }, {}, { quantity: '1', price: '1.005' })).toBe('1.01')
+  })
+
+  it('使用精确十进制汇总，避免浮点累加误差', () => {
+    expect(evaluateFieldCalculation({
+      operation: 'sum',
+      table: 'entries',
+      field: 'amount',
+      precision: 2,
+    }, { entries: [{ amount: '0.1' }, { amount: '0.2' }] })).toBe('0.30')
+  })
+
+  it('支持负数的 HALF_UP 舍入和配置精度', () => {
+    expect(evaluateFieldCalculation({
+      operation: 'multiply',
+      fields: ['quantity', 'price'],
+      precision: 2,
+    }, {}, { quantity: '-1', price: '1.005' })).toBe('-1.01')
+  })
+
   it('普通字段保持原值，不触发计算', () => {
     const field: RuntimeField = { name: 'description', type: 'input' }
     expect(calculatedFieldValue(field, {}, { description: '样例' })).toBe('样例')
