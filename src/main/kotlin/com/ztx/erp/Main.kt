@@ -14,6 +14,7 @@ import com.ztx.erp.runtime.MetadataRuntimeSnapshot
 import com.ztx.erp.runtime.MetadataRuntimeSnapshots
 import com.ztx.erp.runtime.PgDocumentStore
 import com.ztx.erp.runtime.PgExternalReferenceProvider
+import com.ztx.erp.runtime.TenantDatabaseNames
 import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import com.ztx.erp.runtime.registerBusinessRoutes
 import com.ztx.erp.runtime.registerDocumentRoutes
@@ -272,27 +273,27 @@ internal fun closeApplicationResources(
  * 目标数据库名不是普通应用配置，也不能由业务 HTTP 请求指定。
  */
 internal fun prepareTenantDatabase(config: AppConfig, databaseName: String, metadataRegistry: MetadataRegistry) {
-    require(databaseName.matches(Regex("(?:ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})"))) {
-        "租户数据库名称不合法"
-    }
+    TenantDatabaseNames.requireValid(databaseName)
     val platformJdbcUrl =
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/${config.platformDatabaseName}"
-    val activeTenant = DriverManager.getConnection(platformJdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
+    val tenantId = DriverManager.getConnection(platformJdbcUrl, config.databaseUser, config.databasePassword).use { connection ->
         connection.prepareStatement(
-            "SELECT EXISTS (SELECT 1 FROM platform.tenant WHERE database_name = ? AND status = 'ACTIVE')",
+            "SELECT id FROM platform.tenant WHERE database_name = ? AND status = 'ACTIVE'",
         ).use { statement ->
             statement.setString(1, databaseName)
-            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+            statement.executeQuery().use { rows ->
+                if (rows.next()) rows.getObject("id", UUID::class.java) else null
+            }
         }
     }
-    require(activeTenant) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
+    requireNotNull(tenantId) { "目标数据库未登记为 ACTIVE 租户：$databaseName" }
 
     TenantDatabaseProvisioner(
         "jdbc:postgresql://${config.databaseHost}:${config.databasePort}/postgres",
         config.databaseUser,
         config.databasePassword,
         metadataRegistry,
-    ).prepareExisting(databaseName, config.flywayMode, config.schemaSyncMode)
+    ).prepareExistingForTenant(databaseName, tenantId, config.flywayMode, config.schemaSyncMode)
 }
 
 /**
