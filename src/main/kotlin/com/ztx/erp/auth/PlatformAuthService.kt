@@ -195,7 +195,7 @@ internal class PlatformAuthService(
                                         ).execute(Tuple.of(requireNotNull(adminId), requireNotNull(passwordHash))).compose { currentAdmins ->
                                             val currentAdmin = currentAdmins.firstOrNull()
                                             if (currentAdmin == null || currentAdmin.getBoolean("mfa_enabled") != mfaEnabled) {
-                                                recordLoginFailure(connection, attemptKey).compose {
+                                                AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
                                                     recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "FAILURE", ip)
                                                 }.map { LoginOutcome(null) }
                                             } else {
@@ -217,7 +217,7 @@ internal class PlatformAuthService(
                                         } else Future.succeededFuture(true)
                                                 consumeTotpCounter.compose { counterAccepted ->
                                                     if (!counterAccepted) {
-                                                        recordLoginFailure(connection, attemptKey).compose {
+                                                        AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
                                                             recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
                                                         }.map { LoginOutcome(null) }
                                                     } else {
