@@ -95,6 +95,25 @@ class PlatformAuthPostgresTest {
         )
     }
 
+
+    // 场景：平台管理员已初始化后，重复初始化必须返回稳定的冲突类型。
+    @Test
+    fun `平台管理员初始化只能成功一次`() {
+        // Given：测试数据库中已经存在平台管理员。
+        assertTrue(await(service.initializationStatus()))
+
+        // When：再次尝试初始化平台管理员。
+        val failure = runCatching {
+            await(service.initialize("platform-admin-duplicate", password, null, null))
+        }.exceptionOrNull()
+
+        // Then：以明确的初始化冲突类型拒绝，而不是依赖异常文案判断。
+        assertTrue(
+            generateSequence(failure) { it.cause }
+                .any { it is PlatformAlreadyInitializedException },
+        )
+    }
+
     @AfterAll
     fun closeResources() {
         if (::database.isInitialized) await(database.close())

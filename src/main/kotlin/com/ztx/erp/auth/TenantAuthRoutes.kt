@@ -49,11 +49,6 @@ internal data class TenantLoginSession(
     val identity: TenantUserIdentity,
 )
 
-internal class TenantAuthenticationException : RuntimeException("企业编码、用户名或密码不正确")
-internal class TenantSessionExpiredException : RuntimeException("企业登录已失效，请重新登录")
-internal class TenantLoginLockedException : RuntimeException("登录尝试次数过多，请 15 分钟后重试")
-internal class TenantDatabasePoolLimitException : RuntimeException("租户数据库连接池已达到并发上限，请稍后重试")
-
 /** 数据库连接目标只能来自控制面 ACTIVE 租户；池数量有上限，只有无活动租约的池可被回收。 */
 internal class TenantDatabasePools(
     private val vertx: Vertx,
@@ -315,7 +310,14 @@ internal class TenantAuthService(
                                         row.getString("username"),
                                         row.getString("role"),
                                     )
-                                    issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
+                                    val validRole = runCatching {
+                                        RequestContext.tenant(tenant.id, identity.userId, identity.role)
+                                    }.isSuccess
+                                    if (!validRole) {
+                                        Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
+                                    } else {
+                                        issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
+                                    }
                                 }
                             }
                         }
@@ -374,12 +376,20 @@ internal class TenantAuthService(
                         row.getString("username"),
                         row.getString("role"),
                     )
-                    TenantRuntimeSession(
-                        identity,
-                        runtimeFactory(poolLease.pool),
-                        RequestContext.tenant(tenant.id, identity.userId, identity.role, requestId),
-                        poolLease,
-                    )
+                    val requestContext = runCatching {
+                        RequestContext.tenant(tenant.id, identity.userId, identity.role, requestId)
+                    }.getOrNull()
+                    if (requestContext == null) {
+                        poolLease.release()
+                        null
+                    } else {
+                        TenantRuntimeSession(
+                            identity,
+                            runtimeFactory(poolLease.pool),
+                            requestContext,
+                            poolLease,
+                        )
+                    }
                 }
             }.onFailure { poolLease.release() }
         }
@@ -396,7 +406,7 @@ internal class TenantAuthService(
                     resolveSessionCookie(context.request().getHeader("cookie"), requestId)
                         .onSuccess { session ->
                             if (session == null) {
-                                writeFailure(context, 401, "TENANT_AUTH_REQUIRED", "企业登录已失效，请重新登录")
+                                writeAuthFailure(context, TenantSessionRequiredException())
                             } else {
                                 context.response().endHandler { session.poolLease.release() }
                                 context.put("ztx.requestId", requestId)
@@ -406,12 +416,12 @@ internal class TenantAuthService(
                                 context.next()
                             }
                         }.onFailure { failure ->
-                            writeFailure(
+                            writeAuthFailure(
                                 context,
-                                503,
-                                "TENANT_AUTH_UNAVAILABLE",
-                                "企业认证服务暂不可用，请稍后重试",
                                 failure,
+                                fallbackStatus = 503,
+                                fallbackCode = "TENANT_AUTH_UNAVAILABLE",
+                                fallbackMessage = "企业认证服务暂不可用，请稍后重试",
                             )
                         }
                 }
@@ -740,16 +750,6 @@ internal class TenantAuthService(
             .digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private fun writeFailure(
-        context: RoutingContext,
-        status: Int,
-        code: String,
-        message: String,
-        failure: Throwable? = null,
-    ) {
-        com.ztx.erp.runtime.writeApiError(context, status, code, message, failure = failure)
-    }
-
     companion object {
         const val SESSION_COOKIE = "ztx_tenant_session"
     }
@@ -783,9 +783,7 @@ internal class TenantAuthRoutes(
                 .putHeader("content-type", "application/json")
                 .end(identityJson(session.identity).encode())
         }.onFailure { failure ->
-            val status = when (failure) {
-                is TenantLoginLockedException -> 429
-                is TenantAuthenticationException -> 401
+            val status = (failure as? AuthFailure)?.statusCode ?: when (failure) {
                 is IllegalArgumentException -> 400
                 else -> 503
             }
@@ -810,10 +808,7 @@ internal class TenantAuthRoutes(
                     .putHeader("content-type", "application/json")
                     .end(identityJson(session.identity).encode())
             }.onFailure { failure ->
-                val status = when (failure) {
-                    is TenantLoginLockedException -> 429
-                    is TenantAuthenticationException -> 401
-                    is TenantDatabasePoolLimitException -> 503
+                val status = (failure as? AuthFailure)?.statusCode ?: when (failure) {
                     is IllegalArgumentException -> 400
                     else -> 409
                 }
@@ -842,7 +837,7 @@ internal class TenantAuthRoutes(
         val cookieValue = sessionCookieValue(context)
         val token = cookieValue?.substringAfter('.', "").orEmpty()
         if (token.isBlank()) {
-            fail(context, TenantAuthenticationException(), 401)
+            fail(context, TenantSessionRequiredException(), 401)
             return@withSession
         }
         service.changePassword(
@@ -854,12 +849,14 @@ internal class TenantAuthRoutes(
         ).onSuccess {
             context.response().setStatusCode(204).end()
         }.onFailure { failure ->
-            fail(context, failure, when (failure) {
-                is TenantSessionExpiredException -> 401
-                is IllegalArgumentException -> 400
-                is TenantDatabasePoolLimitException -> 503
-                else -> 409
-            })
+            fail(
+                context,
+                failure,
+                (failure as? AuthFailure)?.statusCode ?: when (failure) {
+                    is IllegalArgumentException -> 400
+                    else -> 409
+                },
+            )
         }
     }
 
@@ -867,7 +864,7 @@ internal class TenantAuthRoutes(
         val cookie = context.request().getHeader("cookie")
         service.resolveSessionCookie(cookie).onSuccess { session ->
             if (session == null) {
-                fail(context, TenantAuthenticationException(), 401)
+                fail(context, TenantSessionRequiredException(), 401)
             } else {
                 context.response().endHandler { session.poolLease.release() }
                 action(session)
@@ -912,16 +909,12 @@ internal class TenantAuthRoutes(
             429 -> "TENANT_LOGIN_RATE_LIMITED"
             else -> "TENANT_AUTH_UNAVAILABLE"
         }
-        val message = when (status) {
-            400, 401, 409, 429 -> failure.message ?: "企业认证请求被拒绝"
-            else -> "企业认证服务暂不可用，请稍后重试"
-        }
-        com.ztx.erp.runtime.writeApiError(
+        writeAuthFailure(
             context,
-            status,
-            code,
-            message,
-            failure = if (status >= 500) failure else null,
+            failure,
+            fallbackStatus = status,
+            fallbackCode = code,
+            fallbackMessage = if (status >= 500) "企业认证服务暂不可用，请稍后重试" else failure.message ?: "企业认证请求被拒绝",
         )
     }
 }

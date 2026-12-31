@@ -26,11 +26,6 @@ data class PlatformAdmin(val id: UUID, val username: String, val mfaEnabled: Boo
 data class PlatformLogin(val sessionToken: String, val admin: PlatformAdmin)
 data class MfaEnrollment(val secret: String, val otpauthUri: String)
 
-class PlatformAuthenticationException : RuntimeException("账号、密码或动态验证码不正确")
-internal class PlatformSessionExpiredException : RuntimeException("平台会话已失效，请重新登录")
-
-internal class PlatformLoginLockedException : RuntimeException("登录尝试次数过多，请 15 分钟后重试")
-
 private data class LoginOutcome(val login: PlatformLogin?, val failure: Throwable? = null)
 
 private data class LoginVerification(val passwordMatches: Boolean, val totpCounter: Long?) {
@@ -117,7 +112,7 @@ internal class PlatformAuthService(
                         .execute()
                         .compose { rows ->
                             if (rows.first().getLong("total") > 0L) {
-                                Future.failedFuture("平台管理员已初始化")
+                                Future.failedFuture<PlatformLogin>(PlatformAlreadyInitializedException())
                             } else {
                                 val admin = PlatformAdmin(UUID.randomUUID(), username, false)
                                 connection.preparedQuery(

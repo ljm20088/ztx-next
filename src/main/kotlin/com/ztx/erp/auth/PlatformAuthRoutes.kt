@@ -90,7 +90,7 @@ internal class PlatformAuthRoutes(
 
     private fun initialize(context: RoutingContext) {
         if (!isLoopbackInitializationRequest(context)) {
-            fail(context, IllegalArgumentException("首次初始化仅允许从服务器本机或 SSH 本地端口转发访问"), 403)
+            fail(context, PlatformInitializationForbiddenException(), 403)
             return
         }
         val body = context.body().asJsonObject() ?: JsonObject()
@@ -107,9 +107,8 @@ internal class PlatformAuthRoutes(
                 .putHeader("content-type", "application/json")
                 .end(adminJson(result.admin).encode())
         }.onFailure { failure ->
-            val status = when {
-                failure.message?.contains("已初始化") == true -> 409
-                failure is IllegalArgumentException -> 400
+            val status = (failure as? AuthFailure)?.statusCode ?: when (failure) {
+                is IllegalArgumentException -> 400
                 else -> 503
             }
             fail(context, failure, status)
@@ -131,9 +130,7 @@ internal class PlatformAuthRoutes(
                 .putHeader("content-type", "application/json")
                 .end(adminJson(result.admin).encode())
         }.onFailure { failure ->
-            val status = when (failure) {
-                is PlatformLoginLockedException -> 429
-                is PlatformAuthenticationException -> 401
+            val status = (failure as? AuthFailure)?.statusCode ?: when (failure) {
                 is IllegalArgumentException -> 400
                 else -> 503
             }
@@ -169,7 +166,7 @@ internal class PlatformAuthRoutes(
         val body = context.body().asJsonObject() ?: JsonObject()
         val token = sessionToken(context)
         if (token == null) {
-            fail(context, IllegalStateException("平台会话已失效"), 401)
+            fail(context, PlatformSessionExpiredException(), 401)
             return@withAdmin
         }
         service.changePassword(
@@ -181,8 +178,7 @@ internal class PlatformAuthRoutes(
         ).onSuccess {
             context.response().setStatusCode(204).end()
         }.onFailure { failure ->
-            val status = when (failure) {
-                is PlatformSessionExpiredException -> 401
+            val status = (failure as? AuthFailure)?.statusCode ?: when (failure) {
                 is IllegalArgumentException -> 400
                 else -> 409
             }
@@ -232,11 +228,11 @@ internal class PlatformAuthRoutes(
     private fun withAdmin(context: RoutingContext, action: (PlatformAdmin) -> Unit) {
         val token = sessionToken(context)
         if (token == null) {
-            fail(context, IllegalStateException("平台登录已失效"), 401)
+            fail(context, PlatformSessionExpiredException(), 401)
             return
         }
         service.authenticate(token).onSuccess { admin ->
-            if (admin == null) fail(context, IllegalStateException("平台登录已失效"), 401)
+            if (admin == null) fail(context, PlatformSessionExpiredException(), 401)
             else action(admin)
         }.onFailure { fail(context, it, 503) }
     }
@@ -284,7 +280,6 @@ internal class PlatformAuthRoutes(
 
     private fun fail(context: RoutingContext, failure: Throwable, status: Int) {
         if (context.response().ended()) return
-        val serverFailure = status >= 500
         val code = when (status) {
             401 -> "PLATFORM_AUTH_REQUIRED"
             403 -> "PLATFORM_INITIALIZATION_FORBIDDEN"
@@ -293,14 +288,12 @@ internal class PlatformAuthRoutes(
             503 -> "PLATFORM_AUTH_UNAVAILABLE"
             else -> "PLATFORM_AUTH_REJECTED"
         }
-        val message = if (serverFailure) "认证服务暂不可用，请稍后重试"
-        else failure.message ?: "认证请求被拒绝"
-        com.ztx.erp.runtime.writeApiError(
+        writeAuthFailure(
             context,
-            status,
-            code,
-            message,
-            failure = if (serverFailure) failure else null,
+            failure,
+            fallbackStatus = status,
+            fallbackCode = code,
+            fallbackMessage = if (status >= 500) "认证服务暂不可用，请稍后重试" else failure.message ?: "认证请求被拒绝",
         )
     }
 
