@@ -74,4 +74,40 @@ class AuthPoliciesTest {
         assertTrue(cleared.endsWith("; Secure"))
         assertFalse(issued.contains("Max-Age=0"))
     }
+
+    // 场景：认证来源地址必须规范化为稳定的数值 IP。
+    @Test
+    fun authClientIpUsesCanonicalNumericPeerAddress() {
+        // Given：准备等价 IPv6 表示、IPv4 地址及带括号的 IPv6 地址。
+        val compactIpv6 = "::1"
+        val expandedIpv6 = "0:0:0:0:0:0:0:1"
+        val bracketedIpv6 = "[::1]"
+        val ipv4 = "192.0.2.10"
+
+        // When：将连接对端地址转换为认证来源标识。
+        val compact = AuthClientIp.fromRemoteHost(compactIpv6)
+        val expanded = AuthClientIp.fromRemoteHost(expandedIpv6)
+        val bracketed = AuthClientIp.fromRemoteHost(bracketedIpv6)
+        val normalizedIpv4 = AuthClientIp.fromRemoteHost(ipv4)
+
+        // Then：等价 IPv6 得到相同标识，IPv4 保持为有效数值地址。
+        assertEquals(compact, expanded)
+        assertEquals(compact, bracketed)
+        assertEquals("192.0.2.10", normalizedIpv4)
+    }
+
+    // 场景：认证来源不接受主机名或格式错误的地址。
+    @Test
+    fun authClientIpRejectsHostnamesAndMalformedAddresses() {
+        // Given：准备主机名、空值和非法数值地址。
+        val hostname = "attacker.example"
+        val blank = " "
+        val malformedIpv4 = "999.999.999.999"
+
+        // When：尝试解析这些连接对端地址。
+        val results = listOf(hostname, blank, malformedIpv4).map(AuthClientIp::fromRemoteHost)
+
+        // Then：无法可靠识别为数值 IP 的地址一律返回 null。
+        assertEquals(listOf(null, null, null), results)
+    }
 }
