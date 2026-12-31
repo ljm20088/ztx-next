@@ -1175,7 +1175,7 @@ class DocumentRuntime(
             val tableName = calculation.table!!
             val tableField = definition.field(tableName)!!
             val child = definition.child(tableField.target!!)!!
-            val sourceField = child.field(calculation.field!!)!!
+            val sourceField = child.fields.first { it.name == calculation.field }
             var total = BigDecimal.ZERO
             data.getJsonArray(tableName, JsonArray()).forEachIndexed { index, value ->
                 val row = value as? JsonObject ?: return@forEachIndexed
