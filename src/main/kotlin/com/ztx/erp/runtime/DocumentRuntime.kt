@@ -1195,12 +1195,30 @@ class DocumentRuntime(
 
         return batchValidation.compose { foundByType ->
             var validation: Future<Void> = Future.succeededFuture()
-            references.filter { it.target == null || it.field.filters.isNotEmpty() }.forEach { reference ->
+            references.forEach { reference ->
                 validation = validation.compose {
                     val targetName = reference.field.target!!
                     val target = reference.target
-                    if (target != null) {
-                        store.get(target.doctype, target, reference.id, context).compose { document ->
+                    when {
+                        target == null -> externalReferences.exists(targetName, reference.id, context).compose { found ->
+                            if (found) {
+                                Future.succeededFuture<Void>()
+                            } else {
+                                Future.failedFuture<Void>(
+                                    DocumentValidationException("关联记录不存在", reference.fieldPath, "INVALID_REFERENCE"),
+                                )
+                            }
+                        }
+                        reference.field.filters.isEmpty() -> {
+                            if (reference.id in foundByType[target.doctype].orEmpty()) {
+                                Future.succeededFuture<Void>()
+                            } else {
+                                Future.failedFuture<Void>(
+                                    DocumentValidationException("关联记录不存在", reference.fieldPath, "INVALID_REFERENCE"),
+                                )
+                            }
+                        }
+                        else -> store.get(target.doctype, target, reference.id, context).compose { document ->
                             if (document == null) {
                                 Future.failedFuture<Void>(
                                     DocumentValidationException("关联记录不存在", reference.fieldPath, "INVALID_REFERENCE"),
@@ -1226,34 +1244,12 @@ class DocumentRuntime(
                                 }
                             }
                         }
-                    } else {
-                        externalReferences.exists(targetName, reference.id, context).compose { found ->
-                            if (found) {
-                                Future.succeededFuture<Void>()
-                            } else {
-                                Future.failedFuture<Void>(
-                                    DocumentValidationException("关联记录不存在", reference.fieldPath, "INVALID_REFERENCE"),
-                                )
-                            }
-                        }
                     }
                 }
             }
-            validation.compose {
-                val missing = internalReferences.firstOrNull { reference ->
-                    reference.id !in foundByType[reference.target!!.doctype].orEmpty()
-                }
-                if (missing == null) {
-                    Future.succeededFuture()
-                } else {
-                    Future.failedFuture(
-                        DocumentValidationException("关联记录不存在", missing.fieldPath, "INVALID_REFERENCE"),
-                    )
-                }
-            }
+            validation
         }
     }
-
     private fun matchesFilter(type: String, actual: Any?, expected: Any?): Boolean {
         if (actual == null || expected == null) return false
         return when (type) {
