@@ -47,15 +47,32 @@ function multiplyDecimals(left: DecimalValue, right: DecimalValue): DecimalValue
   return { coefficient: left.coefficient * right.coefficient, scale: left.scale + right.scale }
 }
 
-function formatDecimal(value: DecimalValue, precision: number): string {
+function formatDecimal(
+  value: DecimalValue,
+  precision: number,
+  roundingMode: NonNullable<RuntimeCalculation['roundingMode']> = 'HALF_UP',
+): string {
   const scale = Math.max(0, Math.min(MAX_DECIMAL_SCALE, Math.trunc(precision)))
   let coefficient = value.coefficient
   if (value.scale > scale) {
     const divisor = powerOfTen(value.scale - scale)
     const quotient = coefficient / divisor
     const remainder = coefficient % divisor
-    const rounded = remainder < 0n ? -remainder : remainder
-    coefficient = quotient + (rounded * 2n >= divisor ? (coefficient < 0n ? -1n : 1n) : 0n)
+    const absoluteRemainder = remainder < 0n ? -remainder : remainder
+    const absoluteQuotient = quotient < 0n ? -quotient : quotient
+    const doubledRemainder = absoluteRemainder * 2n
+    const increment = absoluteRemainder === 0n ? false : (() => {
+      switch (roundingMode) {
+        case 'HALF_UP': return doubledRemainder >= divisor
+        case 'HALF_EVEN': return doubledRemainder > divisor ||
+          (doubledRemainder === divisor && absoluteQuotient % 2n !== 0n)
+        case 'DOWN': return false
+        case 'UP': return true
+        case 'CEILING': return coefficient > 0n
+        case 'FLOOR': return coefficient < 0n
+      }
+    })()
+    coefficient = increment ? quotient + (coefficient < 0n ? -1n : 1n) : quotient
   } else if (value.scale < scale) {
     coefficient *= powerOfTen(scale - value.scale)
   }
@@ -81,7 +98,7 @@ export function evaluateFieldCalculation(
     const value = (calculation.fields ?? []).reduce((total, field) => {
       return multiplyDecimals(total, parseDecimal(row?.[field]) ?? ZERO)
     }, { coefficient: 1n, scale: 0 })
-    return formatDecimal(value, precision)
+    return formatDecimal(value, precision, calculation.roundingMode ?? 'HALF_UP')
   }
   if (calculation.operation === 'sum') {
     const rows = document[calculation.table ?? '']
@@ -95,7 +112,7 @@ export function evaluateFieldCalculation(
           return addDecimals(total, parseDecimal(rawValue) ?? ZERO)
         }, ZERO)
       : ZERO
-    return formatDecimal(value, precision)
+    return formatDecimal(value, precision, calculation.roundingMode ?? 'HALF_UP')
   }
   return ''
 }

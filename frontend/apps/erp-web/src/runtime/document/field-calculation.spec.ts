@@ -66,6 +66,22 @@ describe('元数据字段计算', () => {
     }, {}, { quantity: '-1', price: '1.005' })).toBe('-1.01')
   })
 
+  it('按 Metadata 声明执行 HALF_EVEN 与方向性舍入', () => {
+    const halfEven = evaluateFieldCalculation({
+      operation: 'multiply', fields: ['quantity', 'price'], precision: 2, roundingMode: 'HALF_EVEN',
+    }, {}, { quantity: '1', price: '1.005' })
+    const ceiling = evaluateFieldCalculation({
+      operation: 'multiply', fields: ['quantity', 'price'], precision: 2, roundingMode: 'CEILING',
+    }, {}, { quantity: '1', price: '1.001' })
+    const floor = evaluateFieldCalculation({
+      operation: 'multiply', fields: ['quantity', 'price'], precision: 2, roundingMode: 'FLOOR',
+    }, {}, { quantity: '-1', price: '1.001' })
+
+    expect(halfEven).toBe('1.00')
+    expect(ceiling).toBe('1.01')
+    expect(floor).toBe('-1.01')
+  })
+
   it('普通字段保持原值，不触发计算', () => {
     const field: RuntimeField = { name: 'description', type: 'input' }
     expect(calculatedFieldValue(field, {}, { description: '样例' })).toBe('样例')

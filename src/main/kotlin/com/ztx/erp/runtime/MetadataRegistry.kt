@@ -2,6 +2,8 @@ package com.ztx.erp.runtime
 
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 data class LinkFilterDefinition(
     val targetField: String,
@@ -31,6 +33,43 @@ enum class FieldType(val metadataValue: String) {
     }
 }
 
+private val numericFieldTypes = setOf(FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL)
+
+enum class FieldCalculationOperation(val metadataValue: String) {
+    MULTIPLY("multiply"),
+    SUM("sum");
+
+    companion object {
+        fun fromMetadata(value: String, location: String): FieldCalculationOperation =
+            entries.firstOrNull { it.metadataValue == value }
+                ?: throw MetadataException("不支持的字段计算操作：$value", location)
+    }
+}
+
+enum class FieldCalculationRoundingMode(val metadataValue: String, val javaRoundingMode: RoundingMode) {
+    HALF_UP("HALF_UP", RoundingMode.HALF_UP),
+    HALF_EVEN("HALF_EVEN", RoundingMode.HALF_EVEN),
+    DOWN("DOWN", RoundingMode.DOWN),
+    UP("UP", RoundingMode.UP),
+    CEILING("CEILING", RoundingMode.CEILING),
+    FLOOR("FLOOR", RoundingMode.FLOOR);
+
+    companion object {
+        fun fromMetadata(value: String, location: String): FieldCalculationRoundingMode =
+            entries.firstOrNull { it.metadataValue == value }
+                ?: throw MetadataException("不支持的舍入规则：$value", location)
+    }
+}
+
+data class FieldCalculation(
+    val operation: FieldCalculationOperation,
+    val fields: List<String> = emptyList(),
+    val table: String? = null,
+    val field: String? = null,
+    val precision: Int = 2,
+    val roundingMode: FieldCalculationRoundingMode = FieldCalculationRoundingMode.HALF_UP,
+)
+
 data class FieldDefinition(
     val name: String,
     val label: String,
@@ -45,7 +84,16 @@ data class FieldDefinition(
     val showIdentifier: Boolean = false,
     val filters: List<LinkFilterDefinition> = emptyList(),
     val fetchFrom: FetchFromDefinition? = null,
-)
+    val precision: Int? = null,
+    val calculation: FieldCalculation? = null,
+) {
+    val numericPrecision: Int
+        get() = precision ?: when (type) {
+            FieldType.MONEY -> 2
+            FieldType.QUANTITY, FieldType.DECIMAL -> 6
+            else -> 6
+        }
+}
 
 data class ChildDefinition(
     val doctype: String,
@@ -592,6 +640,75 @@ class MetadataRegistry private constructor(
             }
         }
 
+        private fun parseNumericPrecision(value: Any?, type: FieldType, location: String): Int? {
+            if (value == null) return null
+            if (type !in numericFieldTypes) throw MetadataException("precision 只能用于 Money、Quantity 或 Decimal 字段", location)
+            val number = value as? Number
+                ?: throw MetadataException("precision 必须是 0 到 6 之间的整数", location)
+            val precision = try {
+                BigDecimal(number.toString()).intValueExact()
+            } catch (_: Exception) {
+                throw MetadataException("precision 必须是 0 到 6 之间的整数", location)
+            }
+            if (precision !in 0..6) throw MetadataException("precision 必须是 0 到 6 之间的整数", location)
+            return precision
+        }
+
+        private fun parseCalculationPrecision(value: Any?, location: String): Int {
+            if (value == null) return 2
+            val number = value as? Number
+                ?: throw MetadataException("calculation.precision 必须是 0 到 6 之间的整数", location)
+            val precision = try {
+                BigDecimal(number.toString()).intValueExact()
+            } catch (_: Exception) {
+                throw MetadataException("calculation.precision 必须是 0 到 6 之间的整数", location)
+            }
+            if (precision !in 0..6) throw MetadataException("calculation.precision 必须是 0 到 6 之间的整数", location)
+            return precision
+        }
+
+        private fun parseFieldCalculation(value: Any?, location: String): FieldCalculation? {
+            if (value == null) return null
+            val calculation = value as? JsonObject ?: throw MetadataException("calculation 必须是对象", location)
+            val operationValue = calculation.getValue("operation") as? String
+                ?: throw MetadataException("calculation.operation 必须是字符串", "$location.operation")
+            val operation = FieldCalculationOperation.fromMetadata(operationValue, "$location.operation")
+            val allowedKeys = when (operation) {
+                FieldCalculationOperation.MULTIPLY -> setOf("operation", "fields", "precision", "roundingMode")
+                FieldCalculationOperation.SUM -> setOf("operation", "table", "field", "precision", "roundingMode")
+            }
+            val unknown = calculation.fieldNames().firstOrNull { it !in allowedKeys }
+            if (unknown != null) throw MetadataException("calculation 包含未知配置：$unknown", "$location.$unknown")
+            val precision = parseCalculationPrecision(calculation.getValue("precision"), "$location.precision")
+            val roundingValue = when (val configured = calculation.getValue("roundingMode")) {
+                null -> FieldCalculationRoundingMode.HALF_UP.metadataValue
+                is String -> configured
+                else -> throw MetadataException("calculation.roundingMode 必须是字符串", "$location.roundingMode")
+            }
+            val roundingMode = FieldCalculationRoundingMode.fromMetadata(roundingValue, "$location.roundingMode")
+            return when (operation) {
+                FieldCalculationOperation.MULTIPLY -> {
+                    val rawFields = calculation.getJsonArray("fields")
+                        ?: throw MetadataException("multiply calculation 必须声明 fields 数组", "$location.fields")
+                    val fields = rawFields.mapIndexed { index, raw ->
+                        raw as? String ?: throw MetadataException("multiply calculation 的字段名必须是字符串", "$location.fields[$index]")
+                    }
+                    if (fields.size < 2 || fields.any { it.isBlank() } || fields.size != fields.toSet().size) {
+                        throw MetadataException("multiply calculation 至少需要两个不重复的字段名", "$location.fields")
+                    }
+                    FieldCalculation(operation, fields = fields, precision = precision, roundingMode = roundingMode)
+                }
+                FieldCalculationOperation.SUM -> {
+                    val table = calculation.getValue("table") as? String
+                        ?: throw MetadataException("sum calculation 必须声明 table", "$location.table")
+                    val field = calculation.getValue("field") as? String
+                        ?: throw MetadataException("sum calculation 必须声明 field", "$location.field")
+                    if (table.isBlank() || field.isBlank()) throw MetadataException("sum calculation 的 table 和 field 不能为空", location)
+                    FieldCalculation(operation, table = table, field = field, precision = precision, roundingMode = roundingMode)
+                }
+            }
+        }
+
         private fun parseFields(
             array: JsonArray?,
             location: String,
@@ -604,6 +721,12 @@ class MetadataRegistry private constructor(
                     throw MetadataException("字段名必须与数据库列名一致，不支持 dbColumn", "$location[$index].dbColumn")
                 }
                 val name = field.getString("name") ?: throw MetadataException("缺少字段名称", "$location[$index].name")
+                val type = FieldType.fromMetadata(
+                    field.getString("type") ?: throw MetadataException("缺少字段类型", "$location[$index].type"),
+                    "$location.$name.type",
+                )
+                val precision = parseNumericPrecision(field.getValue("precision"), type, "$location[$index].precision")
+                val calculation = parseFieldCalculation(field.getValue("calculation"), "$location[$index].calculation")
                 val fetchFrom = when (val configured = field.getValue("fetchFrom")) {
                     is JsonObject -> {
                         val linkField = configured.getString("linkField")
@@ -621,10 +744,7 @@ class MetadataRegistry private constructor(
                 FieldDefinition(
                     name = name,
                     label = field.getString("label") ?: name,
-                    type = FieldType.fromMetadata(
-                        field.getString("type") ?: throw MetadataException("缺少字段类型", "$location[$index].type"),
-                        "$location.$name.type",
-                    ),
+                    type = type,
                     required = field.getBoolean("required") ?: false,
                     target = field.getString("target"),
                     dictionary = field.getString("dictionary"),
@@ -650,6 +770,8 @@ class MetadataRegistry private constructor(
                         }
                     } ?: emptyList(),
                     fetchFrom = fetchFrom,
+                    precision = precision,
+                    calculation = calculation,
                 )
             } ?: emptyList()
     }
@@ -750,6 +872,7 @@ class MetadataRegistry private constructor(
             }
             validateLinks(definition.fields, "fields")
             validateFetchFrom(definition.fields, "fields")
+            validateFieldCalculations(definition)
             definition.listFields.forEach { field ->
                 val listField = definition.field(field)
                     ?: throw MetadataException("DocType ${definition.doctype} 的视图引用了未知字段：$field", "views.list.fields")
@@ -918,6 +1041,9 @@ class MetadataRegistry private constructor(
             if (field.name == "code" || field.name == "line_no") {
                 throw MetadataException("code / line_no 为系统保留字段，请使用明确的业务字段名称", "$location.${field.name}")
             }
+            if (field.precision != null && field.type !in numericFieldTypes) {
+                throw MetadataException("precision 只能用于 Money、Quantity 或 Decimal 字段", "$location.${field.name}.precision")
+            }
             if (field.unique && field.type == FieldType.TABLE) {
                 throw MetadataException("Table 字段不能设置 unique", "$location.${field.name}.unique")
             }
@@ -943,4 +1069,48 @@ class MetadataRegistry private constructor(
             }
         }
     }
+    private fun validateFieldCalculations(definition: DocumentDefinition) {
+        val numericTypes = setOf(FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL)
+        fun validate(fields: List<FieldDefinition>, location: String, allowSum: Boolean) {
+            fields.forEach { field ->
+                val calculation = field.calculation ?: return@forEach
+                val path = "$location.${field.name}.calculation"
+                if (field.type !in numericTypes) throw MetadataException("计算结果字段必须是 Money、Quantity 或 Decimal", path)
+                if (!field.readOnly) throw MetadataException("计算结果字段必须声明 readOnly=true", path)
+                if (field.numericPrecision != calculation.precision) {
+                    throw MetadataException("字段 precision 必须与 calculation.precision 一致", "$location.${field.name}.precision")
+                }
+                when (calculation.operation) {
+                    FieldCalculationOperation.MULTIPLY -> calculation.fields.forEach { sourceName ->
+                        if (sourceName == field.name) throw MetadataException("multiply calculation 不能引用自身", "$path.fields")
+                        val source = fields.firstOrNull { it.name == sourceName }
+                            ?: throw MetadataException("multiply calculation 引用了未知字段：$sourceName", "$path.fields")
+                        if (source.type !in numericTypes) throw MetadataException("multiply calculation 的来源字段必须是数值类型", "$path.fields")
+                        if (source.calculation != null) throw MetadataException("multiply calculation 不能依赖另一个计算字段", "$path.fields")
+                    }
+                    FieldCalculationOperation.SUM -> {
+                        if (!allowSum) throw MetadataException("sum calculation 只能用于父 DocType 字段", path)
+                        val tableName = calculation.table!!
+                        val tableField = definition.field(tableName)
+                            ?: throw MetadataException("sum calculation 引用了未知 Table 字段：$tableName", "$path.table")
+                        if (tableField.type != FieldType.TABLE) throw MetadataException("sum calculation.table 必须引用 Table 字段", "$path.table")
+                        val child = definition.child(tableField.target!!)
+                            ?: throw MetadataException("sum calculation 的子表定义不存在", "$path.table")
+                        val sourceName = calculation.field!!
+                        val source = child.fields.firstOrNull { it.name == sourceName }
+                            ?: throw MetadataException("sum calculation 引用了未知子表字段：$sourceName", "$path.field")
+                        if (source.type !in numericTypes || source.type != field.type) {
+                            throw MetadataException("sum calculation 的来源字段必须与结果字段数值类型一致", "$path.field")
+                        }
+                    }
+                }
+            }
+        }
+        validate(definition.fields, "fields", allowSum = true)
+        definition.children.forEachIndexed { index, child ->
+            validate(child.fields, "children[$index].fields", allowSum = false)
+        }
+    }
+
+
 }

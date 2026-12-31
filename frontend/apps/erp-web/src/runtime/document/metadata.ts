@@ -4,6 +4,7 @@ export interface RuntimeCalculation {
   table?: string
   field?: string
   precision?: number
+  roundingMode?: 'HALF_UP' | 'HALF_EVEN' | 'DOWN' | 'UP' | 'CEILING' | 'FLOOR'
 }
 
 export interface RuntimeFetchFrom {
@@ -100,6 +101,17 @@ function runtimeFieldType(value: unknown): string {
   }
 }
 
+function normalizeRoundingMode(value: unknown): NonNullable<RuntimeCalculation['roundingMode']> {
+  const supported: NonNullable<RuntimeCalculation['roundingMode']>[] = [
+    'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP', 'CEILING', 'FLOOR',
+  ]
+  if (value === undefined || value === null) return 'HALF_UP'
+  if (typeof value === 'string' && supported.includes(value as NonNullable<RuntimeCalculation['roundingMode'])) {
+    return value as NonNullable<RuntimeCalculation['roundingMode']>
+  }
+  throw new Error('不支持的金额舍入规则：' + String(value))
+}
+
 function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
   if (!value || typeof value !== 'object') return undefined
   const raw = value as Record<string, unknown>
@@ -108,7 +120,8 @@ function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
     return {
       operation: 'multiply',
       fields: raw.fields as string[],
-      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(8, raw.precision)) : 2,
+      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(6, Math.trunc(raw.precision))) : 2,
+      roundingMode: normalizeRoundingMode(raw.roundingMode),
     }
   }
   if (raw.operation === 'sum' && typeof raw.table === 'string' && typeof raw.field === 'string') {
@@ -116,7 +129,8 @@ function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
       operation: 'sum',
       table: raw.table,
       field: raw.field,
-      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(8, raw.precision)) : 2,
+      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(6, Math.trunc(raw.precision))) : 2,
+      roundingMode: normalizeRoundingMode(raw.roundingMode),
     }
   }
   return undefined
@@ -165,7 +179,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     options: Array.isArray(value.options) ? value.options.map(String) : [],
     childFields: childFields?.map(child => normalizeField(child as Record<string, unknown>)),
     calculation: normalizeCalculation(value.calculation),
-    precision: typeof value.precision === 'number' ? Math.max(0, Math.min(8, Math.trunc(value.precision))) : undefined,
+    precision: typeof value.precision === 'number' ? Math.max(0, Math.min(6, Math.trunc(value.precision))) : undefined,
     min: value.min === undefined || value.min === null ? undefined : String(value.min),
     max: value.max === undefined || value.max === null ? undefined : String(value.max),
     showStepper: value.showStepper === true,

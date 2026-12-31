@@ -20,7 +20,7 @@ describe('normalizeMetadata', () => {
         { name: 'supplier', label: '供应商', type: 'Link', required: true, target: 'Supplier', showIdentifier: true, showOptionDescription: false, filters: { status: 'Active', region: { field: 'region' } } },
         { name: 'order_date', label: '采购日期', type: 'Date' },
         { name: 'items', label: '采购明细', type: 'Table', target: 'Purchase Order Item' },
-        { name: 'grand_total', label: '合计', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'line_total', precision: 2 } },
+        { name: 'grand_total', label: '合计', type: 'Money', readOnly: true, calculation: { operation: 'sum', table: 'items', field: 'line_total', precision: 2, roundingMode: 'HALF_UP' } },
       ],
       children: [{
         doctype: 'Purchase Order Item',
@@ -28,7 +28,7 @@ describe('normalizeMetadata', () => {
         fields: [
           { name: 'quantity', label: '数量', type: 'Quantity', required: true },
           { name: 'unit_price', label: '单价', type: 'Money' },
-          { name: 'line_total', label: '行金额', type: 'Money', readOnly: true, calculation: { operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 } },
+          { name: 'line_total', label: '行金额', type: 'Money', readOnly: true, calculation: { operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2, roundingMode: 'HALF_UP' } },
         ],
       }],
       views: {
@@ -204,6 +204,24 @@ describe('normalizeMetadata', () => {
     expect(numberInputStep({ type: 'decimal' })).toBe('any')
   })
 
+
+  it('规范化计算元数据的舍入模式并拒绝不支持的 token', () => {
+    const definition = normalizeMetadata({
+      doctype: 'Calculation Rounding',
+      fields: [{
+        name: 'line_amount', type: 'Money', precision: 2, readOnly: true,
+        calculation: { operation: 'multiply', fields: ['quantity', 'price'], precision: 2, roundingMode: 'HALF_EVEN' },
+      }],
+    })
+    expect(definition.fields[0]?.calculation?.roundingMode).toBe('HALF_EVEN')
+    expect(() => normalizeMetadata({
+      doctype: 'Unsupported Rounding',
+      fields: [{
+        name: 'line_amount', type: 'Money', precision: 2, readOnly: true,
+        calculation: { operation: 'multiply', fields: ['quantity', 'price'], precision: 2, roundingMode: 'UNKNOWN' },
+      }],
+    })).toThrow('不支持的金额舍入规则')
+  })
 
   it('preserves explicit business number fields without injecting a generic code field', () => {
     const result = normalizeMetadata({

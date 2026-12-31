@@ -35,7 +35,6 @@ open class PurchaseOrder : DocumentBehavior {
 
     override fun beforeSave(document: JsonObject, context: DocumentContext) {
         val items = document.getJsonArray("items") ?: JsonArray()
-        var total = BigDecimal.ZERO
         items.forEachIndexed { index, value ->
             val row = value as JsonObject
             val quantityValue = row.getValue("quantity")
@@ -50,13 +49,8 @@ open class PurchaseOrder : DocumentBehavior {
                 return@forEachIndexed
             }
             val quantity = decimal(quantityValue, "items[" + index + "].quantity")
-            val unitPrice = decimal(unitPriceValue, "items[" + index + "].unit_price")
             row.put("remaining_quantity", row.getValue("remaining_quantity") ?: quantity)
-            val amount = quantity.multiply(unitPrice).setScale(6, RoundingMode.HALF_UP)
-            row.put("amount", amount)
-            total = total.add(amount)
         }
-        document.put("total_amount", total.setScale(6, RoundingMode.HALF_UP))
     }
 
 

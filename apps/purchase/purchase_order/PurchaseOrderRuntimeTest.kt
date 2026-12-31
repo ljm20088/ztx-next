@@ -94,7 +94,7 @@ class PurchaseOrderRuntimeTest {
 
         // Then：系统按新的数量计算只读金额，且保留已有明细行 ID。
         assertEquals(2L, updated?.getLong("version"))
-        assertEquals(BigDecimal("42.500000"), BigDecimal(updated?.getValue("total_amount").toString()))
+        assertEquals(BigDecimal("42.50"), BigDecimal(updated?.getValue("total_amount").toString()))
         assertEquals(2, updated?.getJsonArray("items")?.size())
         assertEquals(lineId.toString(), updated?.getJsonArray("items")?.getJsonObject(0)?.getString("id"))
         assertEquals(
@@ -108,8 +108,8 @@ class PurchaseOrderRuntimeTest {
                 .compareTo(BigDecimal("0.750000")),
         )
         assertEquals(null, updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("item_display"))
-        assertEquals(BigDecimal("37.500000"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("amount").toString()))
-        assertEquals(BigDecimal("5.000000"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(1)?.getValue("amount").toString()))
+        assertEquals(BigDecimal("37.50"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(0)?.getValue("amount").toString()))
+        assertEquals(BigDecimal("5.00"), BigDecimal(updated?.getJsonArray("items")?.getJsonObject(1)?.getValue("amount").toString()))
         assertEquals(1, store.updateCalls)
     }
 
@@ -249,9 +249,9 @@ class PurchaseOrderRuntimeTest {
 
         // Then：Runtime 设置未审核状态，计算总金额，并将数据交给统一 Store。
         assertEquals("Draft", created.getString("status"))
-        assertEquals(BigDecimal("25.000000"), BigDecimal(created.getValue("total_amount").toString()))
+        assertEquals(BigDecimal("25.00"), BigDecimal(created.getValue("total_amount").toString()))
         assertEquals(
-            BigDecimal("25.000000"),
+            BigDecimal("25.00"),
             BigDecimal(created.getJsonArray("items").getJsonObject(0).getValue("amount").toString()),
         )
         assertEquals(
@@ -262,6 +262,29 @@ class PurchaseOrderRuntimeTest {
         assertEquals(1, created.getJsonArray("items").size())
     }
 
+
+    // 场景：采购订单金额按 Metadata 精度执行 HALF_UP 舍入
+    @Test
+    fun `采购订单金额应按两位小数执行 HALF_UP 舍入`() {
+        // Given：准备两个恰好位于半分边界的采购明细。
+        val store = FakeDocumentStore()
+        val runtime = DocumentRuntime(MetadataRegistry.loadAll(), store, externalReferences = testExternalReferences())
+        val order = validOrder().put(
+            "items",
+            JsonArray()
+                .add(JsonObject().put("item", itemId).put("unit", unitId).put("quantity", 1).put("unit_price", "1.005"))
+                .add(JsonObject().put("item", itemId).put("unit", unitId).put("quantity", 1).put("unit_price", "0.005")),
+        )
+
+        // When：通过 Runtime 创建采购订单。
+        val created = runtime.create("purchase_order", order).toCompletionStage().toCompletableFuture().join()
+        val rows = created.getJsonArray("items")
+
+        // Then：明细与总额均使用 Metadata 声明的两位精度及 HALF_UP 规则。
+        assertEquals(BigDecimal("1.01"), BigDecimal(rows.getJsonObject(0).getValue("amount").toString()))
+        assertEquals(BigDecimal("0.01"), BigDecimal(rows.getJsonObject(1).getValue("amount").toString()))
+        assertEquals(BigDecimal("1.02"), BigDecimal(created.getValue("total_amount").toString()))
+    }
 
     // 场景：Table 字段的 required 元数据负责至少一条明细，不在 Kotlin 中重复维护
     @Test
