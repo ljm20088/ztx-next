@@ -3,6 +3,8 @@ package com.ztx.erp
 import java.sql.DriverManager
 import java.sql.SQLException
 
+private val logger = System.getLogger("com.ztx.erp.DatabaseBootstrap")
+
 /**
  * 开发启动时补建平台控制面数据库。
  * 使用 PostgreSQL 内置 maintenance database 连接，不依赖默认业务数据库。
@@ -24,7 +26,7 @@ internal fun ensurePlatformDatabaseExists(config: AppConfig) {
             connection.createStatement().use { statement ->
                 statement.execute(createPlatformDatabaseSql(config.platformDatabaseName))
             }
-            println("[数据库初始化] 已创建平台控制面数据库：${config.platformDatabaseName}")
+            logger.log(System.Logger.Level.INFO, "已创建平台控制面数据库：${config.platformDatabaseName}")
         } catch (failure: SQLException) {
             // 多个开发进程同时启动时，允许其中一个进程先完成 CREATE DATABASE。
             if (failure.sqlState != "42P04") throw failure
