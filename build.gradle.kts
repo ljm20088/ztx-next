@@ -71,6 +71,33 @@ tasks.register<JavaExec>("demoDataReset") {
     providers.gradleProperty("tenantCode").orNull?.let { args(it) }
 }
 
+tasks.register("verifyProductionJar") {
+    group = "verification"
+    description = "验证生产 JAR 不包含 test source set 编译产物"
+    dependsOn(tasks.jar, tasks.testClasses)
+
+    doLast {
+        val testClassPaths = sourceSets.test.get().output.classesDirs.files
+            .flatMap { outputDir ->
+                outputDir.walkTopDown()
+                    .filter { it.isFile && it.extension == "class" }
+                    .map { it.relativeTo(outputDir).invariantSeparatorsPath }
+                    .toList()
+            }
+            .toSet()
+        val packagedClassPaths = mutableSetOf<String>()
+        zipTree(tasks.jar.get().archiveFile.get().asFile).visit {
+            if (!isDirectory && relativePath.pathString.endsWith(".class")) {
+                packagedClassPaths += relativePath.pathString
+            }
+        }
+        val leakedClasses = testClassPaths.intersect(packagedClassPaths)
+        check(leakedClasses.isEmpty()) {
+            "生产 JAR 不得包含 test source set 类：${leakedClasses.sorted().joinToString()}"
+        }
+    }
+}
+
 tasks.withType<Test>().configureEach {
     testLogging {
         events("failed")
