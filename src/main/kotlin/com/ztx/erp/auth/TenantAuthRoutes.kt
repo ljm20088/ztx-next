@@ -265,55 +265,77 @@ internal class TenantAuthService(
             if (tenant == null) return@compose Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
             val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${code}|${normalizedUsername.lowercase()}")
             pools.withPool(tenant.databaseName) { database ->
+                var reservationHeld = false
                 AuthLoginAttempts.ensure(database, AuthLoginAttemptScope.TENANT, attemptKey)
-                    .compose { AuthLoginAttempts.isLocked(database, AuthLoginAttemptScope.TENANT, attemptKey) }
-                    .compose { locked ->
-                    if (locked) {
-                        Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
-                    } else {
-                        database.preparedQuery(
-                            """
-                            SELECT id, username, password_hash, role
-                            FROM iam.tenant_user
-                            WHERE lower(username) = lower($1)
-                              AND status = 'ACTIVE'
-                              AND disabled_at IS NULL
-                              AND EXISTS (
-                                SELECT 1 FROM platform.tenant_info
-                                WHERE id = $2
-                              )
-                            """.trimIndent(),
-                        ).execute(Tuple.of(normalizedUsername, tenant.id)).compose { rows ->
-                            val row = rows.firstOrNull()
-                            val passwordHash = row?.getString("password_hash")
-                            verifyPasswordAsync(password, passwordHash).compose { matches ->
-                                if (!matches || row == null) {
-                                    recordLoginFailure(database, attemptKey, row?.getUUID("id"), ip)
-                                        .compose<TenantLoginSession> {
-                                            Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
-                                        }
-                                } else {
-                                    val identity = TenantUserIdentity(
-                                        tenant.id,
-                                        tenant.code,
-                                        tenant.databaseName,
-                                        row.getUUID("id"),
-                                        row.getString("username"),
-                                        row.getString("role"),
-                                    )
-                                    val validRole = runCatching {
-                                        RequestContext.tenant(tenant.id, identity.userId, identity.role)
-                                    }.isSuccess
-                                    if (!validRole) {
-                                        Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
+                    .compose { AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.TENANT, attemptKey) }
+                    .compose { reserved ->
+                        if (!reserved) {
+                            Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
+                        } else {
+                            reservationHeld = true
+                            database.preparedQuery(
+                                """
+                                SELECT id, username, password_hash, role
+                                FROM iam.tenant_user
+                                WHERE lower(username) = lower($1)
+                                  AND status = 'ACTIVE'
+                                  AND disabled_at IS NULL
+                                  AND EXISTS (
+                                    SELECT 1 FROM platform.tenant_info
+                                    WHERE id = $2
+                                  )
+                                """.trimIndent(),
+                            ).execute(Tuple.of(normalizedUsername, tenant.id)).compose { rows ->
+                                val row = rows.firstOrNull()
+                                val passwordHash = row?.getString("password_hash")
+                                verifyPasswordAsync(password, passwordHash).compose { matches ->
+                                    if (!matches || row == null) {
+                                        recordLoginFailure(database, attemptKey, row?.getUUID("id"), ip)
+                                            .compose<TenantLoginSession> {
+                                                reservationHeld = false
+                                                Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
+                                            }
                                     } else {
-                                        issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
+                                        val identity = TenantUserIdentity(
+                                            tenant.id,
+                                            tenant.code,
+                                            tenant.databaseName,
+                                            row.getUUID("id"),
+                                            row.getString("username"),
+                                            row.getString("role"),
+                                        )
+                                        val validRole = runCatching {
+                                            RequestContext.tenant(tenant.id, identity.userId, identity.role)
+                                        }.isSuccess
+                                        if (!validRole) {
+                                            recordLoginFailure(database, attemptKey, identity.userId, ip)
+                                                .compose<TenantLoginSession> {
+                                                    reservationHeld = false
+                                                    Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
+                                                }
+                                        } else {
+                                            issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
+                                                .map { session ->
+                                                    reservationHeld = false
+                                                    session
+                                                }
+                                        }
                                     }
                                 }
                             }
                         }
+                    }.recover { failure ->
+                        if (!reservationHeld) {
+                            Future.failedFuture(failure)
+                        } else {
+                            AuthLoginAttempts.release(database, AuthLoginAttemptScope.TENANT, attemptKey)
+                                .recover { releaseFailure ->
+                                    failure.addSuppressed(releaseFailure)
+                                    Future.succeededFuture()
+                                }
+                                .compose<TenantLoginSession> { Future.failedFuture(failure) }
+                        }
                     }
-                }
             }
         }
     }
