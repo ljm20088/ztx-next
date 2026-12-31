@@ -467,14 +467,18 @@ class DocumentRuntimeBddTest {
         assertEquals(setOf(supplierId), store.existingIdsQueries.single { it.first == "Supplier" }.second)
         assertEquals(setOf(itemId), store.existingIdsQueries.single { it.first == "Item" }.second)
 
+        // Given：再准备一个不存在的供应商 ID，并让测试 Store 将其视为缺失记录。
         val missingSupplierId = UUID.randomUUID()
         store.missingReferenceIds += "Supplier" to missingSupplierId
+
+        // When：提交缺失的供应商引用。
         val failure = assertThrows(CompletionException::class.java) {
             runtime.create(
                 "reference_batch_document",
                 data.copy().put("supplier", missingSupplierId.toString()),
             ).toCompletionStage().toCompletableFuture().join()
         }
+        // Then：缺失引用保持原有错误码和字段路径，且不写入主单。
         val validation = failure.cause as DocumentValidationException
         assertEquals("INVALID_REFERENCE", validation.code)
         assertEquals("supplier", validation.field)
@@ -1361,7 +1365,7 @@ class DocumentRuntimeBddTest {
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<Set<UUID>> {
             existingIdsQueries += doctype to ids
-            val missing = ids.filterTo(mutableSetOf()) { id -> doctype to id in missingReferenceIds }
+            val missing = ids.filterTo(mutableSetOf()) { id -> (doctype to id) in missingReferenceIds }
             return Future.succeededFuture(ids - missing)
         }
 
