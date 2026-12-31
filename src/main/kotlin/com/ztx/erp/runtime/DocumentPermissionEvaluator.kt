@@ -1,20 +1,35 @@
 package com.ztx.erp.runtime
 
-/**
- * Runtime 统一的粗粒度操作分类。
- *
- * 字段级规则和 Metadata 显式授权在此基础矩阵上收敛；租户数据范围由独立数据库保证。
- */
-internal enum class DocumentOperation {
+enum class DocumentOperation {
     READ,
     LIST,
     READ_FIELD,
+    WRITE_FIELD,
     CREATE,
     UPDATE,
     DELETE,
     EXECUTE_ACTION,
     MANAGE_NUMBER_RULES,
 }
+
+enum class PermissionResource {
+    DOCUMENT,
+    FIELD,
+    ACTION,
+}
+
+enum class PermissionEffect {
+    ALLOW,
+    DENY,
+}
+
+data class PermissionRule(
+    val role: RequestPrincipalRole,
+    val resource: PermissionResource,
+    val operation: DocumentOperation,
+    val effect: PermissionEffect,
+    val name: String? = null,
+)
 
 internal object DocumentPermissionEvaluator {
     private val tenantUserReadOperations = setOf(
@@ -27,19 +42,37 @@ internal object DocumentPermissionEvaluator {
         context: RequestContext,
         expectedScope: DocumentScope,
         operation: DocumentOperation,
+        definition: DocumentDefinition? = null,
+        name: String? = null,
     ) {
         if (context.scope != expectedScope) {
             deny("请求身份与 Document Runtime 作用域不匹配", "RUNTIME_SCOPE_MISMATCH")
         }
 
-        val allowed = when (context.principalRole) {
+        val resource = when (operation) {
+            DocumentOperation.READ_FIELD, DocumentOperation.WRITE_FIELD -> PermissionResource.FIELD
+            DocumentOperation.EXECUTE_ACTION -> PermissionResource.ACTION
+            else -> PermissionResource.DOCUMENT
+        }
+        val matchingRules = definition?.permissions.orEmpty().filter { rule ->
+            rule.role == context.principalRole &&
+                rule.resource == resource &&
+                rule.operation == operation &&
+                (rule.name == name || rule.name == "*")
+        }
+        if (matchingRules.any { it.effect == PermissionEffect.DENY }) {
+            deny("Metadata 权限规则拒绝此操作", "PERMISSION_DENIED")
+        }
+
+        val explicitAllow = matchingRules.any { it.effect == PermissionEffect.ALLOW }
+        val defaultAllowed = when (context.principalRole) {
             RequestPrincipalRole.SYSTEM -> true
             RequestPrincipalRole.PLATFORM_ADMIN -> expectedScope == DocumentScope.PLATFORM
             RequestPrincipalRole.TENANT_ADMIN -> expectedScope == DocumentScope.TENANT
             RequestPrincipalRole.TENANT_USER ->
                 expectedScope == DocumentScope.TENANT && operation in tenantUserReadOperations
         }
-        if (!allowed) {
+        if (!explicitAllow && !defaultAllowed) {
             deny("当前角色无权执行此操作", "PERMISSION_DENIED")
         }
     }
