@@ -252,25 +252,17 @@ internal class PlatformAuthRoutes(
         )
 
     private fun sessionToken(context: RoutingContext): String? =
-        context.request().getHeader("cookie")
-            ?.split(';')
-            ?.firstNotNullOfOrNull { part ->
-                val separator = part.indexOf('=')
-                if (separator <= 0 || part.substring(0, separator).trim() != SESSION_COOKIE) null
-                else part.substring(separator + 1).trim().takeIf { it.isNotBlank() }
-            }
+        SessionCookie.read(context.request().getHeader("cookie"), SESSION_COOKIE)
 
     private fun sourceIp(context: RoutingContext): String? =
         context.request().remoteAddress()?.host()
             ?.takeIf { it.matches(Regex("[0-9a-fA-F:.]+")) }
 
     private fun sessionCookie(token: String): String =
-        "$SESSION_COOKIE=$token; Path=$SESSION_PATH; Max-Age=28800; HttpOnly; SameSite=Strict" +
-            if (secureCookies) "; Secure" else ""
+        SessionCookie.issue(SESSION_COOKIE, token, SESSION_PATH, secureCookies)
 
     private fun clearSessionCookie(): String =
-        "$SESSION_COOKIE=; Path=$SESSION_PATH; Max-Age=0; HttpOnly; SameSite=Strict" +
-            if (secureCookies) "; Secure" else ""
+        SessionCookie.clear(SESSION_COOKIE, SESSION_PATH, secureCookies)
 
     private fun adminJson(admin: PlatformAdmin): JsonObject =
         JsonObject()

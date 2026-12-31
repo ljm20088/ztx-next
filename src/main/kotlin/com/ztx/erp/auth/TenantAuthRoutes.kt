@@ -15,8 +15,6 @@ import io.vertx.sqlclient.PoolOptions
 import io.vertx.sqlclient.SqlConnection
 import io.vertx.sqlclient.Tuple
 import java.net.InetAddress
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 import java.util.LinkedHashMap
@@ -264,7 +262,7 @@ internal class TenantAuthService(
         }
         return findTenant(code, activeOnly = true).compose<TenantLoginSession> { tenant: TenantLocation? ->
             if (tenant == null) return@compose Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
-            val attemptKey = sha256Hex("${ip ?: "unknown"}|${code}|${normalizedUsername.lowercase()}")
+            val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${code}|${normalizedUsername.lowercase()}")
             pools.withPool(tenant.databaseName) { database ->
                 database.preparedQuery(
                     """
@@ -331,7 +329,7 @@ internal class TenantAuthService(
         cookieHeader: String?,
         requestId: String = UUID.randomUUID().toString(),
     ): Future<TenantRuntimeSession?> {
-        val cookieValue = readCookie(cookieHeader)
+        val cookieValue = SessionCookie.read(cookieHeader, SESSION_COOKIE)
             ?: return Future.succeededFuture<TenantRuntimeSession?>(null)
         val separator = cookieValue.indexOf('.')
         if (separator <= 0 || separator == cookieValue.lastIndex) return Future.succeededFuture<TenantRuntimeSession?>(null)
@@ -362,7 +360,7 @@ internal class TenantAuthService(
                     WHERE id = $2
                   )
                 """.trimIndent(),
-            ).execute(Tuple.of(sha256Hex(rawToken), tenant.id)).map<TenantRuntimeSession?> { rows ->
+            ).execute(Tuple.of(AuthDigest.sha256Hex(rawToken), tenant.id)).map<TenantRuntimeSession?> { rows ->
                 val row = rows.firstOrNull()
                 if (row == null) {
                     poolLease.release()
@@ -430,7 +428,7 @@ internal class TenantAuthService(
     }
 
     fun logout(cookieHeader: String?, ip: String?): Future<Void> {
-        val cookieValue = readCookie(cookieHeader) ?: return Future.succeededFuture()
+        val cookieValue = SessionCookie.read(cookieHeader, SESSION_COOKIE) ?: return Future.succeededFuture()
         val separator = cookieValue.indexOf('.')
         if (separator <= 0 || separator == cookieValue.lastIndex) return Future.succeededFuture()
         val locator = cookieValue.substring(0, separator)
@@ -449,7 +447,7 @@ internal class TenantAuthService(
                         WHERE token_hash = $1 AND revoked_at IS NULL
                         RETURNING user_id
                         """.trimIndent(),
-                    ).execute(Tuple.of(sha256Hex(rawToken))).compose { rows ->
+                    ).execute(Tuple.of(AuthDigest.sha256Hex(rawToken))).compose { rows ->
                         val userId = rows.firstOrNull()?.getUUID("user_id")
                         if (userId == null) Future.succeededFuture<Void>()
                         else recordAudit(connection, userId, "LOGOUT", "SUCCESS", ip)
@@ -466,7 +464,7 @@ internal class TenantAuthService(
         currentRawToken: String,
         ip: String?,
     ): Future<Void> {
-        if (!validPassword(newPassword)) {
+        if (!PasswordPolicy.isValid(newPassword)) {
             return Future.failedFuture(IllegalArgumentException("新密码至少 8 位，且必须同时包含字母和数字"))
         }
         return pools.withPool(session.identity.databaseName) { database ->
@@ -489,7 +487,7 @@ internal class TenantAuthService(
                                   AND expires_at > clock_timestamp()
                                 FOR UPDATE
                                 """.trimIndent(),
-                            ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose { sessions ->
+                            ).execute(Tuple.of(session.identity.userId, AuthDigest.sha256Hex(currentRawToken))).compose { sessions ->
                                 if (sessions.firstOrNull() == null) {
                                     Future.failedFuture<Void>(TenantSessionExpiredException())
                                 } else {
@@ -511,7 +509,7 @@ internal class TenantAuthService(
                                                   AND token_hash <> $2
                                                   AND revoked_at IS NULL
                                                 """.trimIndent(),
-                                            ).execute(Tuple.of(session.identity.userId, sha256Hex(currentRawToken))).compose {
+                                            ).execute(Tuple.of(session.identity.userId, AuthDigest.sha256Hex(currentRawToken))).compose {
                                                 recordAudit(connection, session.identity.userId, "PASSWORD_CHANGED", "SUCCESS", ip)
                                             }
                                         }
@@ -582,7 +580,7 @@ internal class TenantAuthService(
         expectedPasswordHash: String,
     ): Future<TenantLoginSession> {
         val token = credentials.issueSessionToken().rawToken
-        val tokenHash = sha256Hex(token)
+        val tokenHash = AuthDigest.sha256Hex(token)
         return database.withTransaction<TenantLoginSession> { connection ->
             connection.preparedQuery(
                 """
@@ -619,7 +617,7 @@ internal class TenantAuthService(
                                 """
                                 INSERT INTO iam.tenant_session
                                     (id, user_id, token_hash, expires_at, user_agent, ip_address)
-                                VALUES ($1, $2, $3, clock_timestamp() + INTERVAL '8 hours', $4, $5::inet)
+                                VALUES ($1, $2, $3, clock_timestamp() + (${AuthSessionLifetime.seconds} * INTERVAL '1 second'), $4, $5::inet)
                                 """.trimIndent(),
                             ).execute(
                                 Tuple.of(
@@ -732,23 +730,8 @@ internal class TenantAuthService(
     private fun postgresInet(value: String?): Inet? =
         value?.let { Inet().setAddress(InetAddress.getByName(it)) }
 
-    private fun readCookie(header: String?): String? =
-        header?.split(';')?.firstNotNullOfOrNull { part ->
-            val separator = part.indexOf('=')
-            if (separator <= 0 || part.substring(0, separator).trim() != SESSION_COOKIE) null
-            else part.substring(separator + 1).trim().takeIf { it.isNotBlank() }
-        }
-
     private fun validTenantCode(code: String): Boolean =
         code.matches(Regex("[a-z][a-z0-9_-]{1,39}"))
-
-    private fun validPassword(value: String): Boolean =
-        value.length >= 8 && value.any(Char::isLetter) && value.any(Char::isDigit)
-
-    private fun sha256Hex(value: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(StandardCharsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
 
     companion object {
         const val SESSION_COOKIE = "ztx_tenant_session"
@@ -873,21 +856,13 @@ internal class TenantAuthRoutes(
     }
 
     private fun sessionCookieValue(context: RoutingContext): String? =
-        context.request().getHeader("cookie")
-            ?.split(';')
-            ?.firstNotNullOfOrNull { part ->
-                val separator = part.indexOf('=')
-                if (separator <= 0 || part.substring(0, separator).trim() != TenantAuthService.SESSION_COOKIE) null
-                else part.substring(separator + 1).trim().takeIf { it.isNotBlank() }
-            }
+        SessionCookie.read(context.request().getHeader("cookie"), TenantAuthService.SESSION_COOKIE)
 
     private fun sessionCookie(tenantId: UUID, token: String): String =
-        "${TenantAuthService.SESSION_COOKIE}=$tenantId.$token; Path=/api/v1; Max-Age=28800; HttpOnly; SameSite=Strict" +
-            if (secureCookies) "; Secure" else ""
+        SessionCookie.issue(TenantAuthService.SESSION_COOKIE, "$tenantId.$token", "/api/v1", secureCookies)
 
     private fun clearSessionCookie(): String =
-        "${TenantAuthService.SESSION_COOKIE}=; Path=/api/v1; Max-Age=0; HttpOnly; SameSite=Strict" +
-            if (secureCookies) "; Secure" else ""
+        SessionCookie.clear(TenantAuthService.SESSION_COOKIE, "/api/v1", secureCookies)
 
     private fun sourceIp(context: RoutingContext): String? =
         context.request().remoteAddress()?.host()?.takeIf { it.matches(Regex("[0-9a-fA-F:.]+")) }

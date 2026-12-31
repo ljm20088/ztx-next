@@ -12,7 +12,6 @@ import java.net.InetAddress
 import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.Base64
@@ -100,7 +99,7 @@ internal class PlatformAuthService(
         if (!username.matches(Regex("[A-Za-z0-9._-]{3,80}"))) {
             return Future.failedFuture(IllegalArgumentException("管理员账号格式不正确"))
         }
-        if (!validPassword(password)) {
+        if (!PasswordPolicy.isValid(password)) {
             return Future.failedFuture(IllegalArgumentException("密码至少 8 位，且必须同时包含字母和数字"))
         }
         return offload { hashPassword(password) }.compose { passwordHash ->
@@ -136,7 +135,7 @@ internal class PlatformAuthService(
         userAgent: String?,
     ): Future<PlatformLogin> {
         val normalizedUsername = username.trim()
-        val attemptKey = sha256Hex("${ip ?: "unknown"}|${normalizedUsername.lowercase()}")
+        val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${normalizedUsername.lowercase()}")
         return database.preparedQuery(
             """
             INSERT INTO iam.platform_login_attempt (key_hash)
@@ -309,7 +308,7 @@ internal class PlatformAuthService(
         currentToken: String,
         ip: String?,
     ): Future<Void> {
-        if (!validPassword(newPassword)) {
+        if (!PasswordPolicy.isValid(newPassword)) {
             return Future.failedFuture(IllegalArgumentException("新密码至少 8 位，且必须同时包含字母和数字"))
         }
         return database.preparedQuery(
@@ -484,7 +483,7 @@ internal class PlatformAuthService(
             """
             INSERT INTO iam.platform_admin_session
                 (id, admin_id, token_hash, expires_at, user_agent, ip_address)
-            VALUES ($1, $2, $3, clock_timestamp() + INTERVAL '8 hours', $4, $5::inet)
+            VALUES ($1, $2, $3, clock_timestamp() + (${AuthSessionLifetime.seconds} * INTERVAL '1 second'), $4, $5::inet)
             """.trimIndent(),
         ).execute(
             Tuple.of(
@@ -560,14 +559,6 @@ internal class PlatformAuthService(
             chars.fill('\u0000')
         }
     }
-
-    private fun validPassword(password: String): Boolean =
-        password.length >= 8 && password.any(Char::isLetter) && password.any(Char::isDigit)
-
-    private fun sha256Hex(value: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(StandardCharsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
 
     private fun encrypt(value: String): String {
         val iv = randomBytes(12)
