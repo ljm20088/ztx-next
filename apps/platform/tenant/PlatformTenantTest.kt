@@ -40,6 +40,7 @@ class PlatformTenantTest {
         assertTrue(runCatching { normalizeTenantName("A") }.isFailure)
         assertTrue(runCatching { normalizeTenantName("A".repeat(161)) }.isFailure)
     }
+
     // 场景：数据库名唯一约束冲突不得误报为租户编码冲突。
     @Test
     fun `数据库名唯一冲突应返回独立错误`() {
@@ -79,7 +80,7 @@ class PlatformTenantTest {
     fun `未知唯一约束冲突返回通用错误`() {
         // Given：PostgreSQL 报告另一个未分类的唯一约束冲突。
         val failure = SQLException(
-            """duplicate key value violates unique constraint "uk_platform_tenant_other_value"""",
+            "duplicate key value violates unique constraint \"uk_platform_tenant_other_value\"",
             "23505",
         )
 
