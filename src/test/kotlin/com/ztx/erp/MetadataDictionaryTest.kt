@@ -5,6 +5,7 @@ import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
 import io.vertx.core.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MetadataDictionaryTest {
@@ -117,8 +118,7 @@ class MetadataDictionaryTest {
 
         // Then：加载阶段拒绝定义，并指出具体字段和类型。
         assertEquals(MetadataException::class.java, failure?.javaClass)
-        kotlin.test.assertTrue(failure?.message.orEmpty().contains("mystery_value.type"))
+        assertTrue(failure?.message.orEmpty().contains("mystery_value.type"))
         kotlin.test.assertTrue(failure?.message.orEmpty().contains("Mystery"))
     }
-
 }
