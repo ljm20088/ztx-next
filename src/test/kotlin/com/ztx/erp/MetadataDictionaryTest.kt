@@ -84,9 +84,11 @@ class MetadataDictionaryTest {
         )
 
         // When：加载包含非法字典配置的 Metadata。
-        // Then：解析阶段必须拒绝该定义。
-        assertThrows(MetadataException::class.java) {
+        val failure = runCatching {
             MetadataRegistry.fromAll(listOf(invalidMetadata))
-        }
+        }.exceptionOrNull()
+
+        // Then：解析阶段必须以 MetadataException 拒绝该定义。
+        assertEquals(MetadataException::class.java, failure?.javaClass)
     }
 }
