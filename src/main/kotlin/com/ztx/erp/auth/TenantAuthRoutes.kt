@@ -240,6 +240,7 @@ internal class TenantAuthService(
     port: Int,
     databaseUser: String,
     databasePassword: String,
+    private val cryptoExecutor: AuthCryptoExecutor = AuthCryptoExecutor(vertx),
     private val runtimeFactory: (Pool) -> DocumentRuntime,
 ) {
     private val pools = TenantDatabasePools(vertx, host, port, databaseUser, databasePassword)
@@ -667,7 +668,7 @@ internal class TenantAuthService(
             chars.fill('\u0000')
             return Future.failedFuture(failure)
         }
-        return vertx.executeBlocking(supplier, false)
+        return cryptoExecutor.execute(supplier)
     }
 
     private fun deriveNewPasswordHash(
@@ -688,7 +689,7 @@ internal class TenantAuthService(
             }
         }
         return try {
-            vertx.executeBlocking(supplier, false)
+            cryptoExecutor.execute(supplier)
         } catch (failure: Throwable) {
             oldChars.fill('\u0000')
             newChars.fill('\u0000')
