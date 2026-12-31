@@ -39,11 +39,11 @@ class DocumentRuntimePermissionTest {
         val store = Proxy.newProxyInstance(
             DocumentStore::class.java.classLoader,
             arrayOf(DocumentStore::class.java),
-        ) { _, method, _ ->
+        ) { _, method, arguments ->
             when (method.name) {
                 "get" -> Future.succeededFuture(JsonObject(document.encode()))
                 "getNumberRule" -> Future.succeededFuture(null)
-                "create" -> Future.succeededFuture(JsonObject())
+                "create" -> Future.succeededFuture(JsonObject((arguments[2] as JsonObject).encode()))
                 "list" -> Future.succeededFuture(
                     JsonObject()
                         .put("items", JsonArray().add(JsonObject(document.encode())))
@@ -103,4 +103,29 @@ class DocumentRuntimePermissionTest {
         assertTrue(failure.message!!.contains("拒绝写入字段"))
         assertTrue(failure.code == "PERMISSION_DENIED")
     }
+    // 场景：创建成功响应也必须过滤当前主体无权读取的字段。
+    @Test
+    fun createResponseFiltersFieldsDeniedByMetadata() {
+        // Given：普通用户获准创建文档，但不能读取 secret 字段。
+        val runtime = runtime(
+            """[
+              { "role": "TENANT_USER", "resource": "DOCUMENT", "operation": "CREATE", "effect": "ALLOW" },
+              { "role": "TENANT_USER", "resource": "FIELD", "name": "secret", "operation": "READ_FIELD", "effect": "DENY" }
+            ]""",
+            JsonObject(),
+        )
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+
+        // When：创建同时包含公开字段和受限字段的文档。
+        val result = runtime.create(
+            "Permission Sample",
+            JsonObject().put("title", "公开标题").put("secret", "不可返回"),
+            context,
+        ).toCompletionStage().toCompletableFuture().join()
+
+        // Then：创建成功，但响应不得回显受限字段。
+        assertTrue(result.containsKey("title"))
+        assertFalse(result.containsKey("secret"))
+    }
+
 }

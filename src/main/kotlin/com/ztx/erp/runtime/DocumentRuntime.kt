@@ -196,7 +196,7 @@ class DocumentRuntime(
                     }
                 }
             }
-        }
+        }.map { document -> filterReadableFields(definition, document, context) }
     }
 
     fun get(
@@ -420,7 +420,7 @@ class DocumentRuntime(
                     }
                 }
             }
-        }
+        }.map { document -> document?.let { filterReadableFields(definition, it, context) } }
     }
 
     fun list(
