@@ -1,0 +1,106 @@
+package com.ztx.erp
+
+import com.ztx.erp.runtime.DocumentRuntime
+import com.ztx.erp.runtime.DocumentStore
+import com.ztx.erp.runtime.DocumentValidationException
+import com.ztx.erp.runtime.MetadataRegistry
+import com.ztx.erp.runtime.RequestContext
+import io.vertx.core.Future
+import io.vertx.core.json.JsonArray
+import io.vertx.core.json.JsonObject
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.lang.reflect.Proxy
+import java.util.UUID
+
+class DocumentRuntimePermissionTest {
+    private val tenantId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+    private val userId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+    private val documentId = "00000000-0000-4000-8000-000000000003"
+
+    private fun runtime(rules: String, document: JsonObject): DocumentRuntime {
+        val metadata = MetadataRegistry.from(
+            JsonObject(
+                """
+                {
+                  "doctype": "Permission Sample",
+                  "table": "test.permission_sample",
+                  "fields": [
+                    { "name": "title", "type": "Text" },
+                    { "name": "secret", "type": "Text" }
+                  ],
+                  "permissions": { "rules": $rules }
+                }
+                """.trimIndent(),
+            ),
+        )
+        val store = Proxy.newProxyInstance(
+            DocumentStore::class.java.classLoader,
+            arrayOf(DocumentStore::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "get" -> Future.succeededFuture(JsonObject(document.encode()))
+                "getNumberRule" -> Future.succeededFuture(null)
+                "create" -> Future.succeededFuture(JsonObject())
+                "list" -> Future.succeededFuture(
+                    JsonObject()
+                        .put("items", JsonArray().add(JsonObject(document.encode())))
+                        .put("total", 1)
+                        .put("page", 1)
+                        .put("pageSize", 20),
+                )
+                else -> Future.failedFuture("Unexpected DocumentStore call: ${method.name}")
+            }
+        } as DocumentStore
+        return DocumentRuntime(metadata, store)
+    }
+
+    // 场景：读取文档时必须剔除当前主体无权读取的字段。
+    @Test
+    fun getFiltersFieldsDeniedByMetadata() {
+        // Given：Metadata 明确禁止普通用户读取 secret 字段。
+        val runtime = runtime(
+            """[
+              { "role": "TENANT_USER", "resource": "FIELD", "name": "secret", "operation": "READ_FIELD", "effect": "DENY" }
+            ]""",
+            JsonObject().put("id", documentId).put("title", "公开标题").put("secret", "机密"),
+        )
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+
+        // When：普通用户读取完整文档。
+        val result = runtime.get("Permission Sample", documentId, context).toCompletionStage().toCompletableFuture().join()
+
+        // Then：可读字段保留，受限字段从响应中移除。
+        assertTrue(result!!.containsKey("title"))
+        assertFalse(result.containsKey("secret"))
+    }
+
+    // 场景：文档级 ALLOW 不能覆盖字段级 DENY。
+    @Test
+    fun createRejectsFieldExplicitlyDeniedForUser() {
+        // Given：普通用户获准创建此 DocType，但 secret 字段明确禁止写入。
+        val runtime = runtime(
+            """[
+              { "role": "TENANT_USER", "resource": "DOCUMENT", "operation": "CREATE", "effect": "ALLOW" },
+              { "role": "TENANT_USER", "resource": "FIELD", "name": "secret", "operation": "WRITE_FIELD", "effect": "DENY" }
+            ]""",
+            JsonObject(),
+        )
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+
+        // When：提交包含受限字段的创建请求。
+        val failure = assertThrows(DocumentValidationException::class.java) {
+            runtime.create(
+                "Permission Sample",
+                JsonObject().put("title", "公开标题").put("secret", "不可写"),
+                context,
+            )
+        }
+
+        // Then：字段级 DENY 拒绝写入。
+        assertTrue(failure.message!!.contains("拒绝写入字段"))
+        assertTrue(failure.code == "PERMISSION_DENIED")
+    }
+}
