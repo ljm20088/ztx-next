@@ -12,6 +12,7 @@ class MetadataDictionaryTest {
     // 场景：Select 字段引用租户字典后无需在 Metadata 中重复维护选项。
     @Test
     fun `Select 字段可引用租户字典且不要求在 Metadata 中重复维护选项`() {
+        // Given：Metadata 声明一个引用租户字典的 Select 字段。
         val registry = MetadataRegistry.fromAll(
             listOf(
                 JsonObject(
@@ -33,7 +34,10 @@ class MetadataDictionaryTest {
             ),
         )
 
+        // When：读取解析后的 Select 字段定义。
         val field = registry.get("Dictionary Test").field("status")!!
+
+        // Then：字典引用保留，选项不在 Metadata 中重复维护。
         assertEquals("purchase_order_status", field.dictionary)
         assertEquals(emptyList<String>(), field.options)
     }
@@ -62,26 +66,27 @@ class MetadataDictionaryTest {
     // 场景：字典引用只允许配置在 Select 字段上。
     @Test
     fun `dictionary 只允许用于 Select 字段`() {
+        // Given：Text 字段错误地声明了字典引用。
+        val invalidMetadata = JsonObject(
+            """
+            {
+              "doctype": "Invalid Dictionary Test",
+              "table": "test.invalid_dictionary_test",
+              "fields": [
+                {
+                  "name": "title",
+                  "type": "Text",
+                  "dictionary": "workflow_status"
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        // When：加载包含非法字典配置的 Metadata。
+        // Then：解析阶段必须拒绝该定义。
         assertThrows(MetadataException::class.java) {
-            MetadataRegistry.fromAll(
-                listOf(
-                    JsonObject(
-                        """
-                        {
-                          "doctype": "Invalid Dictionary Test",
-                          "table": "test.invalid_dictionary_test",
-                          "fields": [
-                            {
-                              "name": "title",
-                              "type": "Text",
-                              "dictionary": "workflow_status"
-                            }
-                          ]
-                        }
-                        """.trimIndent(),
-                    ),
-                ),
-            )
+            MetadataRegistry.fromAll(listOf(invalidMetadata))
         }
     }
 }
