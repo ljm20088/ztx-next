@@ -255,8 +255,7 @@ internal class PlatformAuthRoutes(
         SessionCookie.read(context.request().getHeader("cookie"), SESSION_COOKIE)
 
     private fun sourceIp(context: RoutingContext): String? =
-        context.request().remoteAddress()?.host()
-            ?.takeIf { it.matches(Regex("[0-9a-fA-F:.]+")) }
+        AuthClientIp.fromRemoteHost(context.request().remoteAddress()?.host())
 
     private fun sessionCookie(token: String): String =
         SessionCookie.issue(SESSION_COOKIE, token, SESSION_PATH, secureCookies)
