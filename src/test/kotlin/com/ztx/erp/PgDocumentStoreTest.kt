@@ -603,7 +603,7 @@ class PgDocumentStoreTest {
         expectedByTerm.forEach { (term, expected) ->
             val searchResult = await(
                 store.list(
-                                        definition,
+                    definition,
                     1,
                     20,
                     DocumentListQuery(search = term, searchFields = listOf("subject")),
@@ -612,7 +612,7 @@ class PgDocumentStoreTest {
             )
             val containsResult = await(
                 store.list(
-                                        definition,
+                    definition,
                     1,
                     20,
                     DocumentListQuery(
@@ -660,7 +660,7 @@ class PgDocumentStoreTest {
     private fun createDocument(subject: String, lines: JsonArray): JsonObject =
         await(
             store.create(
-                                definition,
+                definition,
                 JsonObject()
                     .put("subject", subject)
                     .put("protected_value", "主表只读值")
@@ -677,7 +677,7 @@ class PgDocumentStoreTest {
     ): JsonObject? =
         await(
             store.update(
-                                definition,
+                definition,
                 UUID.fromString(id),
                 version,
                 JsonObject()
