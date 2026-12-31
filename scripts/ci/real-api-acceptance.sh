@@ -237,6 +237,14 @@ test "$user_denied_create_status" = "403"
 user_allowed_create_status=$(curl --silent --output /tmp/ztx-user-allowed-create.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X POST http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe -H 'content-type: application/json' -d '{"public_note":"Allowed by Metadata"}')
 test "$user_allowed_create_status" = "201"
 printf '%s' "$(cat /tmp/ztx-user-allowed-create.json)" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["public_note"]=="Allowed by Metadata"; assert "description" not in d'
+user_created_id=$(python -c 'import json; print(json.load(open("/tmp/ztx-user-allowed-create.json"))["id"])')
+user_allowed_update_status=$(curl --silent --output /tmp/ztx-user-allowed-update.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X PUT "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$user_created_id" -H 'content-type: application/json' -d '{"version":1,"public_note":"Updated by TENANT_USER"}')
+test "$user_allowed_update_status" = "200"
+python -c 'import json; d=json.load(open("/tmp/ztx-user-allowed-update.json")); assert d["version"]==2; assert d["public_note"]=="Updated by TENANT_USER"; assert "description" not in d'
+user_denied_update_status=$(curl --silent --output /tmp/ztx-user-denied-update.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X PUT "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$user_created_id" -H 'content-type: application/json' -d '{"version":2,"subject":"Forbidden update"}')
+test "$user_denied_update_status" = "403"
+user_denied_delete_status=$(curl --silent --output /tmp/ztx-user-denied-delete.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X DELETE "http://127.0.0.1:8080/api/v1/documents/ci_metadata_probe/$user_created_id" -H 'content-type: application/json' -d '{"version":2}')
+test "$user_denied_delete_status" = "403"
 user_denied_action_status=$(curl --silent --output /tmp/ztx-user-denied-action.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt -X POST "http://127.0.0.1:8080/api/v1/purchase-orders/$probe_id/summary" -H 'content-type: application/json' -d '{}')
 test "$user_denied_action_status" = "403"
 user_number_rules_status=$(curl --silent --output /tmp/ztx-user-number-rules.json --write-out '%{http_code}' --max-time 10 -b /tmp/ztx-tenant-user-cookie.txt http://127.0.0.1:8080/api/v1/number-rules)

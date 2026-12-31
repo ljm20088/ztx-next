@@ -128,4 +128,62 @@ class DocumentRuntimePermissionTest {
         assertFalse(result.containsKey("secret"))
     }
 
+    // 场景：关联搜索和单条 Link 回显不得泄露被禁止读取的显示字段。
+    @Test
+    fun linkSearchAndLookupHideDeniedDisplayField() {
+        // Given：目标 DocType 的显示字段被禁止读取，但编号字段仍可读取。
+        val metadata = MetadataRegistry.fromAll(
+            listOf(
+                JsonObject(
+                    """
+                    {
+                      "doctype": "Permission Target",
+                      "table": "test.permission_target",
+                      "identifierField": "code",
+                      "displayField": "secret",
+                      "listFields": ["secret", "code"],
+                      "searchFields": ["secret", "code"],
+                      "fields": [
+                        { "name": "secret", "type": "Text" },
+                        { "name": "code", "type": "Text" }
+                      ],
+                      "permissions": {
+                        "rules": [
+                          { "role": "TENANT_USER", "resource": "FIELD", "name": "secret", "operation": "READ_FIELD", "effect": "DENY" }
+                        ]
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        val target = JsonObject().put("id", documentId).put("secret", "机密显示名").put("code", "TGT-001")
+        val store = Proxy.newProxyInstance(
+            DocumentStore::class.java.classLoader,
+            arrayOf(DocumentStore::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "get" -> Future.succeededFuture(JsonObject(target.encode()))
+                "list" -> Future.succeededFuture(
+                    JsonObject().put("items", JsonArray().add(JsonObject(target.encode()))).put("total", 1),
+                )
+                else -> Future.failedFuture("Unexpected DocumentStore call: ${method.name}")
+            }
+        } as DocumentStore
+        val runtime = DocumentRuntime(metadata, store)
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+
+        // When：搜索关联选项并读取单条关联回显。
+        val options = runtime.searchReferences("Permission Target", "", 10, context = context)
+            .toCompletionStage().toCompletableFuture().join()
+        val option = runtime.getReference("Permission Target", documentId, context)
+            .toCompletionStage().toCompletableFuture().join()
+
+        // Then：显示名回退为 ID，允许读取的业务编号仍可作为描述返回。
+        assertEquals(documentId, options.getJsonObject(0).getString("label"))
+        assertEquals("TGT-001", options.getJsonObject(0).getString("description"))
+        assertEquals(documentId, option!!.getString("label"))
+        assertEquals("TGT-001", option.getString("description"))
+    }
+
 }
