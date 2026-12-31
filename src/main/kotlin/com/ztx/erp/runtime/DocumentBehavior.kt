@@ -34,7 +34,7 @@ annotation class ZOverride(val doctype: String)
 
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class ZRoute(val method: String, val path: String)
+annotation class ZRoute(val method: String, val path: String, val permission: String = "")
 
 data class ApiContext(
     val request: RequestContext,
@@ -45,6 +45,8 @@ data class ApiContext(
 )
 
 internal data class RegisteredBusinessRoute(
+    val definition: DocumentDefinition,
+    val actionName: String,
     val method: String,
     val path: String,
     val target: Any,

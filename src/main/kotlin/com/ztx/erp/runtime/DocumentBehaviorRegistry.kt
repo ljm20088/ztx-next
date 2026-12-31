@@ -101,7 +101,7 @@ class DocumentBehaviorRegistry private constructor(
             }
 
             val chains = linkedMapOf<String, BehaviorChain>()
-            val routeSources = mutableListOf<Any>()
+            val routeSources = mutableListOf<Pair<DocumentDefinition, Any>>()
             definitions.forEach { definition ->
                 val baseType = conventionClass(definition, classLoader)
                 val overrides = overridesByDoctype[definition.doctype].orEmpty()
@@ -133,13 +133,13 @@ class DocumentBehaviorRegistry private constructor(
                 if (primary != null || extensions.isNotEmpty()) {
                     chains[definition.doctype] = BehaviorChain(primary, extensions)
                 }
-                primary?.let { routeSources += it }
-                extensions.forEach { routeSources += it }
+                primary?.let { routeSources += definition to it }
+                extensions.forEach { routeSources += definition to it }
             }
 
             val routes = mutableListOf<RegisteredBusinessRoute>()
             val routeKeys = mutableSetOf<Pair<String, String>>()
-            routeSources.forEach { target ->
+            routeSources.forEach { (definition, target) ->
                 target.javaClass.methods.forEach methodLoop@{ method ->
                     val declaration = method.getAnnotation(ZRoute::class.java) ?: return@methodLoop
                     val httpMethod = declaration.method.uppercase()
@@ -173,11 +173,15 @@ class DocumentBehaviorRegistry private constructor(
                     require(!Modifier.isStatic(method.modifiers)) {
                         target.javaClass.name + "." + method.name + " 不能是 static 方法"
                     }
+                    val actionName = declaration.permission.ifBlank { method.name }
+                    require(actionName.matches(Regex("[A-Za-z][A-Za-z0-9_]*"))) {
+                        target.javaClass.name + "." + method.name + " 的权限标识无效：" + declaration.permission
+                    }
                     val key = httpMethod to declaration.path
                     require(routeKeys.add(key)) {
                         "自定义 API 路由冲突：" + httpMethod + " " + declaration.path
                     }
-                    routes += RegisteredBusinessRoute(httpMethod, declaration.path, target, method)
+                    routes += RegisteredBusinessRoute(definition, actionName, httpMethod, declaration.path, target, method)
                 }
             }
 

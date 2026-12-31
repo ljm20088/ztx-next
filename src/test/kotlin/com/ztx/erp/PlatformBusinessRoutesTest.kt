@@ -197,6 +197,117 @@ class PlatformBusinessRoutesTest {
         }
     }
 
+    // 场景：租户普通用户默认不能调用 DocType 自定义业务动作。
+    @Test
+    fun tenantUserIsDeniedCustomRouteWithoutMetadataPermission() {
+        // Given：注册未声明普通用户动作权限的租户 DocType。
+        val vertx = Vertx.vertx()
+        val router = Router.router(vertx)
+        val registry = DocumentBehaviorRegistry.discover(
+            MetadataRegistry.from(
+                JsonObject(
+                    """
+                    {
+                      "doctype": "Tenant Route Probe",
+                      "table": "test.tenant_route_probe",
+                      "fields": []
+                    }
+                    """.trimIndent(),
+                ),
+            ),
+            additionalInstances = listOf(TenantRouteProbe()),
+        )
+        registerBusinessRoutes(
+            router,
+            registry,
+            requestContextProvider = {
+                Future.succeededFuture(
+                    RequestContext.tenant(
+                        UUID.fromString("00000000-0000-4000-8000-000000000001"),
+                        UUID.fromString("00000000-0000-4000-8000-000000000002"),
+                        "TENANT_USER",
+                    ),
+                )
+            },
+        )
+        val server = vertx.createHttpServer().requestHandler(router).listen(0).toCompletionStage().toCompletableFuture().join()
+
+        try {
+            // When：普通租户用户调用自定义业务路由。
+            val response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:${server.actualPort()}/api/v1/tenant/route-probe"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+
+            // Then：默认拒绝执行，并返回统一权限错误。
+            assertEquals(403, response.statusCode())
+            assertEquals("PERMISSION_DENIED", JsonObject(response.body()).getString("code"))
+        } finally {
+            server.close().toCompletionStage().toCompletableFuture().join()
+            vertx.close().toCompletionStage().toCompletableFuture().join()
+        }
+    }
+
+    // 场景：Metadata 可按自定义路由权限标识精确授权业务动作。
+    @Test
+    fun tenantUserCanInvokeOnlyExplicitlyAllowedCustomRoute() {
+        // Given：Metadata 只为普通用户开放名为 route 的业务动作。
+        val vertx = Vertx.vertx()
+        val router = Router.router(vertx)
+        val registry = DocumentBehaviorRegistry.discover(
+            MetadataRegistry.from(
+                JsonObject(
+                    """
+                    {
+                      "doctype": "Tenant Route Probe",
+                      "table": "test.tenant_route_probe",
+                      "fields": [],
+                      "permissions": {
+                        "rules": [
+                          { "role": "TENANT_USER", "resource": "ACTION", "name": "route", "operation": "EXECUTE_ACTION", "effect": "ALLOW" }
+                        ]
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+            ),
+            additionalInstances = listOf(TenantRouteProbe()),
+        )
+        registerBusinessRoutes(
+            router,
+            registry,
+            requestContextProvider = {
+                Future.succeededFuture(
+                    RequestContext.tenant(
+                        UUID.fromString("00000000-0000-4000-8000-000000000001"),
+                        UUID.fromString("00000000-0000-4000-8000-000000000002"),
+                        "TENANT_USER",
+                    ),
+                )
+            },
+        )
+        val server = vertx.createHttpServer().requestHandler(router).listen(0).toCompletionStage().toCompletableFuture().join()
+
+        try {
+            // When：普通租户用户调用明确授权的自定义业务路由。
+            val response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:${server.actualPort()}/api/v1/tenant/route-probe"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+
+            // Then：指定动作允许执行，返回租户作用域结果。
+            assertEquals(200, response.statusCode())
+            assertEquals("TENANT", JsonObject(response.body()).getString("scope"))
+        } finally {
+            server.close().toCompletionStage().toCompletableFuture().join()
+            vertx.close().toCompletionStage().toCompletableFuture().join()
+        }
+    }
+
 }
 
 @ZExtend(doctype = "Platform Route Probe")

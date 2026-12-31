@@ -33,7 +33,13 @@ fun registerBusinessRoutes(
                     )
                     else -> {
                         try {
-                            DocumentPermissionEvaluator.require(request, expectedScope, DocumentOperation.EXECUTE_ACTION)
+                            DocumentPermissionEvaluator.require(
+                                request,
+                                expectedScope,
+                                DocumentOperation.EXECUTE_ACTION,
+                                route.definition,
+                                route.actionName,
+                            )
                             routing.put("ztx.requestId", request.requestId)
                             val body = routing.body()?.asJsonObject() ?: JsonObject()
                             val pathParameters =
