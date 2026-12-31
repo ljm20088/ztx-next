@@ -135,7 +135,7 @@ class TenantDatabasePoolsTest {
             // When：租户池回调在返回 Future 前同步抛出异常。
             val failure = runCatching {
                 await(
-                    pools.withPool("ztx_throwing") { pool ->
+                    pools.withPool<Unit>("ztx_throwing") { pool ->
                         failedPool = pool
                         throw IllegalStateException("operation failed")
                     },
