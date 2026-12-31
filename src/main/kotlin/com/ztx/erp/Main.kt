@@ -371,24 +371,34 @@ internal fun createRouter(
         context.response().putHeader("x-trace-id", requestId)
         context.next()
     }
-    // 请求体必须在租户认证等异步中间件之前解析；每个 API 请求只执行一次 BodyHandler。
-    router.route("/api/v1/*").handler(BodyHandler.create().setBodyLimit(10 * 1024 * 1024))
-    listOf(
-        "/api/v1/platform/auth/*",
-        "/api/v1/platform/documents/*",
-        "/api/v1/tenant/auth/*",
-    ).forEach { path ->
-        router.route(path).handler { context ->
-            if ((context.body()?.length() ?: 0) > 16 * 1024) {
-                com.ztx.erp.runtime.writeApiError(
-                    context,
-                    413,
-                    "REQUEST_BODY_TOO_LARGE",
-                    "请求体超过允许大小",
-                )
-            } else {
-                context.next()
-            }
+    // 在读取/缓冲请求体时按路由应用上限；认证路由不能先缓冲通用 10 MiB 再检查 16 KiB。
+    val restrictedBodyPaths = listOf(
+        "/api/v1/platform/auth/",
+        "/api/v1/platform/documents/",
+        "/api/v1/tenant/auth/",
+    )
+    val standardBodyHandler = BodyHandler.create().setBodyLimit(10 * 1024 * 1024)
+    val restrictedBodyHandler = BodyHandler.create().setBodyLimit(16 * 1024)
+    val apiBodyRoute = router.route("/api/v1/*")
+    apiBodyRoute.handler { context ->
+        val path = context.normalizedPath()
+        val bodyHandler = if (restrictedBodyPaths.any(path::startsWith)) {
+            restrictedBodyHandler
+        } else {
+            standardBodyHandler
+        }
+        bodyHandler.handle(context)
+    }
+    apiBodyRoute.failureHandler { context ->
+        if (context.statusCode() == 413) {
+            com.ztx.erp.runtime.writeApiError(
+                context,
+                413,
+                "REQUEST_BODY_TOO_LARGE",
+                "请求体超过允许大小",
+            )
+        } else {
+            context.next()
         }
     }
     val snapshots = snapshotManager ?: MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, database))
