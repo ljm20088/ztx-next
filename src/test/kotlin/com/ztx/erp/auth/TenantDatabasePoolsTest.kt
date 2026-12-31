@@ -124,6 +124,63 @@ class TenantDatabasePoolsTest {
         }
     }
 
+    @Test
+    fun `同步操作失败时也会释放连接池租约`() = withVertx { vertx ->
+        // Given：只允许一个连接池，并记录操作失败时持有的池。
+        val closedPools = mutableListOf<Pool>()
+        val pools = newPools(vertx, maxPoolCount = 1) { closedPools += it }
+        var failedPool: Pool? = null
+
+        try {
+            // When：租户池回调在返回 Future 前同步抛出异常。
+            val failure = runCatching {
+                await(
+                    pools.withPool("ztx_throwing") { pool ->
+                        failedPool = pool
+                        throw IllegalStateException("operation failed")
+                    },
+                )
+            }.exceptionOrNull()
+
+            // Then：异常向调用方传播，且失败操作的租约已经释放。
+            assertTrue(failure is CompletionException)
+            assertTrue(failure?.cause is IllegalStateException)
+
+            // When：达到容量上限后申请另一个租户池。
+            val replacement = await(pools.withPool("ztx_replacement") { Future.succeededFuture(it) })
+
+            // Then：之前失败操作持有的池可被安全回收，新池保持可用。
+            assertTrue(closedPools.contains(failedPool))
+            assertFalse(closedPools.contains(replacement))
+        } finally {
+            await(pools.close())
+        }
+    }
+
+    @Test
+    fun `连接池关闭可重复调用且拒绝新的租约`() = withVertx { vertx ->
+        // Given：创建一个连接池并先完成一次正常租约。
+        val closedPools = mutableListOf<Pool>()
+        val pools = newPools(vertx, maxPoolCount = 1) { closedPools += it }
+        val pool = await(pools.withPool("ztx_close") { Future.succeededFuture(it) })
+
+        // When：连续关闭连接池管理器两次。
+        val firstClose = pools.close()
+        val secondClose = pools.close()
+        await(firstClose)
+
+        // Then：关闭 Future 可复用，底层连接池只关闭一次。
+        assertSame(firstClose, secondClose)
+        assertEquals(1, closedPools.count { it == pool })
+
+        // When：关闭完成后尝试获取新的租约。
+        val failure = assertThrows(IllegalStateException::class.java) {
+            pools.acquireLease("ztx_after_close")
+        }
+
+        // Then：管理器拒绝在关闭后创建新的租户连接池。
+        assertTrue(failure.message.orEmpty().contains("已关闭"))
+    }
     private fun newPools(
         vertx: Vertx,
         maxPoolCount: Int = 2,
