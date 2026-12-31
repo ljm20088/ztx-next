@@ -48,7 +48,7 @@ internal fun normalizeTenantName(name: String): String {
 
 /** 数据库名只由不可变租户 UUID 生成；业务编码不参与基础设施身份命名。 */
 internal fun tenantDatabaseName(id: UUID): String =
-    "ztx_t_${id.toString().replace("-", "").take(8)}"
+    "ztx_${id.toString().replace("-", "").take(16)}"
 
 /**
  * 平台控制面租户生命周期。
