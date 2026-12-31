@@ -15,6 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detekt-compatibility:
+    if: github.event_name != 'workflow_dispatch'
+    name: Detekt 兼容性与现状扫描
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 验证 Detekt 与 Kotlin / Gradle 组合并扫描生产代码
+        run: ./gradlew detektMain
+      - name: 上传 Detekt 现状报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: detekt-baseline-report
+          path: build/reports/detekt/
+          if-no-files-found: warn
+
   backend-tests:
     if: github.event_name != 'workflow_dispatch'
     name: 后端自动化测试（PostgreSQL + 其余测试）
