@@ -42,6 +42,23 @@ interface DocumentStore {
         context: RequestContext,
     ): Future<Boolean>
 
+    fun existingIds(
+        doctype: String,
+        definition: DocumentDefinition,
+        ids: Set<UUID>,
+        context: RequestContext,
+    ): Future<Set<UUID>> {
+        var result: Future<Set<UUID>> = Future.succeededFuture(emptySet())
+        ids.forEach { id ->
+            result = result.compose { found ->
+                exists(doctype, definition, id, context).map { exists ->
+                    if (exists) found + id else found
+                }
+            }
+        }
+        return result
+    }
+
     fun create(
         doctype: String,
         definition: DocumentDefinition,
