@@ -22,17 +22,18 @@ class MetadataCalculationTest {
     fun `Metadata 应解析数值精度和 HALF_UP 计算定义`() {
         // Given：准备声明数量精度、金额精度及两种计算操作的 DocType。
         val registry = calculationRegistry()
-        val line = registry.get("Calculated Line")
         val order = registry.get("Calculated Document")
+        val line = order.children.single { it.doctype == "Calculated Line" }
 
         // When：读取解析后的字段定义。
-        val quantity = line.field("quantity")!!
-        val lineAmount = line.field("line_amount")!!
+        val quantity = line.fields.single { it.name == "quantity" }
+        val unitPrice = line.fields.single { it.name == "unit_price" }
+        val lineAmount = line.fields.single { it.name == "line_amount" }
         val totalAmount = order.field("total_amount")!!
 
         // Then：字段精度与计算定义保留，并明确采用 HALF_UP。
         assertEquals(6, quantity.precision)
-        assertEquals(6, line.field("unit_price")!!.precision)
+        assertEquals(6, unitPrice.precision)
         assertEquals(2, lineAmount.precision)
         assertEquals(2, lineAmount.calculation!!.precision)
         assertEquals("HALF_UP", lineAmount.calculation!!.roundingMode.metadataValue)

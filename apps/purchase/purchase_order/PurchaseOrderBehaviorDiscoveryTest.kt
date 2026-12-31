@@ -7,6 +7,7 @@ import com.ztx.erp.runtime.RequestContext
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -24,9 +25,9 @@ class PurchaseOrderBehaviorDiscoveryTest {
         // Then：采购订单必须注册业务行为，不能静默跳过 beforeSave 金额计算。
         assertTrue(behaviors.hasBehavior("Purchase Order"))
     }
-    // 场景：Windows 资源路径仍能推断采购模块并执行采购订单默认业务行为
+    // 场景：Windows 资源路径仍能推断采购模块并发现采购订单业务行为
     @Test
-    fun `Windows 元数据路径应发现采购订单业务类并计算明细金额`() {
+    fun `Windows 元数据路径应发现采购订单业务类并规范化采购进度字段`() {
         // Given：采购订单 Metadata 使用 Windows 反斜杠绝对资源路径。
         val metadata = MetadataRegistry.fromResources(
             listOf(
@@ -52,11 +53,12 @@ class PurchaseOrderBehaviorDiscoveryTest {
         )
         behaviors.beforeSave("Purchase Order", document, DocumentContext(RequestContext.prototype()))
 
-        // Then：beforeSave 必须计算明细含税金额。
-        assertEquals(
-            BigDecimal("25.000000"),
-            BigDecimal(document.getJsonArray("items").getJsonObject(0).getValue("amount").toString()),
-        )
+        // Then：beforeSave 初始化税率与收货进度字段，金额由通用 Metadata Runtime 计算。
+        val savedRow = document.getJsonArray("items").getJsonObject(0)
+        assertEquals(BigDecimal.ZERO, BigDecimal(savedRow.getValue("tax_rate").toString()))
+        assertEquals(BigDecimal.ZERO, BigDecimal(savedRow.getValue("received_quantity").toString()))
+        assertEquals(BigDecimal("2"), BigDecimal(savedRow.getValue("remaining_quantity").toString()))
+        assertFalse(savedRow.containsKey("amount"))
     }
 
 }
