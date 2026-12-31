@@ -146,7 +146,7 @@ class DocumentRuntimePermissionTest {
                       "searchFields": ["secret", "code"],
                       "fields": [
                         { "name": "secret", "type": "Text" },
-                        { "name": "code", "type": "Text" }
+                        { "name": "code", "type": "Text", "unique": true }
                       ],
                       "permissions": {
                         "rules": [
