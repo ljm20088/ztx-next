@@ -3,6 +3,7 @@ import java.util.zip.ZipFile
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
     application
 }
 
@@ -31,6 +32,12 @@ dependencies {
 
 application {
     mainClass.set("com.ztx.erp.MainKt")
+}
+
+detekt {
+    // 首批仅验证插件与当前 Kotlin / Gradle 组合；基线建立前不阻断既有构建。
+    ignoreFailures = true
+    basePath.set(projectDir)
 }
 
 sourceSets {
