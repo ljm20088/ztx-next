@@ -71,13 +71,18 @@ tasks.register<JavaExec>("demoDataReset") {
     providers.gradleProperty("tenantCode").orNull?.let { args(it) }
 }
 
-tasks.register("verifyProductionJar") {
-    group = "verification"
-    description = "验证生产 JAR 不包含 test source set 编译产物"
-    dependsOn(tasks.jar, tasks.testClasses)
+abstract class VerifyProductionJar : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFiles
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val testClassesDirs: org.gradle.api.file.ConfigurableFileCollection
 
-    doLast {
-        val testClassPaths = sourceSets.test.get().output.classesDirs.files
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.NONE)
+    abstract val productionJar: org.gradle.api.file.RegularFileProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun verify() {
+        val testClassPaths = testClassesDirs.files
             .flatMap { outputDir ->
                 outputDir.walkTopDown()
                     .filter { it.isFile && it.extension == "class" }
@@ -85,17 +90,25 @@ tasks.register("verifyProductionJar") {
                     .toList()
             }
             .toSet()
-        val packagedClassPaths = mutableSetOf<String>()
-        zipTree(tasks.jar.get().archiveFile.get().asFile).visit {
-            if (!isDirectory && relativePath.pathString.endsWith(".class")) {
-                packagedClassPaths += relativePath.pathString
-            }
+        val packagedClassPaths = java.util.zip.ZipFile(productionJar.get().asFile).use { archive ->
+            archive.entries().asSequence()
+                .filter { !it.isDirectory && it.name.endsWith(".class") }
+                .map { it.name }
+                .toSet()
         }
         val leakedClasses = testClassPaths.intersect(packagedClassPaths)
         check(leakedClasses.isEmpty()) {
             "生产 JAR 不得包含 test source set 类：${leakedClasses.sorted().joinToString()}"
         }
     }
+}
+
+tasks.register<VerifyProductionJar>("verifyProductionJar") {
+    group = "verification"
+    description = "验证生产 JAR 不包含 test source set 编译产物"
+    dependsOn(tasks.jar, tasks.testClasses)
+    testClassesDirs.from(sourceSets.test.get().output.classesDirs)
+    productionJar.set(tasks.jar.flatMap { it.archiveFile })
 }
 
 tasks.withType<Test>().configureEach {
