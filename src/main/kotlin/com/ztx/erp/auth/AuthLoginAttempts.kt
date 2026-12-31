@@ -48,19 +48,19 @@ internal object AuthLoginAttempts {
     ): Future<Void> =
         connection.preparedQuery(
             """
-            INSERT INTO ${scope.tableName} (key_hash, failed_count)
+            INSERT INTO ${scope.tableName} AS attempt (key_hash, failed_count)
             VALUES ($1, 1)
             ON CONFLICT (key_hash) DO UPDATE SET
                 failed_count = CASE
-                    WHEN ${scope.tableName}.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                    THEN 1 ELSE ${scope.tableName}.failed_count + 1 END,
+                    WHEN attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
+                    THEN 1 ELSE attempt.failed_count + 1 END,
                 window_started_at = CASE
-                    WHEN ${scope.tableName}.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                    THEN clock_timestamp() ELSE ${scope.tableName}.window_started_at END,
+                    WHEN attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
+                    THEN clock_timestamp() ELSE attempt.window_started_at END,
                 locked_until = CASE
                     WHEN (CASE
-                        WHEN ${scope.tableName}.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                        THEN 1 ELSE ${scope.tableName}.failed_count + 1 END) >= 5
+                        WHEN attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
+                        THEN 1 ELSE attempt.failed_count + 1 END) >= 5
                     THEN clock_timestamp() + INTERVAL '15 minutes' ELSE NULL END,
                 updated_at = clock_timestamp()
             """.trimIndent(),
