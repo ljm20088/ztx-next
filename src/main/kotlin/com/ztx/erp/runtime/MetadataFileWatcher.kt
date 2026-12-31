@@ -8,6 +8,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
+private val logger = System.getLogger("com.ztx.erp.runtime.MetadataFileWatcher")
+
 /**
  * 仅用于开发环境。按 JSON 内容指纹轮询，兼容 IDE 原子替换和多文件保存。
  * 本类只发布内存快照，不执行任何数据库 DDL。
@@ -59,7 +61,7 @@ class MetadataFileWatcher(
             val previous = snapshots.current()
             val published = snapshots.publish(buildSnapshot(metadata, previous))
             lastReloadError = null
-            println("[Metadata 热更新] 已发布 Runtime Snapshot v" + published.revision)
+            logger.log(System.Logger.Level.INFO, "Metadata 热更新已发布 Runtime Snapshot v{0}", published.revision)
             true
         } catch (failure: Exception) {
             recordFailure(failure)
@@ -96,7 +98,7 @@ class MetadataFileWatcher(
 
     private fun recordFailure(failure: Throwable) {
         lastReloadError = failure.message ?: failure.javaClass.simpleName
-        System.err.println("[Metadata 热更新] 加载失败，继续使用旧快照：" + lastReloadError)
+        logger.log(System.Logger.Level.ERROR, "Metadata 热更新加载失败，继续使用旧快照", failure)
     }
 
     override fun close() {
