@@ -74,6 +74,14 @@ fi
 # 平台控制面认证必须实际落在独立控制面数据库，并验证初始化、登录、会话和退出。
 platform_status=$(curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/api/v1/platform/auth/status)
 printf '%s' "$platform_status" | python -c 'import json,sys; d=json.load(sys.stdin); assert d["initialized"] is False; assert d["canInitialize"] is True; assert d["mfaEnabled"] is False'
+# 认证请求体必须在 BodyHandler 读取阶段限流；超限请求不得进入登录尝试登记。
+platform_attempts_before=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM iam.platform_login_attempt;")
+oversized_platform_body=$(python -c 'import json; print(json.dumps({"username":"oversized.ci","password":"A"*20000}))')
+oversized_platform_login_status=$(curl --silent --show-error --max-time 10 --http1.1 -o /tmp/ztx-platform-oversized-login.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/auth/login -H 'content-type: application/json' -H 'Transfer-Encoding: chunked' --data-binary "$oversized_platform_body")
+test "$oversized_platform_login_status" = "413"
+grep -q 'REQUEST_BODY_TOO_LARGE' /tmp/ztx-platform-oversized-login.json
+platform_attempts_after=$(docker compose exec -T postgres psql -U ztx -d ztx_platform -tAc "SELECT count(*) FROM iam.platform_login_attempt;")
+test "$platform_attempts_before" = "$platform_attempts_after"
 forwarded_init_status=$(curl --silent --output /tmp/ztx-platform-forwarded-init.json --write-out '%{http_code}' --max-time 10 -X POST http://127.0.0.1:8080/api/v1/platform/auth/initialize -H 'content-type: application/json' -H 'X-Forwarded-For: 127.0.0.1' -d '{"username":"spoofed-admin","password":"ZtxPlatformCi123"}')
 test "$forwarded_init_status" = "403"
 init_status=$(curl --silent --show-error --max-time 10 -D /tmp/ztx-platform-init-headers.txt -c /tmp/ztx-platform-cookie.txt -o /tmp/ztx-platform-init.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/platform/auth/initialize -H 'content-type: application/json' -d '{"username":"ci.platform","password":"ZtxPlatformCi123"}')
