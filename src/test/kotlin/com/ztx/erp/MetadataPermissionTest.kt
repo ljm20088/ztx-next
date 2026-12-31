@@ -156,4 +156,38 @@ class MetadataPermissionTest {
         // Then：Metadata 加载阶段拒绝跨作用域角色。
         assertEquals(true, roleFailure.message!!.contains("作用域不匹配"))
     }
+    // 场景：业务动作必须按动作名称匹配 Metadata 授权。
+    @Test
+    fun explicitActionPermissionAppliesOnlyToNamedAction() {
+        // Given：Metadata 只为普通用户开放 approve 动作。
+        val definition = metadata(
+            """[
+              { "role": "TENANT_USER", "resource": "ACTION", "name": "approve", "operation": "EXECUTE_ACTION", "effect": "ALLOW" }
+            ]""",
+        ).get("Permission Sample")
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+
+        // When：分别检查已授权动作和未授权动作。
+        // Then：approve 可执行，reject 仍默认拒绝。
+        assertDoesNotThrow {
+            DocumentPermissionEvaluator.require(
+                context,
+                DocumentScope.TENANT,
+                DocumentOperation.EXECUTE_ACTION,
+                definition,
+                "approve",
+            )
+        }
+        val failure = assertThrows(DocumentValidationException::class.java) {
+            DocumentPermissionEvaluator.require(
+                context,
+                DocumentScope.TENANT,
+                DocumentOperation.EXECUTE_ACTION,
+                definition,
+                "reject",
+            )
+        }
+        assertEquals("PERMISSION_DENIED", failure.code)
+    }
+
 }
