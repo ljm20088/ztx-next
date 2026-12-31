@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import java.util.concurrent.CompletionException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -53,6 +54,55 @@ class AuthCryptoExecutorTest {
                 "next",
                 executor.execute { "next" }.toCompletionStage().toCompletableFuture().join(),
             )
+        } finally {
+            release.countDown()
+            executor.close().toCompletionStage().toCompletableFuture().join()
+            vertx.close().toCompletionStage().toCompletableFuture().join()
+        }
+    }
+
+    // 场景：PBKDF2 验证在认证 Worker 执行时，Vert.x Event Loop 仍可处理其他请求。
+    @Test
+    fun passwordVerificationRunsOffEventLoopWithoutBlockingTimers() {
+        // Given：准备一个有效密码哈希、有界认证执行器和可控并发屏障。
+        val vertx = Vertx.vertx()
+        val executor = AuthCryptoExecutor(
+            vertx,
+            workerPoolSize = 1,
+            maxInFlight = 1,
+            executorName = "auth-crypto-event-loop-test-${UUID.randomUUID()}",
+        )
+        val hasher = CredentialHasher()
+        val password = "Ztx-secure-2026".toCharArray()
+        val encoded = hasher.hashPassword(password)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val timerFired = CountDownLatch(1)
+        val result = CompletableFuture<Pair<Boolean, Boolean>>()
+
+        try {
+            // When：从 Event Loop 提交 PBKDF2 验证，并让 Worker 在验证前短暂等待。
+            vertx.getOrCreateContext().runOnContext {
+                val verification = executor.execute {
+                    val onEventLoop = Vertx.currentContext()?.isEventLoopContext ?: false
+                    started.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    onEventLoop to hasher.verifyPassword(password, encoded)
+                }
+                vertx.setTimer(10) { timerFired.countDown() }
+                verification.onComplete { completed ->
+                    if (completed.succeeded()) result.complete(completed.result())
+                    else result.completeExceptionally(completed.cause())
+                }
+            }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            assertTrue(timerFired.await(1, TimeUnit.SECONDS))
+
+            // Then：计时器在密码计算期间仍可执行，密码校验确实运行于非 Event Loop 线程。
+            release.countDown()
+            val (onEventLoop, accepted) = result.get(5, TimeUnit.SECONDS)
+            assertFalse(onEventLoop)
+            assertTrue(accepted)
         } finally {
             release.countDown()
             executor.close().toCompletionStage().toCompletableFuture().join()
