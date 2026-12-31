@@ -2,6 +2,22 @@ package com.ztx.erp.runtime
 
 import java.util.UUID
 
+enum class RequestPrincipalRole {
+    SYSTEM,
+    PLATFORM_ADMIN,
+    TENANT_ADMIN,
+    TENANT_USER;
+
+    companion object {
+        fun tenant(role: String): RequestPrincipalRole =
+            when (role) {
+                "TENANT_ADMIN" -> TENANT_ADMIN
+                "TENANT_USER" -> TENANT_USER
+                else -> throw IllegalArgumentException("未知租户角色：$role")
+            }
+    }
+}
+
 /**
  * 单次 Document 请求的可信执行上下文。
  *
