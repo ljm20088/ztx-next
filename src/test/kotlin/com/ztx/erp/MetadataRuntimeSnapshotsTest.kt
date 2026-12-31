@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
+import com.ztx.erp.runtime.FieldType
 import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.MetadataRuntimeSnapshot
@@ -67,6 +68,10 @@ class MetadataRuntimeSnapshotsTest {
         // Then：发布被拒绝，仍使用原快照及其版本。
         assertTrue(failure.message!!.contains("Schema Plan"))
         assertEquals(1, snapshots.current().revision)
-        assertEquals("Text", snapshots.current().metadata.get("Sample").field("title")!!.type)
+        assertEquals(FieldType.TEXT, snapshots.current().metadata.get("Sample").field("title")!!.type)
+        assertEquals(
+            "Text",
+            snapshots.current().metadata.raw("Sample").getJsonArray("fields").getJsonObject(0).getString("type"),
+        )
     }
 }
