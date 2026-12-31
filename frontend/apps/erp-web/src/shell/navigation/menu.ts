@@ -141,10 +141,6 @@ export const menuModules:MenuModule[] = [
   },
   {
     id:'management', label:'管理中心', icon:Settings, categories:[
-      {id:'permissions',label:'用户与权限',features:[
-        feature('positions','岗位管理','/enterprise/positions','维护岗位与模块角色组合'),
-        feature('roles','角色权限','/enterprise/roles','维护功能、数据和字段权限'),
-      ]},
       {id:'configuration',label:'系统配置',features:[
         feature('appearance','界面偏好','/system/appearance','调整主题与界面密度'),
         feature('notifications','通知设置','/system/notifications','设置站内通知偏好'),
