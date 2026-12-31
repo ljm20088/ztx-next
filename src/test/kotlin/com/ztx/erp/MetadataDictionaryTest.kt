@@ -119,6 +119,6 @@ class MetadataDictionaryTest {
         // Then：加载阶段拒绝定义，并指出具体字段和类型。
         assertEquals(MetadataException::class.java, failure?.javaClass)
         assertTrue(failure?.message.orEmpty().contains("mystery_value.type"))
-        kotlin.test.assertTrue(failure?.message.orEmpty().contains("Mystery"))
+        assertTrue(failure?.message.orEmpty().contains("Mystery"))
     }
 }
