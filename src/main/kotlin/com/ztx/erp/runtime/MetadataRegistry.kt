@@ -139,18 +139,19 @@ class MetadataRegistry private constructor(
         val childMetadata = metadata.getJsonArray("children")
         if (childMetadata != null) {
             val visibleChildren = JsonArray()
-            childMetadata.forEach { rawChild ->
-                val childJson = rawChild as? JsonObject ?: return@forEach
-                val parentField = childJson.getString("parentField") ?: return@forEach
-                if (parentField !in visibleRootNames) return@forEach
-                val child = definition.children.firstOrNull { it.name == parentField } ?: return@forEach
+            childMetadata.forEach childLoop@{ rawChild ->
+                val childJson = rawChild as? JsonObject ?: return@childLoop
+                val parentField = childJson.getString("parentField") ?: return@childLoop
+                if (parentField !in visibleRootNames) return@childLoop
+                val child = definition.children.firstOrNull { it.name == parentField } ?: return@childLoop
                 val childFields = JsonArray()
-                childJson.getJsonArray("fields", JsonArray()).forEach { rawField ->
-                    val fieldJson = rawField as? JsonObject ?: return@forEach
-                    val fieldName = fieldJson.getString("name") ?: return@forEach
+                childJson.getJsonArray("fields", JsonArray()).forEach childFieldLoop@{ rawField ->
+                    val fieldJson = rawField as? JsonObject ?: return@childFieldLoop
+                    val fieldName = fieldJson.getString("name") ?: return@childFieldLoop
+                    val childField = child.fields.firstOrNull { it.name == fieldName } ?: return@childFieldLoop
                     val fieldPath = "$parentField.$fieldName"
                     if (!DocumentPermissionEvaluator.canReadField(context, definition.scope, definition, fieldPath)) {
-                        return@forEach
+                        return@childFieldLoop
                     }
                     if (!DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, fieldPath)) {
                         fieldJson.put("readOnly", true)
@@ -160,7 +161,7 @@ class MetadataRegistry private constructor(
                 childJson.put("fields", childFields)
                 visibleChildren.add(childJson)
             }
-            if (visibleChildren.isEmpty) metadata.remove("children") else metadata.put("children", visibleChildren)
+            if (visibleChildren.size() == 0) metadata.remove("children") else metadata.put("children", visibleChildren)
         }
 
         definition.identifierField?.let { field ->
@@ -203,19 +204,25 @@ class MetadataRegistry private constructor(
                     list.put("actions", visibleActions)
                 }
             }
-            views.getJsonObject("form")?.getJsonArray("sections")?.let { sections ->
+            views.getJsonObject("form")?.let { form ->
+                form.getString("statusField")?.takeIf { it !in visibleRootNames }?.let {
+                    form.remove("statusField")
+                    form.remove("editableValues")
+                }
+                form.getJsonArray("sections")?.let { sections ->
                 val visibleSections = JsonArray()
-                sections.forEach { rawSection ->
-                    val section = rawSection as? JsonObject ?: return@forEach
+                sections.forEach sectionLoop@{ rawSection ->
+                    val section = rawSection as? JsonObject ?: return@sectionLoop
                     filterFieldArray(section, "fields", visibleRootNames)
                     filterFieldArray(section, "moreFields", visibleRootNames)
-                    if (!section.getJsonArray("fields", JsonArray()).isEmpty ||
-                        !section.getJsonArray("moreFields", JsonArray()).isEmpty
+                    if (section.getJsonArray("fields", JsonArray()).size() > 0 ||
+                        section.getJsonArray("moreFields", JsonArray()).size() > 0
                     ) {
                         visibleSections.add(section)
                     }
                 }
-                views.getJsonObject("form")?.put("sections", visibleSections)
+                form.put("sections", visibleSections)
+                }
             }
         }
         return metadata

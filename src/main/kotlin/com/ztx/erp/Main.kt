@@ -458,11 +458,22 @@ internal fun createRouter(
             com.ztx.erp.runtime.writeApiError(ctx, 404, "METADATA_NOT_FOUND", "Metadata 不存在")
             return@handler
         }
+        val requestContext = ctx.get<RequestContext>("ztx.requestContext")
+        if (requestContext == null) {
+            com.ztx.erp.runtime.writeApiError(ctx, 401, "AUTH_REQUIRED", "需要经过验证的企业会话")
+            return@handler
+        }
+        val filteredMetadata = try {
+            snapshot.metadata.raw(doctype, requestContext)
+        } catch (failure: Throwable) {
+            com.ztx.erp.runtime.writeFailure(ctx, failure)
+            return@handler
+        }
         ctx.response().putHeader("x-ztx-metadata-revision", snapshot.revision.toString())
         ctx.json(
             JsonObject()
                 .put("valid", true)
-                .put("metadata", snapshot.metadata.raw(doctype))
+                .put("metadata", filteredMetadata)
                 .put("version", definition.version)
                 .put("runtimeRevision", snapshot.revision),
         )
@@ -545,10 +556,26 @@ internal fun createRouter(
             if (definition == null) {
                 com.ztx.erp.runtime.writeApiError(context, 404, "METADATA_NOT_FOUND", "Metadata 不存在")
             } else {
+                val requestContext = context.get<RequestContext>("ztx.requestContext")
+                if (requestContext == null) {
+                    com.ztx.erp.runtime.writeApiError(
+                        context,
+                        401,
+                        "PLATFORM_AUTH_REQUIRED",
+                        "需要经过验证的平台管理员会话",
+                    )
+                    return@handler
+                }
+                val filteredMetadata = try {
+                    resolvedPlatformMetadataRegistry.raw(definition.doctype, requestContext)
+                } catch (failure: Throwable) {
+                    com.ztx.erp.runtime.writeFailure(context, failure)
+                    return@handler
+                }
                 context.json(
                     JsonObject()
                         .put("valid", true)
-                        .put("metadata", resolvedPlatformMetadataRegistry.raw(definition.doctype))
+                        .put("metadata", filteredMetadata)
                         .put("version", definition.version),
                 )
             }

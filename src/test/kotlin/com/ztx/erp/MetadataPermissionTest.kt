@@ -190,4 +190,50 @@ class MetadataPermissionTest {
         assertEquals("PERMISSION_DENIED", failure.code)
     }
 
+    // 场景：Metadata API 只向当前主体暴露可读字段，并标记不可写字段。
+    @Test
+    fun metadataProjectionHidesDeniedFieldsAndMarksReadOnlyFields() {
+        // Given：普通用户被禁止读取 secret 字段，且默认没有文档更新权限。
+        val registry = MetadataRegistry.from(
+            JsonObject(
+                """
+                {
+                  "doctype": "Permission Projection",
+                  "table": "test.permission_projection",
+                  "fields": [
+                    { "name": "title", "type": "Text" },
+                    { "name": "secret", "type": "Text" }
+                  ],
+                  "permissions": {
+                    "rules": [
+                      { "role": "TENANT_USER", "resource": "FIELD", "name": "secret", "operation": "READ_FIELD", "effect": "DENY" }
+                    ]
+                  },
+                  "views": {
+                    "list": { "fields": ["title", "secret"], "search": { "fields": ["title", "secret"], "defaultField": "secret" } },
+                    "form": { "sections": [{ "label": "信息", "fields": ["title", "secret"] }] }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+
+        // When：按普通用户身份投影 Metadata。
+        val projected = registry.raw("Permission Projection", context)
+
+        // Then：受限字段及其列表/表单引用被移除，可见字段标记为只读。
+        val fields = projected.getJsonArray("fields")
+        assertEquals(listOf("title"), fields.map { (it as JsonObject).getString("name") })
+        assertEquals(true, fields.first().let { (it as JsonObject).getBoolean("readOnly") })
+        val list = projected.getJsonObject("views").getJsonObject("list")
+        assertEquals(listOf("title"), list.getJsonArray("fields").map { it.toString() })
+        assertEquals(listOf("title"), list.getJsonObject("search").getJsonArray("fields").map { it.toString() })
+        assertEquals(null, list.getJsonObject("search").getString("defaultField"))
+        val form = projected.getJsonObject("views").getJsonObject("form")
+        assertEquals(listOf("title"), form.getJsonArray("sections").first().let {
+            (it as JsonObject).getJsonArray("fields").map { value -> value.toString() }
+        })
+    }
+
 }
