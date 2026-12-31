@@ -60,6 +60,15 @@ internal fun tenantUniqueConstraintFailure(constraint: String?, detail: String?)
     }
 }
 
+internal fun tenantUniqueConstraintFailure(failure: Throwable): DocumentValidationException? =
+    when (failure) {
+        is PgException ->
+            if (failure.sqlState == "23505") tenantUniqueConstraintFailure(failure.constraint, failure.detail) else null
+        is SQLException ->
+            if (failure.sqlState == "23505") tenantUniqueConstraintFailure(null, failure.message) else null
+        else -> null
+    }
+
 /** 数据库名只由不可变租户 UUID 生成；业务编码不参与基础设施身份命名。 */
 internal fun tenantDatabaseName(id: UUID): String = TenantDatabaseNames.forTenant(id)
 
@@ -132,17 +141,15 @@ internal class PlatformTenant(
         recover { failure ->
             val mapped = when {
                 failure is DocumentValidationException -> failure
-                failure is PgException && failure.sqlState == "23505" ->
-                    tenantUniqueConstraintFailure(failure.constraint, failure.detail)
-                failure is SQLException && failure.sqlState == "23505" ->
-                    tenantUniqueConstraintFailure(null, failure.message)
-                failure.message?.startsWith("租户开通失败") == true ->
-                    DocumentValidationException(failure.message ?: "租户开通失败", "status", "TENANT_PROVISION_FAILED")
-                failure is IllegalArgumentException ->
-                    DocumentValidationException(failure.message ?: "租户请求无效", "tenant", "TENANT_BAD_REQUEST")
-                failure is IllegalStateException ->
-                    DocumentValidationException(failure.message ?: "租户状态冲突", "status", "TENANT_STATE_CONFLICT")
-                else -> failure
+                else -> tenantUniqueConstraintFailure(failure) ?: when {
+                    failure.message?.startsWith("租户开通失败") == true ->
+                        DocumentValidationException(failure.message ?: "租户开通失败", "status", "TENANT_PROVISION_FAILED")
+                    failure is IllegalArgumentException ->
+                        DocumentValidationException(failure.message ?: "租户请求无效", "tenant", "TENANT_BAD_REQUEST")
+                    failure is IllegalStateException ->
+                        DocumentValidationException(failure.message ?: "租户状态冲突", "status", "TENANT_STATE_CONFLICT")
+                    else -> failure
+                }
             }
             Future.failedFuture(mapped)
         }
