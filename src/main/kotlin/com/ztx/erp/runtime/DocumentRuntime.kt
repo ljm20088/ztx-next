@@ -253,6 +253,7 @@ class DocumentRuntime(
         if (definition.field(field) == null) {
             throw DocumentValidationException("未知字段：$field", field, "UNKNOWN_FIELD")
         }
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
         DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, field)
         return store.getValue(definition.doctype, definition, parseId(id), field, context)
     }
