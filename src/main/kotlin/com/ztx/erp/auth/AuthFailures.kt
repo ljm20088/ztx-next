@@ -88,6 +88,14 @@ internal class TenantDatabasePoolLimitException :
     override val publicMessage = "企业认证服务暂不可用，请稍后重试"
 }
 
+internal class AuthCryptoCapacityException :
+    RuntimeException("认证计算资源繁忙，请稍后重试"),
+    AuthFailure {
+    override val statusCode = 503
+    override val errorCode = "AUTH_CRYPTO_BUSY"
+    override val publicMessage = "认证服务繁忙，请稍后重试"
+}
+
 internal fun writeAuthFailure(
     context: RoutingContext,
     failure: Throwable,
