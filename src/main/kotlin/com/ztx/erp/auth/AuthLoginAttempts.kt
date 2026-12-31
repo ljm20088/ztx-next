@@ -38,7 +38,9 @@ internal object AuthLoginAttempts {
         pool.withTransaction<UUID?> { connection ->
             connection.preparedQuery(
                 """
-                SELECT failed_count, window_started_at, locked_until
+                SELECT failed_count,
+                       window_started_at < clock_timestamp() - INTERVAL '15 minutes' AS window_expired,
+                       COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
                 FROM ${scope.tableName}
                 WHERE key_hash = $1
                 FOR UPDATE
@@ -49,8 +51,7 @@ internal object AuthLoginAttempts {
                 connection.preparedQuery(
                     "DELETE FROM ${scope.reservationTable} WHERE key_hash = $1 AND expires_at <= clock_timestamp()",
                 ).execute(Tuple.of(keyHash)).compose {
-                    val expired = attempt.getOffsetDateTime("window_started_at")
-                        .isBefore(java.time.OffsetDateTime.now().minusMinutes(15))
+                    val expired = attempt.getBoolean("window_expired")
                     val resetWindow: Future<Void> = if (expired) {
                         connection.preparedQuery(
                             """
@@ -62,39 +63,25 @@ internal object AuthLoginAttempts {
                         ).execute(Tuple.of(keyHash)).mapEmpty()
                     } else Future.succeededFuture()
                     resetWindow.compose {
-                        connection.preparedQuery(
-                            """
-                            SELECT
-                                CASE WHEN $2 THEN 0 ELSE $3 END AS failed_count,
-                                COALESCE($4 > clock_timestamp(), FALSE) AS locked
-                            """.trimIndent(),
-                        ).execute(
-                            Tuple.of(
-                                keyHash,
-                                expired,
-                                attempt.getInteger("failed_count"),
-                                if (expired) null else attempt.getOffsetDateTime("locked_until"),
-                            ),
-                        ).compose { stateRows ->
-                            val state = stateRows.first()
-                            if (state.getBoolean("locked")) {
-                                Future.succeededFuture<UUID?>(null)
-                            } else {
-                                connection.preparedQuery(
-                                    "SELECT count(*) AS total FROM ${scope.reservationTable} WHERE key_hash = $1",
-                                ).execute(Tuple.of(keyHash)).compose { activeRows ->
-                                    val active = activeRows.first().getLong("total")
-                                    if (state.getInteger("failed_count") + active >= MAX_ATTEMPTS) {
-                                        Future.succeededFuture<UUID?>(null)
-                                    } else {
-                                        val token = UUID.randomUUID()
-                                        connection.preparedQuery(
-                                            """
-                                            INSERT INTO ${scope.reservationTable} (reservation_id, key_hash, expires_at)
-                                            VALUES ($1, $2, clock_timestamp() + INTERVAL '$RESERVATION_TTL')
-                                            """.trimIndent(),
-                                        ).execute(Tuple.of(token, keyHash)).map(token)
-                                    }
+                        val locked = !expired && attempt.getBoolean("locked")
+                        if (locked) {
+                            Future.succeededFuture<UUID?>(null)
+                        } else {
+                            connection.preparedQuery(
+                                "SELECT count(*) AS total FROM ${scope.reservationTable} WHERE key_hash = $1",
+                            ).execute(Tuple.of(keyHash)).compose { activeRows ->
+                                val active = activeRows.first().getLong("total")
+                                val failed = if (expired) 0 else attempt.getInteger("failed_count")
+                                if (failed + active >= MAX_ATTEMPTS) {
+                                    Future.succeededFuture<UUID?>(null)
+                                } else {
+                                    val token = UUID.randomUUID()
+                                    connection.preparedQuery(
+                                        """
+                                        INSERT INTO ${scope.reservationTable} (reservation_id, key_hash, expires_at)
+                                        VALUES ($1, $2, clock_timestamp() + INTERVAL '$RESERVATION_TTL')
+                                        """.trimIndent(),
+                                    ).execute(Tuple.of(token, keyHash)).map(token)
                                 }
                             }
                         }
