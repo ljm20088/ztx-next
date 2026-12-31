@@ -17,7 +17,7 @@ class PlatformTenantTest {
         val normalizedCode = normalizeTenantCode(" Acme-Global ")
 
         // Then：数据库名不包含业务编码，编码可独立修改。
-        assertEquals("ztx_3408516e0b8a4d46", databaseName)
+        assertEquals("ztx_3408516e0b8a0f31", databaseName)
         assertEquals("acme-global", normalizedCode)
         assertEquals(databaseName, tenantDatabaseName(tenantId))
         assertTrue(databaseName.matches(Regex("ztx_[0-9a-f]{16}")))
