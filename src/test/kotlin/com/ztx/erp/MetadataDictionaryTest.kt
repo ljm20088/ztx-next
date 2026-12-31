@@ -5,7 +5,6 @@ import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
 import io.vertx.core.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class MetadataDictionaryTest {
