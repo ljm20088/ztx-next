@@ -436,7 +436,7 @@ class PlatformAuthPostgresTest {
             }
             assertEquals(
                 listOf(
-                    Triple("MFA_LOGIN", "SUCCESS", ip),
+                    Triple("LOGIN", "SUCCESS", ip),
                     Triple("MFA_LOGIN", "FAILURE", ip),
                 ),
                 auditEvents,
