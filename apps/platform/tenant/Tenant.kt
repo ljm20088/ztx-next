@@ -4,6 +4,7 @@ import com.ztx.erp.runtime.ApiContext
 import com.ztx.erp.runtime.DocumentBehaviorExtension
 import com.ztx.erp.runtime.ZExtend
 import com.ztx.erp.runtime.DocumentValidationException
+import com.ztx.erp.runtime.TenantDatabaseNames
 import com.ztx.erp.runtime.TenantDatabaseProvisioner
 import io.vertx.core.Future
 import io.vertx.core.Vertx
@@ -47,8 +48,7 @@ internal fun normalizeTenantName(name: String): String {
 }
 
 /** 数据库名只由不可变租户 UUID 生成；业务编码不参与基础设施身份命名。 */
-internal fun tenantDatabaseName(id: UUID): String =
-    "ztx_${id.toString().replace("-", "").take(16)}"
+internal fun tenantDatabaseName(id: UUID): String = TenantDatabaseNames.forTenant(id)
 
 /**
  * 平台控制面租户生命周期。
@@ -389,7 +389,7 @@ internal class PlatformTenant(
         }
 
     private fun provisionDatabase(tenant: TenantRecord): String {
-        tenantDatabaseProvisioner.prepare(tenant.databaseName)
+        tenantDatabaseProvisioner.prepare(tenant.databaseName, tenant.id)
         val setupToken = randomToken()
         tenantDatabaseProvisioner.withTransaction(tenant.databaseName) { connection ->
                 connection.prepareStatement(
