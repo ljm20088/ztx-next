@@ -183,14 +183,18 @@ class MetadataRegistry private constructor(
                 listOf("fields", "filters", "sort", "quickFilters", "pinnedColumns").forEach { key ->
                     filterFieldArray(list, key, visibleRootNames)
                 }
-                list.getJsonArray("search")?.let { search ->
-                    val filtered = JsonArray()
-                    search.forEach { value -> if (value is String && value in visibleRootNames) filtered.add(value) }
-                    list.put("search", filtered)
-                }
-                list.getJsonObject("search")?.let { search ->
-                    filterFieldArray(search, "fields", visibleRootNames)
-                    search.getString("defaultField")?.takeIf { it !in visibleRootNames }?.let { search.remove("defaultField") }
+                when (val searchConfig = list.getValue("search")) {
+                    is JsonArray -> {
+                        val filtered = JsonArray()
+                        searchConfig.forEach { value -> if (value is String && value in visibleRootNames) filtered.add(value) }
+                        list.put("search", filtered)
+                    }
+                    is JsonObject -> {
+                        filterFieldArray(searchConfig, "fields", visibleRootNames)
+                        searchConfig.getString("defaultField")
+                            ?.takeIf { it !in visibleRootNames }
+                            ?.let { searchConfig.remove("defaultField") }
+                    }
                 }
                 list.getJsonObject("defaultSort")?.let { sort ->
                     sort.getString("field")?.takeIf { it !in visibleRootNames }?.let { sort.remove("field") }

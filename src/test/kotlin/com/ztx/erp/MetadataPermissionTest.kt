@@ -236,4 +236,39 @@ class MetadataPermissionTest {
         })
     }
 
+    // 场景：数组形式的 Metadata 搜索配置也必须按字段权限裁剪。
+    @Test
+    fun metadataProjectionSupportsArraySearchConfiguration() {
+        // Given：列表搜索字段使用旧版数组形式，并禁止普通用户读取其中一个字段。
+        val registry = MetadataRegistry.from(
+            JsonObject(
+                """
+                {
+                  "doctype": "Permission Array Search",
+                  "table": "test.permission_array_search",
+                  "fields": [
+                    { "name": "title", "type": "Text" },
+                    { "name": "secret", "type": "Text" }
+                  ],
+                  "permissions": {
+                    "rules": [
+                      { "role": "TENANT_USER", "resource": "FIELD", "name": "secret", "operation": "READ_FIELD", "effect": "DENY" }
+                    ]
+                  },
+                  "views": {
+                    "list": { "fields": ["title", "secret"], "search": ["title", "secret"] }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+
+        // When：按普通用户身份投影数组形式的搜索配置。
+        val projected = registry.raw("Permission Array Search", context)
+
+        // Then：只保留主体可读取的搜索字段。
+        assertEquals(listOf("title"), projected.getJsonObject("views").getJsonObject("list").getJsonArray("search").map { it.toString() })
+    }
+
 }
