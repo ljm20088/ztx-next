@@ -1140,9 +1140,17 @@ class DocumentRuntime(
         data: JsonObject,
         context: RequestContext,
     ): Future<Void> {
-        var validation: Future<Void> = Future.succeededFuture()
+        data class Reference(
+            val field: FieldDefinition,
+            val id: UUID,
+            val sourceValues: JsonObject,
+            val fieldPath: String,
+            val target: DocumentDefinition?,
+        )
 
-        fun checkReference(
+        val references = mutableListOf<Reference>()
+
+        fun collectReference(
             field: FieldDefinition,
             value: Any?,
             sourceValues: JsonObject,
@@ -1150,68 +1158,100 @@ class DocumentRuntime(
         ) {
             val targetName = field.target
             if (targetName.isNullOrBlank() || value == null) return
-            val id = parseId(value.toString(), fieldPath)
-            val target = metadata.find(targetName)
-            validation = validation.compose {
-                if (target != null && field.filters.isNotEmpty()) {
-                    store.get(target.doctype, target, id, context).compose { document ->
-                        if (document == null) {
-                            Future.failedFuture<Void>(
-                                DocumentValidationException("关联记录不存在", fieldPath, "INVALID_REFERENCE"),
-                            )
-                        } else {
-                            val mismatch = field.filters.firstOrNull { filter ->
-                                val expected = filter.sourceField?.let(sourceValues::getValue) ?: filter.value
-                                val targetField = target.field(filter.targetField)
-                                expected == null || targetField == null ||
-                                    (expected is String && expected.isBlank()) ||
-                                    !matchesFilter(targetField.type, document.getValue(filter.targetField), expected)
-                            }
-                            if (mismatch == null) {
-                                Future.succeededFuture<Void>()
-                            } else {
-                                Future.failedFuture<Void>(
-                                    DocumentValidationException(
-                                        "关联记录不符合配置的筛选条件",
-                                        fieldPath,
-                                        "INVALID_REFERENCE_FILTER",
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    val exists = if (target != null) {
-                        store.exists(target.doctype, target, id, context)
-                    } else {
-                        externalReferences.exists(targetName, id, context)
-                    }
-                    exists.compose { found ->
-                        if (found) {
-                            Future.succeededFuture<Void>()
-                        } else {
-                            Future.failedFuture<Void>(
-                                DocumentValidationException("关联记录不存在", fieldPath, "INVALID_REFERENCE"),
-                            )
-                        }
-                    }
-                }
-            }
+            references += Reference(
+                field,
+                parseId(value.toString(), fieldPath),
+                sourceValues,
+                fieldPath,
+                metadata.find(targetName),
+            )
         }
 
         definition.fields.filter { it.type == "Link" }.forEach { field ->
-            checkReference(field, data.getValue(field.name), data, field.name)
+            collectReference(field, data.getValue(field.name), data, field.name)
         }
         definition.children.forEach { child ->
             val rows = data.getJsonArray(child.name) ?: return@forEach
             rows.forEachIndexed { index, value ->
                 val row = value as JsonObject
                 child.fields.filter { it.type == "Link" }.forEach { field ->
-                    checkReference(field, row.getValue(field.name), row, child.name + "[$index]." + field.name)
+                    collectReference(field, row.getValue(field.name), row, "${child.name}[$index].${field.name}")
                 }
             }
         }
-        return validation
+
+        val internalReferences = references.filter { it.target != null && it.field.filters.isEmpty() }
+        val groupedIds = internalReferences.groupBy { it.target!!.doctype }
+        var batchValidation: Future<Map<String, Set<UUID>>> = Future.succeededFuture(emptyMap())
+        groupedIds.forEach { (doctype, grouped) ->
+            val target = grouped.first().target!!
+            val ids = grouped.map { it.id }.toSet()
+            batchValidation = batchValidation.compose { foundByType ->
+                store.existingIds(doctype, target, ids, context).map { found ->
+                    foundByType + (doctype to found)
+                }
+            }
+        }
+
+        return batchValidation.compose { foundByType ->
+            var validation: Future<Void> = Future.succeededFuture()
+            references.filter { it.target == null || it.field.filters.isNotEmpty() }.forEach { reference ->
+                validation = validation.compose {
+                    val targetName = reference.field.target!!
+                    val target = reference.target
+                    if (target != null) {
+                        store.get(target.doctype, target, reference.id, context).compose { document ->
+                            if (document == null) {
+                                Future.failedFuture<Void>(
+                                    DocumentValidationException("关联记录不存在", reference.fieldPath, "INVALID_REFERENCE"),
+                                )
+                            } else {
+                                val mismatch = reference.field.filters.firstOrNull { filter ->
+                                    val expected = filter.sourceField?.let(reference.sourceValues::getValue) ?: filter.value
+                                    val targetField = target.field(filter.targetField)
+                                    expected == null || targetField == null ||
+                                        (expected is String && expected.isBlank()) ||
+                                        !matchesFilter(targetField.type, document.getValue(filter.targetField), expected)
+                                }
+                                if (mismatch == null) {
+                                    Future.succeededFuture<Void>()
+                                } else {
+                                    Future.failedFuture<Void>(
+                                        DocumentValidationException(
+                                            "关联记录不符合配置的筛选条件",
+                                            reference.fieldPath,
+                                            "INVALID_REFERENCE_FILTER",
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        externalReferences.exists(targetName, reference.id, context).compose { found ->
+                            if (found) {
+                                Future.succeededFuture<Void>()
+                            } else {
+                                Future.failedFuture<Void>(
+                                    DocumentValidationException("关联记录不存在", reference.fieldPath, "INVALID_REFERENCE"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            validation.compose {
+                val missing = internalReferences.firstOrNull { reference ->
+                    reference.id !in foundByType[reference.target!!.doctype].orEmpty()
+                }
+                if (missing == null) {
+                    Future.succeededFuture()
+                } else {
+                    Future.failedFuture(
+                        DocumentValidationException("关联记录不存在", missing.fieldPath, "INVALID_REFERENCE"),
+                    )
+                }
+            }
+        }
     }
 
     private fun matchesFilter(type: String, actual: Any?, expected: Any?): Boolean {
