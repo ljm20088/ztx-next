@@ -32,8 +32,9 @@ fun registerBusinessRoutes(
                         "请求身份与业务作用域不匹配",
                     )
                     else -> {
-                        routing.put("ztx.requestId", request.requestId)
                         try {
+                            DocumentPermissionEvaluator.require(request, expectedScope, DocumentOperation.EXECUTE_ACTION)
+                            routing.put("ztx.requestId", request.requestId)
                             val body = routing.body()?.asJsonObject() ?: JsonObject()
                             val pathParameters =
                                 route.path.split("/")
