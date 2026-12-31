@@ -117,6 +117,117 @@ class MetadataRegistry private constructor(
         return metadata
     }
 
+    fun raw(name: String, context: RequestContext): JsonObject {
+        val definition = get(name)
+        DocumentPermissionEvaluator.require(context, definition.scope, DocumentOperation.READ, definition)
+        val metadata = raw(name)
+        val visibleRootFields = definition.fields.filter { field ->
+            DocumentPermissionEvaluator.canReadField(context, definition.scope, definition, field.name)
+        }
+        val visibleRootNames = visibleRootFields.map { it.name }.toSet()
+        val rootFields = JsonArray()
+        metadata.getJsonArray("fields", JsonArray()).forEach { rawField ->
+            val fieldJson = rawField as? JsonObject ?: return@forEach
+            val field = visibleRootFields.firstOrNull { it.name == fieldJson.getString("name") } ?: return@forEach
+            if (!DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, field.name)) {
+                fieldJson.put("readOnly", true)
+            }
+            rootFields.add(fieldJson)
+        }
+        metadata.put("fields", rootFields)
+
+        val childMetadata = metadata.getJsonArray("children")
+        if (childMetadata != null) {
+            val visibleChildren = JsonArray()
+            childMetadata.forEach { rawChild ->
+                val childJson = rawChild as? JsonObject ?: return@forEach
+                val parentField = childJson.getString("parentField") ?: return@forEach
+                if (parentField !in visibleRootNames) return@forEach
+                val child = definition.children.firstOrNull { it.name == parentField } ?: return@forEach
+                val childFields = JsonArray()
+                childJson.getJsonArray("fields", JsonArray()).forEach { rawField ->
+                    val fieldJson = rawField as? JsonObject ?: return@forEach
+                    val fieldName = fieldJson.getString("name") ?: return@forEach
+                    val fieldPath = "$parentField.$fieldName"
+                    if (!DocumentPermissionEvaluator.canReadField(context, definition.scope, definition, fieldPath)) {
+                        return@forEach
+                    }
+                    if (!DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, fieldPath)) {
+                        fieldJson.put("readOnly", true)
+                    }
+                    childFields.add(fieldJson)
+                }
+                childJson.put("fields", childFields)
+                visibleChildren.add(childJson)
+            }
+            if (visibleChildren.isEmpty) metadata.remove("children") else metadata.put("children", visibleChildren)
+        }
+
+        definition.identifierField?.let { field ->
+            if (!DocumentPermissionEvaluator.canReadField(context, definition.scope, definition, field)) {
+                metadata.remove("identifierField")
+            }
+        }
+        definition.displayField?.let { field ->
+            if (!DocumentPermissionEvaluator.canReadField(context, definition.scope, definition, field)) {
+                metadata.remove("displayField")
+            }
+        }
+
+        metadata.getJsonObject("views")?.let { views ->
+            views.getJsonObject("list")?.let { list ->
+                listOf("fields", "filters", "sort", "quickFilters", "pinnedColumns").forEach { key ->
+                    filterFieldArray(list, key, visibleRootNames)
+                }
+                list.getJsonArray("search")?.let { search ->
+                    val filtered = JsonArray()
+                    search.forEach { value -> if (value is String && value in visibleRootNames) filtered.add(value) }
+                    list.put("search", filtered)
+                }
+                list.getJsonObject("search")?.let { search ->
+                    filterFieldArray(search, "fields", visibleRootNames)
+                    search.getString("defaultField")?.takeIf { it !in visibleRootNames }?.let { search.remove("defaultField") }
+                }
+                list.getJsonObject("defaultSort")?.let { sort ->
+                    sort.getString("field")?.takeIf { it !in visibleRootNames }?.let { sort.remove("field") }
+                }
+                list.getJsonArray("actions")?.let { actions ->
+                    val visibleActions = JsonArray()
+                    actions.forEach { rawAction ->
+                        val action = rawAction as? JsonObject ?: return@forEach
+                        val actionName = action.getString("name") ?: return@forEach
+                        if (DocumentPermissionEvaluator.canExecuteAction(context, definition.scope, definition, actionName)) {
+                            visibleActions.add(action)
+                        }
+                    }
+                    list.put("actions", visibleActions)
+                }
+            }
+            views.getJsonObject("form")?.getJsonArray("sections")?.let { sections ->
+                val visibleSections = JsonArray()
+                sections.forEach { rawSection ->
+                    val section = rawSection as? JsonObject ?: return@forEach
+                    filterFieldArray(section, "fields", visibleRootNames)
+                    filterFieldArray(section, "moreFields", visibleRootNames)
+                    if (!section.getJsonArray("fields", JsonArray()).isEmpty ||
+                        !section.getJsonArray("moreFields", JsonArray()).isEmpty
+                    ) {
+                        visibleSections.add(section)
+                    }
+                }
+                views.getJsonObject("form")?.put("sections", visibleSections)
+            }
+        }
+        return metadata
+    }
+
+    private fun filterFieldArray(container: JsonObject, key: String, visibleFields: Set<String>) {
+        val fields = container.getJsonArray(key) ?: return
+        val filtered = JsonArray()
+        fields.forEach { value -> if (value is String && value in visibleFields) filtered.add(value) }
+        container.put(key, filtered)
+    }
+
     companion object {
         private val supportedTypes =
             setOf("Text", "Link", "Date", "Select", "Money", "Quantity", "Decimal", "Table")
