@@ -3,6 +3,7 @@ package com.ztx.erp.auth
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.sql.SQLException
 import java.util.UUID
 
 class PlatformTenantTest {
@@ -39,4 +40,55 @@ class PlatformTenantTest {
         assertTrue(runCatching { normalizeTenantName("A") }.isFailure)
         assertTrue(runCatching { normalizeTenantName("A".repeat(161)) }.isFailure)
     }
+    // 场景：数据库名唯一约束冲突不得误报为租户编码冲突。
+    @Test
+    fun `数据库名唯一冲突应返回独立错误`() {
+        // Given：PostgreSQL 报告 database_name 唯一约束冲突。
+        val failure = SQLException(
+            """duplicate key value violates unique constraint "uk_platform_tenant_database_name"; Key (database_name) already exists""",
+            "23505",
+        )
+
+        // When：转换租户唯一约束错误。
+        val mapped = tenantUniqueConstraintFailure(failure)
+
+        // Then：错误字段和错误码明确指向数据库名。
+        assertEquals("databaseName", mapped.field)
+        assertEquals("TENANT_DATABASE_NAME_CONFLICT", mapped.code)
+    }
+
+    // 场景：租户编码唯一约束冲突保持原有业务错误。
+    @Test
+    fun `租户编码唯一冲突保持独立错误`() {
+        // Given：PostgreSQL 报告 tenant_code 唯一约束冲突。
+        val failure = SQLException(
+            """duplicate key value violates unique constraint "uk_platform_tenant_tenant_code"; Key (tenant_code) already exists""",
+            "23505",
+        )
+
+        // When：转换租户唯一约束错误。
+        val mapped = tenantUniqueConstraintFailure(failure)
+
+        // Then：错误字段和错误码仍指向租户编码。
+        assertEquals("tenant_code", mapped.field)
+        assertEquals("TENANT_CODE_CONFLICT", mapped.code)
+    }
+
+    // 场景：未识别的唯一约束冲突不能被错误归类为租户编码冲突。
+    @Test
+    fun `未知唯一约束冲突返回通用错误`() {
+        // Given：PostgreSQL 报告另一个未分类的唯一约束冲突。
+        val failure = SQLException(
+            """duplicate key value violates unique constraint "uk_platform_tenant_other_value"""",
+            "23505",
+        )
+
+        // When：转换租户唯一约束错误。
+        val mapped = tenantUniqueConstraintFailure(failure)
+
+        // Then：返回通用唯一冲突，不冒充租户编码错误。
+        assertEquals("tenant", mapped.field)
+        assertEquals("TENANT_UNIQUE_CONFLICT", mapped.code)
+    }
+
 }
