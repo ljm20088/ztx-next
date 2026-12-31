@@ -138,14 +138,14 @@ internal class PlatformAuthService(
     ): Future<PlatformLogin> {
         val normalizedUsername = username.trim()
         val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${normalizedUsername.lowercase()}")
-        var reservationHeld = false
+        var reservationId: UUID? = null
         return AuthLoginAttempts.ensure(database, AuthLoginAttemptScope.PLATFORM, attemptKey)
             .compose { AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.PLATFORM, attemptKey) }
-            .compose { reserved ->
-                if (!reserved) {
+            .compose { reservation ->
+                if (reservation == null) {
                     Future.failedFuture<LoginOutcome>(PlatformLoginLockedException())
                 } else {
-                    reservationHeld = true
+                    reservationId = reservation
                     database.preparedQuery(
                         """
                         SELECT id, username, password_hash, mfa_secret_ciphertext, mfa_enabled
@@ -173,7 +173,7 @@ internal class PlatformAuthService(
                         }.compose<LoginOutcome> { verification ->
                             database.withTransaction<LoginOutcome> { connection ->
                                 if (!verification.authenticated(mfaEnabled)) {
-                                    AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
+                                    AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey, requireNotNull(reservationId)).compose {
                                         val event = if (adminId != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
                                         recordAudit(connection, adminId, event, "FAILURE", ip)
                                     }.map { LoginOutcome(null) }
@@ -188,7 +188,7 @@ internal class PlatformAuthService(
                                     ).execute(Tuple.of(requireNotNull(adminId), requireNotNull(passwordHash))).compose { currentAdmins ->
                                         val currentAdmin = currentAdmins.firstOrNull()
                                         if (currentAdmin == null || currentAdmin.getBoolean("mfa_enabled") != mfaEnabled) {
-                                            AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
+                                            AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey, requireNotNull(reservationId)).compose {
                                                 recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "FAILURE", ip)
                                             }.map { LoginOutcome(null) }
                                         } else {
@@ -210,7 +210,7 @@ internal class PlatformAuthService(
                                             } else Future.succeededFuture(true)
                                             consumeTotpCounter.compose { counterAccepted ->
                                                 if (!counterAccepted) {
-                                                    AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
+                                                    AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey, requireNotNull(reservationId)).compose {
                                                         recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
                                                     }.map { LoginOutcome(null) }
                                                 } else {
@@ -218,6 +218,7 @@ internal class PlatformAuthService(
                                                         connection,
                                                         AuthLoginAttemptScope.PLATFORM,
                                                         attemptKey,
+                                                        requireNotNull(reservationId),
                                                     ).compose {
                                                         connection.preparedQuery(
                                                             "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
@@ -236,14 +237,14 @@ internal class PlatformAuthService(
                 }
             }
             .map { outcome ->
-                reservationHeld = false
+                reservationId = null
                 outcome
             }
             .recover { failure ->
-                if (!reservationHeld) {
+                if (reservationId == null) {
                     Future.failedFuture(failure)
                 } else {
-                    AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, attemptKey)
+                    AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, attemptKey, requireNotNull(reservationId))
                         .recover { releaseFailure ->
                             failure.addSuppressed(releaseFailure)
                             Future.succeededFuture()
