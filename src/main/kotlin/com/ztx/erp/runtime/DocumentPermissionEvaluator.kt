@@ -77,6 +77,39 @@ internal object DocumentPermissionEvaluator {
         }
     }
 
+    fun requireFieldWrite(
+        context: RequestContext,
+        expectedScope: DocumentScope,
+        definition: DocumentDefinition,
+        fieldPath: String,
+        documentOperation: DocumentOperation,
+    ) {
+        require(context, expectedScope, documentOperation, definition)
+        val denied = definition.permissions.any { rule ->
+            rule.role == context.principalRole &&
+                rule.resource == PermissionResource.FIELD &&
+                rule.operation == DocumentOperation.WRITE_FIELD &&
+                (rule.name == fieldPath || rule.name == "*") &&
+                rule.effect == PermissionEffect.DENY
+        }
+        if (denied) {
+            deny("Metadata 权限规则拒绝写入字段", "PERMISSION_DENIED")
+        }
+    }
+
+    fun canReadField(
+        context: RequestContext,
+        expectedScope: DocumentScope,
+        definition: DocumentDefinition,
+        fieldPath: String,
+    ): Boolean =
+        try {
+            require(context, expectedScope, DocumentOperation.READ_FIELD, definition, fieldPath)
+            true
+        } catch (failure: DocumentValidationException) {
+            if (failure.code == "PERMISSION_DENIED") false else throw failure
+        }
+
     private fun deny(message: String, code: String): Nothing =
         throw DocumentValidationException(message, "permission", code)
 }
