@@ -86,17 +86,37 @@ function formatDecimal(
 
 const ZERO: DecimalValue = { coefficient: 0n, scale: 0 }
 
+function defaultNumericPrecision(field?: RuntimeField): number | undefined {
+  if (!field) return undefined
+  if (field.precision !== undefined) return field.precision
+  switch (field.type) {
+    case 'money': return 2
+    case 'quantity':
+    case 'decimal': return 6
+    default: return undefined
+  }
+}
+
+function normalizedCalculationInput(value: unknown, field?: RuntimeField): DecimalValue {
+  const parsed = parseDecimal(value) ?? ZERO
+  const precision = defaultNumericPrecision(field)
+  if (precision === undefined) return parsed
+  return parseDecimal(formatDecimal(parsed, precision)) ?? ZERO
+}
+
 /** 只执行 Metadata 声明的有限计算操作；不执行任意表达式或脚本。 */
 export function evaluateFieldCalculation(
   calculation: RuntimeCalculation,
   document: DocumentData,
   row?: DocumentData,
   tableFields: RuntimeField[] = [],
+  calculationFields: RuntimeField[] = [],
 ): string {
   const precision = calculation.precision ?? 2
   if (calculation.operation === 'multiply') {
-    const value = (calculation.fields ?? []).reduce((total, field) => {
-      return multiplyDecimals(total, parseDecimal(row?.[field]) ?? ZERO)
+    const value = (calculation.fields ?? []).reduce((total, fieldName) => {
+      const sourceField = calculationFields.find(field => field.name === fieldName)
+      return multiplyDecimals(total, normalizedCalculationInput(row?.[fieldName], sourceField))
     }, { coefficient: 1n, scale: 0 })
     return formatDecimal(value, precision, calculation.roundingMode ?? 'HALF_UP')
   }
@@ -107,7 +127,7 @@ export function evaluateFieldCalculation(
           const item = itemValue as DocumentData
           const childField = tableFields.find(field => field.name === calculation.field)
           const rawValue = childField?.calculation
-            ? evaluateFieldCalculation(childField.calculation, document, item, childField.childFields ?? [])
+            ? evaluateFieldCalculation(childField.calculation, document, item, tableFields, tableFields)
             : item[calculation.field ?? '']
           return addDecimals(total, parseDecimal(rawValue) ?? ZERO)
         }, ZERO)
@@ -122,8 +142,10 @@ export function calculatedFieldValue(
   document: DocumentData,
   row?: DocumentData,
   fields: RuntimeField[] = [],
+  calculationFields: RuntimeField[] = fields,
 ): unknown {
   if (!field.calculation) return row?.[field.name] ?? document[field.name] ?? ''
   const tableFields = fields.find(candidate => candidate.name === field.calculation?.table)?.childFields ?? []
-  return evaluateFieldCalculation(field.calculation, document, row, tableFields)
+  const sourceFields = field.calculation.operation === 'multiply' ? calculationFields : tableFields
+  return evaluateFieldCalculation(field.calculation, document, row, tableFields, sourceFields)
 }

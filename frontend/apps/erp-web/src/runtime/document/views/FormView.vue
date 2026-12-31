@@ -719,8 +719,8 @@ function childLinkKey(tableName: string, row: DocumentData, childName: string) {
 function childLinkDisplay(tableName: string, row: DocumentData, child: RuntimeField) {
   return linkLabels[childLinkKey(tableName, row, child.name)] || String(row[child.name + '_display'] ?? '')
 }
-function detailFieldValue(row: DocumentData, field: RuntimeField) {
-  return calculatedFieldValue(field, document, row, definition.value?.fields ?? [])
+function detailFieldValue(row: DocumentData, field: RuntimeField, calculationFields: RuntimeField[]) {
+  return calculatedFieldValue(field, document, row, definition.value?.fields ?? [], calculationFields)
 }
 function fieldValue(field: RuntimeField) {
   return calculatedFieldValue(field, document, undefined, definition.value?.fields ?? [])
@@ -920,7 +920,7 @@ onActivated(() => {
                     <td v-for="(child, childIndex) in item.field.childFields ?? []" :key="child.name" :class="[child.type === 'date' ? 'min-w-52' : 'min-w-32', 'px-2 py-1.5 align-top']">
                       <ZLinkSelect v-if="child.type === 'link' && child.target" :required="child.required"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
-                        :model-value="String(detailFieldValue(row, child))"
+                        :model-value="String(detailFieldValue(row, child, item.field.childFields ?? []))"
                         :display-value="childLinkDisplay(item.field.name, row, child)"
                         :options="linkOptions[childLinkKey(item.field.name, row, child.name)] ?? []"
                         :loading="linkLoading[childLinkKey(item.field.name, row, child.name)]"
@@ -953,7 +953,7 @@ onActivated(() => {
                         :name="child.name"
                         :required="child.required"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
-                        :model-value="String(detailFieldValue(row, child) ?? '')"
+                        :model-value="String(detailFieldValue(row, child, item.field.childFields ?? []) ?? '')"
                         :disabled="busy || fieldReadOnly(child) || fieldReadOnly(item.field) || !editable"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
                         :aria-label="child.label || child.name"
@@ -970,17 +970,17 @@ onActivated(() => {
                         aria-readonly="true"
                         :aria-label="child.label || child.name"
                         :aria-describedby="fieldError(item.field.name + '[' + rowIndex + '].' + child.name) ? detailCellId(item.field.name, Number(rowIndex), childIndex) + '-error' : undefined"
-                        :title="readOnlyFieldDisplay(child, detailFieldValue(row, child))"
+                        :title="readOnlyFieldDisplay(child, detailFieldValue(row, child, item.field.childFields ?? []))"
                         tabindex="0"
                         class="ztx-form-readonly-value flex h-ztx-control min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
                         :class="{ 'justify-end text-right tabular-nums': ['money', 'quantity', 'decimal'].includes(child.type) }"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)"
-                      >{{ readOnlyFieldDisplay(child, detailFieldValue(row, child)) }}</div>
+                      >{{ readOnlyFieldDisplay(child, detailFieldValue(row, child, item.field.childFields ?? [])) }}</div>
                       <ZInputNumber
                         v-else-if="['money', 'quantity', 'decimal'].includes(child.type)"
                         :required="child.required"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
-                        :model-value="String(detailFieldValue(row, child) ?? '')"
+                        :model-value="String(detailFieldValue(row, child, item.field.childFields ?? []) ?? '')"
                         :precision="child.precision ?? (child.type === 'money' ? 2 : undefined)"
                         :min="child.min"
                         :max="child.max"
@@ -997,7 +997,7 @@ onActivated(() => {
                         v-else
                         :required="child.required"
                         :data-grid-cell="detailCellId(item.field.name, Number(rowIndex), childIndex)"
-                        :model-value="String(detailFieldValue(row, child) ?? '')"
+                        :model-value="String(detailFieldValue(row, child, item.field.childFields ?? []) ?? '')"
                         type="text"
                         :disabled="busy"
                         :readonly="!editable || fieldReadOnly(child) || fieldReadOnly(item.field)"

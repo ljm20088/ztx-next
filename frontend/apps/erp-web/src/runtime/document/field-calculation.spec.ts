@@ -66,6 +66,22 @@ describe('元数据字段计算', () => {
     }, {}, { quantity: '-1', price: '1.005' })).toBe('-1.01')
   })
 
+  it('先按来源字段精度归一化输入，再执行金额计算', () => {
+    const calculationFields: RuntimeField[] = [
+      { name: 'quantity', type: 'quantity', precision: 6 },
+      { name: 'unit_price', type: 'money', precision: 6 },
+    ]
+
+    const result = evaluateFieldCalculation({
+      operation: 'multiply',
+      fields: ['quantity', 'unit_price'],
+      precision: 2,
+    }, {}, { quantity: '1.0000004', unit_price: '12500.000000' }, [], calculationFields)
+
+    // Given / When / Then：服务端会先把数量 1.0000004 归一化为 1.000000，浏览器预览必须一致。
+    expect(result).toBe('12500.00')
+  })
+
   it('按 Metadata 声明执行 HALF_EVEN 与方向性舍入', () => {
     const halfEven = evaluateFieldCalculation({
       operation: 'multiply', fields: ['quantity', 'price'], precision: 2, roundingMode: 'HALF_EVEN',
