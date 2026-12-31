@@ -4,9 +4,10 @@ import org.flywaydb.core.Flyway
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
+import java.util.UUID
 
 /**
- * 租户数据库的基础设施准备：数据库创建、Flyway 迁移和 Metadata Schema 同步。
+ * 租户数据库的基础设施准备：数据库创建、归属验证、Flyway 迁移和 Metadata Schema 同步。
  * 生命周期状态、租户数据和初始化凭据仍由对应 Platform Tenant DocType 负责。
  */
 class TenantDatabaseProvisioner(
@@ -18,21 +19,41 @@ class TenantDatabaseProvisioner(
     private val schemaSyncMode: String = "apply",
 ) {
     fun jdbcUrl(databaseName: String): String {
-        require(databaseName.matches(DATABASE_NAME_PATTERN)) {
-            "租户数据库名称不合法"
-        }
+        TenantDatabaseNames.requireValid(databaseName)
         val prefix = maintenanceDatabaseJdbcUrl.substringBeforeLast('/')
         return "$prefix/$databaseName"
     }
 
-    fun prepare(databaseName: String) {
-        createDatabaseIfMissing(databaseName)
+    /**
+     * 新建或重试租户数据库时，先验证物理数据库归属，再执行任何 Flyway / Schema 写入。
+     * 数据库名碰撞或遗留的未登记数据库均 fail closed。
+     */
+    fun prepare(databaseName: String, tenantId: UUID) {
+        withDatabaseNameLock(databaseName) { maintenanceConnection ->
+            val created = createDatabaseIfMissing(maintenanceConnection, databaseName)
+            verifyDatabaseOwnership(maintenanceConnection, databaseName, tenantId, created)
+        }
         prepareExisting(databaseName, flywayMode, schemaSyncMode)
     }
 
     /**
-     * 对已登记的租户数据库执行统一准备策略；CLI 与租户开通流程共用迁移和 Schema 同步实现。
-     * 数据库登记状态由调用方在控制面校验，避免基础设施层依赖平台业务表结构。
+     * 对控制面已登记的租户数据库执行准备。调用方必须先从可信注册表取得 tenantId。
+     */
+    fun prepareExistingForTenant(
+        databaseName: String,
+        tenantId: UUID,
+        flywayMode: String = "migrate",
+        schemaSyncMode: String = "apply",
+    ) {
+        withDatabaseNameLock(databaseName) { maintenanceConnection ->
+            verifyDatabaseOwnership(maintenanceConnection, databaseName, tenantId, created = false)
+        }
+        prepareExisting(databaseName, flywayMode, schemaSyncMode)
+    }
+
+    /**
+     * 对已登记数据库执行迁移和 Schema 同步；该底层入口不负责租户身份验证。
+     * 租户开通与运行时受控准备必须分别经 prepare / prepareExistingForTenant 进入。
      */
     fun prepareExisting(
         databaseName: String,
@@ -82,29 +103,111 @@ class TenantDatabaseProvisioner(
             }
         }
 
-    private fun createDatabaseIfMissing(databaseName: String) {
-        jdbcUrl(databaseName)
-        DriverManager.getConnection(maintenanceDatabaseJdbcUrl, databaseUser, databasePassword).use { connection ->
-            val exists = connection.prepareStatement(
-                "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = ?)",
-            ).use { statement ->
-                statement.setString(1, databaseName)
-                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+    private fun <T> withDatabaseNameLock(databaseName: String, action: (Connection) -> T): T {
+        TenantDatabaseNames.requireValid(databaseName)
+        return DriverManager.getConnection(maintenanceDatabaseJdbcUrl, databaseUser, databasePassword).use { connection ->
+            connection.prepareStatement("SELECT pg_advisory_lock(hashtextextended(?, 0))").use { statement ->
+                statement.setString(1, "ztx-tenant-database:$databaseName")
+                statement.execute()
             }
-            if (!exists) {
-                try {
-                    connection.createStatement().use { statement ->
-                        statement.execute("CREATE DATABASE \"$databaseName\"")
-                    }
-                } catch (failure: SQLException) {
-                    if (failure.sqlState != "42P04") throw failure
+            try {
+                action(connection)
+            } finally {
+                connection.prepareStatement("SELECT pg_advisory_unlock(hashtextextended(?, 0))").use { statement ->
+                    statement.setString(1, "ztx-tenant-database:$databaseName")
+                    statement.execute()
                 }
             }
         }
     }
 
-    private companion object {
-        // 新库使用 16 位十六进制后缀；已有 8 位命名在迁移期继续可读，不重命名物理数据库。
-        val DATABASE_NAME_PATTERN = Regex("(?:ztx_[0-9a-f]{16}|ztx_[0-9a-f]{8}|ztx_t_[0-9a-f]{8})")
+    /** 返回 true 仅表示本次请求成功创建了数据库。 */
+    private fun createDatabaseIfMissing(connection: Connection, databaseName: String): Boolean {
+        val exists = connection.prepareStatement(
+            "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = ?)",
+        ).use { statement ->
+            statement.setString(1, databaseName)
+            statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+        }
+        if (exists) return false
+
+        return try {
+            connection.createStatement().use { statement ->
+                statement.execute("CREATE DATABASE \"$databaseName\"")
+            }
+            true
+        } catch (failure: SQLException) {
+            if (failure.sqlState == "42P04") false else throw failure
+        }
     }
+
+    private fun verifyDatabaseOwnership(
+        maintenanceConnection: Connection,
+        databaseName: String,
+        tenantId: UUID,
+        created: Boolean,
+    ) {
+        val expectedMarker = ownershipMarker(tenantId)
+        val currentMarker = maintenanceConnection.prepareStatement(
+            "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = ?",
+        ).use { statement ->
+            statement.setString(1, databaseName)
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "租户数据库不存在：$databaseName" }
+                rows.getString(1)
+            }
+        }
+
+        if (currentMarker != null) {
+            check(currentMarker == expectedMarker) {
+                "租户数据库归属冲突：$databaseName 已登记为其他租户"
+            }
+            verifyTenantInfo(databaseName, tenantId, allowEmpty = true)
+            return
+        }
+
+        if (!created) {
+            // 兼容旧版本：只有已有 tenant_info 明确登记了同一租户 UUID 才允许补写标记。
+            verifyTenantInfo(databaseName, tenantId, allowEmpty = false)
+        }
+
+        setOwnershipMarker(maintenanceConnection, databaseName, expectedMarker)
+    }
+
+    private fun verifyTenantInfo(databaseName: String, tenantId: UUID, allowEmpty: Boolean) {
+        val tenantIds = DriverManager.getConnection(jdbcUrl(databaseName), databaseUser, databasePassword).use { connection ->
+            val tableExists = connection.prepareStatement(
+                "SELECT to_regclass('platform.tenant_info') IS NOT NULL",
+            ).use { statement ->
+                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+            }
+            if (!tableExists) {
+                check(allowEmpty) { "租户数据库缺少归属记录，拒绝复用：$databaseName" }
+                return@use emptyList()
+            }
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT id FROM platform.tenant_info").use { rows ->
+                    buildList {
+                        while (rows.next()) add(rows.getObject(1, UUID::class.java))
+                    }
+                }
+            }
+        }
+
+        check(tenantIds.size <= 1 && tenantIds.all { it == tenantId }) {
+            "租户数据库归属冲突：$databaseName 的 tenant_info 与平台注册租户不一致"
+        }
+        check(allowEmpty || tenantIds.singleOrNull() == tenantId) {
+            "租户数据库缺少匹配的归属记录，拒绝复用：$databaseName"
+        }
+    }
+
+    private fun setOwnershipMarker(connection: Connection, databaseName: String, marker: String) {
+        val escapedMarker = marker.replace("'", "''")
+        connection.createStatement().use { statement ->
+            statement.execute("COMMENT ON DATABASE \"$databaseName\" IS '$escapedMarker'")
+        }
+    }
+
+    private fun ownershipMarker(tenantId: UUID): String = "ztx:tenant:$tenantId"
 }
