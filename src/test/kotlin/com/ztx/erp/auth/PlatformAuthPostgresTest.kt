@@ -153,6 +153,53 @@ class PlatformAuthPostgresTest {
         assertEquals(2L, activeSessions)
     }
 
+    // 场景：并发登录必须在密码校验前受原子额度预留约束。
+    @Test
+    fun `并发预留登录额度最多允许五个请求进入密码验证`() {
+        // Given：为同一认证来源与账号建立独立尝试记录。
+        val keyHash = sha256Hex("192.0.2.199|concurrent-reservation")
+        await(AuthLoginAttempts.ensure(database, AuthLoginAttemptScope.PLATFORM, keyHash))
+
+        try {
+            // When：同时提交八个额度预留请求。
+            val reservations = (1..8).map {
+                AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.PLATFORM, keyHash)
+                    .toCompletionStage()
+                    .toCompletableFuture()
+            }
+            CompletableFuture.allOf(*reservations.toTypedArray()).get(30, TimeUnit.SECONDS)
+
+            // Then：只有五个请求获得预留，数据库在途数也准确等于五。
+            assertEquals(5, reservations.count { it.join() })
+            val inFlight = await(
+                database.preparedQuery(
+                    "SELECT in_flight_count FROM iam.platform_login_attempt WHERE key_hash = $1",
+                ).execute(Tuple.of(keyHash)),
+            ).first().getInteger("in_flight_count")
+            assertEquals(5, inFlight)
+
+            // When：释放所有预留额度。
+            repeat(5) {
+                await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash))
+            }
+
+            // Then：额度全部释放，后续请求仍可申请，不遗留虚假在途数。
+            val released = await(
+                database.preparedQuery(
+                    "SELECT in_flight_count FROM iam.platform_login_attempt WHERE key_hash = $1",
+                ).execute(Tuple.of(keyHash)),
+            ).first().getInteger("in_flight_count")
+            assertEquals(0, released)
+            assertTrue(await(AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.PLATFORM, keyHash)))
+            await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash))
+        } finally {
+            await(
+                database.preparedQuery("DELETE FROM iam.platform_login_attempt WHERE key_hash = $1")
+                    .execute(Tuple.of(keyHash)),
+            )
+        }
+    }
+
     @Test
     fun `并发错误密码会原子累计失败次数并触发锁定`() {
         // Given：同一平台账号从同一来源并发提交五次错误密码。
