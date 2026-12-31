@@ -129,9 +129,10 @@ class MetadataRegistry private constructor(
         metadata.getJsonArray("fields", JsonArray()).forEach { rawField ->
             val fieldJson = rawField as? JsonObject ?: return@forEach
             val field = visibleRootFields.firstOrNull { it.name == fieldJson.getString("name") } ?: return@forEach
-            if (!DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, field.name)) {
-                fieldJson.put("readOnly", true)
-            }
+            fieldJson.put(
+                "readOnly",
+                field.readOnly || !DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, field.name),
+            )
             rootFields.add(fieldJson)
         }
         metadata.put("fields", rootFields)
@@ -153,9 +154,11 @@ class MetadataRegistry private constructor(
                     if (!DocumentPermissionEvaluator.canReadField(context, definition.scope, definition, fieldPath)) {
                         return@childFieldLoop
                     }
-                    if (!DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, fieldPath)) {
-                        fieldJson.put("readOnly", true)
-                    }
+                    fieldJson.put(
+                        "readOnly",
+                        childField.readOnly ||
+                            !DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, fieldPath),
+                    )
                     childFields.add(fieldJson)
                 }
                 childJson.put("fields", childFields)
