@@ -1379,25 +1379,22 @@ class DocumentRuntimeBddTest {
         }
 
         override fun exists(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<Boolean> = Future.succeededFuture(true)
 
         override fun existingIds(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             ids: Set<UUID>,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<Set<UUID>> {
-            existingIdsQueries += doctype to ids
-            val missing = ids.filterTo(mutableSetOf()) { id -> (doctype to id) in missingReferenceIds }
+            existingIdsQueries += definition.doctype to ids
+            val missing = ids.filterTo(mutableSetOf()) { id -> (definition.doctype to id) in missingReferenceIds }
             return Future.succeededFuture(ids - missing)
         }
 
         override fun create(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
@@ -1407,12 +1404,11 @@ class DocumentRuntimeBddTest {
         }
 
         override fun get(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> {
-            if (doctype != "Option Dictionary") {
+            if (definition.doctype != "Option Dictionary") {
                 val current = currentDocument
                 return Future.succeededFuture(
                     current?.takeIf { it.getString("id") == id.toString() }?.copy(),
@@ -1436,7 +1432,6 @@ class DocumentRuntimeBddTest {
         }
 
         override fun delete(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             version: Long,
@@ -1447,7 +1442,6 @@ class DocumentRuntimeBddTest {
         }
 
         override fun update(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             version: Long,
@@ -1455,7 +1449,7 @@ class DocumentRuntimeBddTest {
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> {
             updateCalls++
-            if (doctype == "Option Dictionary") {
+            if (definition.doctype == "Option Dictionary") {
                 val dictionaryCode = testDictionaries.keys.firstOrNull { dictionaryId(it) == id }
                     ?: return Future.succeededFuture(null)
                 return Future.succeededFuture(
@@ -1475,14 +1469,13 @@ class DocumentRuntimeBddTest {
         }
 
         override fun list(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             page: Int,
             pageSize: Int,
             query: com.ztx.erp.runtime.DocumentListQuery,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject> {
-            if (doctype == "Supplier") {
+            if (definition.doctype == "Supplier") {
                 val search = query.search.orEmpty()
                 val supplier = currentDocument?.takeIf { document ->
                     val matchesSearch = search.isBlank() || listOf("supplier_name", "supplier_code").any { field ->
@@ -1500,7 +1493,7 @@ class DocumentRuntimeBddTest {
                     JsonObject().put("items", items).put("total", items.size()).put("page", page).put("pageSize", pageSize),
                 )
             }
-            if (doctype != "Option Dictionary") {
+            if (definition.doctype != "Option Dictionary") {
                 return Future.succeededFuture(
                     JsonObject().put("items", JsonArray()).put("page", page).put("pageSize", pageSize),
                 )

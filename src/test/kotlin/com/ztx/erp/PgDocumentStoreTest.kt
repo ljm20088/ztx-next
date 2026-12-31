@@ -185,8 +185,8 @@ class PgDocumentStoreTest {
         val countingStore = PgDocumentStore(countingPool, registry)
 
         // When：查询超过单批上限的 ID 集合，并额外执行空集合查询。
-        val found = await(countingStore.existingIds(definition.doctype, definition, ids, context))
-        val empty = await(countingStore.existingIds(definition.doctype, definition, emptySet(), context))
+        val found = await(countingStore.existingIds(definition, ids, context))
+        val empty = await(countingStore.existingIds(definition, emptySet(), context))
 
         // Then：跨两个 SQL 批次只返回实际存在的 ID，空集合不访问数据库。
         assertEquals(setOf(firstId, secondId), found)
@@ -349,8 +349,8 @@ class PgDocumentStoreTest {
         val id = UUID.fromString(created.getString("id"))
 
         // When：先使用过期版本删除，再使用当前版本删除。
-        val staleDelete = await(store.delete(definition.doctype, definition, id, 0L, context))
-        val currentDelete = await(store.delete(definition.doctype, definition, id, 1L, context))
+        val staleDelete = await(store.delete(definition, id, 0L, context))
+        val currentDelete = await(store.delete(definition, id, 1L, context))
 
         // Then：过期版本不影响记录；当前版本删除成功且子表由外键级联清理。
         assertEquals(false, staleDelete)
@@ -371,7 +371,7 @@ class PgDocumentStoreTest {
         val missingId = UUID.randomUUID()
 
         // When：尝试按指定版本删除。
-        val deleted = await(store.delete(definition.doctype, definition, missingId, 1L, context))
+        val deleted = await(store.delete(definition, missingId, 1L, context))
 
         // Then：Store 返回 false，不会误报删除成功。
         assertEquals(false, deleted)
@@ -603,8 +603,7 @@ class PgDocumentStoreTest {
         expectedByTerm.forEach { (term, expected) ->
             val searchResult = await(
                 store.list(
-                    definition.doctype,
-                    definition,
+                                        definition,
                     1,
                     20,
                     DocumentListQuery(search = term, searchFields = listOf("subject")),
@@ -613,8 +612,7 @@ class PgDocumentStoreTest {
             )
             val containsResult = await(
                 store.list(
-                    definition.doctype,
-                    definition,
+                                        definition,
                     1,
                     20,
                     DocumentListQuery(
@@ -652,7 +650,7 @@ class PgDocumentStoreTest {
 
         // When：请求 pageSize=0 的全部记录。
         val failure = assertThrows(CompletionException::class.java) {
-            await(store.list(definition.doctype, definition, 1, 0, DocumentListQuery(), context))
+            await(store.list(definition, 1, 0, DocumentListQuery(), context))
         }
 
         // Then：Store 在加载文档前拒绝超过上限的无界读取。
@@ -662,8 +660,7 @@ class PgDocumentStoreTest {
     private fun createDocument(subject: String, lines: JsonArray): JsonObject =
         await(
             store.create(
-                definition.doctype,
-                definition,
+                                definition,
                 JsonObject()
                     .put("subject", subject)
                     .put("protected_value", "主表只读值")
@@ -680,8 +677,7 @@ class PgDocumentStoreTest {
     ): JsonObject? =
         await(
             store.update(
-                definition.doctype,
-                definition,
+                                definition,
                 UUID.fromString(id),
                 version,
                 JsonObject()
@@ -693,7 +689,7 @@ class PgDocumentStoreTest {
         )
 
     private fun getDocument(id: String): JsonObject? =
-        await(store.get(definition.doctype, definition, UUID.fromString(id), context))
+        await(store.get(definition, UUID.fromString(id), context))
 
     private fun line(description: String, protectedValue: String): JsonObject =
         JsonObject()

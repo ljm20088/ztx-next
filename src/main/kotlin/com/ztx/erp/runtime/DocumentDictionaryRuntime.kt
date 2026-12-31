@@ -130,7 +130,6 @@ internal class DocumentDictionaryRuntime(
                     .put("logic", "and")
                     .put("children", JsonArray().add(condition))
                 store.list(
-                    dictionaryDefinition.doctype,
                     dictionaryDefinition,
                     1,
                     2,
@@ -146,7 +145,6 @@ internal class DocumentDictionaryRuntime(
                     val parsedId = runCatching { UUID.fromString(dictionaryId) }.getOrNull()
                         ?: return@compose Future.failedFuture<Void>("字典记录 ID 无效：$code")
                     store.get(
-                        dictionaryDefinition.doctype,
                         dictionaryDefinition,
                         parsedId,
                         context,

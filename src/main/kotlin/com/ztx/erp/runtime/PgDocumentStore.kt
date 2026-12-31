@@ -32,7 +32,6 @@ class PgDocumentStore(
 ) : DocumentStore {
 
     override fun exists(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
@@ -42,7 +41,6 @@ class PgDocumentStore(
     }
 
     override fun existingIds(
-        doctype: String,
         definition: DocumentDefinition,
         ids: Set<UUID>,
         context: RequestContext,
@@ -64,7 +62,6 @@ class PgDocumentStore(
     }
 
     override fun create(
-        doctype: String,
         definition: DocumentDefinition,
         data: JsonObject,
         context: RequestContext,
@@ -110,14 +107,13 @@ class PgDocumentStore(
             }
         return mapUniqueConstraintFailure(
             transaction.compose { created: JsonObject ->
-                get(doctype, definition, id, context).map { loaded: JsonObject? -> loaded ?: created }
+                get(definition, id, context).map { loaded: JsonObject? -> loaded ?: created }
             },
             definition,
         )
     }
 
     override fun get(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
@@ -136,7 +132,6 @@ class PgDocumentStore(
     }
 
     override fun update(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
@@ -186,7 +181,7 @@ class PgDocumentStore(
                 if (updated == null) {
                     Future.succeededFuture<JsonObject?>(null)
                 } else {
-                    get(doctype, definition, id, context)
+                    get(definition, id, context)
                 }
             },
             definition,
@@ -194,7 +189,6 @@ class PgDocumentStore(
     }
 
     override fun delete(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
@@ -208,7 +202,6 @@ class PgDocumentStore(
     }
 
     override fun list(
-        doctype: String,
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,

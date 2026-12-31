@@ -68,14 +68,12 @@ interface DocumentStore {
     ): Future<Boolean>
 
     fun exists(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
     ): Future<Boolean>
 
     fun existingIds(
-        doctype: String,
         definition: DocumentDefinition,
         ids: Set<UUID>,
         context: RequestContext,
@@ -83,7 +81,7 @@ interface DocumentStore {
         var result: Future<Set<UUID>> = Future.succeededFuture(emptySet())
         ids.forEach { id ->
             result = result.compose { found ->
-                exists(doctype, definition, id, context).map { exists ->
+                exists(definition, id, context).map { exists ->
                     if (exists) found + id else found
                 }
             }
@@ -92,21 +90,18 @@ interface DocumentStore {
     }
 
     fun create(
-        doctype: String,
         definition: DocumentDefinition,
         data: JsonObject,
         context: RequestContext,
     ): Future<JsonObject>
 
     fun get(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
     ): Future<JsonObject?>
 
     fun update(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
@@ -115,7 +110,6 @@ interface DocumentStore {
     ): Future<JsonObject?>
 
     fun delete(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
@@ -124,7 +118,6 @@ interface DocumentStore {
 
     /** Query-aware listing is mandatory so filters and search cannot be silently ignored by a store. */
     fun list(
-        doctype: String,
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,
@@ -133,13 +126,12 @@ interface DocumentStore {
     ): Future<JsonObject>
 
     fun getValue(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         field: String,
         context: RequestContext,
     ): Future<JsonObject?> =
-        get(doctype, definition, id, context).map { document ->
+        get(definition, id, context).map { document ->
             document?.let { JsonObject().put("field", field).put("value", it.getValue(field)) }
         }
 }
@@ -226,7 +218,7 @@ class DocumentRuntime(
                     dictionaryRuntime.validateValues(definition, data, context)
                 }.compose {
                     if (rule == null) {
-                        store.create(definition.doctype, definition, data, context)
+                        store.create(definition, data, context)
                     } else {
                         val numberValue = data.getValue(rule.numberField)?.toString().orEmpty()
                         store.isNumberAvailable(rule, numberValue, null, context).compose { available ->
@@ -239,7 +231,7 @@ class DocumentRuntime(
                                     ),
                                 )
                             } else {
-                                store.create(definition.doctype, definition, data, context)
+                                store.create(definition, data, context)
                             }
                         }
                     }
@@ -255,7 +247,7 @@ class DocumentRuntime(
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
         DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
-        return store.get(definition.doctype, definition, parseId(id), context).map { document ->
+        return store.get(definition, parseId(id), context).map { document ->
             document?.let { filterReadableFields(definition, it, context) }
         }
     }
@@ -272,7 +264,7 @@ class DocumentRuntime(
             throw DocumentValidationException("删除文档需要有效版本号", "version", "VERSION_REQUIRED")
         }
         val documentId = parseId(id)
-        return store.get(definition.doctype, definition, documentId, context).compose { current ->
+        return store.get(definition, documentId, context).compose { current ->
             when {
                 current == null -> Future.succeededFuture(false)
                 current.getLong("version") != version ->
@@ -281,7 +273,7 @@ class DocumentRuntime(
                     )
                 else -> {
                     dictionaryRuntime.validateCanBeDeleted(definition, current)
-                    store.delete(definition.doctype, definition, documentId, version, context).map { deleted ->
+                    store.delete(definition, documentId, version, context).map { deleted ->
                         if (!deleted) {
                             throw DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT")
                         }
@@ -304,7 +296,7 @@ class DocumentRuntime(
         }
         DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
         DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, field)
-        return store.getValue(definition.doctype, definition, parseId(id), field, context)
+        return store.getValue(definition, parseId(id), field, context)
     }
 
     fun update(
@@ -327,7 +319,7 @@ class DocumentRuntime(
         }
         validateWritableFields(definition, submittedData, context, DocumentOperation.UPDATE)
         return store.getNumberRule(definition.doctype, context).compose { rule ->
-            store.get(definition.doctype, definition, documentId, context).compose { current ->
+            store.get(definition, documentId, context).compose { current ->
                 when {
                     current == null -> Future.succeededFuture<JsonObject?>(null)
                     current.getLong("version") != version ->
@@ -433,7 +425,7 @@ class DocumentRuntime(
                             dictionaryRuntime.validateValues(definition, data, context, current)
                         }.compose {
                             val persist = {
-                                store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
+                                store.update(definition, documentId, version, data, context).compose { updated ->
                                     if (updated == null) {
                                         Future.failedFuture(
                                             DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
@@ -515,7 +507,7 @@ class DocumentRuntime(
             DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it)
         }
         val effectiveQuery = query.copy(searchFields = effectiveSearchFields)
-        return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context).map { result ->
+        return store.list(definition, page, pageSize, effectiveQuery, context).map { result ->
             val filtered = result.copy()
             val items = JsonArray()
             result.getJsonArray("items", JsonArray()).forEach { value ->
@@ -684,7 +676,6 @@ class DocumentRuntime(
             .filter { DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it) }
         if (searchFields.isEmpty()) return Future.succeededFuture(JsonArray())
         return store.list(
-            target,
             definition,
             1,
             limit,
@@ -724,7 +715,7 @@ class DocumentRuntime(
         val identifierAllowed = definition.identifierField?.let {
             DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it)
         } ?: false
-        return store.get(target, definition, parseId(id), context).map { document ->
+        return store.get(definition, parseId(id), context).map { document ->
             document?.let {
                 val option = JsonObject()
                     .put("id", id)
@@ -769,7 +760,7 @@ class DocumentRuntime(
         }
         val configuredFields = scopeFields.filter { it.fetchFrom?.linkField == linkField.name }
         require(configuredFields.isNotEmpty()) { "该 Link 字段没有声明 Fetch From 映射" }
-        return store.get(targetDefinition.doctype, targetDefinition, parseId(id), context).compose { sourceDocument ->
+        return store.get(targetDefinition, parseId(id), context).compose { sourceDocument ->
             if (sourceDocument == null) {
                 Future.succeededFuture<JsonObject?>(null)
             } else {
@@ -1218,7 +1209,7 @@ class DocumentRuntime(
             val target = grouped.first().target!!
             val ids = grouped.map { it.id }.toSet()
             batchValidation = batchValidation.compose { foundByType ->
-                store.existingIds(doctype, target, ids, context).map { found ->
+                store.existingIds(target, ids, context).map { found ->
                     foundByType + (doctype to found)
                 }
             }
@@ -1249,7 +1240,7 @@ class DocumentRuntime(
                                 )
                             }
                         }
-                        else -> store.get(target.doctype, target, reference.id, context).compose { document ->
+                        else -> store.get(target, reference.id, context).compose { document ->
                             if (document == null) {
                                 Future.failedFuture<Void>(
                                     DocumentValidationException("关联记录不存在", reference.fieldPath, "INVALID_REFERENCE"),

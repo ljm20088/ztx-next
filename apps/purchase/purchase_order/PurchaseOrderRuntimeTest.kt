@@ -477,14 +477,12 @@ class PurchaseOrderRuntimeTest {
         ): Future<Boolean> = Future.succeededFuture(true)
 
         override fun exists(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<Boolean> = Future.succeededFuture(true)
 
         override fun create(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             data: JsonObject,
             context: com.ztx.erp.runtime.RequestContext,
@@ -494,12 +492,11 @@ class PurchaseOrderRuntimeTest {
         }
 
         override fun get(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject?> {
-            if (doctype != "Option Dictionary") {
+            if (definition.doctype != "Option Dictionary") {
                 return Future.succeededFuture(currentDocument?.takeIf { it.getString("id") == id.toString() }?.copy())
             }
             val dictionaryId = UUID.nameUUIDFromBytes("purchase_order_status".toByteArray())
@@ -519,7 +516,6 @@ class PurchaseOrderRuntimeTest {
         }
 
         override fun update(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             id: UUID,
             version: Long,
@@ -537,7 +533,6 @@ class PurchaseOrderRuntimeTest {
         }
 
         override fun list(
-            doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
             page: Int,
             pageSize: Int,
@@ -545,7 +540,7 @@ class PurchaseOrderRuntimeTest {
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<JsonObject> {
             listCalls++
-            if (doctype != "Option Dictionary") {
+            if (definition.doctype != "Option Dictionary") {
                 return Future.succeededFuture(
                     JsonObject().put("items", JsonArray()).put("total", 0).put("page", page).put("pageSize", pageSize),
                 )
