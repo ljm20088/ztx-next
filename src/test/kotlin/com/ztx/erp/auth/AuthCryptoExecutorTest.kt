@@ -42,7 +42,7 @@ class AuthCryptoExecutorTest {
             }
 
             // Then：超出容量的任务被明确拒绝，不进入无界排队。
-            assertTrue(generateSequence(failure) { it.cause }.any { it is AuthCryptoCapacityException })
+            assertTrue(generateSequence<Throwable>(failure) { it.cause }.any { it is AuthCryptoCapacityException })
 
             // When：释放首个任务并再次提交任务。
             release.countDown()
