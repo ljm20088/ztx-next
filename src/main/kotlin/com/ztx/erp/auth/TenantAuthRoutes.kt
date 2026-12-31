@@ -377,7 +377,7 @@ internal class TenantAuthService(
                     TenantRuntimeSession(
                         identity,
                         runtimeFactory(poolLease.pool),
-                        RequestContext(tenant.id, identity.userId, requestId),
+                        RequestContext.tenant(tenant.id, identity.userId, identity.role, requestId),
                         poolLease,
                     )
                 }
