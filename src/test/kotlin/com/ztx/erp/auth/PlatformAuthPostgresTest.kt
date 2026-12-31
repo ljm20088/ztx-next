@@ -169,29 +169,53 @@ class PlatformAuthPostgresTest {
             }
             CompletableFuture.allOf(*reservations.toTypedArray()).get(30, TimeUnit.SECONDS)
 
-            // Then：只有五个请求获得预留，数据库在途数也准确等于五。
-            assertEquals(5, reservations.count { it.join() })
-            val inFlight = await(
+            // Then：只有五个请求获得唯一预留令牌。
+            val tokens = reservations.mapNotNull { it.join() }
+            assertEquals(5, tokens.size)
+            val active = await(
                 database.preparedQuery(
-                    "SELECT in_flight_count FROM iam.platform_login_attempt WHERE key_hash = $1",
+                    "SELECT count(*) AS total FROM iam.platform_login_reservation WHERE key_hash = $1",
                 ).execute(Tuple.of(keyHash)),
-            ).first().getInteger("in_flight_count")
-            assertEquals(5, inFlight)
+            ).first().getLong("total")
+            assertEquals(5L, active)
 
-            // When：释放所有预留额度。
-            repeat(5) {
-                await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash))
+            // When：重复释放同一个令牌，并释放其他请求的令牌。
+            await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash, tokens.first()))
+            await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash, tokens.first()))
+            tokens.drop(1).forEach { token ->
+                await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash, token))
             }
 
-            // Then：额度全部释放，后续请求仍可申请，不遗留虚假在途数。
+            // Then：重复释放不会影响其他令牌，最终全部清理且可再次预留。
             val released = await(
                 database.preparedQuery(
-                    "SELECT in_flight_count FROM iam.platform_login_attempt WHERE key_hash = $1",
+                    "SELECT count(*) AS total FROM iam.platform_login_reservation WHERE key_hash = $1",
                 ).execute(Tuple.of(keyHash)),
-            ).first().getInteger("in_flight_count")
-            assertEquals(0, released)
-            assertTrue(await(AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.PLATFORM, keyHash)))
-            await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash))
+            ).first().getLong("total")
+            assertEquals(0L, released)
+            val nextToken = requireNotNull(await(AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.PLATFORM, keyHash)))
+            await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash, nextToken))
+
+            // When：模拟服务进程中断留下过期预留。
+            val expiredToken = UUID.randomUUID()
+            await(
+                database.preparedQuery(
+                    """
+                    INSERT INTO iam.platform_login_reservation (reservation_id, key_hash, expires_at)
+                    VALUES ($1, $2, clock_timestamp() - INTERVAL '1 second')
+                    """.trimIndent(),
+                ).execute(Tuple.of(expiredToken, keyHash)),
+            )
+            val recoveredToken = requireNotNull(await(AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.PLATFORM, keyHash)))
+
+            // Then：新请求自动回收过期令牌，不受已中断请求影响。
+            val recoveredCount = await(
+                database.preparedQuery(
+                    "SELECT count(*) AS total FROM iam.platform_login_reservation WHERE key_hash = $1",
+                ).execute(Tuple.of(keyHash)),
+            ).first().getLong("total")
+            assertEquals(1L, recoveredCount)
+            await(AuthLoginAttempts.release(database, AuthLoginAttemptScope.PLATFORM, keyHash, recoveredToken))
         } finally {
             await(
                 database.preparedQuery("DELETE FROM iam.platform_login_attempt WHERE key_hash = $1")
@@ -221,13 +245,12 @@ class PlatformAuthPostgresTest {
         val attempt = await(
             database.preparedQuery(
                 """
-                SELECT failed_count, in_flight_count, COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
+                SELECT failed_count, COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
                 FROM iam.platform_login_attempt WHERE key_hash = $1
                 """.trimIndent(),
             ).execute(Tuple.of(attemptKey)),
         ).first()
         assertEquals(5, attempt.getInteger("failed_count"))
-        assertEquals(0, attempt.getInteger("in_flight_count"))
         assertTrue(attempt.getBoolean("locked"))
 
         // When：锁定期内再次提交正确密码和有效验证码。
