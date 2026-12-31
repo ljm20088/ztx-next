@@ -221,12 +221,13 @@ class PlatformAuthPostgresTest {
         val attempt = await(
             database.preparedQuery(
                 """
-                SELECT failed_count, COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
+                SELECT failed_count, in_flight_count, COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
                 FROM iam.platform_login_attempt WHERE key_hash = $1
                 """.trimIndent(),
             ).execute(Tuple.of(attemptKey)),
         ).first()
         assertEquals(5, attempt.getInteger("failed_count"))
+        assertEquals(0, attempt.getInteger("in_flight_count"))
         assertTrue(attempt.getBoolean("locked"))
 
         // When：锁定期内再次提交正确密码和有效验证码。
