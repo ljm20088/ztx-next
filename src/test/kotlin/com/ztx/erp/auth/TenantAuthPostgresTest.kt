@@ -595,6 +595,56 @@ class TenantAuthPostgresTest {
         }
     }
 
+    // 场景：租户用户停用与登录并发发生时，停用完成后不得保留可认证会话。
+    @Test
+    fun `租户用户停用与并发登录完成后会话必须失效`() {
+        // Given：创建独立租户管理员，并准备登录与停用操作。
+        val isolatedUsername = "tenant.disable.race.${UUID.randomUUID().toString().take(8)}"
+        val userId = createTenantUser(isolatedUsername)
+        val ip = "192.0.2.103"
+
+        try {
+            // When：并发执行正确密码登录和数据库停用操作。
+            val login = service
+                .login(tenantCode, isolatedUsername, oldPassword, ip, "tenant-disable-race-test")
+                .toCompletionStage()
+                .toCompletableFuture()
+                .handle { result, failure -> if (failure == null) result else null }
+            val disable = CompletableFuture.runAsync {
+                DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
+                    connection.prepareStatement(
+                        "UPDATE iam.tenant_user SET disabled_at = clock_timestamp() WHERE id = ?",
+                    ).use { statement ->
+                        statement.setObject(1, userId)
+                        assertEquals(1, statement.executeUpdate())
+                    }
+                }
+            }
+            CompletableFuture.allOf(login, disable).get(60, TimeUnit.SECONDS)
+
+            // Then：无论登录先后顺序，停用完成后都不能解析出有效会话。
+            val issued = login.join()
+            if (issued != null) {
+                val cookie = "${TenantAuthService.SESSION_COOKIE}=$tenantId.${issued.rawToken}"
+                assertEquals(null, await(service.resolveSessionCookie(cookie)))
+                await(service.logout(cookie, ip))
+            }
+            DriverManager.getConnection(tenantJdbcUrl, postgres.username, postgres.password).use { connection ->
+                connection.prepareStatement(
+                    "SELECT disabled_at IS NOT NULL FROM iam.tenant_user WHERE id = ?",
+                ).use { statement ->
+                    statement.setObject(1, userId)
+                    statement.executeQuery().use { rows ->
+                        assertTrue(rows.next())
+                        assertTrue(rows.getBoolean(1))
+                    }
+                }
+            }
+        } finally {
+            deleteTestUser(userId, isolatedUsername, listOf(ip))
+        }
+    }
+
     private fun createTenantUser(username: String): UUID {
         val userId = UUID.randomUUID()
         val passwordHash = CredentialHasher().hashPassword(oldPassword.toCharArray())
