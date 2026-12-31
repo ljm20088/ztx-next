@@ -7,7 +7,7 @@ interface DecimalValue {
   scale: number
 }
 
-const DECIMAL_PATTERN = /^([+-]?)(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$/
+const DECIMAL_PATTERN = /^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/
 const MAX_DECIMAL_SCALE = 100
 
 function powerOfTen(exponent: number): bigint {
@@ -25,7 +25,7 @@ function parseDecimal(value: unknown): DecimalValue | undefined {
   const exponent = Number(match[4] ?? 0)
   let scale = fraction.length - exponent
   if (!Number.isSafeInteger(exponent) || Math.abs(scale) > MAX_DECIMAL_SCALE) return undefined
-  let coefficient = BigInt((match[2] + fraction).replace(/^0+(?=\\d)/, ''))
+  let coefficient = BigInt((match[2] + fraction).replace(/^0+(?=\d)/, ''))
   if (match[1] === '-') coefficient = -coefficient
   if (scale < 0) {
     coefficient *= powerOfTen(-scale)
