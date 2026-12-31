@@ -137,18 +137,9 @@ internal class PlatformAuthService(
     ): Future<PlatformLogin> {
         val normalizedUsername = username.trim()
         val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${normalizedUsername.lowercase()}")
-        return database.preparedQuery(
-            """
-            INSERT INTO iam.platform_login_attempt (key_hash)
-            VALUES ($1)
-            ON CONFLICT (key_hash) DO NOTHING
-            """.trimIndent(),
-        ).execute(Tuple.of(attemptKey)).compose {
-            database.preparedQuery(
-                "SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked FROM iam.platform_login_attempt WHERE key_hash = $1",
-            ).execute(Tuple.of(attemptKey))
-        }.compose { attempts ->
-            val locked = attempts.first().getBoolean("locked")
+        return AuthLoginAttempts.ensure(database, AuthLoginAttemptScope.PLATFORM, attemptKey)
+            .compose { AuthLoginAttempts.isLocked(database, AuthLoginAttemptScope.PLATFORM, attemptKey) }
+            .compose { locked ->
             if (locked) {
                 Future.failedFuture<LoginOutcome>(PlatformLoginLockedException())
             } else {
@@ -179,20 +170,18 @@ internal class PlatformAuthService(
                     }.compose<LoginOutcome> { verification ->
                         database.withTransaction<LoginOutcome> { connection ->
                             if (!verification.authenticated(mfaEnabled)) {
-                                recordLoginFailure(connection, attemptKey).compose {
+                                AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.PLATFORM, attemptKey).compose {
                                     val event = if (adminId != null && mfaEnabled) "MFA_LOGIN" else "LOGIN"
                                     recordAudit(connection, adminId, event, "FAILURE", ip)
                                 }.map { LoginOutcome(null) }
                             } else {
-                                connection.preparedQuery(
-                                    """
-                                    SELECT COALESCE(locked_until > clock_timestamp(), FALSE) AS locked
-                                    FROM iam.platform_login_attempt
-                                    WHERE key_hash = $1
-                                    FOR UPDATE
-                                    """.trimIndent(),
-                                ).execute(Tuple.of(attemptKey)).compose { attempts ->
-                                    if (attempts.first().getBoolean("locked")) {
+                                AuthLoginAttempts.isLocked(
+                                    connection,
+                                    AuthLoginAttemptScope.PLATFORM,
+                                    attemptKey,
+                                    forUpdate = true,
+                                ).compose { locked ->
+                                    if (locked) {
                                         recordAudit(connection, adminId, if (mfaEnabled) "MFA_LOGIN" else "LOGIN", "DENIED", ip)
                                             .map { LoginOutcome(null, PlatformLoginLockedException()) }
                                     } else {
@@ -232,14 +221,11 @@ internal class PlatformAuthService(
                                                             recordAudit(connection, admin.id, "MFA_LOGIN", "FAILURE", ip)
                                                         }.map { LoginOutcome(null) }
                                                     } else {
-                                                        connection.preparedQuery(
-                                                            """
-                                                            UPDATE iam.platform_login_attempt
-                                                            SET failed_count = 0, window_started_at = clock_timestamp(),
-                                                                locked_until = NULL, updated_at = clock_timestamp()
-                                                            WHERE key_hash = $1
-                                                            """.trimIndent(),
-                                                        ).execute(Tuple.of(attemptKey)).compose {
+                                                        AuthLoginAttempts.reset(
+                                                            connection,
+                                                            AuthLoginAttemptScope.PLATFORM,
+                                                            attemptKey,
+                                                        ).compose {
                                                             connection.preparedQuery(
                                                                 "UPDATE iam.platform_admin SET last_login_at = clock_timestamp() WHERE id = $1",
                                                             ).execute(Tuple.of(admin.id))
@@ -500,27 +486,6 @@ internal class PlatformAuthService(
             PlatformLogin(token.rawToken, admin)
         }
     }
-
-    private fun recordLoginFailure(connection: SqlConnection, key: String): Future<Void> =
-        connection.preparedQuery(
-            """
-            INSERT INTO iam.platform_login_attempt (key_hash, failed_count)
-            VALUES ($1, 1)
-            ON CONFLICT (key_hash) DO UPDATE SET
-                failed_count = CASE
-                    WHEN iam.platform_login_attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                    THEN 1 ELSE iam.platform_login_attempt.failed_count + 1 END,
-                window_started_at = CASE
-                    WHEN iam.platform_login_attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                    THEN clock_timestamp() ELSE iam.platform_login_attempt.window_started_at END,
-                locked_until = CASE
-                    WHEN (CASE
-                        WHEN iam.platform_login_attempt.window_started_at < clock_timestamp() - INTERVAL '15 minutes'
-                        THEN 1 ELSE iam.platform_login_attempt.failed_count + 1 END) >= 5
-                    THEN clock_timestamp() + INTERVAL '15 minutes' ELSE NULL END,
-                updated_at = clock_timestamp()
-            """.trimIndent(),
-        ).execute(Tuple.of(key)).mapEmpty()
 
     private fun recordAudit(
         connection: SqlConnection,
