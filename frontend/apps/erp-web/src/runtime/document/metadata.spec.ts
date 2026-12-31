@@ -62,8 +62,8 @@ describe('normalizeMetadata', () => {
     expect(result.fields[1]?.required).toBe(true)
     expect(result.fields[1]?.min).toBeUndefined()
     expect(result.fields[3]?.childFields?.map(field => field.type)).toEqual(['quantity', 'money', 'money'])
-    expect(result.fields[3]?.childFields?.[2]?.calculation).toEqual({ operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2 })
-    expect(result.fields[4]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2 })
+    expect(result.fields[3]?.childFields?.[2]?.calculation).toEqual({ operation: 'multiply', fields: ['quantity', 'unit_price'], precision: 2, roundingMode: 'HALF_UP' })
+    expect(result.fields[4]?.calculation).toEqual({ operation: 'sum', table: 'items', field: 'line_total', precision: 2, roundingMode: 'HALF_UP' })
   })
 
   it('maps Fetch From declarations on root and child fields', () => {
