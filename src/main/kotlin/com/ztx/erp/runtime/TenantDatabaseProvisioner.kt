@@ -6,6 +6,8 @@ import java.sql.DriverManager
 import java.sql.SQLException
 import java.util.UUID
 
+private val logger = System.getLogger("com.ztx.erp.runtime.TenantDatabaseProvisioner")
+
 /**
  * 租户数据库的基础设施准备：数据库创建、归属验证、Flyway 迁移和 Metadata Schema 同步。
  * 生命周期状态、租户数据和初始化凭据仍由对应 Platform Tenant DocType 负责。
@@ -85,8 +87,8 @@ class TenantDatabaseProvisioner(
             "apply" -> synchronizer.synchronize(metadataRegistry)
             "validate" -> synchronizer.validate(metadataRegistry)
             "plan" -> synchronizer.diff(metadataRegistry).forEach { statement ->
-                println("[${statement.description}]")
-                if (statement.sql.isNotBlank()) println(statement.sql)
+                logger.log(System.Logger.Level.INFO, "[{0}]", statement.description)
+                if (statement.sql.isNotBlank()) logger.log(System.Logger.Level.INFO, "{0}", statement.sql)
             }
         }
     }
