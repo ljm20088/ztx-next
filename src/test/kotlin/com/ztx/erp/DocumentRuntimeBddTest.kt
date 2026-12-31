@@ -478,12 +478,14 @@ class DocumentRuntimeBddTest {
                 data.copy().put("supplier", missingSupplierId.toString()),
             ).toCompletionStage().toCompletableFuture().join()
         }
+
         // Then：缺失引用保持原有错误码和字段路径，且不写入主单。
         val validation = failure.cause as DocumentValidationException
         assertEquals("INVALID_REFERENCE", validation.code)
         assertEquals("supplier", validation.field)
         assertEquals(1, store.createCalls)
     }
+
     // 场景：保存单据时服务端必须重新校验 Link 的 Metadata 筛选条件
     @Test
     fun `保存单据时应拒绝不符合 Link 筛选条件的关联记录`() {
@@ -1358,6 +1360,7 @@ class DocumentRuntimeBddTest {
             id: UUID,
             context: com.ztx.erp.runtime.RequestContext,
         ): Future<Boolean> = Future.succeededFuture(true)
+
         override fun existingIds(
             doctype: String,
             definition: com.ztx.erp.runtime.DocumentDefinition,
