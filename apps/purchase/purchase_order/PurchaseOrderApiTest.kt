@@ -34,6 +34,10 @@ class PurchaseOrderApiTest {
                             context.put("ztx.requestContext", RequestContext.prototype())
                             context.next()
                         }
+                        router.route("/api/v1/metadata/*").order(-100).handler { context ->
+                            context.put("ztx.requestContext", RequestContext.prototype())
+                            context.next()
+                        }
                         router.route("/api/v1/test/purchase-orders/*").order(-100).handler { context ->
                             context.put("ztx.requestContext", RequestContext.prototype())
                             context.next()

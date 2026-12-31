@@ -467,7 +467,7 @@ class DocumentRuntime(
         }
         val effectiveQuery = query.copy(searchFields = effectiveSearchFields)
         return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context).map { result ->
-            val filtered = JsonObject(result.encode())
+            val filtered = result.copy()
             val items = JsonArray()
             result.getJsonArray("items", JsonArray()).forEach { value ->
                 val document = value as? JsonObject ?: return@forEach
@@ -877,7 +877,7 @@ class DocumentRuntime(
         document: JsonObject,
         context: RequestContext,
     ): JsonObject {
-        val filtered = JsonObject(document.encode())
+        val filtered = document.copy()
         definition.fields.forEach fieldLoop@{ field ->
             if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, field.name)) {
                 filtered.remove(field.name)
@@ -889,7 +889,7 @@ class DocumentRuntime(
                 val filteredRows = JsonArray()
                 rows.forEach rowLoop@{ rawRow ->
                     val row = rawRow as? JsonObject ?: return@rowLoop
-                    val filteredRow = JsonObject(row.encode())
+                    val filteredRow = row.copy()
                     child.fields.forEach { childField ->
                         val fieldPath = field.name + "." + childField.name
                         if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, fieldPath)) {
