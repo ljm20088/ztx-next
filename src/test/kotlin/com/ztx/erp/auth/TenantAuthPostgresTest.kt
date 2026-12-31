@@ -363,6 +363,59 @@ class TenantAuthPostgresTest {
         }
     }
 
+    // 场景：租户停用后既有会话失效、新登录被拒绝，但仍允许登出清理会话。
+    @Test
+    fun `租户停用后既有会话和新登录均应失效`() {
+        // Given：使用 ACTIVE 租户的有效管理员凭据签发会话。
+        val ip = "192.0.2.101"
+        val login = await(
+            service.login(tenantCode, username, oldPassword, ip, "tenant-inactive-session-test"),
+        )
+        val cookie = TenantAuthService.SESSION_COOKIE + "=" + tenantId + "." + login.rawToken
+
+        try {
+            // When：将控制面租户状态切换为 INACTIVE。
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { connection ->
+                connection.prepareStatement(
+                    "UPDATE platform.tenant SET status = 'INACTIVE' WHERE id = ? AND status = 'ACTIVE'",
+                ).use { statement ->
+                    statement.setObject(1, tenantId)
+                    assertEquals(1, statement.executeUpdate())
+                }
+            }
+
+            // Then：停用租户的既有会话不能再解析为运行时身份。
+            assertEquals(null, await(service.resolveSessionCookie(cookie)))
+
+            // When：租户保持停用时，使用正确凭据再次登录。
+            val loginFailure = runCatching {
+                await(service.login(tenantCode, username, oldPassword, ip, "tenant-inactive-login-test"))
+            }.exceptionOrNull()
+
+            // Then：新登录被拒绝，且不会因正确密码绕过控制面租户状态。
+            assertTrue(
+                generateSequence(loginFailure) { it.cause }
+                    .any { it is TenantAuthenticationException },
+            )
+
+            // When：租户仍处于 INACTIVE 状态时，使用原 Cookie 执行登出。
+            await(service.logout(cookie, ip))
+
+            // Then：停用期间登出成功后，原会话保持失效。
+            assertEquals(null, await(service.resolveSessionCookie(cookie)))
+        } finally {
+            // 清理：恢复租户状态，并确保测试创建的会话已撤销。
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { connection ->
+                connection.prepareStatement(
+                    "UPDATE platform.tenant SET status = 'ACTIVE' WHERE id = ?",
+                ).use { statement ->
+                    statement.setObject(1, tenantId)
+                    statement.executeUpdate()
+                }
+            }
+            await(service.logout(cookie, ip))
+        }
+    }
     // 场景：同一租户账号的并发错误登录必须原子累计失败次数并触发锁定。
     @Test
     fun `租户并发错误登录达到阈值后必须锁定账号`() {
