@@ -49,6 +49,7 @@ class PgDocumentStoreTest {
     private lateinit var pool: Pool
     private lateinit var store: PgDocumentStore
     private lateinit var definition: DocumentDefinition
+    private lateinit var registry: MetadataRegistry
     private lateinit var context: RequestContext
     private var schema: String? = null
 
@@ -108,7 +109,7 @@ class PgDocumentStoreTest {
             """.trimIndent(),
         )
 
-        val registry = MetadataRegistry.fromAll(
+        registry = MetadataRegistry.fromAll(
             listOf(
                 JsonObject()
                     .put("doctype", "PG Store Test Document")
@@ -160,27 +161,37 @@ class PgDocumentStoreTest {
     // 场景：批量检查关联记录存在性并忽略不存在的 ID
     @Test
     fun `批量查询应只返回实际存在的文档 ID`() {
-        // Given：数据库中已创建两条文档，并额外准备一个不存在的 ID。
+        // Given：数据库中已创建两条文档，并准备超过单批上限的 ID 集合。
         val first = createDocument("批量引用 A", JsonArray())
         val second = createDocument("批量引用 B", JsonArray())
         val firstId = UUID.fromString(first.getString("id"))
         val secondId = UUID.fromString(second.getString("id"))
-        val missingId = UUID.randomUUID()
+        val ids = buildSet {
+            add(firstId)
+            add(secondId)
+            repeat(1_001) { add(UUID.randomUUID()) }
+        }
+        val lookupQueryCount = AtomicInteger()
+        val countingPool = Proxy.newProxyInstance(
+            Pool::class.java.classLoader,
+            arrayOf(Pool::class.java),
+        ) { _, method, arguments ->
+            val sql = arguments?.firstOrNull() as? String
+            if (method.name == "preparedQuery" && sql?.contains("WHERE id IN (") == true) {
+                lookupQueryCount.incrementAndGet()
+            }
+            method.invoke(pool, *(arguments ?: emptyArray()))
+        } as Pool
+        val countingStore = PgDocumentStore(countingPool, registry)
 
-        // When：一次提交多个 ID 查询，并额外执行空集合查询。
-        val found = await(
-            store.existingIds(
-                definition.doctype,
-                definition,
-                setOf(firstId, secondId, missingId),
-                context,
-            ),
-        )
-        val empty = await(store.existingIds(definition.doctype, definition, emptySet(), context))
+        // When：查询超过单批上限的 ID 集合，并额外执行空集合查询。
+        val found = await(countingStore.existingIds(definition.doctype, definition, ids, context))
+        val empty = await(countingStore.existingIds(definition.doctype, definition, emptySet(), context))
 
-        // Then：结果只包含存在的 ID，空集合直接返回空结果。
+        // Then：跨两个 SQL 批次只返回实际存在的 ID，空集合不访问数据库。
         assertEquals(setOf(firstId, secondId), found)
         assertTrue(empty.isEmpty())
+        assertEquals(2, lookupQueryCount.get())
     }
 
     // 场景：更新完整子表集合时保留已有行身份与创建时间
