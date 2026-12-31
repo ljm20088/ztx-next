@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.ktlint)
@@ -90,7 +92,7 @@ abstract class VerifyProductionJar : org.gradle.api.DefaultTask() {
                     .toList()
             }
             .toSet()
-        val packagedClassPaths = java.util.zip.ZipFile(productionJar.get().asFile).use { archive ->
+        val packagedClassPaths = ZipFile(productionJar.get().asFile).use { archive ->
             archive.entries().asSequence()
                 .filter { !it.isDirectory && it.name.endsWith(".class") }
                 .map { it.name }
