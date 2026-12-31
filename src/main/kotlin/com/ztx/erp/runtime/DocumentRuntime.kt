@@ -145,6 +145,7 @@ class DocumentRuntime(
         // 先验证请求结构、字段类型和只读输入，避免业务钩子处理畸形数据。
         // 必填校验延后到钩子及自动编号完成后，允许服务端行为补齐派生字段。
         validateDocument(definition, data, creating = true, submittedData = submittedData, validateRequired = false)
+        validateWritableFields(definition, submittedData, context, DocumentOperation.CREATE)
         val behaviorContext = DocumentContext(context)
         behaviors.beforeCreate(definition.doctype, data, behaviorContext)
         behaviors.validate(definition.doctype, data, behaviorContext)
@@ -205,7 +206,9 @@ class DocumentRuntime(
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
         DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
-        return store.get(definition.doctype, definition, parseId(id), context)
+        return store.get(definition.doctype, definition, parseId(id), context).map { document ->
+            document?.let { filterReadableFields(definition, it, context) }
+        }
     }
 
     fun delete(
@@ -272,6 +275,7 @@ class DocumentRuntime(
         if (unknownInputField != null) {
             throw DocumentValidationException("未知字段：$unknownInputField", unknownInputField, "UNKNOWN_FIELD")
         }
+        validateWritableFields(definition, submittedData, context, DocumentOperation.UPDATE)
         return store.getNumberRule(definition.doctype, context).compose { rule ->
             store.get(definition.doctype, definition, documentId, context).compose { current ->
                 when {
@@ -437,18 +441,39 @@ class DocumentRuntime(
         val allowedFilterFields = (definition.filterFields + definition.quickFilterFields).toSet()
         val allowedSearchFields = definition.searchFields.toSet()
         val allowedSortFields = definition.sortFields.toSet()
-        query.filterField?.let { require(it in allowedFilterFields) { "不允许筛选字段：$it" } }
-        query.sortField?.let { require(it in allowedSortFields) { "不允许排序字段：$it" } }
-        query.searchFields.forEach { require(it in allowedSearchFields) { "不允许搜索字段：$it" } }
+        query.filterField?.let {
+            require(it in allowedFilterFields) { "不允许筛选字段：$it" }
+            DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, it)
+        }
+        query.sortField?.let {
+            require(it in allowedSortFields) { "不允许排序字段：$it" }
+            DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, it)
+        }
+        query.searchFields.forEach {
+            require(it in allowedSearchFields) { "不允许搜索字段：$it" }
+            DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, it)
+        }
         require((query.filters?.encode()?.length ?: 0) <= 8_000) { "筛选条件 JSON 不能超过 8000 个字符" }
-        query.filters?.let { validateFilterNode(it, definition, 0, intArrayOf(0)) }
-        val effectiveQuery =
-            if (query.searchFields.isEmpty() && definition.searchFields.isNotEmpty()) {
-                query.copy(searchFields = definition.searchFields)
-            } else {
-                query
+        query.filters?.let {
+            validateFilterNode(it, definition, 0, intArrayOf(0))
+            collectFilterFields(it).forEach { field ->
+                DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, field)
             }
-        return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context)
+        }
+        val requestedSearchFields = query.searchFields.ifEmpty { definition.searchFields }
+        val effectiveSearchFields = requestedSearchFields.filter {
+            DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it)
+        }
+        val effectiveQuery = query.copy(searchFields = effectiveSearchFields)
+        return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context).map { result ->
+            val filtered = JsonObject(result.encode())
+            val items = JsonArray()
+            result.getJsonArray("items", JsonArray()).forEach { value ->
+                val document = value as? JsonObject ?: return@forEach
+                items.add(filterReadableFields(definition, document, context))
+            }
+            filtered.put("items", items)
+        }
     }
 
     private fun validateFilterValue(type: String, field: String, value: Any) {
@@ -601,8 +626,14 @@ class DocumentRuntime(
         }
 
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
+        val displayAllowed = DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, displayField)
+        val identifierAllowed = definition.identifierField?.let {
+            DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it)
+        } ?: false
         val searchFields = (listOf(displayField) + listOfNotNull(definition.identifierField) + definition.listFields).distinct()
             .filter { definition.field(it) != null }
+            .filter { DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it) }
+        if (searchFields.isEmpty()) return Future.succeededFuture(JsonArray())
         return store.list(
             target,
             definition,
@@ -617,11 +648,13 @@ class DocumentRuntime(
                 val id = document.getString("id") ?: return@forEach
                 val option = JsonObject()
                     .put("id", id)
-                    .put("label", document.getValue(displayField)?.toString() ?: id)
-                definition.identifierField?.let { identifierField ->
-                    document.getValue(identifierField)?.toString()
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { option.put("description", it) }
+                    .put("label", if (displayAllowed) document.getValue(displayField)?.toString() ?: id else id)
+                if (identifierAllowed) {
+                    definition.identifierField?.let { identifierField ->
+                        document.getValue(identifierField)?.toString()
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { option.put("description", it) }
+                    }
                 }
                 options.add(option)
             }
@@ -638,15 +671,21 @@ class DocumentRuntime(
         DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
         if (definition == null) return externalReferences.getOption(target, parseId(id), context)
         val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
+        val displayAllowed = DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, displayField)
+        val identifierAllowed = definition.identifierField?.let {
+            DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it)
+        } ?: false
         return store.get(target, definition, parseId(id), context).map { document ->
             document?.let {
                 val option = JsonObject()
                     .put("id", id)
-                    .put("label", it.getValue(displayField)?.toString() ?: id)
-                definition.identifierField?.let { identifierField ->
-                    it.getValue(identifierField)?.toString()
-                        ?.takeIf { value -> value.isNotBlank() }
-                        ?.let { value -> option.put("description", value) }
+                    .put("label", if (displayAllowed) it.getValue(displayField)?.toString() ?: id else id)
+                if (identifierAllowed) {
+                    definition.identifierField?.let { identifierField ->
+                        it.getValue(identifierField)?.toString()
+                            ?.takeIf { value -> value.isNotBlank() }
+                            ?.let { value -> option.put("description", value) }
+                    }
                 }
                 option
             }
@@ -685,6 +724,16 @@ class DocumentRuntime(
             if (sourceDocument == null) {
                 Future.succeededFuture<JsonObject?>(null)
             } else {
+                val configuredSourceFields = configuredFields.map { it.fetchFrom!!.sourceField }.distinct()
+                (configuredSourceFields + linkField.filters.map { it.targetField }).distinct().forEach { field ->
+                    DocumentPermissionEvaluator.require(
+                        context,
+                        expectedScope,
+                        DocumentOperation.READ_FIELD,
+                        targetDefinition,
+                        field,
+                    )
+                }
                 val mismatch = linkField.filters.firstOrNull { filter ->
                     val expected = filter.sourceField?.let(sourceValues::getValue) ?: filter.value
                     val targetField = targetDefinition.field(filter.targetField)
@@ -788,6 +837,80 @@ class DocumentRuntime(
             allowEditAfterCreate = input.getBoolean("allowEditAfterCreate") ?: false,
         )
         return store.saveNumberRule(rule, context).map { it.toJson() }
+    }
+
+    private fun validateWritableFields(
+        definition: DocumentDefinition,
+        submitted: JsonObject,
+        context: RequestContext,
+        documentOperation: DocumentOperation,
+    ) {
+        definition.fields.filter { submitted.containsKey(it.name) }.forEach { field ->
+            DocumentPermissionEvaluator.requireFieldWrite(
+                context,
+                expectedScope,
+                definition,
+                field.name,
+                documentOperation,
+            )
+            if (field.type == "Table") {
+                val child = definition.children.firstOrNull { it.name == field.name } ?: return@forEach
+                submitted.getJsonArray(field.name)?.forEach { rawRow ->
+                    val row = rawRow as? JsonObject ?: return@forEach
+                    child.fields.filter { row.containsKey(it.name) }.forEach { childField ->
+                        DocumentPermissionEvaluator.requireFieldWrite(
+                            context,
+                            expectedScope,
+                            definition,
+                            field.name + "." + childField.name,
+                            documentOperation,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun filterReadableFields(
+        definition: DocumentDefinition,
+        document: JsonObject,
+        context: RequestContext,
+    ): JsonObject {
+        val filtered = JsonObject(document.encode())
+        definition.fields.forEach { field ->
+            if (field.type == "Table") {
+                val child = definition.children.firstOrNull { it.name == field.name } ?: return@forEach
+                val rows = filtered.getJsonArray(field.name) ?: return@forEach
+                val filteredRows = JsonArray()
+                rows.forEach { rawRow ->
+                    val row = rawRow as? JsonObject ?: return@forEach
+                    val filteredRow = JsonObject(row.encode())
+                    child.fields.forEach { childField ->
+                        val fieldPath = field.name + "." + childField.name
+                        if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, fieldPath)) {
+                            filteredRow.remove(childField.name)
+                        }
+                    }
+                    filteredRows.add(filteredRow)
+                }
+                filtered.put(field.name, filteredRows)
+            } else if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, field.name)) {
+                filtered.remove(field.name)
+            }
+        }
+        return filtered
+    }
+
+    private fun collectFilterFields(node: JsonObject): Set<String> {
+        val fields = linkedSetOf<String>()
+        if (node.getString("type") == "condition") {
+            node.getString("field")?.let(fields::add)
+        } else {
+            node.getJsonArray("children")?.forEach { child ->
+                (child as? JsonObject)?.let { fields += collectFilterFields(it) }
+            }
+        }
+        return fields
     }
 
     /**
