@@ -57,7 +57,7 @@ class PurchaseOrderBehaviorDiscoveryTest {
         val savedRow = document.getJsonArray("items").getJsonObject(0)
         assertEquals(BigDecimal.ZERO, BigDecimal(savedRow.getValue("tax_rate").toString()))
         assertEquals(BigDecimal.ZERO, BigDecimal(savedRow.getValue("received_quantity").toString()))
-        assertEquals(BigDecimal("2"), BigDecimal(savedRow.getValue("remaining_quantity").toString()))
+        assertEquals(BigDecimal("2.000000"), BigDecimal(savedRow.getValue("remaining_quantity").toString()))
         assertFalse(savedRow.containsKey("amount"))
     }
 
