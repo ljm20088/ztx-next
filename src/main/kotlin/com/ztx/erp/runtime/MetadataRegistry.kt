@@ -519,6 +519,25 @@ class MetadataRegistry private constructor(
             if (!definition.table.matches(Regex("[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"))) {
                 throw MetadataException("表名必须使用 schema.table 格式", "table")
             }
+            definition.permissions
+                .filter { it.resource == PermissionResource.FIELD && it.name != "*" }
+                .forEach { rule ->
+                    val parts = rule.name!!.split(".")
+                    val exists = when (parts.size) {
+                        1 -> definition.field(parts[0]) != null
+                        2 -> definition.children
+                            .firstOrNull { it.name == parts[0] }
+                            ?.fields
+                            ?.any { it.name == parts[1] } == true
+                        else -> false
+                    }
+                    if (!exists) {
+                        throw MetadataException(
+                            "权限规则引用未知字段：${rule.name}",
+                            "permissions.rules",
+                        )
+                    }
+                }
             definition.displayField?.let { displayField ->
                 val field =
                     definition.field(displayField)
