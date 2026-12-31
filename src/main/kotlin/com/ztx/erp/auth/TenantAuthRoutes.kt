@@ -835,7 +835,7 @@ internal class TenantAuthRoutes(
         SessionCookie.clear(TenantAuthService.SESSION_COOKIE, "/api/v1", secureCookies)
 
     private fun sourceIp(context: RoutingContext): String? =
-        context.request().remoteAddress()?.host()?.takeIf { it.matches(Regex("[0-9a-fA-F:.]+")) }
+        AuthClientIp.fromRemoteHost(context.request().remoteAddress()?.host())
 
     private fun identityJson(identity: TenantUserIdentity): JsonObject =
         JsonObject()
