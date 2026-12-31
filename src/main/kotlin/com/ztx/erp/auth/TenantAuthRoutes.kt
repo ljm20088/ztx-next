@@ -265,14 +265,14 @@ internal class TenantAuthService(
             if (tenant == null) return@compose Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
             val attemptKey = AuthDigest.sha256Hex("${ip ?: "unknown"}|${code}|${normalizedUsername.lowercase()}")
             pools.withPool(tenant.databaseName) { database ->
-                var reservationHeld = false
+                var reservationId: UUID? = null
                 AuthLoginAttempts.ensure(database, AuthLoginAttemptScope.TENANT, attemptKey)
                     .compose { AuthLoginAttempts.reserve(database, AuthLoginAttemptScope.TENANT, attemptKey) }
-                    .compose { reserved ->
-                        if (!reserved) {
+                    .compose { reservation ->
+                        if (reservation == null) {
                             Future.failedFuture<TenantLoginSession>(TenantLoginLockedException())
                         } else {
-                            reservationHeld = true
+                            reservationId = reservation
                             database.preparedQuery(
                                 """
                                 SELECT id, username, password_hash, role
@@ -290,9 +290,9 @@ internal class TenantAuthService(
                                 val passwordHash = row?.getString("password_hash")
                                 verifyPasswordAsync(password, passwordHash).compose { matches ->
                                     if (!matches || row == null) {
-                                        recordLoginFailure(database, attemptKey, row?.getUUID("id"), ip)
+                                        recordLoginFailure(database, attemptKey, requireNotNull(reservationId), row?.getUUID("id"), ip)
                                             .compose<TenantLoginSession> {
-                                                reservationHeld = false
+                                                reservationId = null
                                                 Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
                                             }
                                     } else {
@@ -308,15 +308,15 @@ internal class TenantAuthService(
                                             RequestContext.tenant(tenant.id, identity.userId, identity.role)
                                         }.isSuccess
                                         if (!validRole) {
-                                            recordLoginFailure(database, attemptKey, identity.userId, ip)
+                                            recordLoginFailure(database, attemptKey, requireNotNull(reservationId), identity.userId, ip)
                                                 .compose<TenantLoginSession> {
-                                                    reservationHeld = false
+                                                    reservationId = null
                                                     Future.failedFuture<TenantLoginSession>(TenantAuthenticationException())
                                                 }
                                         } else {
-                                            issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(passwordHash))
+                                            issueSession(database, identity, userAgent, ip, attemptKey, requireNotNull(reservationId), requireNotNull(passwordHash))
                                                 .map { session ->
-                                                    reservationHeld = false
+                                                    reservationId = null
                                                     session
                                                 }
                                         }
@@ -325,10 +325,10 @@ internal class TenantAuthService(
                             }
                         }
                     }.recover { failure ->
-                        if (!reservationHeld) {
+                        if (reservationId == null) {
                             Future.failedFuture(failure)
                         } else {
-                            AuthLoginAttempts.release(database, AuthLoginAttemptScope.TENANT, attemptKey)
+                            AuthLoginAttempts.release(database, AuthLoginAttemptScope.TENANT, attemptKey, requireNotNull(reservationId))
                                 .recover { releaseFailure ->
                                     failure.addSuppressed(releaseFailure)
                                     Future.succeededFuture()
@@ -592,6 +592,7 @@ internal class TenantAuthService(
         userAgent: String?,
         ip: String?,
         attemptKey: String,
+        reservationId: UUID,
         expectedPasswordHash: String,
     ): Future<TenantLoginSession> {
         val token = credentials.issueSessionToken().rawToken
@@ -610,6 +611,7 @@ internal class TenantAuthService(
                         connection,
                         AuthLoginAttemptScope.TENANT,
                         attemptKey,
+                        reservationId,
                     ).compose {
                         connection.preparedQuery(
                             """
@@ -652,11 +654,12 @@ internal class TenantAuthService(
     private fun recordLoginFailure(
         database: Pool,
         keyHash: String,
+        reservationId: UUID,
         userId: UUID?,
         ip: String?,
     ): Future<Void> =
         database.withTransaction<Void> { connection ->
-            AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.TENANT, keyHash).compose {
+            AuthLoginAttempts.recordFailure(connection, AuthLoginAttemptScope.TENANT, keyHash, reservationId).compose {
                 recordAudit(connection, userId, "LOGIN", "FAILURE", ip)
             }
         }
