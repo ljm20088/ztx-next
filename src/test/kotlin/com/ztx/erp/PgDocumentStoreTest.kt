@@ -441,7 +441,7 @@ class PgDocumentStoreTest {
 
             // When：通过唯一连接执行列表查询，并加载关联档案展示字段。
             val listed =
-                linkStore.list(linkDefinition.doctype, linkDefinition, 1, 20, DocumentListQuery(), context)
+                linkStore.list(linkDefinition, 1, 20, DocumentListQuery(), context)
                     .toCompletionStage()
                     .toCompletableFuture()
                     .get(5, TimeUnit.SECONDS)
@@ -542,7 +542,7 @@ class PgDocumentStoreTest {
 
         // When：列出多个主单据，每个主单据有两个 Link 字段。
         val listed = await(
-            linkStore.list(linkDefinition.doctype, linkDefinition, 1, 20, DocumentListQuery(), context),
+            linkStore.list(linkDefinition, 1, 20, DocumentListQuery(), context),
         )
         val listedBySubject = listed.getJsonArray("items")
             .map { it as JsonObject }
@@ -556,7 +556,7 @@ class PgDocumentStoreTest {
 
         // When：读取单据及其多条子表行，分别批量加载主表和子表的 Link 展示值。
         displayQueryCount.set(0)
-        val loaded = await(linkStore.get(linkDefinition.doctype, linkDefinition, documentOne, context))!!
+        val loaded = await(linkStore.get(linkDefinition, documentOne, context))!!
 
         // Then：主表两个 Link 字段合并为一次查询，子表所有行合并为另一次查询。
         assertEquals(2, displayQueryCount.get())
