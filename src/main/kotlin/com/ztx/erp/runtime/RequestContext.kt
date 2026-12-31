@@ -14,10 +14,26 @@ data class RequestContext(
     val userId: UUID,
     val requestId: String,
     val scope: DocumentScope = DocumentScope.TENANT,
+    val principalRole: RequestPrincipalRole = RequestPrincipalRole.SYSTEM,
 ) {
     init {
         require((scope == DocumentScope.TENANT) == (tenantId != null)) {
             "RequestContext 的 scope 与 tenantId 不匹配"
+        }
+        require(
+            when (scope) {
+                DocumentScope.PLATFORM -> principalRole in setOf(
+                    RequestPrincipalRole.SYSTEM,
+                    RequestPrincipalRole.PLATFORM_ADMIN,
+                )
+                DocumentScope.TENANT -> principalRole in setOf(
+                    RequestPrincipalRole.SYSTEM,
+                    RequestPrincipalRole.TENANT_ADMIN,
+                    RequestPrincipalRole.TENANT_USER,
+                )
+            },
+        ) {
+            "RequestContext 的角色与 scope 不匹配"
         }
     }
 
@@ -31,6 +47,18 @@ data class RequestContext(
         fun prototype(requestId: String = UUID.randomUUID().toString()): RequestContext =
             RequestContext(prototypeTenantId, prototypeSystemUserId, requestId)
 
+        fun tenant(
+            tenantId: UUID,
+            userId: UUID,
+            role: String,
+            requestId: String = UUID.randomUUID().toString(),
+        ): RequestContext = RequestContext(
+            tenantId = tenantId,
+            userId = userId,
+            requestId = requestId,
+            principalRole = RequestPrincipalRole.tenant(role),
+        )
+
         fun platform(
             platformAdminId: UUID,
             requestId: String = UUID.randomUUID().toString(),
@@ -39,6 +67,7 @@ data class RequestContext(
             userId = platformAdminId,
             requestId = requestId,
             scope = DocumentScope.PLATFORM,
+            principalRole = RequestPrincipalRole.PLATFORM_ADMIN,
         )
     }
 }
