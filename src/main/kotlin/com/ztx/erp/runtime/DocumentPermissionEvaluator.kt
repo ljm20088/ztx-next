@@ -110,6 +110,32 @@ internal object DocumentPermissionEvaluator {
             if (failure.code == "PERMISSION_DENIED") false else throw failure
         }
 
+    fun canWriteField(
+        context: RequestContext,
+        expectedScope: DocumentScope,
+        definition: DocumentDefinition,
+        fieldPath: String,
+    ): Boolean =
+        try {
+            requireFieldWrite(context, expectedScope, definition, fieldPath, DocumentOperation.UPDATE)
+            true
+        } catch (failure: DocumentValidationException) {
+            if (failure.code == "PERMISSION_DENIED") false else throw failure
+        }
+
+    fun canExecuteAction(
+        context: RequestContext,
+        expectedScope: DocumentScope,
+        definition: DocumentDefinition,
+        action: String,
+    ): Boolean =
+        try {
+            require(context, expectedScope, DocumentOperation.EXECUTE_ACTION, definition, action)
+            true
+        } catch (failure: DocumentValidationException) {
+            if (failure.code == "PERMISSION_DENIED") false else throw failure
+        }
+
     private fun deny(message: String, code: String): Nothing =
         throw DocumentValidationException(message, "permission", code)
 }
