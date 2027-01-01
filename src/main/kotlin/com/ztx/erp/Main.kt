@@ -460,7 +460,8 @@ internal fun createRouter(
                 platformTenant?.initializeTenantAdmin(tenantCode, token, username, password)
                     ?: io.vertx.core.Future.failedFuture("租户初始化服务不可用")
             }
-        TenantAuthRoutes(tenantAuthentication, initializeTenantAdmin, secureCookies).register(router)
+        val tenantAuthRoutes = TenantAuthRoutes(tenantAuthentication, initializeTenantAdmin, secureCookies)
+        tenantAuthRoutes.register(router)
         val protectedPaths = buildList {
             add("/api/v1/documents")
             add("/api/v1/documents/*")
@@ -470,7 +471,7 @@ internal fun createRouter(
             add("/api/v1/metadata/*")
             addAll(behaviorRegistry.routes.map { it.path })
         }
-        tenantAuthentication.protect(router, protectedPaths)
+        tenantAuthRoutes.protect(router, protectedPaths)
     }
     router.get("/api/v1/metadata/:doctype").handler { ctx ->
         val snapshot = snapshots.current()
