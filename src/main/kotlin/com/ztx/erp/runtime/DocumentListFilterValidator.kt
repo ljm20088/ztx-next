@@ -1,6 +1,6 @@
 package com.ztx.erp.runtime
 
-import com.ztx.erp.runtime.FieldType
+import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import java.math.BigDecimal
 import java.util.UUID
