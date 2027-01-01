@@ -89,8 +89,7 @@ fun main(args: Array<String>) {
 
     val vertx = Vertx.vertx()
     val authCryptoExecutor = com.ztx.erp.auth.AuthCryptoExecutor(vertx)
-    var platformPoolForShutdown: Pool? = null
-    var tenantPoolsForShutdown: TenantAuthService? = null
+    var databasePoolsForShutdown: com.ztx.erp.auth.DatabasePoolRegistry? = null
     var metadataWatcherForShutdown: MetadataFileWatcher? = null
     var httpServerForShutdown: HttpServer? = null
     val shutdownLock = Any()
@@ -100,8 +99,8 @@ fun main(args: Array<String>) {
         shutdownFuture ?: closeApplicationResources(
             closeMetadataWatcher = { metadataWatcherForShutdown?.close() },
             closeHttpServer = { httpServerForShutdown?.close() ?: Future.succeededFuture<Void>() },
-            closeTenantPools = { tenantPoolsForShutdown?.close() ?: Future.succeededFuture<Void>() },
-            closePlatformPool = { platformPoolForShutdown?.close() ?: Future.succeededFuture<Void>() },
+            closeTenantPools = { databasePoolsForShutdown?.close() ?: Future.succeededFuture<Void>() },
+            closePlatformPool = { Future.succeededFuture<Void>() },
             closeVertx = { authCryptoExecutor.close().compose { vertx.close() } },
         ).also { shutdownFuture = it }
     }
@@ -125,7 +124,15 @@ fun main(args: Array<String>) {
         .connectingTo(platformConnectOptions)
         .using(vertx)
         .build()
-    platformPoolForShutdown = platformDatabase
+    val databasePoolRegistry = com.ztx.erp.auth.DatabasePoolRegistry(
+        vertx,
+        config.databaseHost,
+        config.databasePort,
+        config.databaseUser,
+        config.databasePassword,
+    )
+    databasePoolRegistry.registerPermanent("platform:${config.platformDatabaseName}", platformDatabase)
+    databasePoolsForShutdown = databasePoolRegistry
 
     // 启动时不连接任何租户业务库；每个请求通过租户会话解析出独立 Runtime。
     val snapshots = MetadataRuntimeSnapshots(createRuntimeSnapshot(metadataRegistry, null))
@@ -152,11 +159,11 @@ fun main(args: Array<String>) {
         config.databaseUser,
         config.databasePassword,
         cryptoExecutor = authCryptoExecutor,
+        poolRegistry = databasePoolRegistry,
     ) { tenantPool ->
         val current = snapshots.current()
         checkNotNull(createRuntimeSnapshot(current.metadata, tenantPool, current.behaviors).documentRuntime)
     }
-    tenantPoolsForShutdown = tenantAuthService
     val router = createRouter(
         vertx,
         null,

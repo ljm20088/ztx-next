@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 import java.lang.reflect.Proxy
 import java.util.concurrent.CompletionException
 
-class TenantDatabasePoolsTest {
+class DatabasePoolRegistryTest {
     @Test
     fun `容量达到上限时按最近最少使用顺序回收空闲池`() = withVertx { vertx ->
         // Given：创建最多容纳两个租户池的管理器，并记录池关闭情况。
@@ -181,6 +181,35 @@ class TenantDatabasePoolsTest {
         // Then：管理器拒绝在关闭后创建新的租户连接池。
         assertTrue(failure.message.orEmpty().contains("已关闭"))
     }
+    @Test
+    fun `常驻平台池不参与动态池淘汰并由注册表统一关闭`() = withVertx { vertx ->
+        // Given：注册一个常驻平台池，并设置动态池容量为一。
+        val closedPools = mutableListOf<Pool>()
+        val registry = newPools(vertx, maxPoolCount = 1) { closedPools += it }
+        val platformPool = fakePool { closedPools += it }
+        registry.registerPermanent("platform:control", platformPool)
+
+        try {
+            // When：先后申请两个动态数据库池，触发动态池容量淘汰。
+            val firstTenantPool = await(registry.withPool("ztx_first") { Future.succeededFuture(it) })
+            val secondTenantPool = await(registry.withPool("ztx_second") { Future.succeededFuture(it) })
+
+            // Then：只淘汰第一个动态池，平台常驻池保持打开。
+            assertTrue(closedPools.contains(firstTenantPool))
+            assertFalse(closedPools.contains(platformPool))
+            assertFalse(closedPools.contains(secondTenantPool))
+
+            // When：关闭统一连接池注册表。
+            await(registry.close())
+
+            // Then：常驻平台池和仍在注册表中的动态池均被关闭。
+            assertTrue(closedPools.contains(platformPool))
+            assertTrue(closedPools.contains(secondTenantPool))
+        } finally {
+            await(registry.close())
+        }
+    }
+
     private fun newPools(
         vertx: Vertx,
         maxPoolCount: Int = 2,

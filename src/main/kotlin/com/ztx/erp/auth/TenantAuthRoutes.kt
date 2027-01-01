@@ -56,9 +56,10 @@ internal class TenantAuthService(
     databaseUser: String,
     databasePassword: String,
     private val cryptoExecutor: AuthCryptoExecutor = AuthCryptoExecutor(vertx),
+    poolRegistry: DatabasePoolRegistry? = null,
     private val runtimeFactory: (Pool) -> DocumentRuntime,
 ) {
-    private val pools = TenantDatabasePools(vertx, host, port, databaseUser, databasePassword)
+    private val pools = poolRegistry ?: DatabasePoolRegistry(vertx, host, port, databaseUser, databasePassword)
     private val credentials = CredentialHasher()
 
     fun login(
