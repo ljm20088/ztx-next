@@ -27,7 +27,7 @@ internal class TenantAuthRoutes(
                 } else {
                     val requestId = context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString()
                     context.put("ztx.requestId", requestId)
-                    resolveSessionCookie(context.request().getHeader("cookie"), requestId)
+                    service.resolveSessionCookie(context.request().getHeader("cookie"), requestId)
                         .onSuccess { session ->
                             if (session == null) {
                                 writeAuthFailure(context, TenantSessionRequiredException())
