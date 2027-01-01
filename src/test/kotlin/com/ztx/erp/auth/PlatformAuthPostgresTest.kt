@@ -120,6 +120,7 @@ class PlatformAuthPostgresTest {
         if (::vertx.isInitialized) await(vertx.close())
     }
 
+    // 场景：并发登录使用同一动态验证码时只能有一个请求成功。
     @Test
     fun `并发登录只能消费一次相同动态验证码`() {
         // Given：同一管理员和来源 IP 同时提交相同时间窗口的有效验证码。
@@ -224,6 +225,7 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    // 场景：并发错误密码必须原子累计失败次数并触发账号锁定。
     @Test
     fun `并发错误密码会原子累计失败次数并触发锁定`() {
         // Given：同一平台账号从同一来源并发提交五次错误密码。
@@ -469,6 +471,7 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    // 场景：同一动态验证码成功消费后不得再次用于登录。
     @Test
     fun `同一动态验证码成功登录后不能再次使用`() {
         // Given：创建独立启用 MFA 的管理员，并生成当前时间窗口的验证码。
@@ -545,6 +548,7 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    // 场景：修改密码后保留当前会话并撤销其他活动会话。
     @Test
     fun `修改密码保留当前会话并撤销其他活动会话`() {
         // Given：创建一个独立平台管理员，并为其签发两个有效会话。
@@ -694,6 +698,7 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    // 场景：并发修改同一管理员密码时仅允许一个新密码生效。
     @Test
     fun `并发修改密码仅允许一个新密码生效`() {
         // Given：创建独立管理员，并先签发当前会话和另一个待撤销会话。
@@ -779,6 +784,7 @@ class PlatformAuthPostgresTest {
         }
     }
 
+    // 场景：管理员禁用与登录并发完成后不得保留可认证会话。
     @Test
     fun `管理员禁用与并发登录完成后会话不可认证`() {
         // Given：创建独立管理员，准备与禁用操作并发执行的正确凭据登录。
