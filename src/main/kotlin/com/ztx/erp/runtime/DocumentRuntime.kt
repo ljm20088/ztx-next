@@ -528,9 +528,11 @@ class DocumentRuntime(
         }
     }
 
-    private fun validateFilterValue(type: FieldType, field: String, value: Any) {
-        when (type) {
-            FieldTyxt = RequestContext.prototype(),
+    fun searchReferences(
+        target: String,
+        search: String,
+        limit: Int,
+        context: RequestContext = RequestContext.prototype(),
     ): Future<JsonArray> = referenceQueries.searchReferences(target, search, limit, context)
 
     fun searchReferences(
