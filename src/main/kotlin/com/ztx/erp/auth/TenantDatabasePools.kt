@@ -48,6 +48,7 @@ internal class DatabasePoolRegistry(
 
     private val lock = Any()
     private val pools = LinkedHashMap<String, PoolEntry>(16, 0.75f, true)
+    private val pendingEvictionClosures = mutableSetOf<Future<Void>>()
     private val createPool: (String) -> Pool = poolFactory ?: { name ->
         val options = PgConnectOptions()
             .setHost(host)
@@ -86,8 +87,7 @@ internal class DatabasePoolRegistry(
 
     fun acquireLease(key: String): PoolLease {
         require(key.isNotBlank()) { "数据库连接池标识不能为空" }
-        val (entry, evicted) = acquire(key)
-        closeEvictedPools(evicted)
+        val entry = acquire(key)
         return PoolLease(entry.pool) { release(entry) }
     }
 
@@ -108,8 +108,8 @@ internal class DatabasePoolRegistry(
 
     /** 只回收空闲动态池；常驻池和持有租约的池不会被淘汰。 */
     internal fun evictIdlePools(nowNanos: Long = nanoTime()): Int {
-        val evicted = synchronized(lock) {
-            if (closed) return@synchronized emptyList()
+        return synchronized(lock) {
+            if (closed) return@synchronized 0
             val removed = mutableListOf<Pool>()
             val iterator = pools.entries.iterator()
             while (iterator.hasNext()) {
@@ -122,13 +122,12 @@ internal class DatabasePoolRegistry(
                     removed += entry.pool
                 }
             }
-            removed
+            closeEvictedPools(removed)
+            removed.size
         }
-        closeEvictedPools(evicted)
-        return evicted.size
     }
 
-    private fun acquire(key: String): Pair<PoolEntry, List<Pool>> =
+    private fun acquire(key: String): PoolEntry =
         synchronized(lock) {
             check(!closed) { "数据库连接池注册表已关闭" }
             val now = nanoTime()
@@ -136,7 +135,7 @@ internal class DatabasePoolRegistry(
             if (existing != null) {
                 existing.lastAccessNanos = now
                 existing.activeLeases += 1
-                existing to emptyList()
+                existing
             } else {
                 val dynamicCount = pools.values.count { !it.permanent }
                 val idle = if (dynamicCount >= maxPoolCount) {
@@ -146,15 +145,13 @@ internal class DatabasePoolRegistry(
                     null
                 }
                 val createdPool = createPool(key)
-                val evicted = if (idle == null) {
-                    emptyList()
-                } else {
+                if (idle != null) {
                     pools.remove(idle.key)
-                    listOf(idle.value.pool)
+                    closeEvictedPools(listOf(idle.value.pool))
                 }
                 val entry = PoolEntry(createdPool, now, activeLeases = 1, permanent = false)
                 pools[key] = entry
-                entry to evicted
+                entry
             }
         }
 
@@ -165,22 +162,25 @@ internal class DatabasePoolRegistry(
         }
     }
 
+    /** 必须在 lock 内登记关闭 Future，避免应用 close 与淘汰关闭之间出现未跟踪窗口。 */
     private fun closeEvictedPools(evicted: List<Pool>) {
         evicted.forEach { pool ->
-            try {
-                pool.close().onFailure { failure ->
-                    System.getLogger(DatabasePoolRegistry::class.java.name).log(
-                        System.Logger.Level.WARNING,
-                        "Evicted database pool could not be closed",
-                        failure,
-                    )
-                }
+            val closing = try {
+                pool.close()
             } catch (failure: Throwable) {
+                Future.failedFuture<Void>(failure)
+            }
+            val tracked = closing.recover { failure ->
                 System.getLogger(DatabasePoolRegistry::class.java.name).log(
                     System.Logger.Level.WARNING,
                     "Evicted database pool could not be closed",
                     failure,
                 )
+                Future.succeededFuture<Void>()
+            }
+            pendingEvictionClosures += tracked
+            tracked.onComplete {
+                synchronized(lock) { pendingEvictionClosures.remove(tracked) }
             }
         }
     }
@@ -197,7 +197,7 @@ internal class DatabasePoolRegistry(
                     } catch (failure: Throwable) {
                         Future.failedFuture<Void>(failure)
                     }
-                }
+                } + pendingEvictionClosures.toList()
                 pools.clear()
                 Future.all(closing).mapEmpty<Void>().also { closeFuture = it }
             }
