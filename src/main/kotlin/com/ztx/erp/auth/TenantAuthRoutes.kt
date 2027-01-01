@@ -19,6 +19,40 @@ internal class TenantAuthRoutes(
         router.post("/api/v1/tenant/auth/password").handler(::changePassword)
     }
 
+    fun protect(router: Router, paths: Collection<String>) {
+        paths.distinct().forEach { path ->
+            router.route(path).handler { context ->
+                if (context.request().method().name() == "OPTIONS") {
+                    context.next()
+                } else {
+                    val requestId = context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString()
+                    context.put("ztx.requestId", requestId)
+                    resolveSessionCookie(context.request().getHeader("cookie"), requestId)
+                        .onSuccess { session ->
+                            if (session == null) {
+                                writeAuthFailure(context, TenantSessionRequiredException())
+                            } else {
+                                context.response().endHandler { session.poolLease.release() }
+                                context.put("ztx.requestId", requestId)
+                                context.put("ztx.requestContext", session.requestContext)
+                                context.put("ztx.documentRuntime", session.runtime)
+                                context.put("ztx.tenantSession", session)
+                                context.next()
+                            }
+                        }.onFailure { failure ->
+                            writeAuthFailure(
+                                context,
+                                failure,
+                                fallbackStatus = 503,
+                                fallbackCode = "TENANT_AUTH_UNAVAILABLE",
+                                fallbackMessage = "企业认证服务暂不可用，请稍后重试",
+                            )
+                        }
+                }
+            }
+        }
+    }
+
     private fun login(context: RoutingContext) {
         val body = context.body().asJsonObject() ?: JsonObject()
         service.login(
