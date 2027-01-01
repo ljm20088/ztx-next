@@ -182,6 +182,50 @@ class DatabasePoolRegistryTest {
         assertTrue(failure.message.orEmpty().contains("已关闭"))
     }
     @Test
+    fun `注册表关闭会等待已经开始的淘汰池关闭完成`() = withVertx { vertx ->
+        // Given：容量为一的注册表中，第一个池的关闭 Future 被门闩暂时挂起。
+        val evictionClose = Promise.promise<Void>()
+        val closedPools = mutableListOf<Pool>()
+        val registry = TenantDatabasePools(
+            vertx = vertx,
+            host = "localhost",
+            port = 5432,
+            username = "ztx",
+            password = "test",
+            maxPoolCount = 1,
+            evictionIntervalMillis = 0,
+            poolFactory = { name ->
+                if (name == "ztx_evicted") {
+                    fakePool({ closedPools += it }) { evictionClose.future() }
+                } else {
+                    fakePool { closedPools += it }
+                }
+            },
+        )
+        val evictedPool = await(registry.withPool("ztx_evicted") { Future.succeededFuture(it) })
+
+        try {
+            // When：创建第二个池触发淘汰，并立即关闭整个注册表。
+            await(registry.withPool("ztx_replacement") { Future.succeededFuture(it) })
+            var closeCompleted = false
+            val closing = registry.close().onComplete { closeCompleted = true }
+
+            // Then：注册表关闭必须等待已淘汰池的异步关闭完成。
+            assertTrue(closedPools.contains(evictedPool))
+            assertFalse(closeCompleted)
+
+            // When：释放淘汰池的关闭门闩。
+            evictionClose.complete()
+            await(closing)
+
+            // Then：所有池关闭操作完成后，注册表关闭 Future 才成功。
+            assertTrue(closeCompleted)
+        } finally {
+            evictionClose.tryComplete()
+            await(registry.close())
+        }
+    }
+    @Test
     fun `常驻平台池不参与动态池淘汰并由注册表统一关闭`() = withVertx { vertx ->
         // Given：注册一个常驻平台池，并设置动态池容量为一。
         val closedPools = mutableListOf<Pool>()
