@@ -210,6 +210,36 @@ class DatabasePoolRegistryTest {
         }
     }
 
+    @Test
+    fun `认证服务关闭时不关闭注入的共享连接池注册表`() = withVertx { vertx ->
+        // Given：认证服务使用由应用统一管理的共享注册表。
+        val registry = newPools(vertx, maxPoolCount = 1) { }
+        var controlPoolClosed = false
+        val controlDatabase = fakePool { controlPoolClosed = true }
+        val service = TenantAuthService(
+            vertx = vertx,
+            controlDatabase = controlDatabase,
+            host = "localhost",
+            port = 5432,
+            databaseUser = "ztx",
+            databasePassword = "test",
+            poolRegistry = registry,
+            runtimeFactory = { error("此测试不应创建 Document Runtime") },
+        )
+
+        try {
+            // When：关闭认证服务，然后继续使用共享注册表。
+            await(service.close())
+            val sharedPool = await(registry.withPool("ztx_shared") { Future.succeededFuture(it) })
+
+            // Then：服务关闭不会提前关闭应用共享注册表或控制面连接池。
+            assertFalse(controlPoolClosed)
+            assertSame(sharedPool, await(registry.withPool("ztx_shared") { Future.succeededFuture(it) }))
+        } finally {
+            await(registry.close())
+            await(controlDatabase.close())
+        }
+    }
     private fun newPools(
         vertx: Vertx,
         maxPoolCount: Int = 2,
