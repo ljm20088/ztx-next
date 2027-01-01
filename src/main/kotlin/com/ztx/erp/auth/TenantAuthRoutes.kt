@@ -34,7 +34,7 @@ internal data class TenantRuntimeSession(
     val identity: TenantUserIdentity,
     val runtime: DocumentRuntime,
     val requestContext: RequestContext,
-    val poolLease: TenantDatabasePools.PoolLease,
+    val poolLease: DatabasePoolRegistry.PoolLease,
 )
 
 internal data class TenantLoginSession(
