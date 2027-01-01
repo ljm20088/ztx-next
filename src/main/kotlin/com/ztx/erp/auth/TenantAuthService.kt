@@ -5,8 +5,6 @@ import com.ztx.erp.runtime.RequestContext
 import io.vertx.core.Future
 import io.vertx.core.Vertx
 import io.vertx.core.json.JsonObject
-import io.vertx.ext.web.Router
-import io.vertx.ext.web.RoutingContext
 import io.vertx.pgclient.data.Inet
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.SqlConnection
@@ -59,6 +57,7 @@ internal class TenantAuthService(
     poolRegistry: DatabasePoolRegistry? = null,
     private val runtimeFactory: (Pool) -> DocumentRuntime,
 ) {
+    private val ownsPoolRegistry = poolRegistry == null
     private val pools = poolRegistry ?: DatabasePoolRegistry(vertx, host, port, databaseUser, databasePassword)
     private val credentials = CredentialHasher()
 
@@ -224,39 +223,6 @@ internal class TenantAuthService(
         }
     }
 
-    fun protect(router: Router, paths: Collection<String>) {
-        paths.distinct().forEach { path ->
-            router.route(path).handler { context ->
-                if (context.request().method().name() == "OPTIONS") {
-                    context.next()
-                } else {
-                    val requestId = context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString()
-                    context.put("ztx.requestId", requestId)
-                    resolveSessionCookie(context.request().getHeader("cookie"), requestId)
-                        .onSuccess { session ->
-                            if (session == null) {
-                                writeAuthFailure(context, TenantSessionRequiredException())
-                            } else {
-                                context.response().endHandler { session.poolLease.release() }
-                                context.put("ztx.requestId", requestId)
-                                context.put("ztx.requestContext", session.requestContext)
-                                context.put("ztx.documentRuntime", session.runtime)
-                                context.put("ztx.tenantSession", session)
-                                context.next()
-                            }
-                        }.onFailure { failure ->
-                            writeAuthFailure(
-                                context,
-                                failure,
-                                fallbackStatus = 503,
-                                fallbackCode = "TENANT_AUTH_UNAVAILABLE",
-                                fallbackMessage = "企业认证服务暂不可用，请稍后重试",
-                            )
-                        }
-                }
-            }
-        }
-    }
 
     fun logout(cookieHeader: String?, ip: String?): Future<Void> {
         val cookieValue = SessionCookie.read(cookieHeader, SESSION_COOKIE) ?: return Future.succeededFuture()
@@ -354,7 +320,9 @@ internal class TenantAuthService(
         }
     }
 
-    fun close(): Future<Void> = pools.close()
+    /** 仅关闭服务自身创建的注册表；注入的注册表由应用组合根统一管理。 */
+    fun close(): Future<Void> =
+        if (ownsPoolRegistry) pools.close() else Future.succeededFuture()
 
     private fun isTenantId(value: String): Boolean =
         runCatching { UUID.fromString(value) }.isSuccess
