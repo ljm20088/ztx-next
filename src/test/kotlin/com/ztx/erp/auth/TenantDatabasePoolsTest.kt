@@ -312,7 +312,10 @@ class DatabasePoolRegistryTest {
         )
     }
 
-    private fun fakePool(onClose: (Pool) -> Unit): Pool {
+    private fun fakePool(onClose: (Pool) -> Unit): Pool =
+        fakePool(onClose) { Future.succeededFuture<Void>() }
+
+    private fun fakePool(onClose: (Pool) -> Unit, close: () -> Future<Void>): Pool {
         lateinit var pool: Pool
         pool = Proxy.newProxyInstance(
             Pool::class.java.classLoader,
@@ -321,7 +324,7 @@ class DatabasePoolRegistryTest {
             when (method.name) {
                 "close" -> {
                     onClose(pool)
-                    Future.succeededFuture<Void>()
+                    close()
                 }
                 "toString" -> "FakeTenantPool"
                 "hashCode" -> System.identityHashCode(proxy)
