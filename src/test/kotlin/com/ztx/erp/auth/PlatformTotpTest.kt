@@ -8,6 +8,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 class PlatformTotpTest {
+    // 场景：RFC 6238 标准示例验证码应匹配对应计数器。
     @Test
     fun `RFC 6238 示例验证码返回对应计数器`() {
         // Given：RFC 6238 测试密钥在时间戳 59 秒对应验证码 287082。
@@ -20,6 +21,7 @@ class PlatformTotpTest {
         assertEquals(1L, matched)
     }
 
+    // 场景：当前时间窗口内的有效验证码应返回实际计数器。
     @Test
     fun `当前时间窗口验证码返回对应计数器`() {
         // Given：固定时间戳和当前时间窗口的有效动态验证码。
@@ -34,6 +36,7 @@ class PlatformTotpTest {
         assertEquals(counter, matched)
     }
 
+    // 场景：动态验证码允许前后相邻窗口并返回实际匹配计数器。
     @Test
     fun `允许相邻时间窗口的验证码并返回实际计数器`() {
         // Given：当前时间窗口前后各一个窗口的有效验证码。
@@ -51,6 +54,7 @@ class PlatformTotpTest {
         assertEquals(currentCounter + 1, nextMatched)
     }
 
+    // 场景：超出允许时间窗口或格式错误的动态验证码必须拒绝。
     @Test
     fun `拒绝超出允许时间窗口和格式错误的验证码`() {
         // Given：超出前后一个窗口的验证码及非六位数字输入。
