@@ -15,6 +15,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.CompletionException
 
 class DatabasePoolRegistryTest {
+    // 场景：验证容量达到上限时按最近最少使用顺序回收空闲池。
     @Test
     fun `容量达到上限时按最近最少使用顺序回收空闲池`() = withVertx { vertx ->
         // Given：创建最多容纳两个租户池的管理器，并记录池关闭情况。
@@ -42,6 +43,7 @@ class DatabasePoolRegistryTest {
         }
     }
 
+    // 场景：验证空闲池会自动回收但活动租约不会被淘汰。
     @Test
     fun `空闲池会自动回收但活动租约不会被淘汰`() = withVertx { vertx ->
         // Given：创建一个仍在执行操作的租户池和一个空闲租户池。
@@ -85,6 +87,7 @@ class DatabasePoolRegistryTest {
         }
     }
 
+    // 场景：验证所有池均有活动租约时拒绝创建超出上限的池。
     @Test
     fun `所有池均有活动租约时拒绝创建超出上限的池`() = withVertx { vertx ->
         // Given：只允许一个连接池，并让该池保持活动租约。
@@ -124,6 +127,7 @@ class DatabasePoolRegistryTest {
         }
     }
 
+    // 场景：验证同步操作失败时也会释放连接池租约。
     @Test
     fun `同步操作失败时也会释放连接池租约`() = withVertx { vertx ->
         // Given：只允许一个连接池，并记录操作失败时持有的池。
@@ -157,6 +161,7 @@ class DatabasePoolRegistryTest {
         }
     }
 
+    // 场景：验证连接池关闭可重复调用且拒绝新的租约。
     @Test
     fun `连接池关闭可重复调用且拒绝新的租约`() = withVertx { vertx ->
         // Given：创建一个连接池并先完成一次正常租约。
@@ -181,6 +186,7 @@ class DatabasePoolRegistryTest {
         // Then：管理器拒绝在关闭后创建新的租户连接池。
         assertTrue(failure.message.orEmpty().contains("已关闭"))
     }
+    // 场景：验证注册表关闭会等待已经开始的淘汰池关闭完成。
     @Test
     fun `注册表关闭会等待已经开始的淘汰池关闭完成`() = withVertx { vertx ->
         // Given：容量为一的注册表中，第一个池的关闭 Future 被门闩暂时挂起。
@@ -225,6 +231,7 @@ class DatabasePoolRegistryTest {
             await(registry.close())
         }
     }
+    // 场景：验证常驻平台池不参与动态池淘汰并由注册表统一关闭。
     @Test
     fun `常驻平台池不参与动态池淘汰并由注册表统一关闭`() = withVertx { vertx ->
         // Given：注册一个常驻平台池，并设置动态池容量为一。
@@ -254,6 +261,7 @@ class DatabasePoolRegistryTest {
         }
     }
 
+    // 场景：验证认证服务关闭时不关闭注入的共享连接池注册表。
     @Test
     fun `认证服务关闭时不关闭注入的共享连接池注册表`() = withVertx { vertx ->
         // Given：认证服务使用由应用统一管理的共享注册表。
