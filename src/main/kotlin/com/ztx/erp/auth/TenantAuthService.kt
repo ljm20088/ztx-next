@@ -51,12 +51,14 @@ internal class TenantAuthService(
     port: Int,
     databaseUser: String,
     databasePassword: String,
-    private val cryptoExecutor: AuthCryptoExecutor = AuthCryptoExecutor(vertx),
+    cryptoExecutor: AuthCryptoExecutor? = null,
     poolRegistry: DatabasePoolRegistry? = null,
     private val runtimeFactory: (Pool) -> DocumentRuntime,
 ) {
     private val ownsPoolRegistry = poolRegistry == null
     private val pools = poolRegistry ?: DatabasePoolRegistry(vertx, host, port, databaseUser, databasePassword)
+    private val ownsCryptoExecutor = cryptoExecutor == null
+    private val cryptoExecutor = cryptoExecutor ?: AuthCryptoExecutor(vertx)
     private val credentials = CredentialHasher()
 
     fun login(
@@ -318,9 +320,17 @@ internal class TenantAuthService(
         }
     }
 
-    /** 仅关闭服务自身创建的注册表；注入的注册表由应用组合根统一管理。 */
-    fun close(): Future<Void> =
-        if (ownsPoolRegistry) pools.close() else Future.succeededFuture()
+    /**
+     * 仅关闭服务自身创建的资源；注入的共享资源由应用组合根统一管理。
+     * 两类资源并行关闭，避免其中一项失败时跳过另一项释放。
+     */
+    fun close(): Future<Void> {
+        val closing = listOfNotNull(
+            if (ownsPoolRegistry) pools.close() else null,
+            if (ownsCryptoExecutor) cryptoExecutor.close() else null,
+        )
+        return Future.all(closing).mapEmpty<Void>()
+    }
 
     private fun isTenantId(value: String): Boolean =
         runCatching { UUID.fromString(value) }.isSuccess
