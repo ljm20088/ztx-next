@@ -261,7 +261,7 @@ function handleContentKeydown(event: KeyboardEvent) {
         :side-offset="4"
         @keydown.capture="handleContentKeydown"
         @close-auto-focus="handleCloseAutoFocus"
-        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        class="z-[calc(var(--ztx-layer-dialog)+1)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
       >
         <SelectViewport data-ztx-select-scrollport class="max-h-[var(--reka-select-content-available-height)] overflow-y-auto">
           <SelectItem
