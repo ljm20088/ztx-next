@@ -1,6 +1,13 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentOperation
+import com.ztx.erp.runtime.DocumentDefinition
+import com.ztx.erp.runtime.FieldDefinition
+import com.ztx.erp.runtime.FieldType
+import com.ztx.erp.runtime.PermissionEffect
+import com.ztx.erp.runtime.PermissionResource
+import com.ztx.erp.runtime.PermissionRule
+import com.ztx.erp.runtime.RequestPrincipalRole
 import com.ztx.erp.runtime.DocumentPermissionEvaluator
 import com.ztx.erp.runtime.DocumentScope
 import com.ztx.erp.runtime.DocumentValidationException
@@ -51,6 +58,88 @@ class DocumentPermissionEvaluatorTest {
             }
             assertEquals("PERMISSION_DENIED", failure.code)
         }
+    }
+
+    // 场景：Quick Entry 的入口可见性必须由目标 DocType 的创建权限决定。
+    @Test
+    fun quickEntryVisibilityUsesDocumentCreatePermission() {
+        // Given：普通租户用户默认没有创建权限，目标 DocType 可显式授权或拒绝。
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+        val base = DocumentDefinition(
+            doctype = "Supplier",
+            name = "Supplier",
+            version = 1,
+            table = "md.supplier",
+            fields = listOf(FieldDefinition("supplier_name", "供应商名称", FieldType.TEXT)),
+            children = emptyList(),
+            listFields = emptyList(),
+        )
+        val allowed = base.copy(permissions = listOf(
+            PermissionRule(
+                RequestPrincipalRole.TENANT_USER,
+                PermissionResource.DOCUMENT,
+                DocumentOperation.CREATE,
+                PermissionEffect.ALLOW,
+            ),
+        ))
+        val denied = base.copy(permissions = listOf(
+            PermissionRule(
+                RequestPrincipalRole.TENANT_USER,
+                PermissionResource.DOCUMENT,
+                DocumentOperation.CREATE,
+                PermissionEffect.DENY,
+            ),
+        ))
+
+        // When：分别读取目标档案的创建权限。
+        // Then：默认拒绝，显式允许后显示入口，显式拒绝优先于允许。
+        assertEquals(false, DocumentPermissionEvaluator.canCreate(context, DocumentScope.TENANT, base))
+        assertEquals(true, DocumentPermissionEvaluator.canCreate(context, DocumentScope.TENANT, allowed))
+        assertEquals(false, DocumentPermissionEvaluator.canCreate(context, DocumentScope.TENANT, denied))
+    }
+
+    // 场景：Quick Entry 的字段可编辑性应按 CREATE 操作而不是 UPDATE 操作计算。
+    @Test
+    fun quickEntryFieldPermissionUsesCreateOperation() {
+        // Given：普通租户用户获得 DocType 创建权限，但 supplier_name 被单独禁止写入。
+        val context = RequestContext.tenant(tenantId, userId, "TENANT_USER")
+        val definition = DocumentDefinition(
+            doctype = "Supplier",
+            name = "Supplier",
+            version = 1,
+            table = "md.supplier",
+            fields = listOf(FieldDefinition("supplier_name", "供应商名称", FieldType.TEXT)),
+            children = emptyList(),
+            listFields = emptyList(),
+            permissions = listOf(
+                PermissionRule(
+                    RequestPrincipalRole.TENANT_USER,
+                    PermissionResource.DOCUMENT,
+                    DocumentOperation.CREATE,
+                    PermissionEffect.ALLOW,
+                ),
+                PermissionRule(
+                    RequestPrincipalRole.TENANT_USER,
+                    PermissionResource.FIELD,
+                    DocumentOperation.WRITE_FIELD,
+                    PermissionEffect.DENY,
+                    "supplier_name",
+                ),
+            ),
+        )
+
+        // When：检查创建操作下的字段写权限。
+        // Then：该字段不得出现在快速创建表单中。
+        assertEquals(
+            false,
+            DocumentPermissionEvaluator.canWriteField(
+                context,
+                DocumentScope.TENANT,
+                definition,
+                "supplier_name",
+                DocumentOperation.CREATE,
+            ),
+        )
     }
 
     // 场景：租户身份不能跨越 Runtime 作用域访问平台数据。
