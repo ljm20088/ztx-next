@@ -527,7 +527,7 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await itemQuickEntry.getByLabel('物料编码', { exact: true }).fill(quickItemCode)
   await itemQuickEntry.getByLabel('物料名称', { exact: true }).fill(quickItemName)
   await itemQuickEntry.getByLabel('物料类型', { exact: true }).click()
-  await itemQuickEntry.getByRole('option', { name: 'Raw Material', exact: true }).click()
+  await page.getByRole('option', { name: 'Raw Material', exact: true }).click()
   await itemQuickEntry.getByRole('button', { name: '创建并关联' }).click()
   await expect(itemQuickEntry).toHaveCount(0)
   await expect(itemCell).toHaveValue(quickItemName)
