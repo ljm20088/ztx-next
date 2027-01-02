@@ -10,6 +10,7 @@ import { calculatedFieldValue } from '../field-calculation'
 import { isRuntimeFieldReadOnly, useFormRuntime } from '../form-runtime'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
 import LinkAdvancedSearchDialog from './LinkAdvancedSearchDialog.vue'
+import DocumentQuickEntryDialog from './DocumentQuickEntryDialog.vue'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
@@ -65,6 +66,10 @@ const advancedLinkTarget = ref('')
 const advancedLinkField = ref<RuntimeField | null>(null)
 const advancedLinkRecord = ref<DocumentData>({})
 const advancedLinkSelect = ref<((option: ZLinkOption) => void) | null>(null)
+const quickEntryOpen = ref(false)
+const quickEntryTarget = ref('')
+const quickEntrySelect = ref<((option: ZLinkOption) => void) | null>(null)
+const quickEntryAvailable = ref<Record<string, boolean>>({})
 
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
@@ -395,6 +400,8 @@ async function load() {
     if (!isCurrent(identity)) return
     definition.value = normalizeMetadata(meta.metadata)
     isEditing.value = !identity.id
+    await loadQuickEntryAvailability(definition.value.fields)
+    if (!isCurrent(identity)) return
     await loadFieldOptionDictionaries(definition.value.fields, dictionarySource.value)
     if (!isCurrent(identity)) return
     // 编号规则由当前数据源提供；平台控制面租户记录不属于普通业务单据编号体系。
@@ -496,6 +503,40 @@ function onChildLinkSelected(tableName: string, rowIndex: number, field: Runtime
   row[field.name + '_display'] = option.label
   void fetchFromLink(field, tableName + '.' + field.name, key, row, tableField.childFields ?? [], option)
 }
+async function loadQuickEntryAvailability(fields: RuntimeField[]) {
+  const targets = [...new Set(fields.flatMap(field =>
+    field.type === 'table'
+      ? (field.childFields ?? []).filter(child => child.type === 'link' && child.target).map(child => child.target!)
+      : field.type === 'link' && field.target ? [field.target] : [],
+  ))]
+  const availability: Record<string, boolean> = {}
+  await Promise.all(targets.map(async target => {
+    try {
+      const result = await documentSource.value.getMetadata(target)
+      const targetDefinition = normalizeMetadata(result.metadata)
+      availability[target] = targetDefinition.canCreate && targetDefinition.quickEntryFields.some(name => {
+        const field = targetDefinition.fields.find(candidate => candidate.name === name)
+        return !!field && !field.createReadOnly && !field.readOnly &&
+          ['input', 'select', 'date', 'money', 'quantity', 'decimal'].includes(field.type)
+      })
+    } catch {
+      availability[target] = false
+    }
+  }))
+  quickEntryAvailable.value = availability
+}
+
+function openQuickEntry(target: string, select: (option: ZLinkOption) => void) {
+  if (!quickEntryAvailable.value[target]) return
+  quickEntryTarget.value = target
+  quickEntrySelect.value = select
+  quickEntryOpen.value = true
+}
+
+function onQuickEntrySelected(option: ZLinkOption) {
+  quickEntrySelect.value?.(option)
+}
+
 function openAdvancedLinkSearch(
   target: string,
   field: RuntimeField,
@@ -829,6 +870,7 @@ onActivated(() => {
               :href="linkedDocumentHref(item.field.target, String(document[item.field.name] ?? ''))"
               :options="linkOptions[item.field.name] ?? []"
               :loading="linkLoading[item.field.name]"
+              :quick-entry="quickEntryAvailable[item.field.target] === true"
               :readonly="!editable || fieldReadOnly(item.field)"
               :disabled="busy"
               :invalid="!!fieldError(item.field.name)"
@@ -839,6 +881,7 @@ onActivated(() => {
               @search="formState.searchLink(item.field.target, item.field.name, $event, item.field, item.field.name, document)"
               @select="onTopLevelLinkSelected(item.field, $event)"
               @advanced-search="openAdvancedLinkSearch(item.field.target!, item.field, document, option => { setFieldValue(item.field.name, option.id); onTopLevelLinkSelected(item.field, option) })"
+              @quick-entry="openQuickEntry(item.field.target!, option => { setFieldValue(item.field.name, option.id); onTopLevelLinkSelected(item.field, option) })"
               @activate="navigateLinkedDocument($event, item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
             <ZSelect
@@ -950,6 +993,7 @@ onActivated(() => {
                         :display-value="childLinkDisplay(item.field.name, row, child)"
                         :options="linkOptions[childLinkKey(item.field.name, row, child.name)] ?? []"
                         :loading="linkLoading[childLinkKey(item.field.name, row, child.name)]"
+                        :quick-entry="quickEntryAvailable[child.target] === true"
                         :disabled="busy"
                         :readonly="!editable || fieldReadOnly(child) || fieldReadOnly(item.field)"
                         :invalid="!!fieldError(item.field.name + '[' + rowIndex + '].' + child.name)"
@@ -958,6 +1002,7 @@ onActivated(() => {
                         @search="formState.searchLink(child.target, childLinkKey(item.field.name, row, child.name), $event, child, item.field.name + '.' + child.name, row)"
                         @select="onChildLinkSelected(item.field.name, Number(rowIndex), child, $event)"
                         @advanced-search="openAdvancedLinkSearch(child.target!, child, row, option => { setChildValue(item.field.name, Number(rowIndex), child.name, option.id); onChildLinkSelected(item.field.name, Number(rowIndex), child, option) })"
+                        @quick-entry="openQuickEntry(child.target!, option => { setChildValue(item.field.name, Number(rowIndex), child.name, option.id); onChildLinkSelected(item.field.name, Number(rowIndex), child, option) })"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect
                         v-else-if="child.type === 'select'"
@@ -1085,6 +1130,13 @@ onActivated(() => {
       :data-source="documentSource"
       :dictionary-scope-key="dictionaryScopeKey"
       @select="onAdvancedLinkSelected"
+    />
+    <DocumentQuickEntryDialog
+      v-model:open="quickEntryOpen"
+      :target="quickEntryTarget"
+      :data-source="documentSource"
+      :dictionary-scope-key="dictionaryScopeKey"
+      @select="onQuickEntrySelected"
     />
 
     <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
