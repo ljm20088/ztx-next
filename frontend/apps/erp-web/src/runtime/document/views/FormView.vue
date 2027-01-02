@@ -6,7 +6,7 @@ import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
 import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type RuntimeField } from '../metadata'
-import type { FilterGroup } from '../filter-query'
+import { buildLinkAdvancedSearchFilters } from '../link-advanced-search'
 import { calculatedFieldValue } from '../field-calculation'
 import { isRuntimeFieldReadOnly, useFormRuntime } from '../form-runtime'
 import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
@@ -511,39 +511,24 @@ function onChildLinkSelected(tableName: string, rowIndex: number, field: Runtime
   row[field.name + '_display'] = option.label
   void fetchFromLink(field, tableName + '.' + field.name, key, row, tableField.childFields ?? [], option)
 }
-function advancedLinkFilters(context: AdvancedLinkContext): FilterGroup | undefined {
-  const filters = context.field.filters ?? {}
-  const conditions = Object.entries(filters).map(([field, configured]) => {
-    const dynamic = typeof configured === 'object' && configured !== null
-    const value = dynamic ? context.record[configured.field] : configured
-    if (value === undefined || value === null || String(value).trim() === '') {
-      throw new Error(dynamic
-        ? '请先填写筛选依赖字段“' + configured.field + '”，再进行高级搜索。'
-        : '关联筛选条件不完整，暂时无法搜索。')
-    }
-    return { type: 'condition' as const, field, operator: 'eq', value: String(value) }
-  })
-  return conditions.length ? { type: 'group', logic: 'and', children: conditions } : undefined
-}
-
 async function loadAdvancedLinkRows(generation = ++advancedLinkGeneration) {
   const context = advancedLinkContext.value
   if (!context || !advancedLinkOpen.value) return
   advancedLinkLoading.value = true
   advancedLinkError.value = ''
   try {
-    const filters = advancedLinkFilters(context)
+    const filters = buildLinkAdvancedSearchFilters(context.field, context.record)
     const targetDefinition = advancedLinkDefinition.value
     if (!targetDefinition) throw new Error('关联档案列表配置尚未加载。')
     const sort = targetDefinition.list.sort[0] ?? ''
-    const [sortField, sortDirection] = sort.split(':')
+    const sortField = sort.split(':')[0]
     const result = await dictionarySource.value.list(context.target, {
       page: advancedLinkPage.value,
       pageSize: advancedLinkPageSize.value,
       search: advancedLinkSearch.value.trim() || undefined,
       searchFields: targetDefinition.list.search,
       sortField: sortField || undefined,
-      sortDirection: sortDirection === 'asc' || sortDirection === 'desc' ? sortDirection : undefined,
+      sortDirection: 'desc',
       filters,
     })
     if (generation !== advancedLinkGeneration || !advancedLinkOpen.value) return
@@ -568,7 +553,7 @@ async function openAdvancedLinkSearch(
   scopeFields: RuntimeField[],
   select: (option: ZLinkOption) => void,
 ) {
-  advancedLinkGeneration++
+  const generation = ++advancedLinkGeneration
   advancedLinkContext.value = { target, field, sourceField, trackingKey, record, scopeFields, select }
   advancedLinkOpen.value = true
   advancedLinkDefinition.value = null
@@ -579,7 +564,7 @@ async function openAdvancedLinkSearch(
   advancedLinkError.value = ''
   try {
     const meta = await documentSource.value.getMetadata(target)
-    if (!advancedLinkOpen.value || !advancedLinkContext.value || advancedLinkContext.value.target !== target) return
+    if (generation !== advancedLinkGeneration || !advancedLinkOpen.value || !advancedLinkContext.value || advancedLinkContext.value.target !== target) return
     advancedLinkDefinition.value = normalizeMetadata(meta.metadata)
     await loadAdvancedLinkRows()
   } catch (cause) {
