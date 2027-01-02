@@ -9,9 +9,11 @@ import com.ztx.erp.runtime.loadFromDirectory
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 
 class MetadataFileWatcherTest {
     private fun json(label: String): String =
@@ -71,4 +73,50 @@ class MetadataFileWatcherTest {
             Files.deleteIfExists(directory)
         }
     }
+
+    // 场景：稳定指纹的快照构建暂时失败后，后续轮询能够重试并成功发布。
+    @Test
+    fun stableMetadataFingerprintCanRetryAfterSnapshotBuildFailure() {
+        // Given：准备一次性失败的快照构建器和初始有效快照。
+        val directory = Files.createTempDirectory("ztx-metadata-watch-retry")
+        val file = directory.resolve("sample.json")
+        Files.writeString(file, json("旧标题"))
+        val initial = MetadataRegistry.loadFromDirectory(directory)
+        val behaviors = DocumentBehaviorRegistry.discover(initial)
+        val snapshots = MetadataRuntimeSnapshots(MetadataRuntimeSnapshot(initial, null, behaviors))
+        val attempts = AtomicInteger()
+        val watcher = MetadataFileWatcher(directory, snapshots) { updated, previous ->
+            if (attempts.incrementAndGet() == 1) {
+                throw IllegalStateException("临时构建失败")
+            }
+            MetadataRuntimeSnapshot(updated, null, previous.behaviors)
+        }
+
+        try {
+            // When：首次轮询记录变更候选。
+            Files.writeString(file, json("新标题"))
+            assertFalse(watcher.pollNow())
+
+            // When：稳定指纹的首次构建失败。
+            assertFalse(watcher.pollNow())
+
+            // Then：失败不会发布快照，并保留错误信息。
+            assertEquals(1, snapshots.current().revision)
+            assertNotNull(watcher.lastReloadError)
+
+            // When：不改变文件内容，再次轮询相同稳定指纹。
+            val retried = watcher.pollNow()
+
+            // Then：重试成功发布新快照并清除错误状态。
+            assertTrue(retried)
+            assertEquals(2, snapshots.current().revision)
+            assertNull(watcher.lastReloadError)
+            assertEquals(2, attempts.get())
+        } finally {
+            watcher.close()
+            Files.deleteIfExists(file)
+            Files.deleteIfExists(directory)
+        }
+    }
+
 }
