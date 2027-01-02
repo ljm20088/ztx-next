@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ZAlert, ZButton, ZDatePicker, ZDialog, ZFormField, ZInput, ZInputNumber, ZPagination, ZSelect } from '@ztx/ui'
+import { ZAlert, ZButton, ZDatePicker, ZDialog, ZFormField, ZInput, ZInputNumber, ZPagination, ZSelect, ZLinkSelect } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import type { DocumentDataSource, DocumentRecord } from '../document-client'
@@ -28,6 +28,10 @@ const loading = ref(false)
 const error = ref('')
 const search = ref('')
 const filterValues = ref<Record<string, string>>({})
+const linkOptions = ref<Record<string, ZLinkOption[]>>({})
+const linkLabels = ref<Record<string, string>>({})
+const linkLoading = ref<Record<string, boolean>>({})
+const linkGenerations: Record<string, number> = {}
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
@@ -43,7 +47,7 @@ async function loadRows(requestGeneration = generation) {
       const value = filterValues.value[name]?.trim()
       const filterField = definition.value?.fields.find(field => field.name === name)
       if (!value || !filterField || filterField.type === 'table') return []
-      return [{ type: 'condition' as const, field: name, operator: ['input', 'link'].includes(filterField.type) ? 'contains' : 'eq', value }]
+      return [{ type: 'condition' as const, field: name, operator: filterField.type === 'input' ? 'contains' : 'eq', value }]
     })
     const filters = linkFilters || configuredFilters.length
       ? { type: 'group' as const, logic: 'and' as const, children: [...(linkFilters?.children ?? []), ...configuredFilters] }
@@ -116,6 +120,43 @@ function choose(row: DocumentRecord) {
   emit('update:open', false)
 }
 
+async function searchLinkFilter(name: string, target: string | undefined, query: string) {
+  if (!target) return
+  const requestGeneration = (linkGenerations[name] ?? 0) + 1
+  linkGenerations[name] = requestGeneration
+  linkLoading.value = { ...linkLoading.value, [name]: true }
+  try {
+    const result = await props.dataSource.searchReferences(target, query)
+    if (linkGenerations[name] === requestGeneration && props.open) {
+      linkOptions.value = { ...linkOptions.value, [name]: result.items }
+    }
+  } catch {
+    if (linkGenerations[name] === requestGeneration) {
+      linkOptions.value = { ...linkOptions.value, [name]: [] }
+    }
+  } finally {
+    if (linkGenerations[name] === requestGeneration) {
+      linkLoading.value = { ...linkLoading.value, [name]: false }
+    }
+  }
+}
+
+function setLinkFilter(name: string, value: string) {
+  filterValues.value = { ...filterValues.value, [name]: value }
+  if (!value) {
+    const labels = { ...linkLabels.value }
+    delete labels[name]
+    linkLabels.value = labels
+    searchRows()
+  }
+}
+
+function selectLinkFilter(name: string, option: ZLinkOption) {
+  filterValues.value = { ...filterValues.value, [name]: option.id }
+  linkLabels.value = { ...linkLabels.value, [name]: option.label }
+  searchRows()
+}
+
 function searchRows() {
   page.value = 1
   void loadRows()
@@ -138,6 +179,18 @@ function searchRows() {
             :aria-label="definition.fields.find(field => field.name === name)?.label || name"
             :options="[{ value: '', label: '全部' }, ...getFieldOptionOptions(definition.fields.find(field => field.name === name)?.dictionary, definition.fields.find(field => field.name === name)?.options ?? [], { includeDisabled: true }, dictionaryScopeKey)]"
             @update:model-value="searchRows"
+          />
+          <ZLinkSelect
+            v-else-if="definition.fields.find(field => field.name === name)?.type === 'link'"
+            :model-value="filterValues[name] ?? ''"
+            :display-value="linkLabels[name] ?? ''"
+            :options="linkOptions[name] ?? []"
+            :loading="linkLoading[name] ?? false"
+            :aria-label="definition.fields.find(field => field.name === name)?.label || name"
+            placeholder="搜索并选择关联记录"
+            @update:model-value="setLinkFilter(name, $event)"
+            @search="searchLinkFilter(name, definition.fields.find(field => field.name === name)?.target, $event)"
+            @select="selectLinkFilter(name, $event)"
           />
           <ZDatePicker
             v-else-if="definition.fields.find(field => field.name === name)?.type === 'date'"
