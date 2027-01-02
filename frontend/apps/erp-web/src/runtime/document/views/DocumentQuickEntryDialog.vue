@@ -147,6 +147,7 @@ async function submit() {
         >
           <ZSelect
             v-if="field.type === 'select'"
+            layer="dialog"
             :id="'quick-entry-' + field.name"
             :model-value="String(values[field.name] ?? '')"
             :options="[{ value: '', label: '请选择' }, ...getFieldOptionOptions(field.dictionary, field.options ?? [], {}, dictionaryScopeKey)]"
