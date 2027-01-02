@@ -323,4 +323,24 @@ describe('ZSelect', () => {
     expect(trigger.element).toBe(document.activeElement)
     wrapper.unmount()
   })
+
+  // 场景：对话框内的选择器弹层必须位于对话框遮罩之上。
+  it('支持对话框内的弹层层级', async () => {
+    // Given 一个声明 dialog 层级的选择器。
+    const wrapper = mount(ZSelect, {
+      attachTo: document.body,
+      props: {
+        layer: 'dialog',
+        ariaLabel: '物料类型',
+        options: [{ value: 'raw', label: 'Raw Material' }],
+      },
+    })
+    // When 打开选择器。
+    await wrapper.get('button[aria-label="物料类型"]').trigger('click')
+    await flushPromises()
+    // Then Portal 弹层层级高于对话框遮罩。
+    const content = document.querySelector('[role="listbox"]')?.parentElement
+    expect(content?.getAttribute('style')).toContain('z-index: calc(var(--ztx-layer-dialog) + 1)')
+    wrapper.unmount()
+  })
 })
