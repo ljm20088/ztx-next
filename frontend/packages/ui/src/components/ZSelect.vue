@@ -263,8 +263,8 @@ function handleContentKeydown(event: KeyboardEvent) {
         :side-offset="4"
         @keydown.capture="handleContentKeydown"
         @close-auto-focus="handleCloseAutoFocus"
-        :style="{ zIndex: layer === 'dialog' ? 'calc(var(--ztx-layer-dialog) + 1)' : 'var(--ztx-layer-popover)' }"
-        class="min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        :style="{ zIndex: 'var(--ztx-layer-popover)' }"
+         :class="[\n          'min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none',\n          layer === 'dialog' && 'ztx-select-dialog-layer',\n        ]"
       >
         <SelectViewport data-ztx-select-scrollport class="max-h-[var(--reka-select-content-available-height)] overflow-y-auto">
           <SelectItem
