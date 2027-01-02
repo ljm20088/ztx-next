@@ -34,6 +34,7 @@ const emit = defineEmits<{
   search: [query: string]
   select: [option: ZLinkOption]
   activate: [event: Event]
+  'advanced-search': []
 }>()
 
 defineOptions({ inheritAttrs: false })
@@ -298,6 +299,13 @@ function onKeydown(event: KeyboardEvent) {
           <span v-if="showOptionDescription && option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
         </template>
       </button>
+      <button
+        type="button"
+        data-testid="link-select-advanced-search"
+        class="mt-1 flex w-full items-center justify-center border-t border-ztx-border px-3 py-2 text-ztx-caption font-medium text-ztx-primary-strong hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:bg-ztx-surface-warm"
+        @mousedown.prevent
+        @click="open = false; activeIndex = -1; emit('advanced-search')"
+      >高级搜索</button>
     </div>
     </Teleport>
   </div>
