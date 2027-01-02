@@ -44,7 +44,7 @@ function createDataSource(overrides: {
       list,
     },
   }
-  return { source: source as unknown as DocumentDataSource, list, getMetadata: source.getMetadata }
+  return { source: source as unknown as DocumentDataSource, list, getMetadata: source.getMetadata, searchReferences }
 }
 
 const stubs = {
