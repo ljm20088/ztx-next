@@ -3,6 +3,7 @@
   "table": "md.supplier",
   "label": "供应商",
   "displayField": "supplier_name",
+  "quickEntry": { "fields": ["supplier_code", "supplier_name"] },
   "fields": [
     { "name": "supplier_code", "label": "供应商编码", "type": "Text", "required": true, "unique": true },
     { "name": "supplier_name", "label": "供应商名称", "type": "Text", "required": true },
