@@ -32,11 +32,14 @@ class MetadataFileWatcherTest {
         }
 
         try {
-            // When：修改展示标签并触发一次确定性轮询。
+            // When：修改展示标签，首次轮询只记录候选指纹。
             Files.writeString(file, json("新标题"))
+            assertFalse(watcher.pollNow())
+
+            // When：第二次轮询确认文件内容稳定。
             val reloaded = watcher.pollNow()
 
-            // Then：新定义已发布，Runtime Snapshot 版本递增。
+            // Then：稳定的新定义已发布，Runtime Snapshot 版本递增。
             assertTrue(reloaded)
             assertEquals(2, snapshots.current().revision)
             assertEquals(
@@ -44,8 +47,9 @@ class MetadataFileWatcherTest {
                 snapshots.current().metadata.raw("Sample").getJsonArray("fields").getJsonObject(0).getString("label"),
             )
 
-            // When：写入不完整 JSON，再触发轮询。
+            // When：写入不完整 JSON，连续两次观察到相同指纹。
             Files.writeString(file, "{")
+            assertFalse(watcher.pollNow())
             val invalidReload = watcher.pollNow()
 
             // Then：错误被记录，上一份有效快照不被覆盖。
@@ -58,6 +62,11 @@ class MetadataFileWatcherTest {
             )
         } finally {
             watcher.close()
+            watcher.close()
+
+            // Then：关闭后手动触发轮询也不会再发布快照。
+            assertFalse(watcher.pollNow())
+            assertEquals(2, snapshots.current().revision)
             Files.deleteIfExists(file)
             Files.deleteIfExists(directory)
         }
