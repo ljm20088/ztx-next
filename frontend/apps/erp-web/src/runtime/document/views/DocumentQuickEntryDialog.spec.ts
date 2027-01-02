@@ -74,7 +74,7 @@ describe('DocumentQuickEntryDialog', () => {
     // When 用户填写必填字段并创建档案。
     await wrapper.get('#quick-entry-supplier_code').setValue('SUP-NEW')
     await wrapper.get('#quick-entry-supplier_name').setValue('新供应商')
-    await wrapper.get('button').trigger('click')
+    await wrapper.findAll('button')[1]!.trigger('click')
     await flushPromises()
 
     // Then 调用通用创建 API 并返回新档案 UUID、名称和业务编号。
@@ -101,7 +101,7 @@ describe('DocumentQuickEntryDialog', () => {
     await flushPromises()
 
     // When 用户直接点击创建。
-    await wrapper.get('button').trigger('click')
+    await wrapper.findAll('button')[1]!.trigger('click')
 
     // Then 不调用创建 API，并显示对应字段的必填提示。
     expect(create).not.toHaveBeenCalled()
