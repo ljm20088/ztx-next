@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ZAlert, ZButton, ZDialog, ZFormField, ZInput, ZPagination } from '@ztx/ui'
+import { ZAlert, ZButton, ZDatePicker, ZDialog, ZFormField, ZInput, ZInputNumber, ZPagination, ZSelect } from '@ztx/ui'
 import { formatApiError } from '../../../shared/api'
 import { normalizeMetadata, type RuntimeDefinition, type RuntimeField } from '../metadata'
 import type { DocumentDataSource, DocumentRecord } from '../document-client'
 import { buildLinkAdvancedSearchFilters } from '../link-advanced-search'
-import { loadFieldOptionDictionaries } from '../option-dictionaries'
+import { getFieldOptionOptions, loadFieldOptionDictionaries } from '../option-dictionaries'
 import type { ZLinkOption } from '@ztx/ui'
 
 const props = defineProps<{
@@ -43,7 +43,7 @@ async function loadRows(requestGeneration = generation) {
       const value = filterValues.value[name]?.trim()
       const filterField = definition.value?.fields.find(field => field.name === name)
       if (!value || !filterField || filterField.type === 'table') return []
-      return [{ type: 'condition' as const, field: name, operator: filterField.type === 'input' ? 'contains' : 'eq', value }]
+      return [{ type: 'condition' as const, field: name, operator: ['input', 'link'].includes(filterField.type) ? 'contains' : 'eq', value }]
     })
     const filters = linkFilters || configuredFilters.length
       ? { type: 'group' as const, logic: 'and' as const, children: [...(linkFilters?.children ?? []), ...configuredFilters] }
@@ -131,7 +131,38 @@ function searchRows() {
       </div>
       <div v-if="definition?.list.filters.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <ZFormField v-for="name in definition.list.filters" :key="name" :label="definition.fields.find(field => field.name === name)?.label || name" :field-id="'advanced-link-filter-' + name">
-          <ZInput :id="'advanced-link-filter-' + name" v-model="filterValues[name]" :aria-label="definition.fields.find(field => field.name === name)?.label || name" placeholder="筛选值" @enter="searchRows" />
+          <ZSelect
+            v-if="definition.fields.find(field => field.name === name)?.type === 'select'"
+            :id="'advanced-link-filter-' + name"
+            v-model="filterValues[name]"
+            :aria-label="definition.fields.find(field => field.name === name)?.label || name"
+            :options="[{ value: '', label: '全部' }, ...getFieldOptionOptions(definition.fields.find(field => field.name === name)?.dictionary, definition.fields.find(field => field.name === name)?.options ?? [], { includeDisabled: true }, dictionaryScopeKey)]"
+            @update:model-value="searchRows"
+          />
+          <ZDatePicker
+            v-else-if="definition.fields.find(field => field.name === name)?.type === 'date'"
+            :id="'advanced-link-filter-' + name"
+            :model-value="filterValues[name] ?? ''"
+            :aria-label="definition.fields.find(field => field.name === name)?.label || name"
+            placeholder="选择日期"
+            @update:model-value="filterValues[name] = $event; searchRows()"
+          />
+          <ZInputNumber
+            v-else-if="['money', 'quantity', 'decimal'].includes(definition.fields.find(field => field.name === name)?.type ?? '')"
+            :id="'advanced-link-filter-' + name"
+            :model-value="filterValues[name] ?? ''"
+            :aria-label="definition.fields.find(field => field.name === name)?.label || name"
+            @update:model-value="filterValues[name] = $event; searchRows()"
+            @enter="searchRows"
+          />
+          <ZInput
+            v-else
+            :id="'advanced-link-filter-' + name"
+            v-model="filterValues[name]"
+            :aria-label="definition.fields.find(field => field.name === name)?.label || name"
+            placeholder="筛选值"
+            @enter="searchRows"
+          />
         </ZFormField>
       </div>
       <ZAlert v-if="error" tone="warning" role="alert">{{ error }}</ZAlert>
