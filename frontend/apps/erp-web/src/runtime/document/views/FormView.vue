@@ -76,6 +76,7 @@ const advancedLinkRows = ref<DocumentRecord[]>([])
 const advancedLinkLoading = ref(false)
 const advancedLinkError = ref('')
 const advancedLinkSearch = ref('')
+const advancedLinkFilterValues = ref<Record<string, string>>({})
 const advancedLinkPage = ref(1)
 const advancedLinkPageSize = ref(10)
 const advancedLinkTotal = ref(0)
@@ -517,9 +518,18 @@ async function loadAdvancedLinkRows(generation = ++advancedLinkGeneration) {
   advancedLinkLoading.value = true
   advancedLinkError.value = ''
   try {
-    const filters = buildLinkAdvancedSearchFilters(context.field, context.record)
+    const linkFilters = buildLinkAdvancedSearchFilters(context.field, context.record)
     const targetDefinition = advancedLinkDefinition.value
     if (!targetDefinition) throw new Error('关联档案列表配置尚未加载。')
+    const configuredFilters = targetDefinition.list.filters.flatMap(name => {
+      const value = advancedLinkFilterValues.value[name]?.trim()
+      const filterField = targetDefinition.fields.find(field => field.name === name)
+      if (!value || !filterField || filterField.type === 'table') return []
+      return [{ type: 'condition' as const, field: name, operator: filterField.type === 'input' ? 'contains' : 'eq', value }]
+    })
+    const filters = linkFilters || configuredFilters.length
+      ? { type: 'group' as const, logic: 'and' as const, children: [...(linkFilters?.children ?? []), ...configuredFilters] }
+      : undefined
     const sort = targetDefinition.list.sort[0] ?? ''
     const sortField = sort.split(':')[0]
     const result = await dictionarySource.value.list(context.target, {
@@ -560,12 +570,15 @@ async function openAdvancedLinkSearch(
   advancedLinkRows.value = []
   advancedLinkTotal.value = 0
   advancedLinkSearch.value = ''
+  advancedLinkFilterValues.value = {}
   advancedLinkPage.value = 1
   advancedLinkError.value = ''
   try {
     const meta = await documentSource.value.getMetadata(target)
     if (generation !== advancedLinkGeneration || !advancedLinkOpen.value || !advancedLinkContext.value || advancedLinkContext.value.target !== target) return
     advancedLinkDefinition.value = normalizeMetadata(meta.metadata)
+    await loadFieldOptionDictionaries(advancedLinkDefinition.value.fields, dictionarySource.value)
+    if (generation !== advancedLinkGeneration || !advancedLinkOpen.value) return
     await loadAdvancedLinkRows()
   } catch (cause) {
     advancedLinkError.value = formatApiError(cause)
@@ -1165,6 +1178,11 @@ onActivated(() => {
         <div class="flex items-center gap-2">
           <ZInput v-model="advancedLinkSearch" aria-label="搜索关联档案" placeholder="输入关键词搜索" class="min-w-0 flex-1" @enter="advancedLinkPage = 1; void loadAdvancedLinkRows()" />
           <ZButton variant="secondary" :disabled="advancedLinkLoading" @click="advancedLinkPage = 1; void loadAdvancedLinkRows()">搜索</ZButton>
+        </div>
+        <div v-if="advancedLinkDefinition?.list.filters.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <ZFormField v-for="name in advancedLinkDefinition.list.filters" :key="name" :label="advancedLinkDefinition.fields.find(field => field.name === name)?.label || name" :field-id="'advanced-link-filter-' + name">
+            <ZInput :id="'advanced-link-filter-' + name" v-model="advancedLinkFilterValues[name]" :aria-label="advancedLinkDefinition.fields.find(field => field.name === name)?.label || name" placeholder="筛选值" @enter="advancedLinkPage = 1; void loadAdvancedLinkRows()" />
+          </ZFormField>
         </div>
         <ZAlert v-if="advancedLinkError" tone="warning" role="alert">{{ advancedLinkError }}</ZAlert>
         <div class="min-h-48 overflow-auto rounded-ztx-md border border-ztx-border">
