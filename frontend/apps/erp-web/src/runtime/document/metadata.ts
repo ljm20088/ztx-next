@@ -72,6 +72,7 @@ export function normalizeDoctypeKey(value: string): string {
 export interface RuntimeDefinition {
   doctype: string
   label?: string
+  displayField?: string
   identifierField?: string
   fields: RuntimeField[]
   list: {
@@ -308,6 +309,7 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   return {
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
+    displayField: typeof value.displayField === 'string' ? value.displayField : undefined,
     identifierField: inferIdentifierField(fields, value.identifierField),
     fields: fields.map(field => field.name === statusField ? { ...field, readOnly: true } : field),
     list: {
