@@ -34,8 +34,8 @@ class TenantDatabaseProvisioner(
         withDatabaseNameLock(databaseName) { maintenanceConnection ->
             val created = createDatabaseIfMissing(maintenanceConnection, databaseName)
             verifyDatabaseOwnership(maintenanceConnection, databaseName, tenantId, created)
+            prepareExistingUnlocked(databaseName, flywayMode, schemaSyncMode)
         }
-        prepareExisting(databaseName, flywayMode, schemaSyncMode)
     }
 
     /**
@@ -49,8 +49,8 @@ class TenantDatabaseProvisioner(
     ) {
         withDatabaseNameLock(databaseName) { maintenanceConnection ->
             verifyDatabaseOwnership(maintenanceConnection, databaseName, tenantId, created = false)
+            prepareExistingUnlocked(databaseName, flywayMode, schemaSyncMode)
         }
-        prepareExisting(databaseName, flywayMode, schemaSyncMode)
     }
 
     /**
@@ -61,6 +61,16 @@ class TenantDatabaseProvisioner(
         databaseName: String,
         flywayMode: String = "migrate",
         schemaSyncMode: String = "apply",
+    ) {
+        withDatabaseNameLock(databaseName) {
+            prepareExistingUnlocked(databaseName, flywayMode, schemaSyncMode)
+        }
+    }
+
+    private fun prepareExistingUnlocked(
+        databaseName: String,
+        flywayMode: String,
+        schemaSyncMode: String,
     ) {
         val jdbcUrl = jdbcUrl(databaseName)
         require(flywayMode in setOf("migrate", "validate")) { "Flyway 模式不合法：$flywayMode" }
