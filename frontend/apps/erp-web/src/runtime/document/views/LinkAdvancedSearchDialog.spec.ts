@@ -8,6 +8,7 @@ function createDataSource(overrides: {
   metadata?: Record<string, unknown>
   rows?: Array<Record<string, unknown>>
   list?: ReturnType<typeof vi.fn>
+  searchReferences?: ReturnType<typeof vi.fn>
 } = {}) {
   const list = overrides.list ?? vi.fn().mockResolvedValue({
     items: overrides.rows ?? [{ id: 'supplier-1', supplier_code: 'SUP-001', supplier_name: '供应商甲' }],
@@ -34,8 +35,10 @@ function createDataSource(overrides: {
       },
     },
   }
+  const searchReferences = overrides.searchReferences ?? vi.fn().mockResolvedValue({ items: [{ id: 'category-1', label: '五金件' }] })
   const source = {
     getMetadata: vi.fn().mockResolvedValue({ metadata }),
+    searchReferences,
     dictionaries: {
       scopeKey: 'tenant',
       list,
@@ -54,6 +57,12 @@ const stubs = {
   ZInputNumber: { template: '<input type="number" />' },
   ZPagination: { template: '<div />' },
   ZSelect: { template: '<select />' },
+  ZLinkSelect: {
+    inheritAttrs: false,
+    props: ['modelValue', 'displayValue', 'options', 'loading'],
+    emits: ['update:modelValue', 'search', 'select'],
+    template: '<div><input v-bind="$attrs" @input="$emit(\'search\', $event.target.value)" /><button v-for="option in options" :key="option.id" type="button" @click="$emit(\'update:modelValue\', option.id); $emit(\'select\', option)">{{ option.label }}</button></div>',
+  },
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -126,4 +135,46 @@ describe('LinkAdvancedSearchDialog', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('purchase_group')
     expect(list).not.toHaveBeenCalled()
   })
+  // 场景：目标 Metadata 中的 Link 筛选字段通过关联选择器选取 UUID，并以等值条件查询。
+  it('使用 Link 选择器筛选目标记录并提交关联 UUID', async () => {
+    // Given 目标 DocType 声明一个关联分类筛选字段。
+    const metadata = {
+      doctype: 'Supplier',
+      label: '供应商',
+      fields: [
+        { name: 'supplier_name', label: '供应商名称', type: 'Text' },
+        { name: 'category', label: '分类', type: 'Link', target: 'Item Category' },
+      ],
+      views: { list: { columns: ['supplier_name'], filters: ['category'], search: ['supplier_name'] } },
+    }
+    const { source, list, searchReferences } = createDataSource({ metadata })
+    const wrapper = mount(LinkAdvancedSearchDialog, {
+      props: {
+        open: true,
+        target: 'Supplier',
+        field: { name: 'supplier', type: 'link' } as RuntimeField,
+        record: {},
+        dataSource: source,
+        dictionaryScopeKey: 'tenant',
+      },
+      global: { stubs },
+    })
+    await flushPromises()
+
+    // When 搜索并选择一个关联分类。
+    await wrapper.get('[aria-label="分类"]').setValue('五金')
+    await flushPromises()
+    expect(searchReferences).toHaveBeenCalledWith('Item Category', '五金')
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    // Then 目标列表按关联分类 UUID 等值过滤，而不是按显示文本 contains 查询。
+    const query = list.mock.calls.at(-1)?.[1]
+    expect(query.filters).toMatchObject({
+      type: 'group',
+      logic: 'and',
+      children: [{ type: 'condition', field: 'category', operator: 'eq', value: 'category-1' }],
+    })
+  })
+
 })
