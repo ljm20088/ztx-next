@@ -934,7 +934,7 @@ onActivated(() => {
               @update:model-value="setFieldValue(item.field.name, $event)"
               @search="formState.searchLink(item.field.target, item.field.name, $event, item.field, item.field.name, document)"
               @select="onTopLevelLinkSelected(item.field, $event)"
-              @advanced-search="openAdvancedLinkSearch(item.field.target!, item.field, item.field.name, item.field.name, document, definition?.fields ?? [], option => onTopLevelLinkSelected(item.field, option))"
+              @advanced-search="openAdvancedLinkSearch(item.field.target!, item.field, item.field.name, item.field.name, document, definition?.fields ?? [], option => { setFieldValue(item.field.name, option.id); onTopLevelLinkSelected(item.field, option) })"
               @activate="navigateLinkedDocument($event, item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
             <ZSelect
@@ -1053,7 +1053,7 @@ onActivated(() => {
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
                         @search="formState.searchLink(child.target, childLinkKey(item.field.name, row, child.name), $event, child, item.field.name + '.' + child.name, row)"
                         @select="onChildLinkSelected(item.field.name, Number(rowIndex), child, $event)"
-                        @advanced-search="openAdvancedLinkSearch(child.target!, child, item.field.name + '.' + child.name, childLinkKey(item.field.name, row, child.name), row, item.field.childFields ?? [], option => onChildLinkSelected(item.field.name, Number(rowIndex), child, option))"
+                        @advanced-search="openAdvancedLinkSearch(child.target!, child, item.field.name + '.' + child.name, childLinkKey(item.field.name, row, child.name), row, item.field.childFields ?? [], option => { setChildValue(item.field.name, Number(rowIndex), child.name, option.id); onChildLinkSelected(item.field.name, Number(rowIndex), child, option) })"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect
                         v-else-if="child.type === 'select'"
