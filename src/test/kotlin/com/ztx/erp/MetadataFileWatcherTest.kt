@@ -119,4 +119,52 @@ class MetadataFileWatcherTest {
         }
     }
 
+
+    // 场景：多文件保存过程中指纹再次变化时，稳定窗口重新计数后才发布完整快照。
+    @Test
+    fun metadataChangesAcrossMultipleFilesResetTheStabilityWindow() {
+        // Given：准备包含两个 DocType 的初始 Metadata。
+        val directory = Files.createTempDirectory("ztx-metadata-watch-multi")
+        val firstFile = directory.resolve("first.json")
+        val secondFile = directory.resolve("second.json")
+        Files.writeString(firstFile, json("旧标题一"))
+        Files.writeString(
+            secondFile,
+            """{"doctype":"Second","table":"test.second","fields":[{"name":"title","label":"旧标题二","type":"Text"}]}""",
+        )
+        val initial = MetadataRegistry.loadFromDirectory(directory)
+        val behaviors = DocumentBehaviorRegistry.discover(initial)
+        val snapshots = MetadataRuntimeSnapshots(MetadataRuntimeSnapshot(initial, null, behaviors))
+        val watcher = MetadataFileWatcher(directory, snapshots) { updated, previous ->
+            MetadataRuntimeSnapshot(updated, null, previous.behaviors)
+        }
+
+        try {
+            // When：第一个文件变化，开始稳定观察窗口。
+            Files.writeString(firstFile, json("新标题一"))
+            assertFalse(watcher.pollNow())
+
+            // When：稳定窗口内第二个文件也发生变化。
+            Files.writeString(
+                secondFile,
+                """{"doctype":"Second","table":"test.second","fields":[{"name":"title","label":"新标题二","type":"Text"}]}""",
+            )
+            assertFalse(watcher.pollNow())
+
+            // When：两个文件内容保持不变，再次轮询确认完整指纹稳定。
+            val published = watcher.pollNow()
+
+            // Then：仅发布包含两个文件最新内容的完整快照。
+            assertTrue(published)
+            assertEquals(2, snapshots.current().revision)
+            assertEquals("新标题一", snapshots.current().metadata.raw("Sample").getJsonArray("fields").getJsonObject(0).getString("label"))
+            assertEquals("新标题二", snapshots.current().metadata.raw("Second").getJsonArray("fields").getJsonObject(0).getString("label"))
+        } finally {
+            watcher.close()
+            Files.deleteIfExists(firstFile)
+            Files.deleteIfExists(secondFile)
+            Files.deleteIfExists(directory)
+        }
+    }
+
 }
