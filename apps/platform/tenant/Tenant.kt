@@ -388,27 +388,28 @@ internal class PlatformTenant(
         }
     }
 
-    private fun provision(tenant: TenantRecord, actorId: UUID): Future<TenantProvisioningResult> =
-        claim(tenant.id, actorId).compose { claimed ->
+    private fun provision(tenant: TenantRecord, actorId: UUID): Future<TenantProvisioningResult> {
+        val taskId = UUID.randomUUID()
+        return claim(tenant.id, taskId, actorId).compose { claimed ->
             if (!claimed) {
                 return@compose find(tenant.id).map { TenantProvisioningResult(it) }
             }
-            val taskId = UUID.randomUUID()
-            createTask(taskId, tenant.id).compose {
-                val provisionSupplier: () -> String = { provisionDatabase(tenant) }
-                val provisionFuture: Future<String> = vertx.executeBlocking(provisionSupplier, false)
-                provisionFuture.compose { setupToken ->
-                    finishTask(taskId, tenant.id, true, null, actorId, "TENANT_PROVISIONED")
-                        .map { TenantProvisioningResult(it, setupToken) }
-                }.recover { failure ->
-                    val message = (failure.message ?: failure.javaClass.simpleName).take(2000)
-                    finishTask(taskId, tenant.id, false, message, actorId, "TENANT_PROVISION_FAILED")
-                        .compose<TenantProvisioningResult> {
-                            Future.failedFuture("租户开通失败：$message")
-                        }
-                }
+            val provisionSupplier: () -> String = { provisionDatabase(tenant) }
+            val provisionFuture: Future<String> = vertx.executeBlocking(provisionSupplier, false)
+            provisionFuture.compose { setupToken ->
+                finishTask(taskId, tenant.id, true, null, actorId, "TENANT_PROVISIONED")
+                    .map { tenantRecord ->
+                        TenantProvisioningResult(tenantRecord, setupToken.takeIf { tenantRecord.status == "ACTIVE" })
+                    }
+            }.recover { failure ->
+                val message = (failure.message ?: failure.javaClass.simpleName).take(2000)
+                finishTask(taskId, tenant.id, false, message, actorId, "TENANT_PROVISION_FAILED")
+                    .compose<TenantProvisioningResult> {
+                        Future.failedFuture("租户开通失败：$message")
+                    }
             }
         }
+    }
 
     private fun provisionDatabase(tenant: TenantRecord): String {
         tenantDatabaseProvisioner.prepare(tenant.databaseName, tenant.id)
@@ -445,35 +446,41 @@ internal class PlatformTenant(
         return setupToken
     }
 
-    private fun claim(tenantId: UUID, actorId: UUID): Future<Boolean> =
-        controlDatabase.preparedQuery(
-            """
-            UPDATE platform.tenant
-            SET status = 'PROVISIONING',
-                last_error = NULL,
-                provisioning_lease_until = clock_timestamp() + INTERVAL '30 minutes',
-                modified_at = clock_timestamp(),
-                modified_by = $2,
-                version = version + 1
-            WHERE id = $1
-              AND (
-                status IN ('PENDING', 'FAILED')
-                OR (status = 'PROVISIONING' AND provisioning_lease_until < clock_timestamp())
-              )
-            RETURNING id
-            """.trimIndent(),
-        ).execute(Tuple.of(tenantId, actorId)).map { rows -> rows.size() == 1 }
-
-    private fun createTask(taskId: UUID, tenantId: UUID): Future<Void> =
-        controlDatabase.preparedQuery(
-            """
-            INSERT INTO platform.tenant_provisioning_task (id, tenant_id, status, attempt)
-            SELECT $1, $2, 'RUNNING',
-                   COALESCE((SELECT MAX(attempt) + 1
-                             FROM platform.tenant_provisioning_task
-                             WHERE tenant_id = $2), 1)
-            """.trimIndent(),
-        ).execute(Tuple.of(taskId, tenantId)).mapEmpty()
+    private fun claim(tenantId: UUID, taskId: UUID, actorId: UUID): Future<Boolean> =
+        controlDatabase.withTransaction<Boolean> { connection ->
+            connection.preparedQuery(
+                """
+                UPDATE platform.tenant
+                SET status = 'PROVISIONING',
+                    provisioning_task_id = $2,
+                    last_error = NULL,
+                    provisioning_lease_until = clock_timestamp() + INTERVAL '30 minutes',
+                    modified_at = clock_timestamp(),
+                    modified_by = $3,
+                    version = version + 1
+                WHERE id = $1
+                  AND (
+                    status IN ('PENDING', 'FAILED')
+                    OR (status = 'PROVISIONING' AND provisioning_lease_until < clock_timestamp())
+                  )
+                RETURNING id
+                """.trimIndent(),
+            ).execute(Tuple.of(tenantId, taskId, actorId)).compose { rows ->
+                if (rows.size() != 1) {
+                    Future.succeededFuture(false)
+                } else {
+                    connection.preparedQuery(
+                        """
+                        INSERT INTO platform.tenant_provisioning_task (id, tenant_id, status, attempt)
+                        SELECT $1, $2, 'RUNNING',
+                               COALESCE((SELECT MAX(attempt) + 1
+                                         FROM platform.tenant_provisioning_task
+                                         WHERE tenant_id = $2), 1)
+                        """.trimIndent(),
+                    ).execute(Tuple.of(taskId, tenantId)).map { true }
+                }
+            }
+        }
 
     private fun finishTask(
         taskId: UUID,
@@ -490,7 +497,7 @@ internal class PlatformTenant(
                 """
                 UPDATE platform.tenant_provisioning_task
                 SET status = $1, error_message = $2, completed_at = clock_timestamp()
-                WHERE id = $3
+                WHERE id = $3 AND status = 'RUNNING'
                 """.trimIndent(),
             ).execute(Tuple.of(taskStatus, error, taskId)).compose {
                 connection.preparedQuery(
@@ -498,6 +505,7 @@ internal class PlatformTenant(
                     UPDATE platform.tenant
                     SET status = $1,
                         last_error = $2,
+                        provisioning_task_id = NULL,
                         provisioning_lease_until = NULL,
                         provisioned_at = CASE
                             WHEN $4 THEN clock_timestamp()
@@ -506,24 +514,29 @@ internal class PlatformTenant(
                         modified_at = clock_timestamp(),
                         modified_by = $5,
                         version = version + 1
-                    WHERE id = $3
+                    WHERE id = $3 AND provisioning_task_id = $6
+                    RETURNING id
                     """.trimIndent(),
-                ).execute(Tuple.of(status, error, tenantId, success, actorId))
-            }.compose {
-                connection.preparedQuery(
-                    """
-                    INSERT INTO audit.tenant_event (id, tenant_id, actor_admin_id, action, details)
-                    VALUES ($1, $2, $3, $4, $5::jsonb)
-                    """.trimIndent(),
-                ).execute(
-                    Tuple.of(
-                        UUID.randomUUID(),
-                        tenantId,
-                        actorId,
-                        action,
-                        JsonObject().put("error", error).encode(),
-                    ),
-                )
+                ).execute(Tuple.of(status, error, tenantId, success, actorId, taskId)).compose { updated ->
+                    if (updated.size() == 1) {
+                        connection.preparedQuery(
+                            """
+                            INSERT INTO audit.tenant_event (id, tenant_id, actor_admin_id, action, details)
+                            VALUES ($1, $2, $3, $4, $5::jsonb)
+                            """.trimIndent(),
+                        ).execute(
+                            Tuple.of(
+                                UUID.randomUUID(),
+                                tenantId,
+                                actorId,
+                                action,
+                                JsonObject().put("error", error).put("taskId", taskId.toString()).encode(),
+                            ),
+                        )
+                    } else {
+                        Future.succeededFuture()
+                    }
+                }
             }.compose {
                 connection.preparedQuery(
                     """
