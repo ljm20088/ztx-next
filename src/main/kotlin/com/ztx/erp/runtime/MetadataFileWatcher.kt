@@ -8,6 +8,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
+private val logger = System.getLogger("com.ztx.erp.runtime.MetadataFileWatcher")
+
 /**
  * 仅用于开发环境。按 JSON 内容指纹轮询，兼容 IDE 原子替换和多文件保存。
  * 本类只发布内存快照，不执行任何数据库 DDL。
@@ -24,8 +26,11 @@ class MetadataFileWatcher(
             Thread(task, "ztx-metadata-file-watcher").apply { isDaemon = true }
         }
 
-    @Volatile
     private var observedFingerprint = fingerprint()
+    private var candidateFingerprint: String? = null
+    private var candidateObservations = 0
+    private var started = false
+    private var closed = false
 
     @Volatile
     var lastReloadError: String? = null
@@ -35,31 +40,53 @@ class MetadataFileWatcher(
         require(pollIntervalMillis >= 200) { "Metadata 轮询间隔不能小于 200ms" }
     }
 
+    @Synchronized
     fun start(): MetadataFileWatcher {
-        scheduler.scheduleWithFixedDelay(
-            { runCatching { pollNow() }.onFailure(::recordFailure) },
-            pollIntervalMillis,
-            pollIntervalMillis,
-            TimeUnit.MILLISECONDS,
-        )
+        check(!closed) { "MetadataFileWatcher 已关闭" }
+        if (!started) {
+            started = true
+            scheduler.scheduleWithFixedDelay(
+                { runCatching { pollNow() }.onFailure(::recordFailure) },
+                pollIntervalMillis,
+                pollIntervalMillis,
+                TimeUnit.MILLISECONDS,
+            )
+        }
         return this
     }
 
     /**
      * 返回 true 表示本次检测成功发布了新快照；供测试确定性触发轮询。
+     * 新指纹需连续两次轮询保持一致，避免多文件保存期间发布中间态。
      */
+    @Synchronized
     internal fun pollNow(): Boolean {
+        if (closed) return false
         return try {
             val nextFingerprint = fingerprint()
-            if (nextFingerprint == observedFingerprint) return false
+            if (nextFingerprint == observedFingerprint) {
+                candidateFingerprint = null
+                candidateObservations = 0
+                return false
+            }
+            if (candidateFingerprint == nextFingerprint) {
+                candidateObservations += 1
+            } else {
+                candidateFingerprint = nextFingerprint
+                candidateObservations = 1
+                return false
+            }
+            if (candidateObservations < REQUIRED_STABLE_OBSERVATIONS) return false
 
-            // 即使 JSON 无效也记录本次文件状态，避免每个轮询周期重复报同一错误。
-            observedFingerprint = nextFingerprint
+            // 只有完整构建并发布成功后才标记指纹已处理；失败时保留候选，后续轮询可重试。
             val metadata = MetadataRegistry.loadFromDirectory(root)
             val previous = snapshots.current()
             val published = snapshots.publish(buildSnapshot(metadata, previous))
+            observedFingerprint = nextFingerprint
+            candidateFingerprint = null
+            candidateObservations = 0
             lastReloadError = null
-            println("[Metadata 热更新] 已发布 Runtime Snapshot v" + published.revision)
+            logger.log(System.Logger.Level.INFO, "Metadata 热更新已发布 Runtime Snapshot v{0}", published.revision)
             true
         } catch (failure: Exception) {
             recordFailure(failure)
@@ -96,10 +123,17 @@ class MetadataFileWatcher(
 
     private fun recordFailure(failure: Throwable) {
         lastReloadError = failure.message ?: failure.javaClass.simpleName
-        System.err.println("[Metadata 热更新] 加载失败，继续使用旧快照：" + lastReloadError)
+        logger.log(System.Logger.Level.ERROR, "Metadata 热更新加载失败，继续使用旧快照", failure)
     }
 
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         scheduler.shutdownNow()
+    }
+
+    private companion object {
+        const val REQUIRED_STABLE_OBSERVATIONS = 2
     }
 }

@@ -55,7 +55,6 @@ class PurchaseOrderFailureProbeExtension : DocumentBehaviorExtension {
     }
 }
 
-
 @ZExtend("Purchase Order", priority = 40)
 class PurchaseOrderApiFailureExtension : DocumentBehaviorExtension {
     @ZRoute(method = "POST", path = "/api/v1/test/purchase-orders/:id/reject")
@@ -70,8 +69,9 @@ class PurchaseOrderApiFailureExtension : DocumentBehaviorExtension {
 }
 
 class PurchaseOrderExtensionsTest {
+    // 场景：跨模块替换类与扩展类能够从类路径发现并按优先级执行。
     @Test
-    fun crossModuleExtensionsAndOverrideAreDiscoveredFromClasspath() {
+    fun `跨模块扩展与替换类可被发现并按优先级执行`() {
         // Given：采购订单主业务类、默认替换类和两个组合扩展均在测试类路径中。
         val registry = DocumentBehaviorRegistry.discover(MetadataRegistry.loadAll())
         val context = DocumentContext(RequestContext.prototype())
@@ -90,5 +90,4 @@ class PurchaseOrderExtensionsTest {
         assertTrue(context.attributes["qualityExtensionValidated"] == true)
         assertEquals(listOf("audit", "quality"), context.attributes["extensionOrder"])
     }
-
 }

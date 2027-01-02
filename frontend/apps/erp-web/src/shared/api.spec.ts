@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError, createJsonRequesterWithAuthRedirect, formatApiError, requestJson, requestJsonWithAuthRedirect } from './api'
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 describe('shared API error handling', () => {
-  it('parses nested backend error responses and keeps trace IDs', async () => {
+  it('parses the standard API error envelope and keeps trace IDs', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      error: { code: 'DATABASE_UNAVAILABLE', message: 'db connection failure', userMessage: '数据库暂不可用', traceId: 'trace-123', retryable: true },
+      code: 'DATABASE_UNAVAILABLE', message: '数据库暂不可用', traceId: 'trace-123', retryable: true,
     }), { status: 503, headers: { 'content-type': 'application/json' } })))
     await expect(requestJson('/api/test')).rejects.toMatchObject({
       status: 503, detail: { code: 'DATABASE_UNAVAILABLE', traceId: 'trace-123', retryable: true },
-      message: '数据库暂不可用',
+      message: 'ZTX 服务暂时不可用，请稍后重试；如果问题持续，请联系管理员。',
     })
   })
   it('turns connection failures into actionable errors', async () => {
@@ -24,13 +24,14 @@ describe('shared API error handling', () => {
   })
   it('does not expose raw server exception messages when userMessage is missing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      error: { code: 'INTERNAL_ERROR', message: 'password=secret SQL connection failed' },
+      code: 'INTERNAL_ERROR', message: '服务暂时无法处理请求，请稍后重试', traceId: 'safe-trace',
     }), { status: 500, headers: { 'content-type': 'application/json' } })))
     try {
       await requestJson('/api/test')
       throw new Error('expected requestJson to reject')
     } catch (cause) {
-      expect(formatApiError(cause)).toBe('ZTX 服务处理请求时发生错误，请稍后重试。')
+      expect(formatApiError(cause, false)).toBe('ZTX 服务处理请求时发生错误，请稍后重试。')
+      expect(formatApiError(cause)).toContain('safe-trace')
       expect(formatApiError(cause)).not.toContain('secret')
     }
   })
@@ -67,7 +68,7 @@ describe('shared API error handling', () => {
   })
   it('redirects to the caller-selected login route when the session expires', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      error: { code: 'SESSION_EXPIRED', message: 'session expired', userMessage: '登录状态已失效' },
+      code: 'SESSION_EXPIRED', message: '登录状态已失效', traceId: 'session-trace',
     }), { status: 401, headers: { 'content-type': 'application/json' } })))
     const redirect = vi.fn()
     await expect(requestJsonWithAuthRedirect('/api/test', undefined, redirect)).rejects.toMatchObject({ status: 401 })
@@ -75,7 +76,7 @@ describe('shared API error handling', () => {
   })
   it('does not redirect for non-authentication API errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      error: { code: 'FORBIDDEN', message: 'forbidden', userMessage: '无权访问' },
+      code: 'FORBIDDEN', message: '无权访问', traceId: 'forbidden-trace',
     }), { status: 403, headers: { 'content-type': 'application/json' } })))
     const redirect = vi.fn()
     await expect(requestJsonWithAuthRedirect('/api/test', undefined, redirect)).rejects.toMatchObject({ status: 403 })

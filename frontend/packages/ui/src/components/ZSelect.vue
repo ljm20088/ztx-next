@@ -19,15 +19,19 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   required?: boolean
   disabled?: boolean
+  readonly?: boolean
   invalid?: boolean
   ariaLabel?: string
   ariaDescribedby?: string
   triggerClass?: string
+  layer?: 'popover' | 'dialog'
 }>(), {
   placeholder: '请选择',
   required: false,
   disabled: false,
+  readonly: false,
   invalid: false,
+  layer: 'popover',
 })
 defineOptions({ inheritAttrs: false })
 const emit = defineEmits<{
@@ -162,11 +166,11 @@ function handleContentKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key === 'Escape') {
-    // Escape 关闭 Popover 后，焦点必须回到真实的 SelectTrigger。
-    void nextTick(() => {
-      const focus = triggerElement.value?.focus
-      if (typeof focus === 'function') focus.call(triggerElement.value)
-    })
+    // Escape 显式关闭 Portal，避免依赖内部键盘监听器的事件顺序。
+    event.preventDefault()
+    open.value = false
+    // Then 关闭后将焦点恢复到真实的 SelectTrigger。
+    void nextTick(() => triggerElement.value?.focus())
     return
   }
   if (event.key !== 'Home' && event.key !== 'End') return
@@ -181,6 +185,39 @@ function handleContentKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
+  <template v-if="readonly">
+    <div
+      v-bind="$attrs"
+      :id="id"
+      role="textbox"
+      aria-readonly="true"
+      :aria-label="ariaLabel"
+      :aria-invalid="invalid || undefined"
+      :aria-describedby="ariaDescribedby || undefined"
+      :aria-required="required || undefined"
+      :title="selectedLabel"
+      :tabindex="$attrs['data-grid-cell'] ? 0 : undefined"
+      @keydown="emit('keydown', $event)"
+      class="ztx-form-readonly-value flex h-ztx-control w-full min-w-0 items-center overflow-hidden rounded-ztx-sm border border-ztx-disabled-border bg-ztx-disabled-bg px-2.5 text-ztx-body text-ztx-disabled-text select-text cursor-default"
+    >{{ selectedLabel }}</div>
+    <select
+      v-if="name"
+      class="ztx-select-form-value"
+      :name="name"
+      :value="model"
+      :required="required"
+      :disabled="disabled || readonly"
+      tabindex="-1"
+      aria-hidden="true"
+      @change="model = ($event.target as HTMLSelectElement).value"
+    >
+      <option v-if="!hasEmptyOption" value="" disabled>{{ placeholder }}</option>
+      <option v-for="option in options" :key="option.value" :value="option.value" :disabled="option.disabled">
+        {{ option.label }}
+      </option>
+    </select>
+  </template>
+  <template v-else>
   <SelectRoot v-model="selectModel" v-model:open="open" :disabled="disabled" :required="false" :loop="true">
     <SelectTrigger
       :ref="setTriggerElement"
@@ -200,7 +237,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       ]"
     >
       <span class="min-w-0 truncate text-left" :class="{ 'text-ztx-muted': !model }">{{ selectedLabel }}</span>
-      <ChevronDown :size="14" class="shrink-0 text-ztx-muted group-disabled:text-ztx-disabled-icon" aria-hidden="true" />
+      <ChevronDown v-if="!disabled" :size="14" class="shrink-0 text-ztx-muted group-disabled:text-ztx-disabled-icon" aria-hidden="true" />
     </SelectTrigger>
     <select
       v-if="name"
@@ -226,7 +263,11 @@ function handleContentKeydown(event: KeyboardEvent) {
         :side-offset="4"
         @keydown.capture="handleContentKeydown"
         @close-auto-focus="handleCloseAutoFocus"
-        class="z-[var(--ztx-layer-popover)] min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none"
+        :style="{ zIndex: 'var(--ztx-layer-popover)' }"
+        :class="[
+          'min-w-[var(--reka-select-trigger-width)] max-h-[var(--reka-select-content-available-height)] overflow-hidden rounded-ztx-md border border-ztx-border bg-ztx-surface p-1 text-ztx-body text-ztx-text shadow-[var(--ztx-shadow-popover)] outline-none',
+          layer === 'dialog' && 'ztx-select-dialog-layer',
+        ]"
       >
         <SelectViewport data-ztx-select-scrollport class="max-h-[var(--reka-select-content-available-height)] overflow-y-auto">
           <SelectItem
@@ -242,6 +283,7 @@ function handleContentKeydown(event: KeyboardEvent) {
       </SelectContent>
     </SelectPortal>
   </SelectRoot>
+  </template>
 </template>
 
 <style scoped>
@@ -249,6 +291,10 @@ function handleContentKeydown(event: KeyboardEvent) {
   :deep(.ztx-select-option) {
     min-height: 40px;
   }
+}
+
+:deep(.ztx-select-dialog-layer) {
+  z-index: calc(var(--ztx-layer-dialog) + 1) !important;
 }
 
 .ztx-select-form-value {

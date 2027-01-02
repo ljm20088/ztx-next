@@ -28,7 +28,7 @@ private data class SchemaTable(
 class SchemaPlanner {
     fun plan(registry: MetadataRegistry): List<SchemaPlanStatement> =
         buildList {
-            registry.all().forEach { definition ->
+            registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                 tableSpecs(definition).forEach { table ->
                     add(
                         SchemaPlanStatement(
@@ -54,7 +54,7 @@ class SchemaPlanner {
         registry: MetadataRegistry,
     ): List<SchemaPlanStatement> =
         buildList {
-            registry.all().forEach { definition ->
+            registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                 tableSpecs(definition).forEach { table ->
                     val exists = tableExists(connection, table.schema, table.table)
                     if (!exists) {
@@ -116,7 +116,7 @@ class SchemaPlanner {
         connection: Connection,
         registry: MetadataRegistry,
     ) {
-        registry.all().forEach { definition ->
+        registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
             tableSpecs(definition).forEach { table ->
                 require(tableExists(connection, table.schema, table.table)) {
                     "缺少 DocType 数据表 ${table.schema}.${table.table}；请先执行受控 Schema 部署"
@@ -215,7 +215,7 @@ class SchemaPlanner {
         connection: Connection,
         registry: MetadataRegistry,
     ) {
-        registry.all().forEach { definition ->
+        registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
             tableSpecs(definition).forEach { table ->
                 connection.createStatement().use { statement ->
                     statement.execute("CREATE SCHEMA IF NOT EXISTS ${quote(table.schema)}")
@@ -245,7 +245,7 @@ class SchemaPlanner {
     private fun tableSpecs(definition: DocumentDefinition): List<SchemaTable> {
         val mainParts = splitTable(definition.table)
         val mainColumns = commonDocumentColumns().toMutableList()
-        definition.fields.filter { it.type != "Table" }.forEach { field ->
+        definition.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
             val column = columnName(field)
             require(column !in reservedColumns) {
                 "字段 ${field.name} 与系统列冲突"
@@ -260,14 +260,14 @@ class SchemaPlanner {
                 constraints =
                     listOf("CONSTRAINT ${quote(indexName(mainParts.second, "pk"))} PRIMARY KEY (\"id\")") +
                         definition.fields.filter { it.unique }.map { field ->
-                            "CONSTRAINT ${quote(indexName(mainParts.second, "tenant_${field.name}"))} " +
-                                "UNIQUE (\"tenant_id\", ${quote(columnName(field))})"
+                            "CONSTRAINT ${quote(indexName(mainParts.second, "unique_${field.name}"))} " +
+                                "UNIQUE (${quote(columnName(field))})"
                         },
                 indexes =
                     listOf(
-                        "CREATE INDEX IF NOT EXISTS ${quote(indexName(mainParts.second, "tenant_created"))} " +
+                        "CREATE INDEX IF NOT EXISTS ${quote(indexName(mainParts.second, "created"))} " +
                             "ON ${qualified(mainParts.first, mainParts.second)} " +
-                            "(\"tenant_id\", \"created_at\" DESC, \"id\" DESC)",
+                            "(\"created_at\" DESC, \"id\" DESC)",
                     ),
             )
         val children =
@@ -277,12 +277,11 @@ class SchemaPlanner {
                 val columns =
                     mutableListOf(
                         SchemaColumn("id", "UUID", true),
-                        SchemaColumn("tenant_id", "UUID", true, tenantDefault),
                         SchemaColumn(parentColumn, "UUID", true),
                         SchemaColumn("line_no", "INTEGER", true),
                         SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
                     )
-                child.fields.filter { it.type != "Table" }.forEach { field ->
+                child.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
                     val column = columnName(field)
                     require(column !in reservedColumns && column != parentColumn) {
                         "子表字段 ${field.name} 与系统列冲突"
@@ -299,13 +298,13 @@ class SchemaPlanner {
                             "CONSTRAINT ${quote(indexName(parts.second, "parent_fk"))} FOREIGN KEY (${quote(parentColumn)}) " +
                                 "REFERENCES ${qualified(mainParts.first, mainParts.second)} (\"id\") ON DELETE CASCADE",
                             "CONSTRAINT ${quote(indexName(parts.second, "parent_line_no"))} " +
-                                "UNIQUE (\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
+                                "UNIQUE (${quote(parentColumn)}, \"line_no\")",
                         ),
                     indexes =
                         listOf(
-                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "tenant_parent_line_no"))} " +
+                            "CREATE INDEX IF NOT EXISTS ${quote(indexName(parts.second, "parent_line_no"))} " +
                                 "ON ${qualified(parts.first, parts.second)} " +
-                                "(\"tenant_id\", ${quote(parentColumn)}, \"line_no\")",
+                                "(${quote(parentColumn)}, \"line_no\")",
                         ),
                 )
             }
@@ -315,11 +314,10 @@ class SchemaPlanner {
     private fun commonDocumentColumns(): List<SchemaColumn> =
         listOf(
             SchemaColumn("id", "UUID", true),
-            SchemaColumn("tenant_id", "UUID", true, tenantDefault),
             SchemaColumn("version", "BIGINT", true, "1"),
-            SchemaColumn("created_by", "UUID", true, tenantDefault),
+            SchemaColumn("created_by", "UUID", true),
             SchemaColumn("created_at", "TIMESTAMPTZ", true, "now()"),
-            SchemaColumn("modified_by", "UUID", true, tenantDefault),
+            SchemaColumn("modified_by", "UUID", true),
             SchemaColumn("modified_at", "TIMESTAMPTZ", true, "now()"),
         )
 
@@ -496,20 +494,20 @@ class SchemaPlanner {
         }
     }
     private fun columnName(field: FieldDefinition): String =
-        if (field.type == "Link" && !field.name.endsWith("_id")) {
+        if (field.type == FieldType.LINK && !field.name.endsWith("_id")) {
             "${field.name}_id"
         } else {
             field.name
         }
 
-    private fun sqlType(type: String): String =
+    private fun sqlType(type: FieldType): String =
         when (type) {
-            "Text", "Select" -> "TEXT"
-            "Link" -> "UUID"
-            "Date" -> "DATE"
-            "Money", "Quantity" -> "NUMERIC(20,6)"
-            "Decimal" -> "NUMERIC(12,6)"
-            else -> throw IllegalArgumentException("字段类型不能映射为数据库列：$type")
+            FieldType.TEXT, FieldType.SELECT -> "TEXT"
+            FieldType.LINK -> "UUID"
+            FieldType.DATE -> "DATE"
+            FieldType.MONEY, FieldType.QUANTITY -> "NUMERIC(20,6)"
+            FieldType.DECIMAL -> "NUMERIC(12,6)"
+            FieldType.TABLE -> throw IllegalArgumentException("Table 不能映射为数据库列")
         }
 
     private fun splitTable(value: String): Pair<String, String> {
@@ -535,7 +533,15 @@ class SchemaPlanner {
     private fun indexName(
         table: String,
         suffix: String,
-    ): String = "ix_${table}_$suffix".take(60)
+    ): String {
+        val fullName = "ix_${table}_$suffix"
+        if (fullName.length <= 60) return fullName
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(fullName.toByteArray())
+            .take(8)
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        return fullName.take(43) + "_" + hash
+    }
 
     private val reservedColumns =
         setOf(
@@ -550,7 +556,6 @@ class SchemaPlanner {
             "modified_at",
             "line_no",
         )
-    private val tenantDefault = "'00000000-0000-0000-0000-000000000001'"
 }
 
 class SchemaSynchronizer(
@@ -580,7 +585,7 @@ class SchemaSynchronizer(
                         ),
                     )
                 } else {
-                    registry.all().mapNotNull { definition ->
+                    registry.all().filter { it.scope == DocumentScope.TENANT }.mapNotNull { definition ->
                         val currentMetadata = registry.raw(definition.doctype)
                         val currentHash = metadataFingerprint(currentMetadata)
                         val previous = loadSchemaState(connection, definition.doctype)
@@ -617,7 +622,7 @@ class SchemaSynchronizer(
                 connection.createStatement().use { statement ->
                     statement.execute("SELECT pg_advisory_xact_lock(74192351)")
                 }
-                registry.all().forEach { definition ->
+                registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                     val state = loadSchemaState(connection, definition.doctype)
                         ?: throw IllegalStateException(
                             "DocType ${definition.doctype} 尚无 Schema State；请先执行受控 Schema 部署",
@@ -643,14 +648,14 @@ class SchemaSynchronizer(
                 connection.createStatement().use { statement ->
                     statement.execute("SELECT pg_advisory_xact_lock(74192351)")
                 }
-                registry.all().forEach { definition ->
+                registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                     val previous = loadPreviousSnapshot(connection, definition.doctype)
                     if (previous != null && previous.fieldNames().isNotEmpty()) {
                         evolutionValidator.validate(previous, registry.raw(definition.doctype))
                     }
                 }
                 planner.synchronize(connection, registry)
-                registry.all().forEach { definition ->
+                registry.all().filter { it.scope == DocumentScope.TENANT }.forEach { definition ->
                     val rawMetadata = registry.raw(definition.doctype)
                     val metadataJson = rawMetadata.encode()
                     val fingerprint = metadataFingerprint(rawMetadata)

@@ -23,13 +23,11 @@ export default defineConfig({
                 'x-trace-id': traceId,
               })
               response.end(JSON.stringify({
-                error: {
-                  code: 'API_PROXY_UNAVAILABLE',
-                  message: 'Vite development proxy could not reach the Vert.x API server',
-                  userMessage: '后端 API 服务未启动或无法连接。请运行 ./ztx dev 启动完整环境。',
-                  traceId,
-                  retryable: true,
-                },
+                code: 'API_PROXY_UNAVAILABLE',
+                message: '后端 API 服务未启动或无法连接。请运行 ./ztx dev 启动完整环境。',
+                userMessage: '后端 API 服务未启动或无法连接。请运行 ./ztx dev 启动完整环境。',
+                traceId,
+                retryable: true,
               }))
             }
           })

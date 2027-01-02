@@ -4,6 +4,12 @@ export interface RuntimeCalculation {
   table?: string
   field?: string
   precision?: number
+  roundingMode?: 'HALF_UP' | 'HALF_EVEN' | 'DOWN' | 'UP' | 'CEILING' | 'FLOOR'
+}
+
+export interface RuntimeFetchFrom {
+  linkField: string
+  sourceField: string
 }
 
 export interface RuntimeField {
@@ -11,9 +17,19 @@ export interface RuntimeField {
   label?: string
   type: string
   required?: boolean
+  minLength?: number
+  maxLength?: number
+  placeholder?: string
+  pattern?: string
   readOnly?: boolean
+  readOnlyAfterCreate?: boolean
+  createReadOnly?: boolean
   unique?: boolean
   target?: string
+  showIdentifier?: boolean
+  showOptionDescription?: boolean
+  filters?: Record<string, string | { field: string }>
+  fetchFrom?: RuntimeFetchFrom
   dictionary?: string
   defaultValue?: unknown
   options?: string[]
@@ -25,9 +41,22 @@ export interface RuntimeField {
   showStepper?: boolean
 }
 
+export interface RuntimeListAction {
+  name: string
+  label: string
+  visibleWhen?: { field: string; equals?: string; values?: string[] }
+  confirmation?: {
+    title: string
+    description: string
+    confirmLabel?: string
+    tone?: 'primary' | 'danger'
+  }
+}
+
 export interface RuntimeSection {
   label: string
   fields: string[]
+  moreFields: string[]
 }
 
 /**
@@ -44,6 +73,9 @@ export function normalizeDoctypeKey(value: string): string {
 export interface RuntimeDefinition {
   doctype: string
   label?: string
+  displayField?: string
+  canCreate: boolean
+  quickEntryFields: string[]
   identifierField?: string
   fields: RuntimeField[]
   list: {
@@ -54,6 +86,7 @@ export interface RuntimeDefinition {
     search: string[]
     defaultSearchField?: string
     quickFilters: string[]
+    actions?: RuntimeListAction[]
   }
   form: { fields: string[]; sections: RuntimeSection[]; statusField?: string; editableValues: string[] }
 }
@@ -72,6 +105,17 @@ function runtimeFieldType(value: unknown): string {
   }
 }
 
+function normalizeRoundingMode(value: unknown): NonNullable<RuntimeCalculation['roundingMode']> {
+  const supported: NonNullable<RuntimeCalculation['roundingMode']>[] = [
+    'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP', 'CEILING', 'FLOOR',
+  ]
+  if (value === undefined || value === null) return 'HALF_UP'
+  if (typeof value === 'string' && supported.includes(value as NonNullable<RuntimeCalculation['roundingMode']>)) {
+    return value as NonNullable<RuntimeCalculation['roundingMode']>
+  }
+  throw new Error('不支持的金额舍入规则：' + String(value))
+}
+
 function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
   if (!value || typeof value !== 'object') return undefined
   const raw = value as Record<string, unknown>
@@ -80,7 +124,8 @@ function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
     return {
       operation: 'multiply',
       fields: raw.fields as string[],
-      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(8, raw.precision)) : 2,
+      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(6, Math.trunc(raw.precision))) : 2,
+      roundingMode: normalizeRoundingMode(raw.roundingMode),
     }
   }
   if (raw.operation === 'sum' && typeof raw.table === 'string' && typeof raw.field === 'string') {
@@ -88,10 +133,31 @@ function normalizeCalculation(value: unknown): RuntimeCalculation | undefined {
       operation: 'sum',
       table: raw.table,
       field: raw.field,
-      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(8, raw.precision)) : 2,
+      precision: typeof raw.precision === 'number' ? Math.max(0, Math.min(6, Math.trunc(raw.precision))) : 2,
+      roundingMode: normalizeRoundingMode(raw.roundingMode),
     }
   }
   return undefined
+}
+
+function normalizeLinkFilters(value: unknown): RuntimeField['filters'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const filters: NonNullable<RuntimeField['filters']> = {}
+  for (const [key, filter] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof filter === 'string') filters[key] = filter
+    else if (filter && typeof filter === 'object' && typeof (filter as Record<string, unknown>).field === 'string') {
+      filters[key] = { field: String((filter as Record<string, unknown>).field) }
+    }
+  }
+  return filters
+}
+
+function normalizeFetchFrom(value: unknown): RuntimeField['fetchFrom'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (typeof raw.linkField !== 'string' || !raw.linkField ||
+      typeof raw.sourceField !== 'string' || !raw.sourceField) return undefined
+  return { linkField: raw.linkField, sourceField: raw.sourceField }
 }
 
 function normalizeField(value: Record<string, unknown>, childFields?: unknown[]): RuntimeField {
@@ -100,15 +166,25 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     label: typeof value.label === 'string' ? value.label : undefined,
     type: runtimeFieldType(value.type),
     required: value.required === true,
+    minLength: typeof value.minLength === 'number' ? Math.max(0, Math.trunc(value.minLength)) : undefined,
+    maxLength: typeof value.maxLength === 'number' ? Math.max(0, Math.trunc(value.maxLength)) : undefined,
+    placeholder: typeof value.placeholder === 'string' ? value.placeholder : undefined,
+    pattern: typeof value.pattern === 'string' ? value.pattern : undefined,
     readOnly: value.readOnly === true,
+    readOnlyAfterCreate: value.readOnlyAfterCreate === true,
+    createReadOnly: value.createReadOnly === true,
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
+    showIdentifier: value.showIdentifier === true,
+    showOptionDescription: typeof value.showOptionDescription === 'boolean' ? value.showOptionDescription : undefined,
+    filters: normalizeLinkFilters(value.filters),
+    fetchFrom: normalizeFetchFrom(value.fetchFrom),
     dictionary: typeof value.dictionary === 'string' ? value.dictionary : undefined,
     defaultValue: value.defaultValue,
     options: Array.isArray(value.options) ? value.options.map(String) : [],
     childFields: childFields?.map(child => normalizeField(child as Record<string, unknown>)),
     calculation: normalizeCalculation(value.calculation),
-    precision: typeof value.precision === 'number' ? Math.max(0, Math.min(8, Math.trunc(value.precision))) : undefined,
+    precision: typeof value.precision === 'number' ? Math.max(0, Math.min(6, Math.trunc(value.precision))) : undefined,
     min: value.min === undefined || value.min === null ? undefined : String(value.min),
     max: value.max === undefined || value.max === null ? undefined : String(value.max),
     showStepper: value.showStepper === true,
@@ -183,23 +259,68 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
   const views = value.views && typeof value.views === 'object' ? value.views as Record<string, unknown> : {}
   const list = views.list && typeof views.list === 'object' ? views.list as Record<string, unknown> : {}
   const form = views.form && typeof views.form === 'object' ? views.form as Record<string, unknown> : {}
+  const statusField = typeof form.statusField === 'string' ? form.statusField : undefined
   const rawSections = Array.isArray(form.sections) ? form.sections as Record<string, unknown>[] : []
   const rawListFields = Array.isArray(list.fields) ? list.fields : []
   const defaultListFields = fields.filter(field => field.type !== 'table').map(field => field.name)
   const listColumns = fieldNames(rawListFields, defaultListFields)
   const pinnedColumns = fieldNames(list.pinnedColumns)
   const sections = rawSections.length
-    ? rawSections.map(section => ({
-        label: typeof section.label === 'string' ? section.label : '基本信息',
-        fields: fieldNames(section.fields),
-      })).filter(section => section.fields.length > 0)
-    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name) }] : []
-  const formFields = sections.flatMap(section => section.fields)
+    ? rawSections.map(section => {
+        const sectionFields = fieldNames(section.fields)
+        const primaryFields = new Set(sectionFields)
+        const moreFields = [...new Set(fieldNames(section.moreFields))].filter(name => !primaryFields.has(name))
+        return {
+          label: typeof section.label === 'string' ? section.label : '基本信息',
+          fields: sectionFields,
+          moreFields,
+        }
+      }).filter(section => section.fields.length > 0 || section.moreFields.length > 0)
+    : fields.length ? [{ label: '基本信息', fields: fields.map(field => field.name), moreFields: [] }] : []
+  const actions: RuntimeListAction[] = Array.isArray(list.actions)
+    ? list.actions.flatMap(item => {
+        if (!item || typeof item !== 'object') return []
+        const action = item as Record<string, unknown>
+        if (typeof action.name !== 'string' || typeof action.label !== 'string') return []
+        const condition = action.visibleWhen && typeof action.visibleWhen === 'object'
+          ? action.visibleWhen as Record<string, unknown>
+          : undefined
+        const confirmation = action.confirmation && typeof action.confirmation === 'object'
+          ? action.confirmation as Record<string, unknown>
+          : undefined
+        return [{
+          name: action.name,
+          label: action.label,
+          visibleWhen: condition && typeof condition.field === 'string'
+            ? {
+                field: condition.field,
+                equals: typeof condition.equals === 'string' ? condition.equals : undefined,
+                values: Array.isArray(condition.values) ? condition.values.filter((value): value is string => typeof value === 'string') : undefined,
+              }
+            : undefined,
+          confirmation: confirmation && typeof confirmation.title === 'string' && typeof confirmation.description === 'string'
+            ? {
+                title: confirmation.title,
+                description: confirmation.description,
+                confirmLabel: typeof confirmation.confirmLabel === 'string' ? confirmation.confirmLabel : undefined,
+                tone: confirmation.tone === 'danger' ? 'danger' : 'primary',
+              }
+            : undefined,
+        }]
+      })
+    : []
+  const formFields = sections.flatMap(section => [...section.fields, ...section.moreFields])
   return {
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
+    displayField: typeof value.displayField === 'string' ? value.displayField : undefined,
+    canCreate: value.canCreate === true,
+    quickEntryFields: value.quickEntry && typeof value.quickEntry === 'object' &&
+      Array.isArray((value.quickEntry as Record<string, unknown>).fields)
+      ? ((value.quickEntry as Record<string, unknown>).fields as unknown[]).filter((name): name is string => typeof name === 'string')
+      : [],
     identifierField: inferIdentifierField(fields, value.identifierField),
-    fields,
+    fields: fields.map(field => field.name === statusField ? { ...field, readOnly: true } : field),
     list: {
       columns: listColumns,
       pinnedColumns,
@@ -218,11 +339,12 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
       quickFilters: Array.isArray(list.quickFilters)
         ? list.quickFilters.filter((item): item is string => typeof item === 'string')
         : [],
+      actions,
     },
     form: {
       fields: formFields,
       sections,
-      statusField: typeof form.statusField === 'string' ? form.statusField : undefined,
+      statusField,
       editableValues: fieldNames(form.editableValues),
     },
   }

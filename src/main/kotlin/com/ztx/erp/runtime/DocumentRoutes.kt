@@ -1,30 +1,31 @@
 package com.ztx.erp.runtime
 
+import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
-import io.vertx.ext.web.handler.BodyHandler
-import java.util.UUID
 
 fun registerDocumentRoutes(
     router: Router,
     runtime: DocumentRuntime?,
-) = registerDocumentRoutes(router) { runtime }
+) = registerDocumentRoutes(router, runtimeProvider = { runtime })
 
 fun registerDocumentRoutes(
     router: Router,
     runtimeProvider: () -> DocumentRuntime?,
+    apiPrefix: String = "/api/v1",
 ) {
-    router.route("/api/v1/documents/*").handler(BodyHandler.create())
-    router.route("/api/v1/number-rules/*").handler(BodyHandler.create())
-    router.get("/api/v1/number-rules").handler { context ->
+    require(apiPrefix.startsWith("/") && !apiPrefix.endsWith("/")) {
+        "Document API 前缀必须以 / 开头且不能以 / 结尾"
+    }
+    router.get(apiPrefix + "/number-rules").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime.listNumberRules(requestContext)
                 .onSuccess { context.json(JsonObject().put("items", it)) }
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.put("/api/v1/number-rules/:doctype").handler { context ->
+    router.put(apiPrefix + "/number-rules/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body = context.body().asJsonObject()
                 ?: throw IllegalArgumentException("请求体必须是 JSON 对象")
@@ -36,25 +37,78 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/references/:target").handler { context ->
+    router.get(apiPrefix + "/references/:target/:id/fetch").handler { context ->
+        withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
+            val target = context.pathParam("target") ?: ""
+            val id = context.pathParam("id") ?: ""
+            val sourceDoctype = context.queryParam("sourceDoctype").firstOrNull()
+                ?: throw IllegalArgumentException("Fetch From 请求缺少来源 DocType")
+            val sourceField = context.queryParam("sourceField").firstOrNull()
+                ?: throw IllegalArgumentException("Fetch From 请求缺少来源字段")
+            val sourceValues = context.queryParam("sourceValues").firstOrNull()?.let(::JsonObject) ?: JsonObject()
+            documentRuntime.fetchReferenceValues(
+                target,
+                id,
+                sourceDoctype,
+                sourceField,
+                sourceValues,
+                requestContext,
+            ).onSuccess { values ->
+                if (values == null) {
+                    writeApiError(context, 404, "REFERENCE_NOT_FOUND", "引用记录不存在")
+                } else {
+                    context.json(JsonObject().put("values", values))
+                }
+            }.onFailure { writeFailure(context, it) }
+        }
+    }
+    router.get(apiPrefix + "/references/:target").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val target = context.pathParam("target") ?: ""
             val id = context.queryParam("id").firstOrNull()
             if (id != null) {
                 documentRuntime.getReference(target, id, requestContext)
                     .onSuccess { option ->
-                        if (option == null) context.response().setStatusCode(404).end() else context.json(option)
+                        if (option == null) {
+                            writeApiError(context, 404, "REFERENCE_NOT_FOUND", "引用记录不存在")
+                        } else {
+                            context.json(option)
+                        }
                     }.onFailure { writeFailure(context, it) }
             } else {
                 val search = context.queryParam("q").firstOrNull().orEmpty()
                 val limit = context.queryParam("limit").firstOrNull()?.toIntOrNull() ?: 20
-                documentRuntime.searchReferences(target, search, limit, requestContext)
+                val sourceDoctype = context.queryParam("sourceDoctype").firstOrNull()
+                val sourceField = context.queryParam("sourceField").firstOrNull()
+                val sourceValues = context.queryParam("sourceValues").firstOrNull()?.let(::JsonObject) ?: JsonObject()
+                documentRuntime.searchReferences(
+                    target,
+                    search,
+                    limit,
+                    sourceDoctype,
+                    sourceField,
+                    sourceValues,
+                    requestContext,
+                )
                     .onSuccess { context.json(JsonObject().put("items", it)) }
                     .onFailure { writeFailure(context, it) }
             }
         }
     }
-    router.post("/api/v1/documents/:doctype").handler { context ->
+    router.post(apiPrefix + "/documents/:doctype/actions/:action").handler { context ->
+        withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
+            val body = context.body().asJsonObject()
+                ?: throw IllegalArgumentException("操作请求体必须是 JSON 对象")
+            documentRuntime.invokeAction(
+                context.pathParam("doctype") ?: "",
+                context.pathParam("action") ?: "",
+                body,
+                requestContext,
+            ).onSuccess { context.json(it) }
+                .onFailure { writeFailure(context, it) }
+        }
+    }
+    router.post(apiPrefix + "/documents/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
@@ -66,7 +120,7 @@ fun registerDocumentRoutes(
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/documents/:doctype").handler { context ->
+    router.get(apiPrefix + "/documents/:doctype").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val page = context.queryParam("page").firstOrNull()?.toIntOrNull() ?: 1
             val pageSize = context.queryParam("pageSize").firstOrNull()?.toIntOrNull() ?: 20
@@ -85,7 +139,7 @@ fun registerDocumentRoutes(
                 .onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/documents/:doctype/:id/values/:field").handler { context ->
+    router.get(apiPrefix + "/documents/:doctype/:id/values/:field").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime
                 .getValue(
@@ -94,11 +148,15 @@ fun registerDocumentRoutes(
                     context.pathParam("field") ?: "",
                     requestContext,
                 ).onSuccess { value ->
-                    if (value == null) context.response().setStatusCode(404).end() else context.json(value)
+                    if (value == null) {
+                        writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
+                    } else {
+                        context.json(value)
+                    }
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.get("/api/v1/documents/:doctype/:id").handler { context ->
+    router.get(apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             documentRuntime
                 .get(
@@ -106,11 +164,15 @@ fun registerDocumentRoutes(
                     context.pathParam("id") ?: "",
                     requestContext,
                 ).onSuccess { document ->
-                    if (document == null) context.response().setStatusCode(404).end() else context.json(document)
+                    if (document == null) {
+                        writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
+                    } else {
+                        context.json(document)
+                    }
                 }.onFailure { writeFailure(context, it) }
         }
     }
-    router.delete("/api/v1/documents/:doctype/:id").handler { context ->
+    router.delete(apiPrefix + "/documents/:doctype/:id").handler { context ->
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body = context.body().asJsonObject()
                 ?: throw IllegalArgumentException("DELETE 请求体必须包含 version")
@@ -123,11 +185,12 @@ fun registerDocumentRoutes(
                 requestContext,
             ).onSuccess { deleted ->
                 if (deleted) context.response().setStatusCode(204).end()
-                else context.response().setStatusCode(404).end()
+                else writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
             }.onFailure { writeFailure(context, it) }
         }
     }
-    router.put("/api/v1/documents/:doctype/:id").handler { context ->
+    // PUT 保留为兼容入口；单据更新语义是按提交字段合并，因此正式使用 PATCH。
+    fun handleDocumentUpdate(context: RoutingContext) {
         withRuntime(context, runtimeProvider()) { documentRuntime, requestContext ->
             val body =
                 context.body().asJsonObject()
@@ -140,15 +203,16 @@ fun registerDocumentRoutes(
                     requestContext,
                 ).onSuccess { document ->
                     if (document == null) {
-                        context.response().setStatusCode(404).end(
-                            JsonObject().put("code", "DOCUMENT_NOT_FOUND").put("message", "文档不存在").encode(),
-                        )
+                        writeApiError(context, 404, "DOCUMENT_NOT_FOUND", "文档不存在")
                     } else {
                         context.json(document)
                     }
                 }.onFailure { writeFailure(context, it) }
         }
     }
+    val documentUpdatePath = apiPrefix + "/documents/:doctype/:id"
+    router.patch(documentUpdatePath).handler(::handleDocumentUpdate)
+    router.put(documentUpdatePath).handler(::handleDocumentUpdate)
 }
 
 private fun withRuntime(
@@ -156,18 +220,28 @@ private fun withRuntime(
     runtime: DocumentRuntime?,
     action: (DocumentRuntime, RequestContext) -> Unit,
 ) {
-    if (runtime == null) {
-        context.response().setStatusCode(503).end(
-            JsonObject().put("code", "RUNTIME_NOT_READY").put("message", "Document Runtime 尚未就绪").encode(),
-        )
-    } else {
-        try {
-            val requestContext = RequestContext.prototype()
-            context.put("ztx.requestId", requestContext.requestId)
-            action(runtime, requestContext)
-        } catch (failure: Exception) {
-            writeFailure(context, failure)
-        }
+    val resolvedRuntime = context.get<DocumentRuntime>("ztx.documentRuntime") ?: runtime
+    if (resolvedRuntime == null) {
+        writeApiError(context, 503, "RUNTIME_NOT_READY", "Document Runtime 尚未就绪")
+        return
+    }
+    val requestContext = context.get<RequestContext>("ztx.requestContext")
+    if (requestContext == null) {
+        writeApiError(context, 401, "AUTH_REQUIRED", "需要经过验证的平台管理员会话")
+        return
+    }
+    if (requestContext.scope != resolvedRuntime.scope()) {
+        writeApiError(context, 403, "RUNTIME_SCOPE_MISMATCH", "请求身份与 Document Runtime 作用域不匹配")
+        return
+    }
+    if (requestContext.scope == DocumentScope.PLATFORM) {
+        context.response().putHeader("cache-control", "no-store")
+    }
+    try {
+        context.put("ztx.requestId", requestContext.requestId)
+        action(resolvedRuntime, requestContext)
+    } catch (failure: Exception) {
+        writeFailure(context, failure)
     }
 }
 
@@ -179,28 +253,26 @@ internal fun writeFailure(
     val badRequest = validation != null || failure is IllegalArgumentException
     val status =
         when (validation?.code) {
-            "VERSION_CONFLICT", "NUMBER_LOCKED", "DUPLICATE_NUMBER",
-            "DICTIONARY_IN_USE", "DICTIONARY_OPTION_IN_USE", "DICTIONARY_CODE_IN_USE" -> 409
+            "PERMISSION_DENIED", "RUNTIME_SCOPE_MISMATCH" -> 403
+            "VERSION_CONFLICT", "NUMBER_LOCKED", "DUPLICATE_NUMBER", "UNIQUE_CONFLICT",
+            "DICTIONARY_IN_USE", "DICTIONARY_OPTION_IN_USE", "DICTIONARY_CODE_IN_USE",
+            "TENANT_STATE_CONFLICT", "TENANT_CODE_CONFLICT" -> 409
+            "TENANT_PROVISION_FAILED" -> 503
             else -> if (badRequest) 400 else 500
         }
-    val message = failure.message ?: "请求处理失败"
-    val body =
-        JsonObject()
-            .put("code", validation?.code ?: if (badRequest) "INVALID_REQUEST" else "INTERNAL_ERROR")
-            .put("message", message)
-            .put(
-                "fieldErrors",
-                if (validation == null) {
-                    emptyList<Any>()
-                } else {
-                    listOf(
-                        JsonObject().put("field", validation.field).put("code", validation.code).put("message", message),
-                    )
-                },
-            ).put("traceId", context.get<String>("ztx.requestId") ?: UUID.randomUUID().toString())
-    context
-        .response()
-        .setStatusCode(status)
-        .putHeader("content-type", "application/json")
-        .end(body.encode())
+    val message = if (status >= 500) "服务暂时无法处理请求，请稍后重试" else failure.message ?: "请求处理失败"
+    val fieldErrors = JsonArray()
+    if (validation?.field?.isNotBlank() == true) {
+        fieldErrors.add(
+            JsonObject().put("field", validation.field).put("code", validation.code).put("message", message),
+        )
+    }
+    writeApiError(
+        context,
+        status,
+        validation?.code ?: if (badRequest) "INVALID_REQUEST" else "INTERNAL_ERROR",
+        message,
+        fieldErrors,
+        failure,
+    )
 }

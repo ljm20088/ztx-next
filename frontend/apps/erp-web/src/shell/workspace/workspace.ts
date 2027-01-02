@@ -1,20 +1,11 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
+import type { DocumentRecord, OneTimeCredential } from '../../runtime/document/document-client'
+import type { WorkspaceListState } from '../../runtime/document/views/list-state'
+export type { WorkspaceListState } from '../../runtime/document/views/list-state'
 
 export interface WorkspaceTab { path: string; title: string; closable: boolean; dirty?: boolean }
 
-/** 列表查询状态按 DocType 保存在工作区，切换到单据表单后返回时恢复。 */
-export interface WorkspaceListState {
-  quickFilterValues: Record<string, string>
-  quickLinkLabels: Record<string, string>
-  filters: unknown
-  appliedFilters: unknown
-  sortField: string
-  sortDirection: 'asc' | 'desc'
-  page: number
-  /** 旧版本的 sessionStorage 记录可能没有 pageSize，读取时回退为默认值。 */
-  pageSize?: number
-}
 type WorkspaceMode = 'tenant' | 'platform'
 
 export const useWorkspaceStore = defineStore('workspace', () => {
@@ -60,8 +51,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const tenantActivePath = ref(restored.tenantActivePath)
   const platformActivePath = ref(restored.platformActivePath)
   const listStates = ref<Record<string, WorkspaceListState>>(restored.listStates)
+  // 列表选择只在当前应用会话内保留，不写入 sessionStorage，避免持久化业务记录内容。
+  const listSelections = ref<Record<string, DocumentRecord[]>>({})
   // 用户明确放弃并关闭标签后，记下该路径；该表单下次激活时重新读取服务端值。
   const discardedTabPaths = ref<Record<string, boolean>>({})
+  // 一次性凭据仅在当前应用内存中按目标标签交接，不进入工作区 sessionStorage。
+  const oneTimeCredentials = ref<Record<string, OneTimeCredential>>({})
   const tabs = computed(() => mode.value === 'platform' ? platformTabs.value : tenantTabs.value)
   const activePath = computed(() => mode.value === 'platform' ? platformActivePath.value : tenantActivePath.value)
 
@@ -71,6 +66,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function setListState(key: string, state: WorkspaceListState) {
     listStates.value[key] = state
+  }
+
+  function getListSelection(key: string): DocumentRecord[] {
+    return [...(listSelections.value[key] ?? [])]
+  }
+
+  function setListSelection(key: string, rows: DocumentRecord[]) {
+    listSelections.value[key] = [...rows]
   }
 
   function setMode(next: WorkspaceMode) {
@@ -118,6 +121,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
+  function handoffOneTimeCredential(path: string, credential: OneTimeCredential) {
+    oneTimeCredentials.value[path] = credential
+  }
+
+  function consumeOneTimeCredential(path: string): OneTimeCredential | null {
+    const credential = oneTimeCredentials.value[path] ?? null
+    if (credential) delete oneTimeCredentials.value[path]
+    return credential
+  }
+
   function activateTab(path: string) {
     if (tabs.value.some(item => item.path === path)) {
       if (mode.value === 'platform') platformActivePath.value = path
@@ -160,5 +173,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     window.addEventListener('pagehide', persistSession)
   }
 
-  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, replaceTabPath, closeTab, getListState, setListState }
+  return { mode, tabs, activePath, setMode, openTab, activateTab, updateTabTitle, setDirty, markTabDiscarded, consumeTabDiscarded, handoffOneTimeCredential, consumeOneTimeCredential, replaceTabPath, closeTab, getListState, setListState, getListSelection, setListSelection }
 })

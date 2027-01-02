@@ -18,6 +18,20 @@ class DocumentBehaviorRegistry private constructor(
         val extensions: List<DocumentBehaviorExtension>,
     )
 
+    internal fun hasBehavior(doctype: String): Boolean = doctype in behaviors
+
+    fun invokeAction(doctype: String, action: String, context: ApiContext): Future<JsonObject> {
+        val chain = behaviors[doctype]
+            ?: return Future.failedFuture("DocType 不存在或未注册业务行为：$doctype")
+        return try {
+            chain.primary?.invokeAction(action, context)
+                ?: chain.extensions.firstNotNullOfOrNull { it.invokeAction(action, context) }
+                ?: Future.failedFuture("不支持的 DocType 操作：$doctype.$action")
+        } catch (failure: Throwable) {
+            Future.failedFuture(failure)
+        }
+    }
+
     fun beforeCreate(doctype: String, document: io.vertx.core.json.JsonObject, context: DocumentContext) {
         val chain = behaviors[doctype] ?: return
         chain.primary?.beforeCreate(document, context)
@@ -52,11 +66,13 @@ class DocumentBehaviorRegistry private constructor(
 
         fun discover(
             metadata: MetadataRegistry,
-            classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
+            classLoader: ClassLoader = DocumentBehaviorRegistry::class.java.classLoader,
             additionalClasses: Collection<Class<*>> = emptyList(),
+            additionalInstances: Collection<Any> = emptyList(),
         ): DocumentBehaviorRegistry {
+            val instancesByClass = additionalInstances.associateBy { it.javaClass }
             val discoveredClasses =
-                (discoverExtensionClasses(classLoader) + additionalClasses)
+                (discoverExtensionClasses(classLoader) + additionalClasses + additionalInstances.map { it.javaClass })
                     .distinctBy { it.name }
                     .sortedBy { it.name }
 
@@ -74,7 +90,7 @@ class DocumentBehaviorRegistry private constructor(
                     require(!type.isInterface && !Modifier.isAbstract(type.modifiers)) {
                         type.name + " 扩展类必须是可实例化的具体类"
                     }
-                    val instance = instantiate(type) as DocumentBehaviorExtension
+                    val instance = (instancesByClass[type] ?: instantiate(type)) as DocumentBehaviorExtension
                     extensionsByDoctype.getOrPut(declaration.doctype) { mutableListOf() }
                         .add(declaration.priority to instance)
                 }
@@ -85,7 +101,7 @@ class DocumentBehaviorRegistry private constructor(
             }
 
             val chains = linkedMapOf<String, BehaviorChain>()
-            val routeSources = mutableListOf<Any>()
+            val routeSources = mutableListOf<Pair<DocumentDefinition, Any>>()
             definitions.forEach { definition ->
                 val baseType = conventionClass(definition, classLoader)
                 val overrides = overridesByDoctype[definition.doctype].orEmpty()
@@ -107,7 +123,7 @@ class DocumentBehaviorRegistry private constructor(
                         require(DocumentBehavior::class.java.isAssignableFrom(type)) {
                             type.name + " 必须实现 DocumentBehavior"
                         }
-                        instantiate(type) as DocumentBehavior
+                        (instancesByClass[type] ?: instantiate(type)) as DocumentBehavior
                     }
                 val extensions =
                     extensionsByDoctype[definition.doctype].orEmpty()
@@ -117,13 +133,13 @@ class DocumentBehaviorRegistry private constructor(
                 if (primary != null || extensions.isNotEmpty()) {
                     chains[definition.doctype] = BehaviorChain(primary, extensions)
                 }
-                primary?.let { routeSources += it }
-                extensions.forEach { routeSources += it }
+                primary?.let { routeSources += definition to it }
+                extensions.forEach { routeSources += definition to it }
             }
 
             val routes = mutableListOf<RegisteredBusinessRoute>()
             val routeKeys = mutableSetOf<Pair<String, String>>()
-            routeSources.forEach { target ->
+            routeSources.forEach { (definition, target) ->
                 target.javaClass.methods.forEach methodLoop@{ method ->
                     val declaration = method.getAnnotation(ZRoute::class.java) ?: return@methodLoop
                     val httpMethod = declaration.method.uppercase()
@@ -157,11 +173,15 @@ class DocumentBehaviorRegistry private constructor(
                     require(!Modifier.isStatic(method.modifiers)) {
                         target.javaClass.name + "." + method.name + " 不能是 static 方法"
                     }
+                    val actionName = declaration.permission.ifBlank { method.name }
+                    require(actionName.matches(Regex("[A-Za-z][A-Za-z0-9_]*"))) {
+                        target.javaClass.name + "." + method.name + " 的权限标识无效：" + declaration.permission
+                    }
                     val key = httpMethod to declaration.path
                     require(routeKeys.add(key)) {
                         "自定义 API 路由冲突：" + httpMethod + " " + declaration.path
                     }
-                    routes += RegisteredBusinessRoute(httpMethod, declaration.path, target, method)
+                    routes += RegisteredBusinessRoute(definition, actionName, httpMethod, declaration.path, target, method)
                 }
             }
 

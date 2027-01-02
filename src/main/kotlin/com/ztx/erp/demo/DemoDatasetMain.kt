@@ -21,30 +21,76 @@ import java.util.UUID
 
 private const val DATASET = "ztx-basic-demo"
 private const val VERSION = "v1"
-private val TENANT = UUID.fromString("00000000-0000-0000-0000-000000000001")
 private val CURRENCY = "00000000-0000-0000-0000-000000000102"
 private val UNIT = "00000000-0000-0000-0000-000000000104"
 
 fun main(args: Array<String>) {
-    require(args.singleOrNull() in setOf("seed", "reset")) { "用法：demoDataSeed 或 demoDataReset" }
+    require(args.size in 1..2 && args[0] in setOf("seed", "reset")) {
+        "用法：demoDataSeed [tenant-code] 或 demoDataReset [tenant-code]"
+    }
     val config = AppConfig.load()
     DemoDatasetSafety.requireDevelopmentProfile(config.profile)
-    require(config.databaseHost in setOf("localhost", "127.0.0.1", "::1")) {
-        "演示数据仅允许连接本机数据库，拒绝远程数据库：${config.databaseHost}"
+
+    if (args.size == 1) {
+        runDemoTenantDataset(args[0], config)
+        return
     }
-    require(config.databaseName.matches(Regex("ztx_erp(_test)?"))) {
-        "演示数据仅允许用于 ztx_erp 或 ztx_erp_test 数据库"
-    }
+    DemoDatasetSafety.requireLocalDatabaseHost(config.databaseHost)
+    DemoDatasetSafety.requirePlatformDatabaseName(config.platformDatabaseName)
 
     val vertx = Vertx.vertx()
-    val options = PgConnectOptions()
-        .setHost(config.databaseHost)
-        .setPort(config.databasePort)
-        .setDatabase(config.databaseName)
-        .setUser(config.databaseUser)
-        .setPassword(config.databasePassword)
-    val pool = PgBuilder.pool().with(PoolOptions().setMaxSize(3)).connectingTo(options).using(vertx).build()
+    val platformPool = createPool(
+        vertx,
+        config.databaseHost,
+        config.databasePort,
+        config.platformDatabaseName,
+        config.databaseUser,
+        config.databasePassword,
+    )
+    var tenantPool: Pool? = null
     try {
+        val requestedCode = args.getOrNull(1)?.trim()?.lowercase()
+        val tenantQuery = if (requestedCode == null) {
+            platformPool.preparedQuery(
+                """
+                SELECT tenant_code AS code, database_name
+                FROM platform.tenant
+                WHERE status = 'ACTIVE'
+                ORDER BY created_at
+                """.trimIndent(),
+            ).execute()
+        } else {
+            require(requestedCode.matches(Regex("[a-z][a-z0-9_-]{1,39}"))) { "租户编码格式不正确" }
+            platformPool.preparedQuery(
+                """
+                SELECT tenant_code AS code, database_name
+                FROM platform.tenant
+                WHERE status = 'ACTIVE' AND tenant_code = $1
+                """.trimIndent(),
+            ).execute(Tuple.of(requestedCode))
+        }
+        val tenants = tenantQuery.toCompletionStage().toCompletableFuture().join()
+        require(tenants.size() == 1) {
+            if (requestedCode == null) {
+                "当前有 ${tenants.size()} 个 ACTIVE 租户；请在命令中明确指定租户编码"
+            } else {
+                "找不到唯一的 ACTIVE 租户：$requestedCode"
+            }
+        }
+        val tenantRow = tenants.first()
+        val tenantCode = tenantRow.getString("code")
+        val databaseName = tenantRow.getString("database_name")
+        DemoDatasetSafety.requireTenantDatabaseName(databaseName)
+
+        val pool = createPool(
+            vertx,
+            config.databaseHost,
+            config.databasePort,
+            databaseName,
+            config.databaseUser,
+            config.databasePassword,
+        )
+        tenantPool = pool
         val metadata = MetadataRegistry.loadAll()
         val runtime = DocumentRuntime(
             metadata,
@@ -58,19 +104,61 @@ fun main(args: Array<String>) {
             )),
             DocumentBehaviorRegistry.discover(metadata),
         )
-        val context = RequestContext.prototype()
-        if (args[0] == "seed") seed(pool, runtime, context) else reset(pool, context)
+        val tenant = pool.preparedQuery(
+            "SELECT id FROM platform.tenant_info WHERE code = $1",
+        ).execute(Tuple.of(tenantCode)).toCompletionStage().toCompletableFuture().join().firstOrNull()
+            ?: error("租户数据库身份信息不匹配：$tenantCode")
+        val admin = pool.preparedQuery(
+            """
+            SELECT id
+            FROM iam.tenant_user
+            WHERE role = 'TENANT_ADMIN' AND status = 'ACTIVE' AND disabled_at IS NULL
+            ORDER BY created_at
+            LIMIT 1
+            """.trimIndent(),
+        ).execute().toCompletionStage().toCompletableFuture().join().firstOrNull()
+            ?: error("租户演示数据需要先初始化 TENANT_ADMIN")
+        val context = RequestContext(
+            tenant.getUUID("id"),
+            admin.getUUID("id"),
+            UUID.randomUUID().toString(),
+        )
+        if (args[0] == "seed") seed(pool, runtime, context) else reset(pool)
+        println("目标租户：$tenantCode")
     } finally {
-        pool.close().toCompletionStage().toCompletableFuture().join()
+        tenantPool?.close()?.toCompletionStage()?.toCompletableFuture()?.join()
+        platformPool.close().toCompletionStage().toCompletableFuture().join()
         vertx.close().toCompletionStage().toCompletableFuture().join()
     }
 }
 
-private fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) {
+private fun createPool(
+    vertx: Vertx,
+    host: String,
+    port: Int,
+    database: String,
+    username: String,
+    password: String,
+): Pool {
+    val options = PgConnectOptions()
+        .setHost(host)
+        .setPort(port)
+        .setDatabase(database)
+        .setUser(username)
+        .setPassword(password)
+    return PgBuilder.pool()
+        .with(PoolOptions().setMaxSize(3))
+        .connectingTo(options)
+        .using(vertx)
+        .build()
+}
+
+internal fun seed(pool: Pool, runtime: DocumentRuntime, context: RequestContext) {
     val suppliers = (1..8).map { index ->
         createOnce(pool, runtime, context, "Supplier", "supplier-$index", JsonObject()
             .put("supplier_code", "DEMO-SUP-%03d".format(index))
             .put("supplier_name", listOf("华东精密制造", "宏达工业材料", "新科电子元件", "远洋机电", "恒信金属", "联创塑胶", "瑞丰包装", "嘉禾工业")[index - 1] + if (index == 8) "（长名称演示供应商）" else "")
+            .put("payment_terms", listOf("月结 30 天", "货到付款", "预付 30%，余款发货前支付", "月结 45 天")[index % 4])
             .put("status", "Active"))
     }
     val items = (1..12).map { index ->
@@ -108,8 +196,8 @@ private fun createOnce(
     data: JsonObject,
 ): JsonObject {
     val existing = pool.preparedQuery(
-        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND tenant_id=$3 AND seed_key=$4"
-    ).execute(Tuple.of(DATASET, VERSION, context.tenantId, seedKey)).toCompletionStage().toCompletableFuture().join()
+        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND seed_key=$3"
+    ).execute(Tuple.of(DATASET, VERSION, seedKey)).toCompletionStage().toCompletableFuture().join()
     if (existing.size() > 0) {
         val row = existing.first()
         require(row.getString("doctype") == doctype) { "演示数据登记类型不匹配：$seedKey" }
@@ -119,16 +207,16 @@ private fun createOnce(
     }
     val created = runtime.create(doctype, data, context).toCompletionStage().toCompletableFuture().join()
     pool.preparedQuery(
-        "INSERT INTO platform.demo_dataset_record(dataset_key,dataset_version,seed_key,tenant_id,doctype,document_id) VALUES($1,$2,$3,$4,$5,$6)"
-    ).execute(Tuple.of(DATASET, VERSION, seedKey, context.tenantId, doctype, UUID.fromString(created.getString("id"))))
+        "INSERT INTO platform.demo_dataset_record(dataset_key,dataset_version,seed_key,doctype,document_id) VALUES($1,$2,$3,$4,$5)"
+    ).execute(Tuple.of(DATASET, VERSION, seedKey, doctype, UUID.fromString(created.getString("id"))))
         .toCompletionStage().toCompletableFuture().join()
     return created
 }
 
-private fun reset(pool: Pool, context: RequestContext) {
+internal fun reset(pool: Pool) {
     val rows = pool.preparedQuery(
-        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND tenant_id=$3 ORDER BY CASE doctype WHEN 'Purchase Order' THEN 1 WHEN 'Item' THEN 2 ELSE 3 END"
-    ).execute(Tuple.of(DATASET, VERSION, context.tenantId)).toCompletionStage().toCompletableFuture().join()
+        "SELECT doctype, document_id FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 ORDER BY CASE doctype WHEN 'Purchase Order' THEN 1 WHEN 'Item' THEN 2 ELSE 3 END"
+    ).execute(Tuple.of(DATASET, VERSION)).toCompletionStage().toCompletableFuture().join()
     pool.withTransaction<Void> { connection ->
         var chain: io.vertx.core.Future<Void> = io.vertx.core.Future.succeededFuture()
         rows.forEach { row ->
@@ -139,14 +227,14 @@ private fun reset(pool: Pool, context: RequestContext) {
                 else -> throw IllegalStateException("拒绝删除未知演示 DocType：${row.getString("doctype")}")
             }
             chain = chain.compose {
-                connection.preparedQuery("DELETE FROM $table WHERE id=$1 AND tenant_id=$2")
-                    .execute(Tuple.of(row.getUUID("document_id"), context.tenantId)).mapEmpty()
+                connection.preparedQuery("DELETE FROM $table WHERE id=$1")
+                    .execute(Tuple.of(row.getUUID("document_id"))).mapEmpty()
             }
         }
         chain.compose {
             connection.preparedQuery(
-                "DELETE FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2 AND tenant_id=$3"
-            ).execute(Tuple.of(DATASET, VERSION, context.tenantId)).mapEmpty()
+                "DELETE FROM platform.demo_dataset_record WHERE dataset_key=$1 AND dataset_version=$2"
+            ).execute(Tuple.of(DATASET, VERSION)).mapEmpty()
         }
     }.toCompletionStage().toCompletableFuture().join()
     println("演示数据已重置：删除登记文档 ${rows.size()} 条；仅影响数据集 $DATASET/$VERSION。")

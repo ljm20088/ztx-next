@@ -2,6 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import FilterBuilder from './FilterBuilder.vue'
 import type { FilterGroup } from '../filter-query'
+import { DocumentClient } from '../document-client'
+import type { ListDataSource } from './list-data-source'
+
+function createDataSource(client = new DocumentClient()): ListDataSource {
+  return {
+    getMetadata: client.getMetadata.bind(client),
+    list: client.list.bind(client),
+    searchReferences: client.searchReferences.bind(client),
+    getReference: client.getReference.bind(client),
+    dictionaries: client,
+  }
+}
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -11,6 +23,7 @@ describe('FilterBuilder', () => {
     // Given 可筛选的状态字段
     const wrapper = mount(FilterBuilder, {
       props: {
+        dataSource: createDataSource(),
         modelValue: { type: 'group', logic: 'or', children: [] },
         fields: [{ name: 'status', label: '状态', type: 'select', options: ['Draft', 'Submitted'] }],
       },
@@ -38,6 +51,7 @@ describe('FilterBuilder', () => {
     // Given 一个可筛选的状态字段和空根条件组。
     const wrapper = mount(FilterBuilder, {
       props: {
+        dataSource: createDataSource(),
         modelValue: { type: 'group', logic: 'and', children: [] },
         fields: [{ name: 'status', label: '状态', type: 'select', options: ['Draft', 'Submitted'] }],
       },
@@ -55,11 +69,13 @@ describe('FilterBuilder', () => {
   // 场景：Link 类型条件必须通过关联选择器提交目标记录 ID，而不是提交显示文本。
   it('使用关联选择器选择 Link 筛选值', async () => {
     // Given 一个可筛选的供应商 Link 字段。
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       items: [{ id: 'supplier-1', label: '供应商甲' }],
-    }), { status: 200, headers: { 'content-type': 'application/json' } })))
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
     const wrapper = mount(FilterBuilder, {
       props: {
+        dataSource: createDataSource(new DocumentClient('/api/v1/platform', 'platform')),
         modelValue: {
           type: 'group',
           logic: 'or',
@@ -83,6 +99,7 @@ describe('FilterBuilder', () => {
     // Then 条件值保存供应商 ID。
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as FilterGroup
     expect((emitted.children[0] as FilterGroup).children[0]).toMatchObject({ value: 'supplier-1' })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/platform/references/Supplier?')
   })
 
   // 场景：重新打开筛选构建器时，已保存的 Link ID 应恢复为关联记录显示名称。
@@ -95,6 +112,7 @@ describe('FilterBuilder', () => {
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = mount(FilterBuilder, {
       props: {
+        dataSource: createDataSource(),
         modelValue: {
           type: 'group',
           logic: 'or',
@@ -119,6 +137,7 @@ describe('FilterBuilder', () => {
     const wrapper = mount(FilterBuilder, {
       attachTo: document.body,
       props: {
+        dataSource: createDataSource(),
         modelValue: {
           type: 'group',
           logic: 'and',
@@ -135,8 +154,8 @@ describe('FilterBuilder', () => {
     expect(row.find('[aria-label="筛选日期"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="日期快捷范围"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('自定义区间')
-    // When 打开日历并选择本周快捷范围。
-    await wrapper.get('button[aria-label="打开筛选日期日历"]').trigger('click')
+    // When 日期输入框获得焦点并选择本周快捷范围。
+    await wrapper.get('[aria-label="筛选日期"]').trigger('focus')
     await flushPromises()
     const option = document.querySelector<HTMLButtonElement>('[data-ztx-date-calendar] button[aria-label="快捷范围：本周"]')
     expect(option).not.toBeNull()
@@ -160,6 +179,7 @@ describe('FilterBuilder', () => {
   it('使用两条普通日期条件表示手动日期区间', () => {
     const wrapper = mount(FilterBuilder, {
       props: {
+        dataSource: createDataSource(),
         modelValue: {
           type: 'group',
           logic: 'and',

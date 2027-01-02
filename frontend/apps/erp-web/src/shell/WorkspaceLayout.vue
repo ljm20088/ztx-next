@@ -6,11 +6,14 @@ import WorkspaceTabs from './WorkspaceTabs.vue'
 import { menuModules, platformMenuModules, findFeature, findNavigationTarget } from './navigation/menu'
 import { useWorkspaceStore } from './workspace/workspace'
 import { confirmAction, notify } from '../shared/overlays'
+import { formatApiError, requestJson } from '../shared/api'
 const route=useRoute(),router=useRouter(),workspace=useWorkspaceStore()
 const isPlatformWorkspace=computed(()=>route.path.startsWith('/platform/')&&route.path!='/platform/login')
 const activeModuleId=ref('workspace'),openCategoryId=ref<string|null>('personal'),flyoutOpen=ref(false),isTouch=ref(false)
 const routeModuleId=ref('workspace'),routeCategoryId=ref<string|null>('personal')
-const account=ref<{id:string;username:string;mfaEnabled?:boolean;kind:'platform'|'tenant'}|null>(null),accountMenuOpen=ref(false)
+type WorkspaceAccount = { id: string; username: string; kind: 'platform' | 'tenant'; mfaEnabled?: boolean; tenantCode?: string; role?: string }
+const account=ref<WorkspaceAccount|null>(null),accountMenuOpen=ref(false),accountLoading=ref(false),accountError=ref('')
+let accountRequestVersion=0
 const navPreference=localStorage.getItem('ztx-nav-collapsed')
 const navViewportQuery=window.matchMedia('(max-width: 1024px)')
 const hasNavPreference=ref(navPreference!==null)
@@ -55,6 +58,50 @@ watch(()=>route.fullPath,()=>{
  accountMenuOpen.value=false
 
 },{immediate:true})
+async function loadAccount(){
+ const requestVersion=++accountRequestVersion
+ accountLoading.value=true
+ accountError.value=''
+ try{
+  if(isPlatformWorkspace.value){
+   const identity=await requestJson<{id:string;username:string;mfaEnabled?:boolean}>('/api/v1/platform/auth/me',{cache:'no-store'})
+   if(requestVersion!==accountRequestVersion)return
+   account.value={...identity,kind:'platform'}
+  }else{
+   const identity=await requestJson<{userId?:string;id?:string;username:string;tenantCode:string;role:string}>('/api/v1/tenant/auth/me',{cache:'no-store'})
+   if(requestVersion!==accountRequestVersion)return
+   account.value={id:identity.userId??identity.id??'',username:identity.username,tenantCode:identity.tenantCode,role:identity.role,kind:'tenant'}
+  }
+ }catch(cause){
+  if(requestVersion!==accountRequestVersion)return
+  account.value=null
+  accountError.value=formatApiError(cause)
+ }finally{
+  if(requestVersion===accountRequestVersion)accountLoading.value=false
+ }
+}
+watch(isPlatformWorkspace,()=>{void loadAccount()})
+async function navigateAccount(path:string){
+ accountMenuOpen.value=false
+ await router.push(path)
+ const anchor=path.split('#')[1]
+ if(anchor){
+  await nextTick()
+  document.getElementById(anchor)?.scrollIntoView({behavior:'smooth',block:'start'})
+ }
+}
+async function logout(){
+ const kind=isPlatformWorkspace.value?'platform':'tenant'
+ try{
+  await requestJson(`/api/v1/${kind}/auth/logout`,{method:'POST'})
+ }catch(cause){
+  notify({title:'退出登录失败',description:formatApiError(cause),tone:'danger'})
+  return
+ }
+ accountMenuOpen.value=false
+ account.value=null
+ await router.replace(kind==='platform'?'/platform/login':'/tenant/login')
+}
 function setCategoryButton(id:string,element:HTMLButtonElement|null){if(element)categoryButtons.set(id,element);else categoryButtons.delete(id)}
 function setModuleButton(id:string,element:HTMLButtonElement|null){if(element)moduleButtons.set(id,element);else moduleButtons.delete(id)}
 function clearCloseTimer(){if(closeTimer)clearTimeout(closeTimer);closeTimer=undefined}
@@ -68,7 +115,7 @@ function onGlobalMenuPointerMove(event:PointerEvent){
  }
  scheduleClose()
 }
-onMounted(()=>document.addEventListener('pointermove',onGlobalMenuPointerMove))
+onMounted(()=>{document.addEventListener('pointermove',onGlobalMenuPointerMove);void router.isReady().then(()=>loadAccount())})
 onBeforeUnmount(()=>document.removeEventListener('pointermove',onGlobalMenuPointerMove))
 function onMenuPointerLeave(event:PointerEvent){
  // Given 导航弹层通过 Teleport 挂载到 body，When 指针从触发区移入任一关联弹层，Then 不应误判为离开导航。
@@ -81,8 +128,14 @@ function clearAccountCloseTimer(){if(accountCloseTimer)clearTimeout(accountClose
 function scheduleAccountClose(){clearAccountCloseTimer();accountCloseTimer=setTimeout(()=>{accountMenuOpen.value=false},220)}
 function toggleAccountMenu(){clearAccountCloseTimer();accountMenuOpen.value=!accountMenuOpen.value}
 function onAccountMenuPointerLeave(event:PointerEvent){
- // Given 用户点击头像打开账户菜单，When 鼠标移出头像与菜单区域，Then 延迟关闭菜单；触屏上不因抬起关闭。
+ // Given 用户点击头像打开账户菜单，When 鼠标移出头像与菜单区域，Then 延迟关闭菜单；触屏上由外部点击关闭。
  if(event.pointerType!=='touch')scheduleAccountClose()
+}
+function onAccountOutsidePointerDown(event:PointerEvent){
+ if(!accountMenuOpen.value)return
+ const root=document.querySelector('.account-menu-root')
+ if(event.target instanceof Node && root?.contains(event.target))return
+ accountMenuOpen.value=false
 }
 function positionCollapsedMenu(id:string){
  void nextTick(()=>{
@@ -286,6 +339,7 @@ async function toggleFullscreen(){
  }
 }
 function onGlobalKeydown(event:KeyboardEvent){
+ if(event.key==='Escape'&&accountMenuOpen.value){accountMenuOpen.value=false;return}
  if(event.key==='Escape'&&flyoutOpen.value){flyoutOpen.value=false;const id=openCategoryId.value;if(id)nextTick(()=>categoryButtons.get(id)?.focus());return}
  // 浏览器通常会在 Escape 时自行退出全屏；这里显式兜底，保证不同浏览器与嵌入式 WebView 的行为一致。
  if(event.key==='Escape'&&!event.defaultPrevented&&document.fullscreenElement){void document.exitFullscreen().catch(()=>undefined)}
@@ -295,6 +349,7 @@ onMounted(()=>{
  document.addEventListener('fullscreenchange',syncFullscreenState)
  syncFullscreenState()
  window.addEventListener('keydown',onGlobalKeydown)
+ document.addEventListener('pointerdown',onAccountOutsidePointerDown)
  window.addEventListener('resize',onWindowResize)
  window.addEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
@@ -302,13 +357,14 @@ onBeforeUnmount(()=>{
  clearCloseTimer();clearAccountCloseTimer()
  document.removeEventListener('fullscreenchange',syncFullscreenState)
  window.removeEventListener('keydown',onGlobalKeydown)
+ document.removeEventListener('pointerdown',onAccountOutsidePointerDown)
  window.removeEventListener('resize',onWindowResize)
  window.removeEventListener('scroll',refreshOpenFlyoutPosition,true)
 })
 </script>
 <template>
   <div class="ztx-shell h-dvh overflow-hidden bg-ztx-page font-sans text-ztx-text">
-    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-sticky)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
+    <header class="workspace-header sticky top-0 z-[var(--ztx-layer-popover)] flex h-11 min-h-11 items-center gap-3 border-b border-ztx-border bg-ztx-surface pr-3">
       <div class="brand-lockup flex h-ztx-topbar w-ztx-sidebar basis-ztx-sidebar shrink-0 items-center gap-2 border-r border-ztx-border px-4" :class="{ 'is-nav-collapsed': navCollapsed, '!w-ztx-sidebar-collapsed !basis-ztx-sidebar-collapsed justify-center px-0': navCollapsed }" :aria-label="isPlatformWorkspace ? 'ZTX 平台管理工作区' : 'ZTX 企业工作区'">
         <ZBrandMark />
         <div v-if="!navCollapsed" class="brand-wordmark flex flex-col gap-1 leading-none">
@@ -348,12 +404,23 @@ onBeforeUnmount(()=>{
           >
             <ZUserRound />
           </ZIconButton>
-          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+8px)] z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] w-56 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单" data-ztx-overlay>
+          <div v-if="accountMenuOpen" class="account-menu-panel absolute right-0 top-[calc(100%+8px)] z-[var(--ztx-layer-popover)] max-h-[min(70dvh,42rem)] w-56 overflow-y-auto overscroll-contain rounded-ztx-md border border-ztx-border bg-ztx-surface p-2 shadow-[var(--ztx-shadow-popover)]" role="menu" aria-label="用户账户菜单" data-ztx-overlay @keydown.esc.stop.prevent="accountMenuOpen=false">
             <div class="account-menu-identity flex flex-col gap-1 border-b border-ztx-border px-2.5 pb-[11px] pt-[9px]">
-              <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? '尚未登录' }}</strong>
-              <small class="text-ztx-caption text-ztx-muted">{{ account ? (account.kind === 'platform' ? '平台管理员' : '企业用户') : '账户' }}</small>
+              <strong class="text-ztx-body text-ztx-text">{{ account?.username ?? (accountLoading ? '正在读取账户…' : '账户信息不可用') }}</strong>
+              <small v-if="account?.kind === 'platform'" class="text-ztx-caption text-ztx-muted">平台管理员</small>
+              <small v-if="account?.kind === 'tenant' && account.tenantCode" class="text-ztx-caption text-ztx-muted">企业：{{ account.tenantCode }}</small>
             </div>
-            <div class="px-2.5 py-3 text-ztx-caption text-ztx-muted">当前原型尚未接入身份认证服务</div>
+            <div v-if="accountError" class="px-2.5 py-2 text-ztx-caption text-ztx-danger" role="alert">{{ accountError }}</div>
+            <template v-if="account?.kind === 'platform'">
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/platform/account#password-settings')">修改密码</button>
+            </template>
+            <template v-else-if="account?.kind === 'tenant'">
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-text hover:bg-ztx-surface-warm" role="menuitem" @click="navigateAccount('/tenant/account#password-settings')">修改密码</button>
+            </template>
+            <div v-if="account" class="mt-1 border-t border-ztx-border pt-1">
+              <button class="account-menu-item flex min-h-9 w-full items-center rounded-ztx-sm px-2.5 text-left text-ztx-body text-ztx-danger hover:bg-ztx-surface-warm" role="menuitem" @click="logout">退出登录</button>
+            </div>
+            <div v-else-if="!accountLoading" class="px-2.5 py-2 text-ztx-caption text-ztx-muted">无法读取当前会话，请重新登录。</div>
           </div>
         </div>
       </div>

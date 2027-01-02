@@ -1,6 +1,7 @@
 package com.ztx.erp
 
 import com.ztx.erp.runtime.DocumentBehaviorRegistry
+import com.ztx.erp.runtime.FieldType
 import com.ztx.erp.runtime.MetadataException
 import com.ztx.erp.runtime.MetadataRegistry
 import com.ztx.erp.runtime.MetadataRuntimeSnapshot
@@ -29,6 +30,7 @@ class MetadataRuntimeSnapshotsTest {
                 ),
         )
 
+    // 场景：Metadata 展示属性变更应发布完整原子快照。
     @Test
     fun metadataPresentationChangesPublishAnAtomicSnapshot() {
         // Given：当前 Runtime 使用旧标签和一个稳定的 Kotlin 行为注册表。
@@ -50,6 +52,7 @@ class MetadataRuntimeSnapshotsTest {
         assertTrue(snapshots.current().metadata !== original)
     }
 
+    // 场景：Schema 结构变更被拒绝时保留上一份有效快照。
     @Test
     fun schemaChangesAreRejectedAndPreviousSnapshotRemainsActive() {
         // Given：当前字段为 Text，新 JSON 将其改为 Decimal。
@@ -65,6 +68,10 @@ class MetadataRuntimeSnapshotsTest {
         // Then：发布被拒绝，仍使用原快照及其版本。
         assertTrue(failure.message!!.contains("Schema Plan"))
         assertEquals(1, snapshots.current().revision)
-        assertEquals("Text", snapshots.current().metadata.get("Sample").field("title")!!.type)
+        assertEquals(FieldType.TEXT, snapshots.current().metadata.get("Sample").field("title")!!.type)
+        assertEquals(
+            "Text",
+            snapshots.current().metadata.raw("Sample").getJsonArray("fields").getJsonObject(0).getString("type"),
+        )
     }
 }

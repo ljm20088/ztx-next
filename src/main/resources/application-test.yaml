@@ -4,6 +4,11 @@ server:
 database:
   host: 127.0.0.1
   port: 5432
-  name: ztx_erp_test
   user: ztx
   password: ztx_local_dev_only
+
+platform-database:
+  name: ztx_platform_test
+
+security:
+  secure-cookies: false

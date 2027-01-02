@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findFeature, findNavigationTarget, menuModules } from './menu'
+import { findFeature, findNavigationTarget, menuModules, platformMenuModules } from './menu'
 describe('三级导航菜单元数据',()=>{
  it('每个一级模块都包含二级分类和三级功能入口',()=>{
   // Given 平台工作区的菜单配置
@@ -21,6 +21,20 @@ describe('三级导航菜单元数据',()=>{
 })
 
 describe('当前路由对应的导航位置', () => {
+  // 场景：平台字典管理必须属于平台菜单，而不是企业业务菜单。
+  it('平台管理菜单提供独立的字典管理入口', () => {
+    // Given 平台菜单模块已注册。
+    const features = platformMenuModules
+      .flatMap(module => module.categories)
+      .flatMap(category => category.features)
+
+    // When 查找平台字典管理路由。
+    const dictionary = features.find(feature => feature.path === '/platform/dictionaries')
+
+    // Then 平台管理员可通过字典管理入口进入控制面。
+    expect(dictionary?.label).toBe('字典管理')
+  })
+
   it('静态功能路由定位到所属一级模块和二级分类', () => {
     expect(findNavigationTarget('/developer/doctypes')).toEqual({
       moduleId: 'management',
@@ -60,6 +74,11 @@ describe('当前路由对应的导航位置', () => {
       moduleId: 'workspace',
       categoryId: 'preferences',
     })
+  })
+
+  it('当前范围不暴露尚未实现的企业内部管理入口', () => {
+    const paths = menuModules.flatMap(module => module.categories).flatMap(category => category.features).map(feature => feature.path)
+    expect(paths.some(path => path.startsWith('/enterprise/'))).toBe(false)
   })
 
   it('未配置导航入口的 DocType 不伪造业务归属', () => {

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 class SchemaEvolutionTest {
     private val validator = MetadataSchemaEvolutionValidator()
 
+    // 场景：新增字段由 Metadata Schema 同步器安全处理。
     @Test
     fun `新增字段允许由元数据同步器处理`() {
         val previous = metadata()
@@ -25,6 +26,7 @@ class SchemaEvolutionTest {
         assertDoesNotThrow { validator.validate(previous, current) }
     }
 
+    // 场景：删除字段前必须提供显式数据库迁移。
     @Test
     fun `删除字段必须要求显式迁移`() {
         val previous =
@@ -41,6 +43,7 @@ class SchemaEvolutionTest {
         }
     }
 
+    // 场景：仅修改 Select 显示字典时不要求数据库结构迁移。
     @Test
     fun `仅修改 Select 的显示字典不需要数据库迁移`() {
         val previous = metadata().put(
@@ -66,6 +69,7 @@ class SchemaEvolutionTest {
         assertDoesNotThrow { validator.validate(previous, current) }
     }
 
+    // 场景：修改字段类型前必须提供显式数据库迁移。
     @Test
     fun `修改字段类型必须要求显式迁移`() {
         val previous = metadata()
@@ -80,6 +84,7 @@ class SchemaEvolutionTest {
         }
     }
 
+    // 场景：删除已有子表前必须提供显式数据库迁移。
     @Test
     fun `删除子表必须要求显式迁移`() {
         val previous =
@@ -138,6 +143,7 @@ class SchemaEvolutionTest {
         }
     }
 
+    // 场景：子表 Metadata 快照使用父字段标识，不使用根级名称。
     @Test
     fun childMetadataSnapshotUsesParentFieldInsteadOfRootName() {
         val previous = metadata().put(

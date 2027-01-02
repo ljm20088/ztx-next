@@ -34,6 +34,8 @@ const props = withDefaults(defineProps<{
   rowNumberOffset?: number
   /** 工作区标签重新激活时保留仍存在于新数据集中的行选择。 */
   preserveSelectionOnDataChange?: boolean
+  /** 由调用方持有的已选记录，确保 DataGrid 重建后仍能恢复选择。 */
+  selectedRows?: TData[]
 }>(), {
   pageSize: 20,
   searchable: true,
@@ -46,6 +48,7 @@ const props = withDefaults(defineProps<{
   showRowNumber: false,
   rowNumberOffset: 0,
   preserveSelectionOnDataChange: false,
+  selectedRows: () => [],
 })
 
 type ZtxColumnMeta = { align?: 'left' | 'center' | 'right'; tabularNums?: boolean }
@@ -66,7 +69,18 @@ function longTextTitle(value: unknown): string | undefined {
 const emit = defineEmits<{ 'selection-change': [count: number]; 'selection-rows': [rows: TData[]]; 'sort-change': [sorting: SortingState] }>()
 const localSorting = ref<SortingState>([])
 const globalFilter = ref('')
-const rowSelection = ref<RowSelectionState>({})
+function stableRowId(row: TData, index: number): string {
+  const id = row.id
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : String(index)
+}
+const selectedRowsById = new Map<string, TData>()
+const initialRowSelection: RowSelectionState = {}
+props.selectedRows.forEach((row, index) => {
+  const id = stableRowId(row, index)
+  selectedRowsById.set(id, row)
+  initialRowSelection[id] = true
+})
+const rowSelection = ref<RowSelectionState>(initialRowSelection)
 function readColumnSizing(): ColumnSizingState {
   if (!props.storageKey) return {}
   try {
@@ -81,10 +95,7 @@ const table = useVueTable({
   get data() { return props.data },
   get columns() { return props.columns },
   // Document rows use UUID ids so selection remains attached to the same record when a reactivated list is reloaded.
-  getRowId: (row, index) => {
-    const id = row.id
-    return typeof id === 'string' || typeof id === 'number' ? String(id) : String(index)
-  },
+  getRowId: (row, index) => stableRowId(row, index),
   state: {
     get sorting() { return props.sorting ?? localSorting.value },
     get globalFilter() { return globalFilter.value },
@@ -100,9 +111,13 @@ const table = useVueTable({
   onColumnSizingChange: updater => { columnSizing.value = functionalUpdate(updater, columnSizing.value) },
   onRowSelectionChange: updater => {
     rowSelection.value = functionalUpdate(updater, rowSelection.value)
-    const selectedRows = table.getSelectedRowModel().rows.map(row => row.original)
-    emit('selection-change', selectedRows.length)
-    emit('selection-rows', selectedRows)
+    const selectedRows = table.getSelectedRowModel().rows
+    for (const row of selectedRows) selectedRowsById.set(row.id, row.original)
+    for (const id of selectedRowsById.keys()) {
+      if (!rowSelection.value[id]) selectedRowsById.delete(id)
+    }
+    emit('selection-change', Object.values(rowSelection.value).filter(Boolean).length)
+    emit('selection-rows', [...selectedRowsById.values()])
   },
   defaultColumn: { minSize: 80, size: 160, maxSize: 600 },
   enableColumnResizing: true,
@@ -174,6 +189,17 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', handleWindowResize)
 })
 
+watch(() => props.selectedRows, rows => {
+  // 选择状态由调用方持有；DataGrid 因工作区标签缓存、重建而重新挂载时从稳定记录 ID 恢复。
+  selectedRowsById.clear()
+  const nextSelection: RowSelectionState = {}
+  rows.forEach((row, index) => {
+    const id = stableRowId(row, index)
+    selectedRowsById.set(id, row)
+    nextSelection[id] = true
+  })
+  rowSelection.value = nextSelection
+})
 watch(() => props.storageKey, () => { columnSizing.value = readColumnSizing() })
 watch(columnSizing, value => {
   void nextTick(updateScrollState)
@@ -185,16 +211,18 @@ watch(() => props.data, async () => {
     // 标签切回后列表会重新请求；只保留仍在当前结果中的稳定行 ID，避免旧数据引用变化清空勾选。
     await nextTick()
     const currentRows = table.getCoreRowModel().rows
-    const availableRowIds = new Set(currentRows.map(row => row.id))
-    rowSelection.value = Object.fromEntries(
-      Object.entries(rowSelection.value).filter(([rowId, selected]) => selected && availableRowIds.has(rowId)),
-    )
-    // 直接从新 core row model 取 original，避免 TanStack 已选行模型在数据引用更新时保留旧对象。
-    const selectedRows = currentRows.filter(row => rowSelection.value[row.id]).map(row => row.original)
-    emit('selection-change', selectedRows.length)
-    emit('selection-rows', selectedRows)
+    // 保留当前页以外的已选 ID；记录重新出现在当前页时同步为最新对象。
+    for (const row of currentRows) {
+      if (rowSelection.value[row.id]) selectedRowsById.set(row.id, row.original)
+    }
+    for (const id of selectedRowsById.keys()) {
+      if (!rowSelection.value[id]) selectedRowsById.delete(id)
+    }
+    emit('selection-change', Object.values(rowSelection.value).filter(Boolean).length)
+    emit('selection-rows', [...selectedRowsById.values()])
   } else {
     rowSelection.value = {}
+    selectedRowsById.clear()
     emit('selection-change', 0)
     emit('selection-rows', [])
   }

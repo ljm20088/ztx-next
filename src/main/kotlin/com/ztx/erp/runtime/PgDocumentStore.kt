@@ -3,6 +3,7 @@ package com.ztx.erp.runtime
 import io.vertx.core.Future
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
+import io.vertx.pgclient.PgException
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.Row
 import io.vertx.sqlclient.SqlConnection
@@ -13,34 +14,64 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
+private const val MAX_UNPAGED_ROWS = 5_000
+private const val MAX_LINK_LOOKUP_BATCH_SIZE = 1_000
+
+private data class LinkDisplayBinding(
+    val fieldName: String,
+    val targetTable: String,
+    val displayColumn: String,
+)
+
+internal fun escapeLikePattern(value: String): String =
+    value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+
 class PgDocumentStore(
     private val pool: Pool,
     private val metadata: MetadataRegistry,
 ) : DocumentStore {
 
     override fun exists(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
     ): Future<Boolean> {
-        val sql = "SELECT 1 FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId)).map { rows -> rows.size() > 0 }
+        val sql = "SELECT 1 FROM ${tableName(definition.table)} WHERE id = $1"
+        return pool.preparedQuery(sql).execute(Tuple.of(id)).map { rows -> rows.size() > 0 }
+    }
+
+    override fun existingIds(
+        definition: DocumentDefinition,
+        ids: Set<UUID>,
+        context: RequestContext,
+    ): Future<Set<UUID>> {
+        if (ids.isEmpty()) return Future.succeededFuture(emptySet())
+        var result: Future<Set<UUID>> = Future.succeededFuture(emptySet())
+        ids.toList().chunked(MAX_LINK_LOOKUP_BATCH_SIZE).forEach { batch ->
+            val placeholders = batch.indices.joinToString(", ") { index -> "$" + (index + 1) }
+            val sql = "SELECT id FROM ${tableName(definition.table)} WHERE id IN ($placeholders)"
+            val parameters = Tuple.tuple()
+            batch.forEach(parameters::addValue)
+            result = result.compose { found ->
+                pool.preparedQuery(sql).execute(parameters).map { rows ->
+                    found + rows.map { row -> row.getUUID("id") }.toSet()
+                }
+            }
+        }
+        return result
     }
 
     override fun create(
-        doctype: String,
         definition: DocumentDefinition,
         data: JsonObject,
         context: RequestContext,
     ): Future<JsonObject> {
         val id = UUID.randomUUID()
         val now = OffsetDateTime.now()
-        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
+        val fields = definition.fields.filter { it.type != FieldType.TABLE && data.containsKey(it.name) }
         val columns =
             listOf(
                 "id",
-                "tenant_id",
                 "version",
                 "created_by",
                 "created_at",
@@ -51,7 +82,6 @@ class PgDocumentStore(
             Tuple
                 .tuple()
                 .addValue(id)
-                .addValue(context.tenantId)
                 .addValue(1L)
                 .addValue(context.userId)
                 .addValue(now)
@@ -69,45 +99,46 @@ class PgDocumentStore(
             pool.withTransaction<JsonObject> { connection ->
                 connection.preparedQuery(sql).execute(values).compose { rows ->
                     val document = documentJson(rows.first(), definition)
-                    saveChildren(connection, definition, id, data, preserveIds = false, context = context).map { children ->
+                    saveChildren(connection, definition, id, data, preserveIds = false).map { children ->
                         children.forEach { (field, items) -> document.put(field, items) }
                         document
                     }
                 }
             }
-        return transaction.compose { created: JsonObject ->
-            get(doctype, definition, id, context).map { loaded: JsonObject? -> loaded ?: created }
-        }
+        return mapUniqueConstraintFailure(
+            transaction.compose { created: JsonObject ->
+                get(definition, id, context).map { loaded: JsonObject? -> loaded ?: created }
+            },
+            definition,
+        )
     }
 
     override fun get(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
     ): Future<JsonObject?> {
-        val sql = "SELECT * FROM ${tableName(definition.table)} WHERE id = $1 AND tenant_id = $2"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId)).compose { rows ->
+        val sql = "SELECT * FROM ${tableName(definition.table)} WHERE id = $1"
+        return pool.preparedQuery(sql).execute(Tuple.of(id)).compose { rows ->
             val row = rows.firstOrNull()
             if (row == null) {
                 Future.succeededFuture<JsonObject?>(null)
             } else {
-                addLinkDisplays(definition.fields, documentJson(row, definition), context).compose { document ->
-                    loadChildren(definition, id, document, context).map { it as JsonObject? }
+                addLinkDisplays(definition.fields, listOf(documentJson(row, definition))).compose { documents ->
+                    loadChildren(definition, id, documents.first(), context).map { it as JsonObject? }
                 }
             }
         }
     }
 
     override fun update(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
         data: JsonObject,
         context: RequestContext,
     ): Future<JsonObject?> {
-        val fields = definition.fields.filter { it.type != "Table" && data.containsKey(it.name) }
+        val fields = definition.fields.filter { it.type != FieldType.TABLE && data.containsKey(it.name) }
         val values = Tuple.tuple()
         fields.forEach { field ->
             values.addValue(databaseValue(field, data.getValue(field.name)))
@@ -116,7 +147,6 @@ class PgDocumentStore(
             .addValue(context.userId)
             .addValue(OffsetDateTime.now())
             .addValue(id)
-            .addValue(context.tenantId)
             .addValue(version)
         val assignments =
             fields.mapIndexed { index, field ->
@@ -130,8 +160,7 @@ class PgDocumentStore(
         val sql =
             "UPDATE ${tableName(definition.table)} SET ${assignments.joinToString(", ")} " +
                 "WHERE id = ${placeholder(fields.size + 3)} " +
-                "AND tenant_id = ${placeholder(fields.size + 4)} " +
-                "AND version = ${placeholder(fields.size + 5)} RETURNING *"
+                "AND version = ${placeholder(fields.size + 4)} RETURNING *"
         val transaction =
             pool.withTransaction<JsonObject?> { connection ->
                 connection.preparedQuery(sql).execute(values).compose { rows ->
@@ -140,24 +169,26 @@ class PgDocumentStore(
                         Future.succeededFuture<JsonObject?>(null)
                     } else {
                         val document = documentJson(row, definition)
-                        saveChildren(connection, definition, id, data, preserveIds = true, context = context).map { children ->
+                        saveChildren(connection, definition, id, data, preserveIds = true).map { children ->
                             children.forEach { (field, items) -> document.put(field, items) }
                             document
                         }
                     }
                 }
             }
-        return transaction.compose { updated: JsonObject? ->
-            if (updated == null) {
-                Future.succeededFuture<JsonObject?>(null)
-            } else {
-                get(doctype, definition, id, context)
-            }
-        }
+        return mapUniqueConstraintFailure(
+            transaction.compose { updated: JsonObject? ->
+                if (updated == null) {
+                    Future.succeededFuture<JsonObject?>(null)
+                } else {
+                    get(definition, id, context)
+                }
+            },
+            definition,
+        )
     }
 
     override fun delete(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
@@ -165,38 +196,29 @@ class PgDocumentStore(
     ): Future<Boolean> {
         val sql =
             "DELETE FROM ${tableName(definition.table)} " +
-                "WHERE id = $1 AND tenant_id = $2 AND version = $3"
-        return pool.preparedQuery(sql).execute(Tuple.of(id, context.tenantId, version))
+                "WHERE id = $1 AND version = $2"
+        return pool.preparedQuery(sql).execute(Tuple.of(id, version))
             .map { it.rowCount() > 0 }
     }
 
     override fun list(
-        doctype: String,
-        definition: DocumentDefinition,
-        page: Int,
-        pageSize: Int,
-        context: RequestContext,
-    ): Future<JsonObject> = list(doctype, definition, page, pageSize, DocumentListQuery(), context)
-
-    override fun list(
-        doctype: String,
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,
         query: DocumentListQuery,
         context: RequestContext,
     ): Future<JsonObject> {
-        val parameters = mutableListOf<Any?>(context.tenantId)
+        val parameters = mutableListOf<Any?>()
         fun bind(value: Any?): String {
             parameters.add(value)
             return "$" + parameters.size
         }
         fun referenceExpression(field: FieldDefinition): String? {
-            if (field.type != "Link") return null
+            if (field.type != FieldType.LINK) return null
             val target = metadata.find(field.target.orEmpty()) ?: return null
             val displayField = target.displayField ?: return null
-            return "(SELECT link_target.${quoteIdentifier(displayField)} FROM ${tableName(target.table)} link_target " +
-                "WHERE link_target.id = t.${quoteIdentifier(columnName(field))} AND link_target.tenant_id = t.tenant_id)"
+            return "(SELECT link_target.${quoteIdentifier(columnName(target.field(displayField) ?: return null))} FROM ${tableName(target.table)} link_target " +
+                "WHERE link_target.id = t.${quoteIdentifier(columnName(field))})"
         }
         fun textExpression(fieldName: String): String {
             val field = definition.field(fieldName) ?: throw IllegalArgumentException("未知列表字段：$fieldName")
@@ -208,14 +230,14 @@ class PgDocumentStore(
             return referenceExpression(field) ?: "t.${quoteIdentifier(columnName(field))}"
         }
 
-        val conditions = mutableListOf("t.tenant_id = $1")
+        val conditions = mutableListOf<String>()
         if (!query.search.isNullOrBlank()) {
             val fields = query.searchFields.ifEmpty { definition.searchFields.ifEmpty { definition.listFields } }
                 .filter { definition.field(it) != null }
             if (fields.isNotEmpty()) {
-                val parameter = bind("%" + query.search.trim() + "%")
+                val parameter = bind("%" + escapeLikePattern(query.search.trim()) + "%")
                 conditions += fields.joinToString(" OR ", prefix = "(", postfix = ")") { field ->
-                    textExpression(field) + " ILIKE " + parameter
+                    textExpression(field) + " ILIKE " + parameter + " ESCAPE '!'"
                 }
             }
         }
@@ -233,38 +255,47 @@ class PgDocumentStore(
                     val field = definition.field(fieldName)
                         ?: throw IllegalArgumentException("未知筛选字段：$fieldName")
                     val expression = "t.${quoteIdentifier(columnName(field))}"
-                    val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                    val operatorToken = node.getString("operator")
+                        ?: throw IllegalArgumentException("筛选条件缺少操作符")
+                    val operator = FilterOperator.fromToken(operatorToken)
+                        ?: throw IllegalArgumentException("不支持的筛选操作符：$operatorToken")
                     return when (operator) {
-                        "is_set" -> "$expression IS NOT NULL"
-                        "is_not_set" -> "$expression IS NULL"
-                        "eq", "ne", "gt", "gte", "lt", "lte" -> {
-                            val symbol = when (operator) {
-                                "eq" -> "="; "ne" -> "<>"; "gt" -> ">"; "gte" -> ">="; "lt" -> "<"; else -> "<="
-                            }
+                        FilterOperator.IS_SET -> "$expression IS NOT NULL"
+                        FilterOperator.IS_NOT_SET -> "$expression IS NULL"
+                        FilterOperator.EQ,
+                        FilterOperator.NE,
+                        FilterOperator.GT,
+                        FilterOperator.GTE,
+                        FilterOperator.LT,
+                        FilterOperator.LTE -> {
+                            val symbol = requireNotNull(operator.comparisonSymbol)
                             val raw = node.getValue("value")
-                            val value = when (field?.type) {
-                                "Date" -> LocalDate.parse(raw.toString())
-                                "Link" -> UUID.fromString(raw.toString())
-                                "Money", "Quantity", "Decimal" -> BigDecimal(raw.toString())
+                            val value = when (field.type) {
+                                FieldType.DATE -> LocalDate.parse(raw.toString())
+                                FieldType.LINK -> UUID.fromString(raw.toString())
+                                FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL ->
+                                    BigDecimal(raw.toString())
                                 else -> raw.toString()
                             }
                             "$expression $symbol ${bind(value)}"
                         }
-                        "contains", "starts_with", "ends_with" -> {
-                            val raw = node.getValue("value").toString()
+                        FilterOperator.CONTAINS,
+                        FilterOperator.STARTS_WITH,
+                        FilterOperator.ENDS_WITH -> {
+                            val raw = escapeLikePattern(node.getValue("value").toString())
                             val pattern = when (operator) {
-                                "starts_with" -> raw + "%"
-                                "ends_with" -> "%" + raw
+                                FilterOperator.STARTS_WITH -> raw + "%"
+                                FilterOperator.ENDS_WITH -> "%" + raw
                                 else -> "%" + raw + "%"
                             }
-                            "$expression ILIKE ${bind(pattern)}"
+                            "$expression ILIKE ${bind(pattern)} ESCAPE '!'"
                         }
-                        "in" -> {
-                            val values = node.getJsonArray("value") ?: throw IllegalArgumentException("in 操作符的值必须是数组")
+                        FilterOperator.IN -> {
+                            val values = node.getJsonArray("value")
+                                ?: throw IllegalArgumentException("in 操作符的值必须是数组")
                             val placeholders = values.map { value -> bind(value.toString()) }
                             "$expression IN (${placeholders.joinToString(", ")})"
                         }
-                        else -> throw IllegalArgumentException("不支持的筛选操作符：$operator")
                     }
                 }
                 else -> throw IllegalArgumentException("未知筛选条件节点类型")
@@ -274,9 +305,10 @@ class PgDocumentStore(
             compileFilter(filter)?.let { conditions += it }
         }
         if (!query.filterField.isNullOrBlank() && !query.filterValue.isNullOrBlank()) {
-            conditions += textExpression(query.filterField) + " ILIKE " + bind("%" + query.filterValue.trim() + "%")
+            conditions += textExpression(query.filterField) + " ILIKE " +
+                bind("%" + escapeLikePattern(query.filterValue.trim()) + "%") + " ESCAPE '!' "
         }
-        val where = conditions.joinToString(" AND ")
+        val where = conditions.takeIf { it.isNotEmpty() }?.joinToString(" AND ") ?: "TRUE"
         val countSql = "SELECT count(*) AS total FROM ${tableName(definition.table)} t WHERE $where"
         val countParameters = parameters.toList()
         val sortField = query.sortField?.takeIf { it.isNotBlank() } ?: definition.defaultSortField
@@ -285,7 +317,7 @@ class PgDocumentStore(
             if (definition.defaultSortDirection == "asc") "ASC" else "DESC"
         } else if (query.sortDirection.equals("asc", ignoreCase = true)) "ASC" else "DESC"
         val pagination = if (pageSize == 0) {
-            ""
+            " LIMIT ${bind(MAX_UNPAGED_ROWS + 1)}"
         } else {
             " LIMIT ${bind(pageSize)} OFFSET ${bind((page - 1) * pageSize)}"
         }
@@ -296,35 +328,78 @@ class PgDocumentStore(
         val recordsValues = Tuple.tuple()
         countParameters.forEach(countValues::addValue)
         parameters.forEach(recordsValues::addValue)
-        val count = pool.preparedQuery(countSql).execute(countValues)
-        val records = pool.preparedQuery(recordsSql).execute(recordsValues)
-        return count.compose { totals ->
-            records.compose { rows ->
-                loadListDocuments(definition, rows, context).map { items ->
+        val snapshot: Future<Pair<Long, List<JsonObject>>> =
+            pool.withTransaction<Pair<Long, List<JsonObject>>> { connection ->
+                connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute()
+                    .compose {
+                        connection.preparedQuery(countSql).execute(countValues)
+                    }
+                    .compose { totals ->
+                        connection.preparedQuery(recordsSql).execute(recordsValues)
+                            .map { rows ->
+                                totals.first().getLong("total") to rows.map { row -> documentJson(row, definition) }
+                            }
+                    }
+            }
+        return snapshot.compose<JsonObject> { result ->
+            val total = result.first
+            val documents = result.second
+            if (pageSize == 0 && documents.size > MAX_UNPAGED_ROWS) {
+                Future.failedFuture<JsonObject>(
+                    DocumentValidationException(
+                        "一次性查询最多返回 ${MAX_UNPAGED_ROWS} 条记录，请增加筛选条件或使用分页查询",
+                        "pageSize",
+                        "RESULT_LIMIT_EXCEEDED",
+                    ),
+                )
+            } else {
+                loadListDocuments(definition, documents).map { items ->
                     JsonObject()
                         .put("items", items)
                         .put("page", page)
                         .put("pageSize", pageSize)
-                        .put("total", totals.first().getLong("total"))
+                        .put("total", total)
                 }
             }
         }
     }
 
+    private fun <T> mapUniqueConstraintFailure(
+        future: Future<T>,
+        definition: DocumentDefinition,
+    ): Future<T> =
+        future.recover { failure ->
+            val postgresFailure = generateSequence(failure) { it.cause }
+                .filterIsInstance<PgException>()
+                .firstOrNull()
+            if (postgresFailure?.sqlState != "23505") {
+                Future.failedFuture<T>(failure)
+            } else {
+                val table = definition.table.substringAfterLast('.')
+                val field = definition.fields.firstOrNull { candidate ->
+                    postgresFailure.constraint == "ix_${table}_unique_${candidate.name}".take(60)
+                }
+                val child = definition.children.firstOrNull { candidate ->
+                    val childTable = candidate.table.substringAfterLast('.')
+                    postgresFailure.constraint == "ix_${childTable}_parent_line_no".take(60)
+                }
+                Future.failedFuture<T>(
+                    DocumentValidationException(
+                        "数据与现有记录冲突，请检查唯一字段",
+                        field?.name ?: child?.name.orEmpty(),
+                        "UNIQUE_CONFLICT",
+                    ),
+                )
+            }
+        }
+
     private fun loadListDocuments(
         definition: DocumentDefinition,
-        rows: Iterable<Row>,
-        context: RequestContext,
-    ): Future<JsonArray> {
-        var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
-        rows.forEach { row ->
-            result =
-                result.compose { items ->
-                    addLinkDisplays(definition.fields, documentJson(row, definition), context).map { items.add(it) }
-                }
+        documents: Iterable<JsonObject>,
+    ): Future<JsonArray> =
+        addLinkDisplays(definition.fields, documents.toList()).map { loaded ->
+            JsonArray().also { items -> loaded.forEach(items::add) }
         }
-        return result
-    }
 
     private fun saveChildren(
         connection: SqlConnection,
@@ -332,7 +407,6 @@ class PgDocumentStore(
         parentId: UUID,
         data: JsonObject,
         preserveIds: Boolean,
-        context: RequestContext,
     ): Future<Map<String, JsonArray>> {
         var result: Future<Map<String, JsonArray>> = Future.succeededFuture(emptyMap())
         definition.children.forEach { child ->
@@ -340,7 +414,7 @@ class PgDocumentStore(
                 val lines = data.getJsonArray(child.name) ?: JsonArray()
                 result =
                     result.compose { saved ->
-                        saveChild(connection, definition, child, parentId, lines, preserveIds, context)
+                        saveChild(connection, definition, child, parentId, lines, preserveIds)
                             .map { saved + (child.name to it) }
                     }
             }
@@ -355,7 +429,6 @@ class PgDocumentStore(
         parentId: UUID,
         lines: JsonArray,
         preserveIds: Boolean,
-        context: RequestContext,
     ): Future<JsonArray> {
         val parentColumn = definition.name + "_id"
         val childTable = tableName(child.table)
@@ -363,52 +436,72 @@ class PgDocumentStore(
             if (preserveIds) {
                 val selectSql =
                     "SELECT id FROM " + childTable + " WHERE " +
-                        quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
-                connection.preparedQuery(selectSql).execute(Tuple.of(parentId, context.tenantId)).map { rows ->
+                        quoteIdentifier(parentColumn) + " = $1"
+                connection.preparedQuery(selectSql).execute(Tuple.of(parentId)).map { rows ->
                     rows.map { it.getUUID("id") }.toSet()
                 }
             } else {
                 Future.succeededFuture<Set<UUID>>(emptySet())
             }
         return existingIds.compose { ids ->
-            val deleteSql =
-                "DELETE FROM " + childTable + " WHERE " +
-                    quoteIdentifier(parentColumn) + " = $1 AND tenant_id = $2"
-            connection.preparedQuery(deleteSql).execute(Tuple.of(parentId, context.tenantId)).compose {
-                var chain: Future<Void> = Future.succeededFuture()
-                val savedLines = JsonArray()
-                lines.forEachIndexed { index, value ->
-                    val line = value as JsonObject
-                    val requestedId = line.getString("id")?.let(UUID::fromString)
-                    val id = requestedId?.takeIf { it in ids } ?: UUID.randomUUID()
-                    val fields = child.fields.filter { it.type != "Table" && line.containsKey(it.name) }
-                    val columns = listOf("id", "tenant_id", parentColumn, "line_no") + fields.map(::columnName)
-                    val values =
-                        Tuple
-                            .tuple()
-                            .addValue(id)
-                            .addValue(context.tenantId)
-                            .addValue(parentId)
-                            .addValue(index + 1)
-                    fields.forEach { field ->
-                        values.addValue(databaseValue(field, line.getValue(field.name)))
-                    }
-                    val placeholders = columns.indices.joinToString(", ") { placeholder(it + 1) }
-                    val sql =
-                        "INSERT INTO " + childTable + " (" +
-                            columns.joinToString(", ") { quoteIdentifier(it) } +
-                            ") VALUES ($placeholders) RETURNING *"
-                    chain =
-                        chain.compose {
-                            connection
-                                .preparedQuery(sql)
-                                .execute(values)
-                                .onSuccess { rows -> savedLines.add(childJson(rows.first(), child)) }
-                                .mapEmpty()
-                        }
-                }
-                chain.map { savedLines }
+            val requestedIds = lines.mapNotNull { (it as JsonObject).getString("id")?.let(UUID::fromString) }
+            if (preserveIds && requestedIds.any { it !in ids }) {
+                return@compose Future.failedFuture<JsonArray>("子表行不属于当前父单据或已不存在")
             }
+            if (requestedIds.size != requestedIds.toSet().size) {
+                return@compose Future.failedFuture<JsonArray>("子表行 ID 不能重复")
+            }
+
+            // 只删除目标集合中不存在的旧行；已有行通过 ID 更新，不重建身份。
+            var chain: Future<Void> = Future.succeededFuture()
+            (ids - requestedIds.toSet()).forEach { removedId ->
+                chain = chain.compose {
+                    connection.preparedQuery(
+                        "DELETE FROM $childTable WHERE ${quoteIdentifier(parentColumn)} = $1 AND id = $2",
+                    ).execute(Tuple.of(parentId, removedId)).mapEmpty()
+                }
+            }
+
+            val savedLines = JsonArray()
+            lines.forEachIndexed { index, value ->
+                val line = value as JsonObject
+                val requestedId = line.getString("id")?.let(UUID::fromString)
+                val fields = child.fields.filter { it.type != FieldType.TABLE && line.containsKey(it.name) }
+                chain = chain.compose {
+                    if (requestedId != null && requestedId in ids) {
+                        val assignments = listOf("\"line_no\" = ${placeholder(1)}") +
+                            fields.mapIndexed { fieldIndex, field ->
+                                "${quoteIdentifier(columnName(field))} = ${placeholder(fieldIndex + 2)}"
+                            }
+                        val values = Tuple.tuple().addValue(index + 1)
+                        fields.forEach { field -> values.addValue(databaseValue(field, line.getValue(field.name))) }
+                        values.addValue(requestedId)
+                        values.addValue(parentId)
+                        val sql =
+                            "UPDATE $childTable SET ${assignments.joinToString(", ")} " +
+                                "WHERE id = ${placeholder(fields.size + 2)} AND ${quoteIdentifier(parentColumn)} = ${placeholder(fields.size + 3)} " +
+                                "RETURNING *"
+                        connection.preparedQuery(sql).execute(values).map { rows ->
+                            require(rows.size() == 1) { "子表行更新失败：$requestedId" }
+                            savedLines.add(childJson(rows.first(), child))
+                        }.mapEmpty()
+                    } else {
+                        val id = UUID.randomUUID()
+                        val columns = listOf("id", parentColumn, "line_no") + fields.map(::columnName)
+                        val values = Tuple.tuple().addValue(id).addValue(parentId).addValue(index + 1)
+                        fields.forEach { field -> values.addValue(databaseValue(field, line.getValue(field.name))) }
+                        val placeholders = columns.indices.joinToString(", ") { placeholder(it + 1) }
+                        val sql =
+                            "INSERT INTO $childTable (" +
+                                columns.joinToString(", ") { quoteIdentifier(it) } +
+                                ") VALUES ($placeholders) RETURNING *"
+                        connection.preparedQuery(sql).execute(values).map { rows ->
+                            savedLines.add(childJson(rows.first(), child))
+                        }.mapEmpty()
+                    }
+                }
+            }
+            chain.map { savedLines }
         }
     }
 
@@ -423,11 +516,11 @@ class PgDocumentStore(
             val parentColumn = definition.name + "_id"
             val sql =
                 "SELECT * FROM ${tableName(child.table)} " +
-                    "WHERE ${quoteIdentifier(parentColumn)} = $1 AND tenant_id = $2 ORDER BY line_no ASC"
+                    "WHERE ${quoteIdentifier(parentColumn)} = $1 ORDER BY line_no ASC"
             result =
                 result.compose { current ->
-                    pool.preparedQuery(sql).execute(Tuple.of(parentId, context.tenantId)).compose { rows ->
-                        loadChildDocuments(child, rows, context).map { lines -> current.put(child.name, lines) }
+                    pool.preparedQuery(sql).execute(Tuple.of(parentId)).compose { rows ->
+                        loadChildDocuments(child, rows).map { lines -> current.put(child.name, lines) }
                     }
                 }
         }
@@ -437,40 +530,66 @@ class PgDocumentStore(
     private fun loadChildDocuments(
         child: ChildDefinition,
         rows: Iterable<Row>,
-        context: RequestContext,
     ): Future<JsonArray> {
-        var result: Future<JsonArray> = Future.succeededFuture(JsonArray())
-        rows.forEach { row ->
-            result =
-                result.compose { items ->
-                    addLinkDisplays(child.fields, childJson(row, child), context).map { items.add(it) }
-                }
+        val documents = rows.map { row -> childJson(row, child) }
+        return addLinkDisplays(child.fields, documents).map { loaded ->
+            JsonArray().also { items -> loaded.forEach(items::add) }
         }
-        return result
     }
 
     private fun addLinkDisplays(
         fields: List<FieldDefinition>,
-        document: JsonObject,
-        context: RequestContext,
-    ): Future<JsonObject> {
-        var result: Future<JsonObject> = Future.succeededFuture(document)
-        fields.filter { it.type == "Link" }.forEach { field ->
-            val target = metadata.find(field.target.orEmpty()) ?: return@forEach
-            val displayField = target.displayField ?: return@forEach
-            val linkedId = document.getString(field.name) ?: return@forEach
-            val sql =
-                "SELECT ${quoteIdentifier(displayField)} AS display_value " +
-                    "FROM ${tableName(target.table)} WHERE id = $1 AND tenant_id = $2"
-            result =
-                result.compose { current ->
-                    pool.preparedQuery(sql).execute(Tuple.of(UUID.fromString(linkedId), context.tenantId)).map { rows ->
-                        rows.firstOrNull()?.getValue("display_value")?.let { value ->
-                            current.put(field.name + "_display", value)
+        documents: List<JsonObject>,
+    ): Future<List<JsonObject>> {
+        val bindings = fields.asSequence()
+            .filter { it.type == FieldType.LINK }
+            .mapNotNull { field ->
+                val target = metadata.find(field.target.orEmpty()) ?: return@mapNotNull null
+                val displayField = target.displayField ?: return@mapNotNull null
+                val displayDefinition = target.field(displayField) ?: return@mapNotNull null
+                LinkDisplayBinding(
+                    fieldName = field.name,
+                    targetTable = tableName(target.table),
+                    displayColumn = columnName(displayDefinition),
+                )
+            }
+            .toList()
+        val groups = bindings.groupBy { it.targetTable to it.displayColumn }
+
+        var result: Future<List<JsonObject>> = Future.succeededFuture(documents)
+        groups.forEach { (target, targetBindings) ->
+            val (targetTable, displayColumn) = target
+            val linkedIds = documents.flatMap { document ->
+                targetBindings.mapNotNull { binding ->
+                    document.getString(binding.fieldName)?.let(UUID::fromString)
+                }
+            }.distinct()
+
+            linkedIds.chunked(MAX_LINK_LOOKUP_BATCH_SIZE).forEach { batch ->
+                val values = Tuple.tuple()
+                batch.forEach(values::addValue)
+                val placeholders = batch.indices.joinToString(", ") { index -> "\$" + (index + 1) }
+                val sql =
+                    "SELECT id, " + quoteIdentifier(displayColumn) + " AS display_value " +
+                    "FROM " + targetTable + " WHERE id IN (" + placeholders + ")"
+                result = result.compose { currentDocuments ->
+                    pool.preparedQuery(sql).execute(values).map { rows ->
+                        val displayValues = rows.associate { row ->
+                            row.getUUID("id") to row.getValue("display_value")
                         }
-                        current
+                        currentDocuments.forEach { document ->
+                            targetBindings.forEach { binding ->
+                                document.getString(binding.fieldName)?.let { linkedId ->
+                                    displayValues[UUID.fromString(linkedId)]?.let { displayValue ->
+                                        document.put(binding.fieldName + "_display", displayValue)
+                                    }
+                                }
+                            }
+                        }
+                        currentDocuments
                     }
                 }
+            }
         }
         return result
     }
@@ -485,7 +604,7 @@ class PgDocumentStore(
                 .put("version", row.getLong("version"))
                 .put("created_at", row.getOffsetDateTime("created_at")?.toString())
                 .put("modified_at", row.getOffsetDateTime("modified_at")?.toString())
-        definition.fields.filter { it.type != "Table" }.forEach { field ->
+        definition.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
             document.put(field.name, jsonValue(row.getValue(columnName(field))))
         }
         return document
@@ -499,14 +618,15 @@ class PgDocumentStore(
             JsonObject()
                 .put("id", row.getUUID("id").toString())
                 .put("line_no", row.getInteger("line_no"))
-        child.fields.filter { it.type != "Table" }.forEach { field ->
+                .put("created_at", row.getOffsetDateTime("created_at")?.toString())
+        child.fields.filter { it.type != FieldType.TABLE }.forEach { field ->
             document.put(field.name, jsonValue(row.getValue(columnName(field))))
         }
         return document
     }
 
     private fun columnName(field: FieldDefinition): String =
-        if (field.type == "Link" && !field.name.endsWith("_id")) "${field.name}_id" else field.name
+        if (field.type == FieldType.LINK && !field.name.endsWith("_id")) "${field.name}_id" else field.name
 
     private fun databaseValue(
         field: FieldDefinition,
@@ -514,9 +634,10 @@ class PgDocumentStore(
     ): Any? =
         when {
             value == null -> null
-            field.type == "Link" -> UUID.fromString(value.toString())
-            field.type == "Date" -> LocalDate.parse(value.toString())
-            field.type in setOf("Money", "Quantity", "Decimal") -> BigDecimal(value.toString())
+            field.type == FieldType.LINK -> UUID.fromString(value.toString())
+            field.type == FieldType.DATE -> LocalDate.parse(value.toString())
+            field.type in setOf(FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL) ->
+                BigDecimal(value.toString())
             else -> value
         }
 
@@ -541,12 +662,13 @@ class PgDocumentStore(
         doctype: String,
         context: RequestContext,
     ): Future<DocumentNumberRule?> {
+        if (context.scope != DocumentScope.TENANT) return Future.succeededFuture(null)
         val sql = """
             SELECT doctype, number_field, mode, pattern, reset_period, allow_edit_after_create
             FROM platform.document_number_rule
-            WHERE tenant_id = $1 AND doctype = $2
+            WHERE doctype = $1
         """.trimIndent()
-        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, doctype)).map { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of(doctype)).map { rows ->
             rows.firstOrNull()?.let { row ->
                 DocumentNumberRule(
                     doctype = row.getString("doctype"),
@@ -564,11 +686,14 @@ class PgDocumentStore(
         rule: DocumentNumberRule,
         context: RequestContext,
     ): Future<DocumentNumberRule> {
+        if (context.scope != DocumentScope.TENANT) {
+            return Future.failedFuture("平台 DocType 不使用企业编号规则")
+        }
         val sql = """
             INSERT INTO platform.document_number_rule
-                (tenant_id, doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (tenant_id, doctype) DO UPDATE SET
+                (doctype, number_field, mode, pattern, reset_period, allow_edit_after_create)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (doctype) DO UPDATE SET
                 number_field = EXCLUDED.number_field,
                 mode = EXCLUDED.mode,
                 pattern = EXCLUDED.pattern,
@@ -579,7 +704,6 @@ class PgDocumentStore(
         """.trimIndent()
         return pool.preparedQuery(sql).execute(
             Tuple.of(
-                context.tenantId,
                 rule.doctype,
                 rule.numberField,
                 rule.mode,
@@ -612,14 +736,14 @@ class PgDocumentStore(
             ?: return Future.failedFuture("编号规则引用的字段不存在：${rule.numberField}")
         val column = quoteIdentifier(columnName(field))
         val sql = if (excludeId == null) {
-            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2)"
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE $column = $1)"
         } else {
-            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE tenant_id = $1 AND $column = $2 AND id <> $3)"
+            "SELECT NOT EXISTS (SELECT 1 FROM ${tableName(definition.table)} WHERE $column = $1 AND id <> $2)"
         }
         val values = if (excludeId == null) {
-            Tuple.of(context.tenantId, value)
+            Tuple.of(value)
         } else {
-            Tuple.of(context.tenantId, value, excludeId)
+            Tuple.of(value, excludeId)
         }
         return pool.preparedQuery(sql).execute(values).map { rows -> rows.first().getBoolean(0) }
     }
@@ -628,18 +752,21 @@ class PgDocumentStore(
         rule: DocumentNumberRule,
         context: RequestContext,
     ): Future<String> {
+        require(context.scope == DocumentScope.TENANT) {
+            "平台 DocType 不支持企业自动编号规则"
+        }
         require(rule.mode == "AUTO" && !rule.pattern.isNullOrBlank()) { "编号规则未配置自动编号格式" }
         // 当前原型的租户上下文尚未提供时区；先使用 UTC，自租户时区配置接入后替换此默认值。
         val now = LocalDate.now(ZoneOffset.UTC)
         val periodKey = if (rule.resetPeriod == "YEARLY") now.year.toString() else "never"
         val sql = """
-            INSERT INTO platform.document_number_counter (tenant_id, doctype, period_key, current_value)
-            VALUES ($1, $2, $3, 1)
-            ON CONFLICT (tenant_id, doctype, period_key)
+            INSERT INTO platform.document_number_counter (doctype, period_key, current_value)
+            VALUES ($1, $2, 1)
+            ON CONFLICT (doctype, period_key)
             DO UPDATE SET current_value = platform.document_number_counter.current_value + 1
             RETURNING current_value
         """.trimIndent()
-        return pool.preparedQuery(sql).execute(Tuple.of(context.tenantId, rule.doctype, periodKey)).map { rows ->
+        return pool.preparedQuery(sql).execute(Tuple.of(rule.doctype, periodKey)).map { rows ->
             val sequence = rows.first().getLong("current_value")
             val sequenceToken = Regex("""[{]SEQ:([0-9]{1,2})[}]""").find(rule.pattern!!)
                 ?: throw IllegalStateException("编号格式缺少 SEQ 模板")

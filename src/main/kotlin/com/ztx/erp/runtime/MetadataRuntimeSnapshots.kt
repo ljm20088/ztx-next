@@ -68,6 +68,12 @@ internal object MetadataSnapshotCompatibility {
                     "$doctype.table",
                 )
             }
+            if (oldDefinition.scope != newDefinition.scope) {
+                throw MetadataException(
+                    "热更新不支持修改 DocType 作用域；平台/企业数据边界变化需要重新构建部署",
+                    "$doctype.scope",
+                )
+            }
             if (oldDefinition.module != newDefinition.module) {
                 throw MetadataException(
                     "热更新不支持修改 module；业务 Kotlin 类和路由需要重新构建部署",
@@ -104,9 +110,9 @@ internal object MetadataSnapshotCompatibility {
         fields.map { field ->
             FieldShape(
                 name = field.name,
-                type = field.type,
+                type = field.type.metadataValue,
                 // Table.required 是父单据层面的明细校验，不对应数据库列约束。
-                required = field.required && field.type != "Table",
+                required = field.required && field.type != FieldType.TABLE,
                 target = field.target,
                 unique = field.unique,
             )

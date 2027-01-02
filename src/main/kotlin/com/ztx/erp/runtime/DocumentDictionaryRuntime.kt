@@ -85,7 +85,7 @@ internal class DocumentDictionaryRuntime(
             currentSource: JsonObject?,
             prefix: String = "",
         ) {
-            fields.filter { it.type == "Select" && !it.dictionary.isNullOrBlank() }.forEach { field ->
+            fields.filter { it.type == FieldType.SELECT && !it.dictionary.isNullOrBlank() }.forEach { field ->
                 val value = source.getValue(field.name)
                 if (value != null && value.toString().isNotBlank()) {
                     val path = if (prefix.isBlank()) field.name else "$prefix.${field.name}"
@@ -100,7 +100,7 @@ internal class DocumentDictionaryRuntime(
         }
 
         collect(definition.fields, data, current)
-        definition.fields.filter { it.type == "Table" }.forEach { tableField ->
+        definition.fields.filter { it.type == FieldType.TABLE }.forEach { tableField ->
             val child = definition.children.firstOrNull { it.name == tableField.name } ?: return@forEach
             val rows = data.getJsonArray(tableField.name) ?: return@forEach
             val currentRows = current?.getJsonArray(tableField.name)?.mapNotNull { it as? JsonObject }.orEmpty()
@@ -130,7 +130,6 @@ internal class DocumentDictionaryRuntime(
                     .put("logic", "and")
                     .put("children", JsonArray().add(condition))
                 store.list(
-                    dictionaryDefinition.doctype,
                     dictionaryDefinition,
                     1,
                     2,
@@ -146,7 +145,6 @@ internal class DocumentDictionaryRuntime(
                     val parsedId = runCatching { UUID.fromString(dictionaryId) }.getOrNull()
                         ?: return@compose Future.failedFuture<Void>("字典记录 ID 无效：$code")
                     store.get(
-                        dictionaryDefinition.doctype,
                         dictionaryDefinition,
                         parsedId,
                         context,

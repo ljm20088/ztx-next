@@ -12,7 +12,13 @@ import java.nio.file.Paths
 internal object MetadataResourceLoader {
     private const val MODULE_RESOURCE_ROOT = "apps"
 
-    fun discover(classLoader: ClassLoader): List<Pair<String, JsonObject>> {
+    fun discover(classLoader: ClassLoader): List<Pair<String, JsonObject>> =
+        discover(classLoader, DocumentScope.TENANT)
+
+    fun discoverPlatform(classLoader: ClassLoader): List<Pair<String, JsonObject>> =
+        discover(classLoader, DocumentScope.PLATFORM)
+
+    private fun discover(classLoader: ClassLoader, scope: DocumentScope): List<Pair<String, JsonObject>> {
         val discovered = linkedMapOf<String, JsonObject>()
         val scannedDirectories = mutableSetOf<String>()
         val scannedJars = mutableSetOf<String>()
@@ -41,6 +47,7 @@ internal object MetadataResourceLoader {
                                     val file = iterator.next()
                                     if (Files.isRegularFile(file) && file.fileName.toString().endsWith(".json")) {
                                         val relative = directory.relativize(file).toString().replace('\\', '/')
+                                        if ((scope == DocumentScope.PLATFORM) != relative.startsWith("platform/")) continue
                                         val resourcePath = directoryKey + "!/" + relative
                                         discovered[resourcePath] =
                                             parse(resourcePath, Files.readString(file))
@@ -64,6 +71,7 @@ internal object MetadataResourceLoader {
                                     if (entry.isDirectory) continue
                                     if (!entry.name.startsWith(MODULE_RESOURCE_ROOT + "/")) continue
                                     if (!entry.name.endsWith(".json")) continue
+                                    if ((scope == DocumentScope.PLATFORM) != entry.name.startsWith("apps/platform/")) continue
                                     val resourcePath = jarKey + "!/" + entry.name
                                     val content = jar.getInputStream(entry).bufferedReader().use { it.readText() }
                                     discovered[resourcePath] = parse(resourcePath, content)

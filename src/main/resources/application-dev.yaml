@@ -4,9 +4,11 @@ server:
 database:
   host: 127.0.0.1
   port: 5432
-  name: ztx_erp
   user: ztx
   password: ztx_local_dev_only
+
+platform-database:
+  name: ztx_platform
 
 schema:
   flyway-mode: migrate
@@ -15,3 +17,6 @@ schema:
 metadata:
   hot-reload: true
   directory: apps
+
+security:
+  secure-cookies: false

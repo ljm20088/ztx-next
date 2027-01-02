@@ -13,6 +13,7 @@ interface DocumentBehavior {
     fun beforeUpdate(document: JsonObject, current: JsonObject, context: DocumentContext) {}
     fun validate(document: JsonObject, context: DocumentContext) {}
     fun beforeSave(document: JsonObject, context: DocumentContext) {}
+    fun invokeAction(action: String, context: ApiContext): Future<JsonObject>? = null
 }
 
 interface DocumentBehaviorExtension {
@@ -20,6 +21,7 @@ interface DocumentBehaviorExtension {
     fun beforeUpdate(document: JsonObject, current: JsonObject, context: DocumentContext) {}
     fun validate(document: JsonObject, context: DocumentContext) {}
     fun beforeSave(document: JsonObject, context: DocumentContext) {}
+    fun invokeAction(action: String, context: ApiContext): Future<JsonObject>? = null
 }
 
 @Target(AnnotationTarget.CLASS)
@@ -32,16 +34,19 @@ annotation class ZOverride(val doctype: String)
 
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class ZRoute(val method: String, val path: String)
+annotation class ZRoute(val method: String, val path: String, val permission: String = "")
 
 data class ApiContext(
     val request: RequestContext,
     val body: JsonObject,
     val pathParameters: Map<String, String>,
     val queryParameters: Map<String, List<String>>,
+    val services: Map<String, Any> = emptyMap(),
 )
 
 internal data class RegisteredBusinessRoute(
+    val definition: DocumentDefinition,
+    val actionName: String,
     val method: String,
     val path: String,
     val target: Any,

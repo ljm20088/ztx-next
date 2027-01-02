@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ZButton, ZDatePicker, ZInput, ZLinkSelect, ZSelect, ZX as X, getDateRangeForPreset, type DateRangePreset, type ZLinkOption } from '@ztx/ui'
 import { numberInputStep, type RuntimeField } from '../metadata'
-import { documentClient } from '../document-client'
+import type { ListDataSource } from './list-data-source'
 import { getFieldOptionOptions } from '../option-dictionaries'
 import type { FilterCondition, FilterGroup, FilterNode } from '../filter-query'
 
@@ -10,6 +10,7 @@ defineOptions({ name: 'FilterBuilder' })
 const props = withDefaults(defineProps<{
   modelValue: FilterGroup
   fields: RuntimeField[]
+  dataSource: ListDataSource
   depth?: number
 }>(), { depth: 0 })
 const emit = defineEmits<{ 'update:modelValue': [value: FilterGroup] }>()
@@ -53,7 +54,7 @@ function fieldFor(node: FilterCondition) {
   return props.fields.find(field => field.name === node.field)
 }
 function selectOptions(field?: RuntimeField) {
-  return getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true })
+  return getFieldOptionOptions(field?.dictionary, field?.options ?? [], { includeDisabled: true }, props.dataSource.dictionaries.scopeKey)
 }
 
 function operators(field?: RuntimeField) {
@@ -121,7 +122,7 @@ async function searchLink(index: number, target: string, query: string) {
   linkRequestGeneration[index] = generation
   linkLoading.value = { ...linkLoading.value, [index]: true }
   try {
-    const result = await documentClient.searchReferences(target, query)
+    const result = await props.dataSource.searchReferences(target, query)
     if (linkRequestGeneration[index] === generation) {
       linkOptions.value = { ...linkOptions.value, [index]: result.items }
     }
@@ -143,7 +144,7 @@ async function restoreLinkLabel(index: number, target: string, id: string) {
   const generation = (linkRequestGeneration[index] ?? 0) + 1
   linkRequestGeneration[index] = generation
   try {
-    const option = await documentClient.getReference(target, id)
+    const option = await props.dataSource.getReference(target, id)
     if (linkRequestGeneration[index] === generation && option) {
       linkLabels.value = { ...linkLabels.value, [index]: option.label }
     }
@@ -242,6 +243,7 @@ watch(
         <FilterBuilder
           :model-value="node"
           :fields="fields"
+          :data-source="props.dataSource"
           :depth="depth + 1"
           class="w-full min-w-0"
           @update:modelValue="updateNode(index, $event)"

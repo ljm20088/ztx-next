@@ -14,16 +14,6 @@ import java.time.LocalDate
 
 
 open class PurchaseOrder : DocumentBehavior {
-    override fun beforeCreate(document: JsonObject, context: DocumentContext) {
-        document.put("status", "Draft")
-    }
-
-    override fun beforeUpdate(document: JsonObject, current: JsonObject, context: DocumentContext) {
-        if (current.getString("status") != "Draft") {
-            throw DocumentValidationException("只有草稿采购订单允许编辑", "status", "DOCUMENT_NOT_EDITABLE")
-        }
-    }
-
     override fun validate(document: JsonObject, context: DocumentContext) {
         val items = document.getJsonArray("items") ?: return
         items.forEachIndexed { index, value ->
@@ -45,7 +35,6 @@ open class PurchaseOrder : DocumentBehavior {
 
     override fun beforeSave(document: JsonObject, context: DocumentContext) {
         val items = document.getJsonArray("items") ?: JsonArray()
-        var total = BigDecimal.ZERO
         items.forEachIndexed { index, value ->
             val row = value as JsonObject
             val quantityValue = row.getValue("quantity")
@@ -60,13 +49,8 @@ open class PurchaseOrder : DocumentBehavior {
                 return@forEachIndexed
             }
             val quantity = decimal(quantityValue, "items[" + index + "].quantity")
-            val unitPrice = decimal(unitPriceValue, "items[" + index + "].unit_price")
             row.put("remaining_quantity", row.getValue("remaining_quantity") ?: quantity)
-            val amount = quantity.multiply(unitPrice).setScale(6, RoundingMode.HALF_UP)
-            row.put("amount", amount)
-            total = total.add(amount)
         }
-        document.put("total_amount", total.setScale(6, RoundingMode.HALF_UP))
     }
 
 

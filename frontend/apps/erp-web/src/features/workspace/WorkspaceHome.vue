@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDateValue, ZArrowUpRight, ZBanknote, ZClock3, ZCommand, ZLayers3, ZListTodo, ZPackage, ZShieldCheck, ZShoppingCart, ZTrendingUp } from '@ztx/ui'
+import { formatDateValue, ZArrowUpRight, ZBanknote, ZClock3, ZCommand, ZListTodo, ZPackage, ZShieldCheck, ZShoppingCart, ZTrendingUp } from '@ztx/ui'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -22,14 +22,12 @@ const businessRecords = [
 ]
 const quickLinks = [
   { title: '租户管理', description: '管理租户开通与运行状态', icon: ZShieldCheck, path: '/platform/tenants', group: '平台管理' },
-  { title: '组织架构', description: '维护企业、账套与组织结构', icon: ZLayers3, path: '/enterprise/departments', group: '企业管理' },
   { title: 'DocType 管理', description: '定义低代码业务对象', icon: ZCommand, path: '/developer/doctypes', group: '开发中心' },
   { title: '我的待办', description: '查看需要处理的工作项', icon: ZListTodo, path: '/workspace/todo', group: '工作台' },
 ]
 const recentItems = [
   { title: '工作台首页', area: '个人工作台', time: '刚刚', path: '/workspace' },
   { title: '元数据设计器', area: '开发中心 / 元数据开发', time: '今天 10:42', path: '/developer/forms' },
-  { title: '组织架构', area: '企业管理 / 组织基础', time: '昨天 16:18', path: '/enterprise/departments' },
 ]
 </script>
 

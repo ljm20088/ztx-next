@@ -1,3 +1,6 @@
 application:
   name: ZTX ERP
   default-profile: dev
+
+security:
+  secure-cookies: false

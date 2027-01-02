@@ -7,6 +7,8 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
+private const val MAX_CHILD_ROWS_PER_TABLE = 1_000
+
 data class DocumentListQuery(
     val search: String? = null,
     val filterField: String? = null,
@@ -17,9 +19,40 @@ data class DocumentListQuery(
     val filters: JsonObject? = null,
 )
 
+enum class FilterOperator(
+    val token: String,
+    val comparisonSymbol: String? = null,
+) {
+    EQ("eq", "="),
+    NE("ne", "<>"),
+    GT("gt", ">"),
+    GTE("gte", ">="),
+    LT("lt", "<"),
+    LTE("lte", "<="),
+    CONTAINS("contains"),
+    STARTS_WITH("starts_with"),
+    ENDS_WITH("ends_with"),
+    IS_SET("is_set"),
+    IS_NOT_SET("is_not_set"),
+    IN("in");
+
+    companion object {
+        fun fromToken(token: String): FilterOperator? = entries.firstOrNull { it.token == token }
+
+        fun allowedFor(fieldType: FieldType): Set<FilterOperator> =
+            when (fieldType) {
+                FieldType.TEXT -> setOf(EQ, NE, CONTAINS, STARTS_WITH, ENDS_WITH, IS_SET, IS_NOT_SET)
+                FieldType.LINK -> setOf(EQ, NE, IS_SET, IS_NOT_SET)
+                FieldType.SELECT -> setOf(EQ, NE, IN, IS_SET, IS_NOT_SET)
+                FieldType.DATE, FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL ->
+                    setOf(EQ, NE, GT, GTE, LT, LTE, IS_SET, IS_NOT_SET)
+                FieldType.TABLE -> emptySet()
+            }
+    }
+}
+
 interface DocumentStore {
-    fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?> =
-        Future.succeededFuture(null)
+    fun getNumberRule(doctype: String, context: RequestContext): Future<DocumentNumberRule?>
 
     fun saveNumberRule(rule: DocumentNumberRule, context: RequestContext): Future<DocumentNumberRule> =
         Future.failedFuture("编号规则存储未实现")
@@ -35,28 +68,40 @@ interface DocumentStore {
     ): Future<Boolean>
 
     fun exists(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
     ): Future<Boolean>
 
+    fun existingIds(
+        definition: DocumentDefinition,
+        ids: Set<UUID>,
+        context: RequestContext,
+    ): Future<Set<UUID>> {
+        var result: Future<Set<UUID>> = Future.succeededFuture(emptySet())
+        ids.forEach { id ->
+            result = result.compose { found ->
+                exists(definition, id, context).map { exists ->
+                    if (exists) found + id else found
+                }
+            }
+        }
+        return result
+    }
+
     fun create(
-        doctype: String,
         definition: DocumentDefinition,
         data: JsonObject,
         context: RequestContext,
     ): Future<JsonObject>
 
     fun get(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         context: RequestContext,
     ): Future<JsonObject?>
 
     fun update(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
@@ -65,38 +110,28 @@ interface DocumentStore {
     ): Future<JsonObject?>
 
     fun delete(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         version: Long,
         context: RequestContext,
     ): Future<Boolean> = Future.failedFuture("删除操作未实现")
 
+    /** Query-aware listing is mandatory so filters and search cannot be silently ignored by a store. */
     fun list(
-        doctype: String,
-        definition: DocumentDefinition,
-        page: Int,
-        pageSize: Int,
-        context: RequestContext,
-    ): Future<JsonObject>
-
-    fun list(
-        doctype: String,
         definition: DocumentDefinition,
         page: Int,
         pageSize: Int,
         query: DocumentListQuery,
         context: RequestContext,
-    ): Future<JsonObject> = list(doctype, definition, page, pageSize, context)
+    ): Future<JsonObject>
 
     fun getValue(
-        doctype: String,
         definition: DocumentDefinition,
         id: UUID,
         field: String,
         context: RequestContext,
     ): Future<JsonObject?> =
-        get(doctype, definition, id, context).map { document ->
+        get(definition, id, context).map { document ->
             document?.let { JsonObject().put("field", field).put("value", it.getValue(field)) }
         }
 }
@@ -106,10 +141,41 @@ class DocumentRuntime(
     private val store: DocumentStore,
     private val externalReferences: ExternalReferenceRegistry = ExternalReferenceRegistry.empty(),
     private val behaviors: DocumentBehaviorRegistry = DocumentBehaviorRegistry.discover(metadata),
+    private val expectedScope: DocumentScope = DocumentScope.TENANT,
 ) {
     private val dictionaryRuntime = DocumentDictionaryRuntime(metadata, store)
+    private val referenceValidator = DocumentReferenceValidator(metadata, store, externalReferences, ::parseId)
+    private val referenceQueries = DocumentReferenceQueries(
+        metadata,
+        store,
+        externalReferences,
+        expectedScope,
+        ::parseId,
+        referenceValidator::matchesFilter,
+    )
+    private val listFilterValidator = DocumentListFilterValidator(::parseId, ::parseDate, ::parseDecimal)
+
+    fun scope(): DocumentScope = expectedScope
+
+    fun invokeAction(
+        doctype: String,
+        action: String,
+        input: JsonObject,
+        context: RequestContext,
+    ): Future<JsonObject> {
+        val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.EXECUTE_ACTION, definition, action)
+        return behaviors.invokeAction(
+            definition.doctype,
+            action,
+            ApiContext(context, JsonObject(input.encode()), emptyMap(), emptyMap()),
+        )
+    }
 
     init {
+        require(metadata.scope() == expectedScope) {
+            "Document Runtime scope 不匹配：期望 $expectedScope，实际 ${metadata.scope()}"
+        }
         val missingProviders = metadata.externalReferenceTargets() - externalReferences.targets()
         require(missingProviders.isEmpty()) {
             "缺少外部 Link 提供者：" + missingProviders.sorted().joinToString()
@@ -122,26 +188,21 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.CREATE, definition)
         val submittedData = JsonObject(input.encode())
         val data = JsonObject(input.encode())
         applyFieldDefaults(definition, data)
+
+        // 先验证请求结构、字段类型和只读输入，避免业务钩子处理畸形数据。
+        // 必填校验延后到钩子及自动编号完成后，允许服务端行为补齐派生字段。
+        validateDocument(definition, data, creating = true, submittedData = submittedData, validateRequired = false)
+        validateWritableFields(definition, submittedData, context, DocumentOperation.CREATE)
         val behaviorContext = DocumentContext(context)
         behaviors.beforeCreate(definition.doctype, data, behaviorContext)
         behaviors.validate(definition.doctype, data, behaviorContext)
         behaviors.beforeSave(definition.doctype, data, behaviorContext)
-
-        // 普通字段和子表校验保持同步；必填唯一文本字段的空值暂缓到编号规则读取后判断，
-        // 因为 AUTO 模式会由后端补齐该字段。
-        val candidateNumberFields = definition.fields
-            .filter { it.type == "Text" && it.required && it.unique }
-        val prevalidatedData = JsonObject(data.encode())
-        candidateNumberFields.forEach { field ->
-            val value = prevalidatedData.getValue(field.name)
-            if (value == null || (value is String && value.isBlank())) {
-                prevalidatedData.put(field.name, "__PENDING_NUMBER__")
-            }
-        }
-        validateDocument(definition, prevalidatedData, creating = true, submittedData = submittedData)
+        DocumentCalculationEngine.apply(definition, data, ::parseDecimal)
+        validateDocument(definition, data, creating = true, submittedData = submittedData, validateRequired = false)
 
         return store.getNumberRule(definition.doctype, context).compose { rule ->
             val numberField = rule?.takeIf { it.mode == "AUTO" }?.numberField
@@ -151,45 +212,43 @@ class DocumentRuntime(
                     DocumentValidationException("自动编号由系统生成，不能由请求指定", numberField, "READ_ONLY"),
                 )
             }
-            if (numberField != null) {
-                data.put(numberField, "__PENDING_NUMBER__")
-            }
-            validateDocument(definition, data, creating = true, submittedData = submittedData)
-            validateReferences(definition, data, context).compose {
-                dictionaryRuntime.validateValues(definition, data, context)
-            }.compose {
-                val generated: Future<Void> = if (rule != null && rule.mode == "AUTO") {
-                    store.nextNumber(rule, context).map { number ->
-                        data.put(rule.numberField, number)
-                        null
-                    }
-                } else {
-                    Future.succeededFuture()
+            if (numberField != null) data.put(numberField, "__PENDING_NUMBER__")
+
+            val generated: Future<Void> = if (rule != null && rule.mode == "AUTO") {
+                store.nextNumber(rule, context).map { number ->
+                    data.put(rule.numberField, number)
+                    null
                 }
-                generated.compose {
-                    validateDocument(definition, data, creating = true, submittedData = submittedData)
-                    val configuredRule = rule
-                    if (configuredRule == null) {
-                        store.create(definition.doctype, definition, data, context)
+            } else {
+                Future.succeededFuture()
+            }
+            generated.compose {
+                // 编号与业务钩子均完成后执行最终必填校验，再验证关联和字典值。
+                validateDocument(definition, data, creating = true, submittedData = submittedData)
+                referenceValidator.validate(definition, data, context).compose {
+                    dictionaryRuntime.validateValues(definition, data, context)
+                }.compose {
+                    if (rule == null) {
+                        store.create(definition, data, context)
                     } else {
-                        val numberValue = data.getValue(configuredRule.numberField)?.toString().orEmpty()
-                        store.isNumberAvailable(configuredRule, numberValue, null, context).compose { available ->
+                        val numberValue = data.getValue(rule.numberField)?.toString().orEmpty()
+                        store.isNumberAvailable(rule, numberValue, null, context).compose { available ->
                             if (!available) {
                                 Future.failedFuture(
                                     DocumentValidationException(
                                         "编号已存在，请输入其他编号",
-                                        configuredRule.numberField,
+                                        rule.numberField,
                                         "DUPLICATE_NUMBER",
                                     ),
                                 )
                             } else {
-                                store.create(definition.doctype, definition, data, context)
+                                store.create(definition, data, context)
                             }
                         }
                     }
                 }
             }
-        }
+        }.map { document -> filterReadableFields(definition, document, context) }
     }
 
     fun get(
@@ -198,7 +257,10 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
-        return store.get(definition.doctype, definition, parseId(id), context)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
+        return store.get(definition, parseId(id), context).map { document ->
+            document?.let { filterReadableFields(definition, it, context) }
+        }
     }
 
     fun delete(
@@ -207,12 +269,13 @@ class DocumentRuntime(
         version: Long,
         context: RequestContext = RequestContext.prototype(),
     ): Future<Boolean> {
+        val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.DELETE, definition)
         if (version <= 0) {
             throw DocumentValidationException("删除文档需要有效版本号", "version", "VERSION_REQUIRED")
         }
-        val definition = metadata.get(doctype)
         val documentId = parseId(id)
-        return store.get(definition.doctype, definition, documentId, context).compose { current ->
+        return store.get(definition, documentId, context).compose { current ->
             when {
                 current == null -> Future.succeededFuture(false)
                 current.getLong("version") != version ->
@@ -221,7 +284,7 @@ class DocumentRuntime(
                     )
                 else -> {
                     dictionaryRuntime.validateCanBeDeleted(definition, current)
-                    store.delete(definition.doctype, definition, documentId, version, context).map { deleted ->
+                    store.delete(definition, documentId, version, context).map { deleted ->
                         if (!deleted) {
                             throw DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT")
                         }
@@ -242,7 +305,9 @@ class DocumentRuntime(
         if (definition.field(field) == null) {
             throw DocumentValidationException("未知字段：$field", field, "UNKNOWN_FIELD")
         }
-        return store.getValue(definition.doctype, definition, parseId(id), field, context)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ, definition)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, field)
+        return store.getValue(definition, parseId(id), field, context)
     }
 
     fun update(
@@ -252,14 +317,20 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject?> {
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.UPDATE, definition)
         val documentId = parseId(id)
         val version =
             input.getLong("version")
                 ?: throw DocumentValidationException("缺少版本号", "version", "VERSION_REQUIRED")
         val submittedData = JsonObject(input.encode())
-        val data = JsonObject(input.encode())
+        val allowedInputFields = definition.fields.map { it.name }.toSet() + "version"
+        val unknownInputField = submittedData.fieldNames().firstOrNull { it !in allowedInputFields }
+        if (unknownInputField != null) {
+            throw DocumentValidationException("未知字段：$unknownInputField", unknownInputField, "UNKNOWN_FIELD")
+        }
+        validateWritableFields(definition, submittedData, context, DocumentOperation.UPDATE)
         return store.getNumberRule(definition.doctype, context).compose { rule ->
-            store.get(definition.doctype, definition, documentId, context).compose { current ->
+            store.get(definition, documentId, context).compose { current ->
                 when {
                     current == null -> Future.succeededFuture<JsonObject?>(null)
                     current.getLong("version") != version ->
@@ -267,6 +338,67 @@ class DocumentRuntime(
                             DocumentValidationException("文档已被其他请求修改，请重新加载", "version", "VERSION_CONFLICT"),
                         )
                     else -> {
+                        // Runtime 以数据库当前值为基准，只覆盖请求明确提交的字段。
+                        // 子表数组一旦提交即表示完整目标集合，未提交的子表保持原样。
+                        val data = JsonObject().put("version", version)
+                        definition.fields.forEach { field ->
+                            if (field.type == FieldType.TABLE) {
+                                val currentRows = childRowsForUpdate(definition, field, current.getJsonArray(field.name) ?: JsonArray())
+                                if (!submittedData.containsKey(field.name)) {
+                                    data.put(field.name, JsonArray(currentRows.encode()))
+                                } else {
+                                    val submittedRows = submittedData.getJsonArray(field.name)
+                                        ?: throw DocumentValidationException("必须是明细数组", field.name, "INVALID_TYPE")
+                                    val mergedRows = JsonArray()
+                                    submittedRows.forEachIndexed { index, raw ->
+                                        val submittedRow = raw as? JsonObject
+                                            ?: throw DocumentValidationException("明细必须是对象", "${field.name}[$index]", "INVALID_LINE")
+                                        val submittedId = submittedRow.getString("id")?.let { id ->
+                                            parseId(id, "${field.name}[$index].id")
+                                        }
+                                        val existingRow = submittedId?.let { id ->
+                                            currentRows.mapNotNull { it as? JsonObject }
+                                                .firstOrNull { it.getString("id") == id.toString() }
+                                                ?: throw DocumentValidationException(
+                                                    "明细行不属于当前单据或已不存在",
+                                                    "${field.name}[$index].id",
+                                                    "INVALID_LINE_ID",
+                                                )
+                                        }
+                                        val mergedRow = existingRow?.let { JsonObject(it.encode()) } ?: JsonObject()
+                                        submittedRow.fieldNames().filter { it != "id" && it != "line_no" }.forEach { name ->
+                                            mergedRow.put(name, submittedRow.getValue(name))
+                                        }
+                                        if (submittedId != null) mergedRow.put("id", submittedId.toString())
+                                        mergedRow.put("line_no", index + 1)
+                                        mergedRows.add(mergedRow)
+                                    }
+                                    data.put(field.name, mergedRows)
+                                }
+                            } else if (submittedData.containsKey(field.name)) {
+                                data.put(field.name, submittedData.getValue(field.name))
+                            } else if (current.containsKey(field.name)) {
+                                data.put(field.name, current.getValue(field.name))
+                            }
+                        }
+                        val statusField = definition.statusField
+                        val currentStatus = statusField?.let { current.getValue(it)?.toString() }
+                        if (statusField != null) {
+                            if (currentStatus == null || currentStatus !in definition.editableValues) {
+                                return@compose Future.failedFuture<JsonObject?>(
+                                    DocumentValidationException("当前状态不允许编辑", statusField, "DOCUMENT_NOT_EDITABLE"),
+                                )
+                            }
+                            if (submittedData.containsKey(statusField) &&
+                                submittedData.getValue(statusField)?.toString() != currentStatus
+                            ) {
+                                return@compose Future.failedFuture<JsonObject?>(
+                                    DocumentValidationException("状态不能通过普通编辑直接变更", statusField, "READ_ONLY"),
+                                )
+                            }
+                            // 普通更新始终保留当前状态；状态流转由独立业务动作负责。
+                            data.put(statusField, currentStatus)
+                        }
                         val numberField = rule?.numberField
                         if (numberField != null) {
                             val currentNumber = current.getValue(numberField)
@@ -282,19 +414,30 @@ class DocumentRuntime(
                             }
                         }
                         dictionaryRuntime.validateOptionChanges(definition, current, data)
+                        // 钩子运行前先拒绝未知字段、错误类型及非法子表结构；必填留到钩子之后。
+                        validateDocument(
+                            definition,
+                            data,
+                            creating = false,
+                            submittedData = submittedData,
+                            validateRequired = false,
+                        )
                         val behaviorContext = DocumentContext(context)
                         behaviors.beforeUpdate(definition.doctype, data, current, behaviorContext)
                         behaviors.validate(definition.doctype, data, behaviorContext)
                         behaviors.beforeSave(definition.doctype, data, behaviorContext)
+                        if (statusField != null) data.put(statusField, currentStatus)
                         if (numberField != null && (!rule!!.allowEditAfterCreate || !submittedData.containsKey(numberField))) {
                             data.put(numberField, current.getValue(numberField))
                         }
+                        DocumentCalculationEngine.apply(definition, data, ::parseDecimal)
+                        validateReadOnlyChanges(definition, current, submittedData)
                         validateDocument(definition, data, creating = false, submittedData = submittedData)
-                        validateReferences(definition, data, context).compose {
+                        referenceValidator.validate(definition, data, context).compose {
                             dictionaryRuntime.validateValues(definition, data, context, current)
                         }.compose {
                             val persist = {
-                                store.update(definition.doctype, definition, documentId, version, data, context).compose { updated ->
+                                store.update(definition, documentId, version, data, context).compose { updated ->
                                     if (updated == null) {
                                         Future.failedFuture(
                                             DocumentValidationException("文档版本冲突，请重新加载", "version", "VERSION_CONFLICT"),
@@ -330,7 +473,7 @@ class DocumentRuntime(
                     }
                 }
             }
-        }
+        }.map { document -> document?.let { filterReadableFields(definition, it, context) } }
     }
 
     fun list(
@@ -340,6 +483,8 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
         query: DocumentListQuery = DocumentListQuery(),
     ): Future<JsonObject> {
+        val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.LIST, definition)
         require(page >= 1) { "page 必须大于或等于 1" }
         require(pageSize in 0..100) { "pageSize 必须为 0（全部数据）或 1 到 100 之间" }
         require(query.search == null || query.search.length <= 100) { "search 最多允许 100 个字符" }
@@ -347,74 +492,39 @@ class DocumentRuntime(
         require(query.sortDirection.equals("asc", ignoreCase = true) || query.sortDirection.equals("desc", ignoreCase = true)) {
             "sortDirection 只能是 asc 或 desc"
         }
-        val definition = metadata.get(doctype)
         val allowedFilterFields = (definition.filterFields + definition.quickFilterFields).toSet()
         val allowedSearchFields = definition.searchFields.toSet()
         val allowedSortFields = definition.sortFields.toSet()
-        query.filterField?.let { require(it in allowedFilterFields) { "不允许筛选字段：$it" } }
-        query.sortField?.let { require(it in allowedSortFields) { "不允许排序字段：$it" } }
-        query.searchFields.forEach { require(it in allowedSearchFields) { "不允许搜索字段：$it" } }
-        require((query.filters?.encode()?.length ?: 0) <= 8_000) { "筛选条件 JSON 不能超过 8000 个字符" }
-        query.filters?.let { validateFilterNode(it, definition, 0, intArrayOf(0)) }
-        val effectiveQuery =
-            if (query.searchFields.isEmpty() && definition.searchFields.isNotEmpty()) {
-                query.copy(searchFields = definition.searchFields)
-            } else {
-                query
+        query.filterField?.let {
+            require(it in allowedFilterFields) { "不允许筛选字段：$it" }
+            DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, it)
+        }
+        query.sortField?.let {
+            require(it in allowedSortFields) { "不允许排序字段：$it" }
+            DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, it)
+        }
+        query.searchFields.forEach {
+            require(it in allowedSearchFields) { "不允许搜索字段：$it" }
+            DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, it)
+        }
+        query.filters?.let { filters ->
+            listFilterValidator.validate(filters, definition).forEach { field ->
+                DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.READ_FIELD, definition, field)
             }
-        return store.list(definition.doctype, definition, page, pageSize, effectiveQuery, context)
-    }
-
-    private fun validateFilterNode(
-        node: JsonObject,
-        definition: DocumentDefinition,
-        depth: Int,
-        count: IntArray,
-    ) {
-        require(depth <= 5) { "筛选条件嵌套不能超过 5 层" }
-        count[0]++
-        require(count[0] <= 50) { "筛选条件最多允许 50 个节点" }
-        when (node.getString("type")) {
-            "group" -> {
-                val logic = node.getString("logic")?.lowercase() ?: "and"
-                require(logic == "and" || logic == "or") { "条件组逻辑只能是 and 或 or" }
-                val children = node.getJsonArray("children") ?: JsonArray()
-                require(children.size() <= 20) { "单个条件组最多允许 20 个子节点" }
-                children.forEach { child ->
-                    val childNode = child as? JsonObject ?: throw IllegalArgumentException("筛选条件节点必须是对象")
-                    validateFilterNode(childNode, definition, depth + 1, count)
-                }
+        }
+        val requestedSearchFields = query.searchFields.ifEmpty { definition.searchFields }
+        val effectiveSearchFields = requestedSearchFields.filter {
+            DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, it)
+        }
+        val effectiveQuery = query.copy(searchFields = effectiveSearchFields)
+        return store.list(definition, page, pageSize, effectiveQuery, context).map { result ->
+            val filtered = result.copy()
+            val items = JsonArray()
+            result.getJsonArray("items", JsonArray()).forEach { value ->
+                val document = value as? JsonObject ?: return@forEach
+                items.add(filterReadableFields(definition, document, context))
             }
-            "condition" -> {
-                val fieldName = node.getString("field") ?: throw IllegalArgumentException("筛选条件缺少字段")
-                val allowed = (definition.filterFields + definition.quickFilterFields).toSet()
-                require(fieldName in allowed) { "不允许筛选字段：$fieldName" }
-                val field = definition.field(fieldName)
-                val type = field?.type ?: "Text"
-                val operator = node.getString("operator") ?: throw IllegalArgumentException("筛选条件缺少操作符")
-                val allowedOperators = when (type) {
-                    "Text" -> setOf("eq", "ne", "contains", "starts_with", "ends_with", "is_set", "is_not_set")
-                    "Link" -> setOf("eq", "ne", "is_set", "is_not_set")
-                    "Select" -> setOf("eq", "ne", "in", "is_set", "is_not_set")
-                    "Date", "Money", "Quantity", "Decimal" -> setOf("eq", "ne", "gt", "gte", "lt", "lte", "is_set", "is_not_set")
-                    else -> emptySet()
-                }
-                require(operator in allowedOperators) { "字段 $fieldName 不支持操作符：$operator" }
-                if (operator != "is_set" && operator != "is_not_set") {
-                    val value = node.getValue("value")
-                    require(value != null) { "筛选条件缺少值：$fieldName" }
-                    when (operator) {
-                        "in" -> {
-                            val values = value as? JsonArray ?: throw IllegalArgumentException("in 操作符的值必须是数组")
-                            require(values.size() in 1..50) { "in 操作符需要 1 到 50 个值" }
-                        }
-                        "gt", "gte", "lt", "lte" -> {
-                            if (type == "Date") LocalDate.parse(value.toString()) else BigDecimal(value.toString())
-                        }
-                    }
-                }
-            }
-            else -> throw IllegalArgumentException("未知筛选条件节点类型")
+            filtered.put("items", items)
         }
     }
 
@@ -423,61 +533,57 @@ class DocumentRuntime(
         search: String,
         limit: Int,
         context: RequestContext = RequestContext.prototype(),
-    ): Future<JsonArray> {
-        require(search.length <= 100) { "关联搜索最多允许 100 个字符" }
-        require(limit in 1..50) { "关联查询 limit 必须在 1 到 50 之间" }
-        val definition = metadata.find(target)
-        if (definition == null) return externalReferences.search(target, search, limit, context)
-        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
-        val searchFields = (listOf(displayField) + definition.listFields).distinct()
-            .filter { definition.field(it) != null }
-        return list(
-            target,
-            1,
-            limit,
-            context,
-            DocumentListQuery(search = search, searchFields = searchFields),
-        ).map { result ->
-            val options = JsonArray()
-            result.getJsonArray("items").forEach { value ->
-                val document = value as JsonObject
-                val id = document.getString("id") ?: return@forEach
-                options.add(
-                    JsonObject()
-                        .put("id", id)
-                        .put("label", document.getValue(displayField)?.toString() ?: id),
-                )
-            }
-            options
-        }
-    }
+    ): Future<JsonArray> = referenceQueries.searchReferences(target, search, limit, context)
+
+    fun searchReferences(
+        target: String,
+        search: String,
+        limit: Int,
+        sourceDoctype: String?,
+        sourceFieldPath: String?,
+        sourceValues: JsonObject,
+        context: RequestContext = RequestContext.prototype(),
+    ): Future<JsonArray> = referenceQueries.searchReferences(
+        target,
+        search,
+        limit,
+        sourceDoctype,
+        sourceFieldPath,
+        sourceValues,
+        context,
+    )
 
     fun getReference(
         target: String,
         id: String,
         context: RequestContext = RequestContext.prototype(),
-    ): Future<JsonObject?> {
-        val definition = metadata.find(target)
-        if (definition == null) return externalReferences.getOption(target, parseId(id), context)
-        val displayField = definition.displayField ?: definition.fields.firstOrNull()?.name ?: "id"
-        return store.get(target, definition, parseId(id), context).map { document ->
-            document?.let {
-                JsonObject()
-                    .put("id", id)
-                    .put("label", it.getValue(displayField)?.toString() ?: id)
-            }
-        }
-    }
+    ): Future<JsonObject?> = referenceQueries.getReference(target, id, context)
 
+    fun fetchReferenceValues(
+        target: String,
+        id: String,
+        sourceDoctype: String,
+        sourceFieldPath: String,
+        sourceValues: JsonObject = JsonObject(),
+        context: RequestContext = RequestContext.prototype(),
+    ): Future<JsonObject?> = referenceQueries.fetchReferenceValues(
+        target,
+        id,
+        sourceDoctype,
+        sourceFieldPath,
+        sourceValues,
+        context,
+    )
 
     fun listNumberRules(context: RequestContext = RequestContext.prototype()): Future<JsonArray> {
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.MANAGE_NUMBER_RULES)
         val result = JsonArray()
         var chain: Future<Void> = Future.succeededFuture()
         metadata.all().forEach { definition ->
             chain = chain.compose {
                 store.getNumberRule(definition.doctype, context).map { rule ->
                     val numberFields = definition.fields
-                        .filter { it.type == "Text" && it.unique && it.required }
+                        .filter { it.type == FieldType.TEXT && it.unique && it.required }
                         .map { JsonObject().put("name", it.name).put("label", it.label) }
                     result.add(
                         JsonObject()
@@ -499,10 +605,11 @@ class DocumentRuntime(
         context: RequestContext = RequestContext.prototype(),
     ): Future<JsonObject> {
         val definition = metadata.get(doctype)
+        DocumentPermissionEvaluator.require(context, expectedScope, DocumentOperation.MANAGE_NUMBER_RULES, definition)
         val numberField = input.getString("numberField")?.trim().orEmpty()
         val field = definition.field(numberField)
             ?: throw DocumentValidationException("编号字段未在 Metadata 中声明", "numberField", "INVALID_NUMBER_FIELD")
-        if (field.type != "Text" || !field.required || !field.unique) {
+        if (field.type != FieldType.TEXT || !field.required || !field.unique) {
             throw DocumentValidationException("编号字段必须是必填且唯一的 Text 字段", "numberField", "INVALID_NUMBER_FIELD")
         }
         val mode = input.getString("mode")?.uppercase() ?: "MANUAL"
@@ -545,6 +652,72 @@ class DocumentRuntime(
         return store.saveNumberRule(rule, context).map { it.toJson() }
     }
 
+    private fun validateWritableFields(
+        definition: DocumentDefinition,
+        submitted: JsonObject,
+        context: RequestContext,
+        documentOperation: DocumentOperation,
+    ) {
+        definition.fields.filter { submitted.containsKey(it.name) }.forEach fieldLoop@{ field ->
+            DocumentPermissionEvaluator.requireFieldWrite(
+                context,
+                expectedScope,
+                definition,
+                field.name,
+                documentOperation,
+            )
+            if (field.type == FieldType.TABLE) {
+                val child = definition.children.firstOrNull { it.name == field.name } ?: return@fieldLoop
+                submitted.getJsonArray(field.name)?.forEach rowLoop@{ rawRow ->
+                    val row = rawRow as? JsonObject ?: return@rowLoop
+                    child.fields.filter { row.containsKey(it.name) }.forEach { childField ->
+                        DocumentPermissionEvaluator.requireFieldWrite(
+                            context,
+                            expectedScope,
+                            definition,
+                            field.name + "." + childField.name,
+                            documentOperation,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun filterReadableFields(
+        definition: DocumentDefinition,
+        document: JsonObject,
+        context: RequestContext,
+    ): JsonObject {
+        val filtered = document.copy()
+        definition.fields.forEach fieldLoop@{ field ->
+            if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, field.name)) {
+                filtered.remove(field.name)
+                return@fieldLoop
+            }
+            if (field.type == FieldType.TABLE) {
+                val child = definition.children.firstOrNull { it.name == field.name } ?: return@fieldLoop
+                val rows = filtered.getJsonArray(field.name) ?: return@fieldLoop
+                val filteredRows = JsonArray()
+                rows.forEach rowLoop@{ rawRow ->
+                    val row = rawRow as? JsonObject ?: return@rowLoop
+                    val filteredRow = row.copy()
+                    child.fields.forEach { childField ->
+                        val fieldPath = field.name + "." + childField.name
+                        if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, fieldPath)) {
+                            filteredRow.remove(childField.name)
+                        }
+                    }
+                    filteredRows.add(filteredRow)
+                }
+                filtered.put(field.name, filteredRows)
+            } else if (!DocumentPermissionEvaluator.canReadField(context, expectedScope, definition, field.name)) {
+                filtered.remove(field.name)
+            }
+        }
+        return filtered
+    }
+
     /**
      * Apply Metadata defaults on the server as well as in FormView so API-created
      * documents receive the same initial values as user-created documents.
@@ -559,7 +732,7 @@ class DocumentRuntime(
                 if (!target.containsKey(field.name) && field.defaultValue != null) {
                     target.put(field.name, field.defaultValue)
                 }
-                if (field.type == "Table") {
+                if (field.type == FieldType.TABLE) {
                     val child = children.firstOrNull { it.targetName == field.target } ?: return@forEach
                     val rows = target.getJsonArray(field.name) ?: return@forEach
                     rows.forEach rowLoop@{ rowValue ->
@@ -572,18 +745,89 @@ class DocumentRuntime(
         applyFields(definition.fields, data, definition.children)
     }
 
+    private fun validateReadOnlyChanges(
+        definition: DocumentDefinition,
+        current: JsonObject,
+        submitted: JsonObject,
+    ) {
+        fun sameValue(left: Any?, right: Any?): Boolean =
+            if (left is Number && right is Number) {
+                runCatching {
+                    BigDecimal(left.toString()).compareTo(BigDecimal(right.toString())) == 0
+                }.getOrDefault(false)
+            } else {
+                left == right
+            }
+
+        // 只比较客户端实际提交的只读字段与数据库原值。
+        // beforeUpdate / beforeSave 可以合法地重新计算只读派生值。
+        definition.fields.filter { it.readOnly && it.type != FieldType.TABLE && submitted.containsKey(it.name) }
+            .forEach { field ->
+                if (!sameValue(current.getValue(field.name), submitted.getValue(field.name))) {
+                    throw DocumentValidationException("字段只读，不能由请求修改", field.name, "READ_ONLY")
+                }
+            }
+        definition.children.forEach { child ->
+            val tableField = definition.fields.firstOrNull { it.type == FieldType.TABLE && it.target == child.targetName }
+                ?: return@forEach
+            val oldRows = current.getJsonArray(tableField.name) ?: JsonArray()
+            val submittedRows = submitted.getJsonArray(tableField.name) ?: return@forEach
+            val oldById = oldRows.mapNotNull { it as? JsonObject }.associateBy { it.getString("id") }
+            submittedRows.forEachIndexed { index, raw ->
+                val submittedRow = raw as? JsonObject ?: return@forEachIndexed
+                val old = submittedRow.getString("id")?.let(oldById::get)
+                child.fields.filter { it.readOnly && submittedRow.containsKey(it.name) }.forEach { field ->
+                    // 新增明细的只读字段由服务端行为或 Runtime 计算，不接受客户端提供。
+                    val changed = old == null ||
+                        !sameValue(old.getValue(field.name), submittedRow.getValue(field.name))
+                    if (changed) {
+                        throw DocumentValidationException(
+                            "明细字段只读，不能由请求修改",
+                            "${tableField.name}[$index].${field.name}",
+                            "READ_ONLY",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun childRowsForUpdate(
+        definition: DocumentDefinition,
+        tableField: FieldDefinition,
+        sourceRows: JsonArray,
+    ): JsonArray {
+        val child = definition.children.firstOrNull { it.targetName == tableField.target }
+            ?: return JsonArray(sourceRows.encode())
+        val displayFields = child.fields
+            .filter { field ->
+                field.type == FieldType.LINK && metadata.find(field.target.orEmpty())?.displayField != null
+            }
+            .map { it.name + "_display" }
+            .filterNot { name -> child.fields.any { it.name == name } }
+        if (displayFields.isEmpty()) return JsonArray(sourceRows.encode())
+
+        return JsonArray(sourceRows.encode()).also { rows ->
+            rows.forEach { raw ->
+                val row = raw as? JsonObject ?: return@forEach
+                displayFields.forEach(row::remove)
+            }
+        }
+    }
+
     private fun validateDocument(
         definition: DocumentDefinition,
         data: JsonObject,
         creating: Boolean,
         submittedData: JsonObject = data,
+        validateRequired: Boolean = true,
     ) {
         val allowed = definition.fields.map { it.name }.toSet() + if (creating) emptySet() else setOf("version")
         val unknown = data.fieldNames().firstOrNull { it !in allowed }
         if (unknown != null) {
             throw DocumentValidationException("未知字段：$unknown", unknown, "UNKNOWN_FIELD")
         }
-        validateFields(definition.fields, data, "", definition.children, submittedData, creating)
+        validateFields(definition.fields, data, "", definition.children, submittedData, creating, validateRequired)
         if (creating && data.containsKey("version")) {
             throw DocumentValidationException("新建文档的版本由 Runtime 设置", "version", "READ_ONLY")
         }
@@ -596,44 +840,50 @@ class DocumentRuntime(
         children: List<ChildDefinition>,
         submittedData: JsonObject = data,
         creating: Boolean = false,
+        validateRequired: Boolean = true,
     ) {
         val childrenByTarget = children.associateBy { it.targetName }
         fields.forEach { field ->
             val fieldPath = if (location.isBlank()) field.name else location + "." + field.name
-            if (field.readOnly && submittedData.containsKey(field.name)) {
-                val submittedValue = submittedData.getValue(field.name)
-                if (creating || submittedValue != data.getValue(field.name)) {
-                    throw DocumentValidationException("字段只读，不能由请求修改", fieldPath, "READ_ONLY")
-                }
+            if (field.readOnly && creating && submittedData.containsKey(field.name)) {
+                throw DocumentValidationException("字段只读，不能由请求修改", fieldPath, "READ_ONLY")
             }
             val value = data.getValue(field.name)
             if (value == null || (value is String && value.isBlank())) {
-                if (field.required) {
+                if (field.required && validateRequired) {
                     throw DocumentValidationException(field.label + "不能为空", fieldPath, "REQUIRED")
                 }
                 return@forEach
             }
             when (field.type) {
-                "Text" ->
+                FieldType.TEXT ->
                     if (value !is String) {
                         throw DocumentValidationException("必须是文本", fieldPath, "INVALID_TYPE")
                     }
-                "Select" ->
+                FieldType.SELECT ->
                     if (field.dictionary.isNullOrBlank() && value.toString() !in field.options) {
                         throw DocumentValidationException("字段值不在允许选项内", fieldPath, "INVALID_OPTION")
                     }
-                "Link" -> parseId(value.toString(), fieldPath)
-                "Date" -> parseDate(value.toString(), fieldPath)
-                "Money", "Quantity", "Decimal" -> parseDecimal(value, fieldPath)
-                "Table" -> {
+                FieldType.LINK -> parseId(value.toString(), fieldPath)
+                FieldType.DATE -> parseDate(value.toString(), fieldPath)
+                FieldType.MONEY, FieldType.QUANTITY, FieldType.DECIMAL ->
+                    data.put(field.name, parseDecimal(value, fieldPath, field.numericPrecision))
+                FieldType.TABLE -> {
                     val rows =
                         value as? JsonArray
                             ?: throw DocumentValidationException("必须是明细数组", fieldPath, "INVALID_TYPE")
                     val child =
                         childrenByTarget[field.target]
                             ?: throw DocumentValidationException("子表定义不存在", fieldPath, "UNKNOWN_CHILD")
-                    if (field.required && rows.isEmpty()) {
+                    if (field.required && validateRequired && rows.isEmpty()) {
                         throw DocumentValidationException("至少需要一条明细", fieldPath, "REQUIRED")
+                    }
+                    if (rows.size() > MAX_CHILD_ROWS_PER_TABLE) {
+                        throw DocumentValidationException(
+                            "单个子表最多允许 $MAX_CHILD_ROWS_PER_TABLE 行明细",
+                            fieldPath,
+                            "CHILD_ROW_LIMIT_EXCEEDED",
+                        )
                     }
                     val lineIds = rows.mapNotNull { (it as? JsonObject)?.getString("id") }
                     if (lineIds.size != lineIds.toSet().size) {
@@ -644,7 +894,7 @@ class DocumentRuntime(
                         val row =
                             rowValue as? JsonObject
                                 ?: throw DocumentValidationException("明细必须是对象", "$fieldPath[$index]", "INVALID_LINE")
-                        val allowed = child.fields.map { it.name }.toSet() + setOf("id", "line_no")
+                        val allowed = child.fields.map { it.name }.toSet() + setOf("id", "line_no", "created_at")
                         val unknown = row.fieldNames().firstOrNull { it !in allowed }
                         if (unknown != null) {
                             throw DocumentValidationException(
@@ -661,6 +911,7 @@ class DocumentRuntime(
                             emptyList(),
                             submittedRows?.getJsonObject(index) ?: JsonObject(),
                             creating,
+                            validateRequired,
                         )
                     }
                 }
@@ -668,61 +919,13 @@ class DocumentRuntime(
         }
     }
 
-    private fun validateReferences(
-        definition: DocumentDefinition,
-        data: JsonObject,
-        context: RequestContext,
-    ): Future<Void> {
-        var validation: Future<Void> = Future.succeededFuture()
-
-        fun checkReference(
-            targetName: String?,
-            value: Any?,
-            fieldPath: String,
-        ) {
-            if (targetName.isNullOrBlank() || value == null) return
-            val id = parseId(value.toString(), fieldPath)
-            val target = metadata.find(targetName)
-            validation =
-                validation.compose {
-                    val exists =
-                        if (target != null) {
-                            store.exists(target.doctype, target, id, context)
-                        } else {
-                            externalReferences.exists(targetName, id, context)
-                        }
-                    exists.compose { found ->
-                        if (found) {
-                            Future.succeededFuture<Void>()
-                        } else {
-                            Future.failedFuture<Void>(
-                                DocumentValidationException("关联记录不存在", fieldPath, "INVALID_REFERENCE"),
-                            )
-                        }
-                    }
-                }
-        }
-        definition.fields.filter { it.type == "Link" }.forEach { field ->
-            checkReference(field.target, data.getValue(field.name), field.name)
-        }
-        definition.children.forEach { child ->
-            val rows = data.getJsonArray(child.name) ?: return@forEach
-            rows.forEachIndexed { index, value ->
-                val row = value as JsonObject
-                child.fields.filter { it.type == "Link" }.forEach { field ->
-                    checkReference(field.target, row.getValue(field.name), child.name + "[$index]." + field.name)
-                }
-            }
-        }
-        return validation
-    }
-
     private fun parseDecimal(
         value: Any?,
         field: String,
+        precision: Int = 6,
     ): BigDecimal =
         try {
-            BigDecimal(value.toString()).setScale(6, java.math.RoundingMode.HALF_UP)
+            BigDecimal(value.toString()).setScale(precision, java.math.RoundingMode.HALF_UP)
         } catch (_: Exception) {
             throw DocumentValidationException("必须是有效数值", field, "INVALID_NUMBER")
         }

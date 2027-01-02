@@ -30,7 +30,6 @@ const candidates = [
   { name: 'supplier', label: '供应商' },
   { name: 'item', label: '物料' },
   { name: 'work_order', label: '生产工单' },
-  { name: 'maintenance_request', label: '维修申请' },
 ]
 const doctypes = ref<DoctypeSummary[]>([])
 const loading = ref(true)
