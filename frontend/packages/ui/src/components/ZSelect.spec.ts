@@ -314,7 +314,7 @@ describe('ZSelect', () => {
       },
     })
     // When 打开选择器。
-    await wrapper.get('button[aria-label="物料类型"]').trigger('click')
+    await wrapper.get('button[aria-label="物料类型"]').trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
     // Then Portal 弹层层级高于对话框遮罩。
     const content = document.querySelector<HTMLElement>('.ztx-select-dialog-layer')
