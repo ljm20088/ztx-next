@@ -339,7 +339,7 @@ describe('ZSelect', () => {
     await wrapper.get('button[aria-label="物料类型"]').trigger('click')
     await flushPromises()
     // Then Portal 弹层层级高于对话框遮罩。
-    const content = document.querySelector('[role="listbox"]')?.parentElement
+    const content = document.querySelector<HTMLElement>('[role="listbox"]')
     expect(content?.getAttribute('style')).toContain('z-index: calc(var(--ztx-layer-dialog) + 1)')
     wrapper.unmount()
   })
