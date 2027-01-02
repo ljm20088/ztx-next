@@ -582,10 +582,13 @@ function chooseAdvancedLinkRow(row: DocumentRecord) {
   const context = advancedLinkContext.value
   if (!context || !row.id) return
   const targetDefinition = advancedLinkDefinition.value
-  const labelField = targetDefinition?.identifierField
-    ? targetDefinition.fields.find(field => field.name === targetDefinition.identifierField)
-    : targetDefinition?.fields.find(field => ['name', 'title', 'label'].includes(field.name))
-  const label = String(row.label ?? row.name ?? row.title ?? (labelField ? row[labelField.name] : '') ?? row.id)
+  const labelField = targetDefinition?.displayField
+    ? targetDefinition.fields.find(field => field.name === targetDefinition.displayField)
+    : targetDefinition?.fields.find(field => ['name', 'title', 'label'].includes(field.name)) ??
+      (targetDefinition?.identifierField
+        ? targetDefinition.fields.find(field => field.name === targetDefinition.identifierField)
+        : undefined)
+  const label = String((labelField ? row[labelField.name] : undefined) ?? row.label ?? row.name ?? row.title ?? row.id)
   const identifier = targetDefinition?.identifierField
     ? String(row[targetDefinition.identifierField] ?? '')
     : ''
