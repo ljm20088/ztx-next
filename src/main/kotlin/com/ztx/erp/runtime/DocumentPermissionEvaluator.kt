@@ -115,9 +115,22 @@ internal object DocumentPermissionEvaluator {
         expectedScope: DocumentScope,
         definition: DocumentDefinition,
         fieldPath: String,
+        documentOperation: DocumentOperation = DocumentOperation.UPDATE,
     ): Boolean =
         try {
-            requireFieldWrite(context, expectedScope, definition, fieldPath, DocumentOperation.UPDATE)
+            requireFieldWrite(context, expectedScope, definition, fieldPath, documentOperation)
+            true
+        } catch (failure: DocumentValidationException) {
+            if (failure.code == "PERMISSION_DENIED") false else throw failure
+        }
+
+    fun canCreate(
+        context: RequestContext,
+        expectedScope: DocumentScope,
+        definition: DocumentDefinition,
+    ): Boolean =
+        try {
+            require(context, expectedScope, DocumentOperation.CREATE, definition)
             true
         } catch (failure: DocumentValidationException) {
             if (failure.code == "PERMISSION_DENIED") false else throw failure
