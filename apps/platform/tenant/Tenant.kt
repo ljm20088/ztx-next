@@ -545,7 +545,6 @@ internal class PlatformTenant(
                         """.trimIndent(),
                     ).execute(Tuple.of(taskId)).mapEmpty()
                 }
-            }
             }.compose {
                 connection.preparedQuery(
                     """
