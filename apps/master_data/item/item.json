@@ -3,6 +3,7 @@
   "table": "md.item",
   "label": "物料",
   "displayField": "item_name",
+  "quickEntry": { "fields": ["item_code", "item_name", "item_type"] },
   "fields": [
     { "name": "item_code", "label": "物料编码", "type": "Text", "required": true, "unique": true },
     { "name": "item_name", "label": "物料名称", "type": "Text", "required": true },
