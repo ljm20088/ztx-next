@@ -24,12 +24,14 @@ const props = withDefaults(defineProps<{
   ariaLabel?: string
   ariaDescribedby?: string
   triggerClass?: string
+  layer?: 'popover' | 'dialog'
 }>(), {
   placeholder: '请选择',
   required: false,
   disabled: false,
   readonly: false,
   invalid: false,
+  layer: 'popover',
 })
 defineOptions({ inheritAttrs: false })
 const emit = defineEmits<{
