@@ -138,7 +138,7 @@ describe('DocumentQuickEntryDialog', () => {
     await wrapper.get('#quick-entry-supplier_name').setValue('重复供应商')
 
     // When 用户提交快速创建。
-    await wrapper.get('button').trigger('click')
+    await wrapper.findAll('button')[1]!.trigger('click')
     await flushPromises()
 
     // Then 保留弹窗和输入值，展示服务端唯一性校验错误。
