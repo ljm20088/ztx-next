@@ -78,13 +78,13 @@ class MetadataFileWatcher(
             }
             if (candidateObservations < REQUIRED_STABLE_OBSERVATIONS) return false
 
-            // 标记已处理，避免无效 Metadata 在每次轮询中重复加载；文件再次变化会重新检测。
-            observedFingerprint = nextFingerprint
-            candidateFingerprint = null
-            candidateObservations = 0
+            // 只有完整构建并发布成功后才标记指纹已处理；失败时保留候选，后续轮询可重试。
             val metadata = MetadataRegistry.loadFromDirectory(root)
             val previous = snapshots.current()
             val published = snapshots.publish(buildSnapshot(metadata, previous))
+            observedFingerprint = nextFingerprint
+            candidateFingerprint = null
+            candidateObservations = 0
             lastReloadError = null
             logger.log(System.Logger.Level.INFO, "Metadata 热更新已发布 Runtime Snapshot v{0}", published.revision)
             true
