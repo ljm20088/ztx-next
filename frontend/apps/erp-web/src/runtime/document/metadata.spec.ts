@@ -11,6 +11,24 @@ describe('normalizeDoctypeKey', () => {
 })
 
 describe('normalizeMetadata', () => {
+  // 场景：目标 DocType 声明 displayField 时，关联选择器应使用档案名称而不是业务编号。
+  it('保留目标档案显示字段', () => {
+    // Given Supplier Metadata 将 supplier_name 声明为 displayField。
+    const result = normalizeMetadata({
+      doctype: 'Supplier',
+      displayField: 'supplier_name',
+      fields: [
+        { name: 'supplier_code', type: 'Text', unique: true },
+        { name: 'supplier_name', type: 'Text' },
+      ],
+    })
+
+    // When Runtime 归一化目标 DocType Metadata。
+    // Then 保留显示字段配置，供 Link 高级搜索选择后显示档案名称。
+    expect(result.displayField).toBe('supplier_name')
+    expect(result.identifierField).toBe('supplier_code')
+  })
+
   it('maps canonical DocType fields, views and child DocType fields to the ERP view model', () => {
     const result = normalizeMetadata({
       doctype: 'Purchase Order',
