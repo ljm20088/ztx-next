@@ -340,8 +340,18 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const supplierInput = page.getByTestId('link-field-supplier')
   await supplierInput.fill(supplierCode)
   await expect(page.getByRole('option', { name: supplierName, exact: true })).toBeVisible()
-  await page.getByRole('option', { name: supplierName, exact: true }).click()
-  // Given 供应商已关联，When 查看字段，Then 只显示供应商名称。
+  // Given 供应商 Link 已打开候选列表，When 进入高级搜索，Then 搜索列由 Supplier Metadata 提供而不是采购订单硬编码。
+  await page.getByTestId('link-select-advanced-search').click()
+  const advancedSearch = page.getByRole('dialog', { name: /高级搜索/ })
+  await expect(advancedSearch).toBeVisible()
+  await expect(advancedSearch.getByRole('columnheader', { name: '供应商编码' })).toBeVisible()
+  await expect(advancedSearch.getByRole('columnheader', { name: '供应商名称' })).toBeVisible()
+  await advancedSearch.getByLabel('搜索关联档案').fill(supplierName)
+  await advancedSearch.getByRole('button', { name: '搜索', exact: true }).click()
+  const supplierResult = advancedSearch.locator('tbody tr').filter({ hasText: supplierName })
+  await expect(supplierResult).toBeVisible()
+  await supplierResult.click()
+  // Given 高级搜索选中供应商，When 结果回填采购订单，Then 使用记录 id 关联并触发原有 Fetch From。
   await expect(supplierInput).toHaveValue(supplierName)
   const paymentTermsInput = page.getByLabel('付款条件', { exact: true })
   await expect(paymentTermsInput).toHaveValue('月结 30 天')
