@@ -106,7 +106,7 @@ class MetadataFileWatcher(
 
         val digest = MessageDigest.getInstance("SHA-256")
         files.forEach { file ->
-            val relative = root.relativize(file).toString().replace('\\\\', '/')
+            val relative = root.relativize(file).toString().replace('\\', '/')
             digest.update(relative.toByteArray(StandardCharsets.UTF_8))
             Files.newInputStream(file).use { input ->
                 val buffer = ByteArray(8192)
