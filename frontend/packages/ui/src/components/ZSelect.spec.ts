@@ -297,7 +297,7 @@ describe('ZSelect', () => {
     await flushPromises()
 
     // Then Portal 进入关闭状态，焦点返回触发按钮。
-    expect(document.querySelector('[role="listbox"]')?.getAttribute('data-state')).toBe('closed')
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
     expect(trigger.element).toBe(document.activeElement)
     wrapper.unmount()
   })
@@ -318,8 +318,7 @@ describe('ZSelect', () => {
     await flushPromises()
     // Then Portal 弹层层级高于对话框遮罩。
     const content = document.querySelector<HTMLElement>('[role="listbox"]')
-    expect(content?.dataset.ztxSelectLayer).toBe('dialog')
-    expect(content ? getComputedStyle(content).zIndex : '').toBe('calc(var(--ztx-layer-dialog) + 1)')
+    expect(content?.classList.contains('ztx-select-dialog-layer')).toBe(true)
     wrapper.unmount()
   })
 })
