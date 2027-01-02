@@ -31,6 +31,7 @@ class TenantDatabaseProvisioner(
      * 数据库名碰撞或遗留的未登记数据库均 fail closed。
      */
     fun prepare(databaseName: String, tenantId: UUID) {
+        validatePreparationModes(flywayMode, schemaSyncMode)
         withDatabaseNameLock(databaseName) { maintenanceConnection ->
             val created = createDatabaseIfMissing(maintenanceConnection, databaseName)
             verifyDatabaseOwnership(maintenanceConnection, databaseName, tenantId, created)
@@ -47,6 +48,7 @@ class TenantDatabaseProvisioner(
         flywayMode: String = "migrate",
         schemaSyncMode: String = "apply",
     ) {
+        validatePreparationModes(flywayMode, schemaSyncMode)
         withDatabaseNameLock(databaseName) { maintenanceConnection ->
             verifyDatabaseOwnership(maintenanceConnection, databaseName, tenantId, created = false)
             prepareExistingUnlocked(databaseName, flywayMode, schemaSyncMode)
@@ -62,9 +64,15 @@ class TenantDatabaseProvisioner(
         flywayMode: String = "migrate",
         schemaSyncMode: String = "apply",
     ) {
+        validatePreparationModes(flywayMode, schemaSyncMode)
         withDatabaseNameLock(databaseName) {
             prepareExistingUnlocked(databaseName, flywayMode, schemaSyncMode)
         }
+    }
+
+    private fun validatePreparationModes(flywayMode: String, schemaSyncMode: String) {
+        require(flywayMode in setOf("migrate", "validate")) { "Flyway 模式不合法：$flywayMode" }
+        require(schemaSyncMode in setOf("apply", "validate", "plan")) { "Schema 同步模式不合法：$schemaSyncMode" }
     }
 
     private fun prepareExistingUnlocked(
@@ -73,8 +81,6 @@ class TenantDatabaseProvisioner(
         schemaSyncMode: String,
     ) {
         val jdbcUrl = jdbcUrl(databaseName)
-        require(flywayMode in setOf("migrate", "validate")) { "Flyway 模式不合法：$flywayMode" }
-        require(schemaSyncMode in setOf("apply", "validate", "plan")) { "Schema 同步模式不合法：$schemaSyncMode" }
 
         val migration = Flyway.configure()
             .dataSource(jdbcUrl, databaseUser, databasePassword)
