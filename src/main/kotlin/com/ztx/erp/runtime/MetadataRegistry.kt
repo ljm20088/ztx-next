@@ -118,6 +118,7 @@ data class DocumentDefinition(
     val children: List<ChildDefinition>,
     val listFields: List<String>,
     val displayField: String? = null,
+    val quickEntryFields: List<String> = emptyList(),
     val identifierField: String? = null,
     val module: String = "",
     val scope: DocumentScope = DocumentScope.TENANT,
@@ -482,6 +483,21 @@ class MetadataRegistry private constructor(
         fun parse(json: JsonObject): DocumentDefinition {
             val doctype = json.getString("doctype") ?: throw MetadataException("缺少 DocType", "doctype")
             val fields = parseFields(json.getJsonArray("fields"), "$doctype.fields")
+            val quickEntryFields = when (val value = json.getValue("quickEntry")) {
+                null -> emptyList()
+                is JsonObject -> {
+                    if (value.fieldNames() != setOf("fields")) {
+                        throw MetadataException("quickEntry 只允许 fields 配置", "$doctype.quickEntry")
+                    }
+                    val configured = value.getJsonArray("fields")
+                        ?: throw MetadataException("quickEntry.fields 必须是数组", "$doctype.quickEntry.fields")
+                    configured.mapIndexed { index, item ->
+                        item as? String
+                            ?: throw MetadataException("快速创建字段必须是字符串字段名", "$doctype.quickEntry.fields[$index]")
+                    }
+                }
+                else -> throw MetadataException("quickEntry 必须是对象", "$doctype.quickEntry")
+            }
             val children = emptyList<ChildDefinition>()
             val views = json.getJsonObject("views")
             val list = views?.getJsonObject("list")
@@ -535,6 +551,7 @@ class MetadataRegistry private constructor(
                 fields = statusAwareFields,
                 children = children,
                 displayField = json.getString("displayField"),
+                quickEntryFields = quickEntryFields,
                 identifierField = json.getString("identifierField") ?: fields
                     .filter { it.type == FieldType.TEXT && it.unique && (it.name.endsWith("_no") || it.name.endsWith("_code")) }
                     .singleOrNull()?.name,
@@ -848,6 +865,27 @@ class MetadataRegistry private constructor(
                 }
             }
             validateFields(definition.fields, "fields")
+            if (definition.quickEntryFields.size != definition.quickEntryFields.toSet().size) {
+                throw MetadataException("快速创建字段不能重复声明", "quickEntry.fields")
+            }
+            definition.quickEntryFields.forEach { name ->
+                val field = definition.field(name)
+                    ?: throw MetadataException("快速创建配置引用了未知字段：$name", "quickEntry.fields")
+                if (field.type !in setOf(
+                        FieldType.TEXT,
+                        FieldType.SELECT,
+                        FieldType.DATE,
+                        FieldType.MONEY,
+                        FieldType.QUANTITY,
+                        FieldType.DECIMAL,
+                    )
+                ) {
+                    throw MetadataException("不支持该字段类型的快速创建控件：${field.type.metadataValue}", "quickEntry.fields")
+                }
+                if (field.readOnly) {
+                    throw MetadataException("只读字段不能用于快速创建：$name", "quickEntry.fields")
+                }
+            }
             val physicalColumns = definition.fields.filter { it.type != FieldType.TABLE }.map { field ->
                 if (field.type == FieldType.LINK && !field.name.endsWith("_id")) "${field.name}_id" else field.name
             }
