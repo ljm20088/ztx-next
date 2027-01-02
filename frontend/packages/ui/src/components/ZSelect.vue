@@ -166,11 +166,11 @@ function handleContentKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key === 'Escape') {
-    // Escape 关闭 Popover 后，焦点必须回到真实的 SelectTrigger。
-    void nextTick(() => {
-      const focus = triggerElement.value?.focus
-      if (typeof focus === 'function') focus.call(triggerElement.value)
-    })
+    // Escape 显式关闭 Portal，避免依赖内部键盘监听器的事件顺序。
+    event.preventDefault()
+    open.value = false
+    // Then 关闭后将焦点恢复到真实的 SelectTrigger。
+    void nextTick(() => triggerElement.value?.focus())
     return
   }
   if (event.key !== 'Home' && event.key !== 'End') return
