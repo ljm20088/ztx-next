@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
-import { ZAlert, ZButton, ZDatePicker, ZDialog, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZPagination, ZSelect, type ZLinkOption } from '@ztx/ui'
+import { ZAlert, ZButton, ZDatePicker, ZFormField, ZInput, ZInputNumber, ZLinkSelect, ZSelect, type ZLinkOption } from '@ztx/ui'
 import { ApiRequestError, formatApiError } from '../../../shared/api'
 import { useWorkspaceStore } from '../../../shell/workspace/workspace'
 import { documentClient, type DocumentCreateResult, type DocumentDataSource, type DocumentNumberRule, type DocumentRecord, type OneTimeCredential } from '../document-client'
@@ -9,7 +9,7 @@ import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type Runtim
 import { buildLinkAdvancedSearchFilters } from '../link-advanced-search'
 import { calculatedFieldValue } from '../field-calculation'
 import { isRuntimeFieldReadOnly, useFormRuntime } from '../form-runtime'
-import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
+import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'\nimport LinkAdvancedSearchDialog from './LinkAdvancedSearchDialog.vue'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
@@ -60,27 +60,11 @@ const message = ref('')
 const conflict = ref(false)
 let loadGeneration = 0
 
-type AdvancedLinkContext = {
-  target: string
-  field: RuntimeField
-  sourceField: string
-  trackingKey: string
-  record: DocumentData
-  scopeFields: RuntimeField[]
-  select: (option: ZLinkOption) => void
-}
 const advancedLinkOpen = ref(false)
-const advancedLinkContext = ref<AdvancedLinkContext | null>(null)
-const advancedLinkDefinition = ref<RuntimeDefinition | null>(null)
-const advancedLinkRows = ref<DocumentRecord[]>([])
-const advancedLinkLoading = ref(false)
-const advancedLinkError = ref('')
-const advancedLinkSearch = ref('')
-const advancedLinkFilterValues = ref<Record<string, string>>({})
-const advancedLinkPage = ref(1)
-const advancedLinkPageSize = ref(10)
-const advancedLinkTotal = ref(0)
-let advancedLinkGeneration = 0
+const advancedLinkTarget = ref('')
+const advancedLinkField = ref<RuntimeField | null>(null)
+const advancedLinkRecord = ref<DocumentData>({})
+const advancedLinkSelect = ref<((option: ZLinkOption) => void) | null>(null)
 
 // 每个 KeepAlive 实例绑定自己的标签路径，避免停用实例在切换路由时污染其他标签的 dirty 状态。
 let tabPath = route.path
@@ -512,101 +496,21 @@ function onChildLinkSelected(tableName: string, rowIndex: number, field: Runtime
   row[field.name + '_display'] = option.label
   void fetchFromLink(field, tableName + '.' + field.name, key, row, tableField.childFields ?? [], option)
 }
-async function loadAdvancedLinkRows(generation = ++advancedLinkGeneration) {
-  const context = advancedLinkContext.value
-  if (!context || !advancedLinkOpen.value) return
-  advancedLinkLoading.value = true
-  advancedLinkError.value = ''
-  try {
-    const linkFilters = buildLinkAdvancedSearchFilters(context.field, context.record)
-    const targetDefinition = advancedLinkDefinition.value
-    if (!targetDefinition) throw new Error('关联档案列表配置尚未加载。')
-    const configuredFilters = targetDefinition.list.filters.flatMap(name => {
-      const value = advancedLinkFilterValues.value[name]?.trim()
-      const filterField = targetDefinition.fields.find(field => field.name === name)
-      if (!value || !filterField || filterField.type === 'table') return []
-      return [{ type: 'condition' as const, field: name, operator: filterField.type === 'input' ? 'contains' : 'eq', value }]
-    })
-    const filters = linkFilters || configuredFilters.length
-      ? { type: 'group' as const, logic: 'and' as const, children: [...(linkFilters?.children ?? []), ...configuredFilters] }
-      : undefined
-    const sort = targetDefinition.list.sort[0] ?? ''
-    const sortField = sort.split(':')[0]
-    const result = await dictionarySource.value.list(context.target, {
-      page: advancedLinkPage.value,
-      pageSize: advancedLinkPageSize.value,
-      search: advancedLinkSearch.value.trim() || undefined,
-      searchFields: targetDefinition.list.search,
-      sortField: sortField || undefined,
-      sortDirection: 'desc',
-      filters,
-    })
-    if (generation !== advancedLinkGeneration || !advancedLinkOpen.value) return
-    advancedLinkRows.value = result.items
-    advancedLinkTotal.value = result.total
-  } catch (cause) {
-    if (generation !== advancedLinkGeneration || !advancedLinkOpen.value) return
-    advancedLinkRows.value = []
-    advancedLinkTotal.value = 0
-    advancedLinkError.value = formatApiError(cause)
-  } finally {
-    if (generation === advancedLinkGeneration) advancedLinkLoading.value = false
-  }
-}
-
-async function openAdvancedLinkSearch(
+function openAdvancedLinkSearch(
   target: string,
   field: RuntimeField,
-  sourceField: string,
-  trackingKey: string,
   record: DocumentData,
-  scopeFields: RuntimeField[],
   select: (option: ZLinkOption) => void,
 ) {
-  const generation = ++advancedLinkGeneration
-  advancedLinkContext.value = { target, field, sourceField, trackingKey, record, scopeFields, select }
+  advancedLinkTarget.value = target
+  advancedLinkField.value = field
+  advancedLinkRecord.value = record
+  advancedLinkSelect.value = select
   advancedLinkOpen.value = true
-  advancedLinkDefinition.value = null
-  advancedLinkRows.value = []
-  advancedLinkTotal.value = 0
-  advancedLinkSearch.value = ''
-  advancedLinkFilterValues.value = {}
-  advancedLinkPage.value = 1
-  advancedLinkError.value = ''
-  try {
-    const meta = await documentSource.value.getMetadata(target)
-    if (generation !== advancedLinkGeneration || !advancedLinkOpen.value || !advancedLinkContext.value || advancedLinkContext.value.target !== target) return
-    advancedLinkDefinition.value = normalizeMetadata(meta.metadata)
-    await loadFieldOptionDictionaries(advancedLinkDefinition.value.fields, dictionarySource.value)
-    if (generation !== advancedLinkGeneration || !advancedLinkOpen.value) return
-    await loadAdvancedLinkRows()
-  } catch (cause) {
-    advancedLinkError.value = formatApiError(cause)
-  }
 }
 
-function closeAdvancedLinkSearch() {
-  advancedLinkGeneration++
-  advancedLinkOpen.value = false
-  advancedLinkLoading.value = false
-}
-
-function chooseAdvancedLinkRow(row: DocumentRecord) {
-  const context = advancedLinkContext.value
-  if (!context || !row.id) return
-  const targetDefinition = advancedLinkDefinition.value
-  const labelField = targetDefinition?.displayField
-    ? targetDefinition.fields.find(field => field.name === targetDefinition.displayField)
-    : targetDefinition?.fields.find(field => ['name', 'title', 'label'].includes(field.name)) ??
-      (targetDefinition?.identifierField
-        ? targetDefinition.fields.find(field => field.name === targetDefinition.identifierField)
-        : undefined)
-  const label = String((labelField ? row[labelField.name] : undefined) ?? row.label ?? row.name ?? row.title ?? row.id)
-  const identifier = targetDefinition?.identifierField
-    ? String(row[targetDefinition.identifierField] ?? '')
-    : ''
-  context.select({ id: row.id, label, description: identifier || undefined })
-  closeAdvancedLinkSearch()
+function onAdvancedLinkSelected(option: ZLinkOption) {
+  advancedLinkSelect.value?.(option)
 }
 
 function linkedDocumentHref(target: string, id: string) {
@@ -934,7 +838,7 @@ onActivated(() => {
               @update:model-value="setFieldValue(item.field.name, $event)"
               @search="formState.searchLink(item.field.target, item.field.name, $event, item.field, item.field.name, document)"
               @select="onTopLevelLinkSelected(item.field, $event)"
-              @advanced-search="openAdvancedLinkSearch(item.field.target!, item.field, item.field.name, item.field.name, document, definition?.fields ?? [], option => { setFieldValue(item.field.name, option.id); onTopLevelLinkSelected(item.field, option) })"
+              @advanced-search="openAdvancedLinkSearch(item.field.target!, item.field, document, option => { setFieldValue(item.field.name, option.id); onTopLevelLinkSelected(item.field, option) })"
               @activate="navigateLinkedDocument($event, item.field.target ?? '', String(document[item.field.name] ?? ''))"
             />
             <ZSelect
@@ -1053,7 +957,7 @@ onActivated(() => {
                         @update:model-value="setChildValue(item.field.name, Number(rowIndex), child.name, $event)"
                         @search="formState.searchLink(child.target, childLinkKey(item.field.name, row, child.name), $event, child, item.field.name + '.' + child.name, row)"
                         @select="onChildLinkSelected(item.field.name, Number(rowIndex), child, $event)"
-                        @advanced-search="openAdvancedLinkSearch(child.target!, child, item.field.name + '.' + child.name, childLinkKey(item.field.name, row, child.name), row, item.field.childFields ?? [], option => { setChildValue(item.field.name, Number(rowIndex), child.name, option.id); onChildLinkSelected(item.field.name, Number(rowIndex), child, option) })"
+                        @advanced-search="openAdvancedLinkSearch(child.target!, child, row, option => { setChildValue(item.field.name, Number(rowIndex), child.name, option.id); onChildLinkSelected(item.field.name, Number(rowIndex), child, option) })"
                         @keydown="onDetailKeydown($event, item.field.name, Number(rowIndex), childIndex)" />
                       <ZSelect
                         v-else-if="child.type === 'select'"
@@ -1173,36 +1077,15 @@ onActivated(() => {
       </div>
     </div>
 
-    <ZDialog v-model:open="advancedLinkOpen" title="高级搜索" :description="advancedLinkDefinition?.label || advancedLinkContext?.target || '选择关联档案'" size="lg">
-      <div class="flex min-h-0 flex-col gap-3">
-        <div class="flex items-center gap-2">
-          <ZInput v-model="advancedLinkSearch" aria-label="搜索关联档案" placeholder="输入关键词搜索" class="min-w-0 flex-1" @enter="advancedLinkPage = 1; void loadAdvancedLinkRows()" />
-          <ZButton variant="secondary" :disabled="advancedLinkLoading" @click="advancedLinkPage = 1; void loadAdvancedLinkRows()">搜索</ZButton>
-        </div>
-        <div v-if="advancedLinkDefinition?.list.filters.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          <ZFormField v-for="name in advancedLinkDefinition.list.filters" :key="name" :label="advancedLinkDefinition.fields.find(field => field.name === name)?.label || name" :field-id="'advanced-link-filter-' + name">
-            <ZInput :id="'advanced-link-filter-' + name" v-model="advancedLinkFilterValues[name]" :aria-label="advancedLinkDefinition.fields.find(field => field.name === name)?.label || name" placeholder="筛选值" @enter="advancedLinkPage = 1; void loadAdvancedLinkRows()" />
-          </ZFormField>
-        </div>
-        <ZAlert v-if="advancedLinkError" tone="warning" role="alert">{{ advancedLinkError }}</ZAlert>
-        <div class="min-h-48 overflow-auto rounded-ztx-md border border-ztx-border">
-          <table class="w-full border-collapse text-left text-ztx-body">
-            <thead class="sticky top-0 bg-ztx-surface-soft text-ztx-caption text-ztx-muted">
-              <tr><th v-for="name in advancedLinkDefinition?.list.columns ?? []" :key="name" class="whitespace-nowrap px-3 py-2">{{ advancedLinkDefinition?.fields.find(field => field.name === name)?.label || name }}</th></tr>
-            </thead>
-            <tbody>
-              <tr v-if="advancedLinkLoading"><td :colspan="Math.max(1, advancedLinkDefinition?.list.columns.length ?? 1)" class="px-3 py-8 text-center text-ztx-muted">正在加载…</td></tr>
-              <tr v-else-if="!advancedLinkError && advancedLinkRows.length === 0"><td :colspan="Math.max(1, advancedLinkDefinition?.list.columns.length ?? 1)" class="px-3 py-8 text-center text-ztx-muted">没有匹配的记录</td></tr>
-              <tr v-for="row in advancedLinkRows" v-else :key="String(row.id)" class="cursor-pointer border-t border-ztx-border hover:bg-ztx-surface-warm" tabindex="0" @click="chooseAdvancedLinkRow(row)" @keydown.enter="chooseAdvancedLinkRow(row)">
-                <td v-for="name in advancedLinkDefinition?.list.columns ?? []" :key="name" class="max-w-64 truncate px-3 py-2">{{ String(row[name] ?? '') }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <ZPagination :page="advancedLinkPage" :page-size="advancedLinkPageSize" :total="advancedLinkTotal" :disabled="advancedLinkLoading" @update:page="advancedLinkPage = $event; void loadAdvancedLinkRows()" @update:page-size="advancedLinkPageSize = $event; advancedLinkPage = 1; void loadAdvancedLinkRows()" />
-      </div>
-      <template #footer><ZButton variant="secondary" @click="closeAdvancedLinkSearch">关闭</ZButton></template>
-    </ZDialog>
+    <LinkAdvancedSearchDialog
+      v-model:open="advancedLinkOpen"
+      :target="advancedLinkTarget"
+      :field="advancedLinkField"
+      :record="advancedLinkRecord"
+      :data-source="documentSource"
+      :dictionary-scope-key="dictionaryScopeKey"
+      @select="onAdvancedLinkSelected"
+    />
 
     <footer data-testid="form-footer" class="sticky bottom-0 z-20 mt-auto flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ztx-border bg-ztx-surface/95 px-3 py-3 backdrop-blur">
       <div class="flex min-w-0 items-center gap-3">
