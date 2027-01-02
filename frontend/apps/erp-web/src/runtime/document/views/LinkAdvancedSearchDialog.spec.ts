@@ -78,7 +78,7 @@ describe('LinkAdvancedSearchDialog', () => {
 
     // Then 列表请求使用 Metadata 声明的搜索字段、排序和静态 Link 条件。
     expect(getMetadata).toHaveBeenCalledWith('Supplier')
-    expect(list).toHaveBeenCalledWith('Option Dictionary', expect.objectContaining({
+    expect(list).toHaveBeenCalledWith('Supplier', expect.objectContaining({
       page: 1,
       pageSize: 10,
     }))
