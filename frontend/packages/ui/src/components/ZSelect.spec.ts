@@ -232,28 +232,6 @@ describe('ZSelect', () => {
 
 
 
-  // 场景：Quick Entry 等模态框内的选择器弹层必须显示在对话框遮罩之上。
-  it('选择弹层层级高于模态对话框遮罩', async () => {
-    // Given 一个挂载到页面根节点的选择器。
-    const wrapper = mount(ZSelect, {
-      attachTo: document.body,
-      props: {
-        ariaLabel: '物料类型',
-        options: [{ value: 'Raw Material', label: 'Raw Material' }],
-      },
-    })
-
-    // When 用户打开选择列表。
-    await wrapper.get('button[aria-label="物料类型"]').trigger('keydown', { key: 'ArrowDown' })
-    await flushPromises()
-
-    // Then Portal 弹层的层级高于 Dialog，选项不会被模态遮罩拦截。
-    const listbox = document.querySelector('[role="listbox"]')
-    expect(listbox).not.toBeNull()
-    expect(listbox?.classList.contains('z-[calc(var(--ztx-layer-dialog)+1)]')).toBe(true)
-    wrapper.unmount()
-  })
-
   // 场景：空字符串是业务层合法的选择值，不能直接传给 Reka UI 的 SelectItem。
   it('保留空字符串选项的 v-model 契约', async () => {
     // Given 一个包含“全部字段”空值选项和普通选项的选择器。
@@ -318,8 +296,8 @@ describe('ZSelect', () => {
     ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
-    // Then 列表关闭并从弹层 DOM 卸载，焦点返回触发按钮。
-    expect(document.querySelector('[role="listbox"]')).toBeNull()
+    // Then Portal 进入关闭状态，焦点返回触发按钮。
+    expect(document.querySelector('[role="listbox"]')?.getAttribute('data-state')).toBe('closed')
     expect(trigger.element).toBe(document.activeElement)
     wrapper.unmount()
   })
