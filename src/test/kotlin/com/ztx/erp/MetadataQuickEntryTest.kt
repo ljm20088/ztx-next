@@ -13,6 +13,7 @@ class MetadataQuickEntryTest {
         JsonObject()
             .put("doctype", "Quick Entry Sample")
             .put("table", "test.quick_entry_sample")
+            .put("referenceTargets", JsonArray().add("Supplier"))
             .put(
                 "fields",
                 JsonArray()
