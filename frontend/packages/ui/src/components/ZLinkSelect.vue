@@ -16,6 +16,7 @@ const props = withDefaults(defineProps<{
   readonly?: boolean
   href?: string
   showOptionDescription?: boolean
+  quickEntry?: boolean
 }>(), {
   modelValue: '',
   displayValue: '',
@@ -27,6 +28,7 @@ const props = withDefaults(defineProps<{
   readonly: false,
   href: '',
   showOptionDescription: true,
+  quickEntry: false,
 })
 
 const emit = defineEmits<{
@@ -35,6 +37,7 @@ const emit = defineEmits<{
   select: [option: ZLinkOption]
   activate: [event: Event]
   'advanced-search': []
+  'quick-entry': []
 }>()
 
 defineOptions({ inheritAttrs: false })
@@ -299,6 +302,14 @@ function onKeydown(event: KeyboardEvent) {
           <span v-if="showOptionDescription && option.description" class="text-ztx-caption text-ztx-muted">{{ option.description }}</span>
         </template>
       </button>
+      <button
+        v-if="quickEntry"
+        type="button"
+        data-testid="link-select-quick-entry"
+        class="flex w-full items-center justify-center px-3 py-2 text-ztx-caption font-medium text-ztx-primary-strong hover:bg-ztx-surface-warm focus-visible:outline-none focus-visible:bg-ztx-surface-warm"
+        @mousedown.prevent
+        @click="open = false; activeIndex = -1; emit('quick-entry')"
+      >新建档案</button>
       <button
         type="button"
         data-testid="link-select-advanced-search"
