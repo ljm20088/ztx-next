@@ -23,6 +23,7 @@ export interface RuntimeField {
   pattern?: string
   readOnly?: boolean
   readOnlyAfterCreate?: boolean
+  createReadOnly?: boolean
   unique?: boolean
   target?: string
   showIdentifier?: boolean
@@ -73,6 +74,8 @@ export interface RuntimeDefinition {
   doctype: string
   label?: string
   displayField?: string
+  canCreate: boolean
+  quickEntryFields: string[]
   identifierField?: string
   fields: RuntimeField[]
   list: {
@@ -169,6 +172,7 @@ function normalizeField(value: Record<string, unknown>, childFields?: unknown[])
     pattern: typeof value.pattern === 'string' ? value.pattern : undefined,
     readOnly: value.readOnly === true,
     readOnlyAfterCreate: value.readOnlyAfterCreate === true,
+    createReadOnly: value.createReadOnly === true,
     unique: value.unique === true,
     target: typeof value.target === 'string' ? value.target : undefined,
     showIdentifier: value.showIdentifier === true,
@@ -310,6 +314,11 @@ export function normalizeMetadata(value: Record<string, unknown>): RuntimeDefini
     doctype: String(value.doctype ?? ''),
     label: typeof value.label === 'string' ? value.label : undefined,
     displayField: typeof value.displayField === 'string' ? value.displayField : undefined,
+    canCreate: value.canCreate === true,
+    quickEntryFields: value.quickEntry && typeof value.quickEntry === 'object' &&
+      Array.isArray((value.quickEntry as Record<string, unknown>).fields)
+      ? ((value.quickEntry as Record<string, unknown>).fields as unknown[]).filter((name): name is string => typeof name === 'string')
+      : [],
     identifierField: inferIdentifierField(fields, value.identifierField),
     fields: fields.map(field => field.name === statusField ? { ...field, readOnly: true } : field),
     list: {
