@@ -495,30 +495,30 @@ internal class PlatformTenant(
             val taskStatus = if (success) "SUCCEEDED" else "FAILED"
             connection.preparedQuery(
                 """
-                UPDATE platform.tenant_provisioning_task
-                SET status = $1, error_message = $2, completed_at = clock_timestamp()
-                WHERE id = $3 AND status = 'RUNNING'
+                UPDATE platform.tenant
+                SET status = $1,
+                    last_error = $2,
+                    provisioning_task_id = NULL,
+                    provisioning_lease_until = NULL,
+                    provisioned_at = CASE
+                        WHEN $4 THEN clock_timestamp()
+                        ELSE provisioned_at
+                    END,
+                    modified_at = clock_timestamp(),
+                    modified_by = $5,
+                    version = version + 1
+                WHERE id = $3 AND provisioning_task_id = $6
+                RETURNING id
                 """.trimIndent(),
-            ).execute(Tuple.of(taskStatus, error, taskId)).compose {
-                connection.preparedQuery(
-                    """
-                    UPDATE platform.tenant
-                    SET status = $1,
-                        last_error = $2,
-                        provisioning_task_id = NULL,
-                        provisioning_lease_until = NULL,
-                        provisioned_at = CASE
-                            WHEN $4 THEN clock_timestamp()
-                            ELSE provisioned_at
-                        END,
-                        modified_at = clock_timestamp(),
-                        modified_by = $5,
-                        version = version + 1
-                    WHERE id = $3 AND provisioning_task_id = $6
-                    RETURNING id
-                    """.trimIndent(),
-                ).execute(Tuple.of(status, error, tenantId, success, actorId, taskId)).compose { updated ->
-                    if (updated.size() == 1) {
+            ).execute(Tuple.of(status, error, tenantId, success, actorId, taskId)).compose { updated ->
+                if (updated.size() == 1) {
+                    connection.preparedQuery(
+                        """
+                        UPDATE platform.tenant_provisioning_task
+                        SET status = $1, error_message = $2, completed_at = clock_timestamp()
+                        WHERE id = $3 AND status = 'RUNNING'
+                        """.trimIndent(),
+                    ).execute(Tuple.of(taskStatus, error, taskId)).compose {
                         connection.preparedQuery(
                             """
                             INSERT INTO audit.tenant_event (id, tenant_id, actor_admin_id, action, details)
@@ -533,10 +533,19 @@ internal class PlatformTenant(
                                 JsonObject().put("error", error).put("taskId", taskId.toString()).encode(),
                             ),
                         )
-                    } else {
-                        Future.succeededFuture()
                     }
+                } else {
+                    connection.preparedQuery(
+                        """
+                        UPDATE platform.tenant_provisioning_task
+                        SET status = 'FAILED',
+                            error_message = 'Provisioning lease was superseded by a newer task',
+                            completed_at = clock_timestamp()
+                        WHERE id = $1 AND status = 'RUNNING'
+                        """.trimIndent(),
+                    ).execute(Tuple.of(taskId)).mapEmpty()
                 }
+            }
             }.compose {
                 connection.preparedQuery(
                     """
