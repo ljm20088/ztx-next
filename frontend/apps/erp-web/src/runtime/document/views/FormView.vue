@@ -516,7 +516,7 @@ async function loadQuickEntryAvailability(fields: RuntimeField[]) {
       const targetDefinition = normalizeMetadata(result.metadata)
       availability[target] = targetDefinition.canCreate && targetDefinition.quickEntryFields.some(name => {
         const field = targetDefinition.fields.find(candidate => candidate.name === name)
-        return !!field && !field.createReadOnly && !field.readOnly &&
+        return !!field && !field.createReadOnly &&
           ['input', 'select', 'date', 'money', 'quantity', 'decimal'].includes(field.type)
       })
     } catch {
