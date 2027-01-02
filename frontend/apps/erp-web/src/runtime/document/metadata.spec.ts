@@ -111,6 +111,27 @@ describe('normalizeMetadata', () => {
       .toEqual({ linkField: 'supplier', sourceField: 'payment_terms' })
   })
 
+  // 场景：Quick Entry 只保留目标 DocType 明确声明的字段，并区分创建权限和字段创建写权限。
+  it('解析 Quick Entry 字段白名单与创建权限', () => {
+    // Given 目标档案声明快速创建字段，且其中一个字段在创建时只读。
+    const result = normalizeMetadata({
+      doctype: 'Supplier',
+      canCreate: true,
+      quickEntry: { fields: ['supplier_code', 'supplier_name', 'payment_terms'] },
+      fields: [
+        { name: 'supplier_code', type: 'Text', createReadOnly: false },
+        { name: 'supplier_name', type: 'Text', required: true, createReadOnly: false },
+        { name: 'payment_terms', type: 'Text', createReadOnly: true },
+      ],
+    })
+
+    // When Runtime 归一化目标档案 Metadata。
+    // Then 保留白名单、文档创建权限和字段级创建权限。
+    expect(result.canCreate).toBe(true)
+    expect(result.quickEntryFields).toEqual(['supplier_code', 'supplier_name', 'payment_terms'])
+    expect(result.fields.map(field => field.createReadOnly)).toEqual([false, false, true])
+  })
+
   it('preserves readOnlyAfterCreate as a generic field rule', () => {
     // Given 租户编码只允许在创建时填写，已有记录中不可修改。
     const result = normalizeMetadata({
