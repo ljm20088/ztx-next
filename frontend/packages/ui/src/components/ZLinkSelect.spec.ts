@@ -283,4 +283,26 @@ describe('ZLinkSelect', () => {
     await input.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['two'])
   })
+  // 场景：用户需要跨页或按更多字段查找关联档案时，可从候选下拉进入通用高级搜索。
+  it('从关联候选下拉触发高级搜索并关闭候选列表', async () => {
+    // Given 一个可搜索的关联字段。
+    const wrapper = mount(ZLinkSelect, {
+      props: {
+        options: [{ id: 'supplier-1', label: '杭州精密机械有限公司' }],
+      },
+    })
+
+    // When 用户打开候选项并选择高级搜索。
+    await wrapper.get('input').trigger('focus')
+    await wrapper.vm.$nextTick()
+    expect(document.body.querySelector('[data-testid="link-select-advanced-search"]')).not.toBeNull()
+    ;(document.body.querySelector('[data-testid="link-select-advanced-search"]') as HTMLButtonElement).click()
+    await wrapper.vm.$nextTick()
+
+    // Then 控件发出高级搜索事件且候选浮层关闭。
+    expect(wrapper.emitted('advanced-search')).toHaveLength(1)
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull()
+    wrapper.unmount()
+  })
+
 })
