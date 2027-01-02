@@ -65,8 +65,8 @@ describe('DocumentQuickEntryDialog', () => {
 
     // Then 仅展示白名单中可写的字段，不展示只读字段和未列入白名单的字段。
     expect(getMetadata).toHaveBeenCalledWith('Supplier')
-    expect(wrapper.get('input#quick-entry-supplier_code').exists()).toBe(true)
-    expect(wrapper.get('input#quick-entry-supplier_name').exists()).toBe(true)
+    expect(wrapper.find('input#quick-entry-supplier_code').exists()).toBe(true)
+    expect(wrapper.find('input#quick-entry-supplier_name').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('付款条件')
     expect(wrapper.text()).not.toContain('未授权字段')
     expect(wrapper.text()).not.toContain('描述')
