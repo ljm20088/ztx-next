@@ -283,6 +283,34 @@ describe('ZLinkSelect', () => {
     await input.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['two'])
   })
+  // 场景：目标档案启用快速创建时，候选下拉提供新建入口；未启用时不展示。
+  it('按 quickEntry 属性显示新建档案入口并触发事件', async () => {
+    // Given 一个启用 Quick Entry 的关联字段。
+    const enabled = mount(ZLinkSelect, { props: { quickEntry: true } })
+    await enabled.get('input').trigger('focus')
+    await enabled.vm.$nextTick()
+
+    // When 用户点击新建档案入口。
+    const createButton = document.body.querySelector('[data-testid="link-select-quick-entry"]') as HTMLButtonElement
+    expect(createButton).not.toBeNull()
+    createButton.click()
+    await enabled.vm.$nextTick()
+
+    // Then 控件关闭候选列表并发出快速创建事件。
+    expect(enabled.emitted('quick-entry')).toHaveLength(1)
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull()
+    enabled.unmount()
+
+    // Given 一个未启用 Quick Entry 的关联字段。
+    const disabled = mount(ZLinkSelect)
+    await disabled.get('input').trigger('focus')
+    await disabled.vm.$nextTick()
+
+    // Then 不显示新建入口。
+    expect(document.body.querySelector('[data-testid="link-select-quick-entry"]')).toBeNull()
+    disabled.unmount()
+  })
+
   // 场景：用户需要跨页或按更多字段查找关联档案时，可从候选下拉进入通用高级搜索。
   it('从关联候选下拉触发高级搜索并关闭候选列表', async () => {
     // Given 一个可搜索的关联字段。
