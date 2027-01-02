@@ -26,8 +26,11 @@ class MetadataFileWatcher(
             Thread(task, "ztx-metadata-file-watcher").apply { isDaemon = true }
         }
 
-    @Volatile
     private var observedFingerprint = fingerprint()
+    private var candidateFingerprint: String? = null
+    private var candidateObservations = 0
+    private var started = false
+    private var closed = false
 
     @Volatile
     var lastReloadError: String? = null
@@ -37,26 +40,48 @@ class MetadataFileWatcher(
         require(pollIntervalMillis >= 200) { "Metadata 轮询间隔不能小于 200ms" }
     }
 
+    @Synchronized
     fun start(): MetadataFileWatcher {
-        scheduler.scheduleWithFixedDelay(
-            { runCatching { pollNow() }.onFailure(::recordFailure) },
-            pollIntervalMillis,
-            pollIntervalMillis,
-            TimeUnit.MILLISECONDS,
-        )
+        check(!closed) { "MetadataFileWatcher 已关闭" }
+        if (!started) {
+            started = true
+            scheduler.scheduleWithFixedDelay(
+                { runCatching { pollNow() }.onFailure(::recordFailure) },
+                pollIntervalMillis,
+                pollIntervalMillis,
+                TimeUnit.MILLISECONDS,
+            )
+        }
         return this
     }
 
     /**
      * 返回 true 表示本次检测成功发布了新快照；供测试确定性触发轮询。
+     * 新指纹需连续两次轮询保持一致，避免多文件保存期间发布中间态。
      */
+    @Synchronized
     internal fun pollNow(): Boolean {
+        if (closed) return false
         return try {
             val nextFingerprint = fingerprint()
-            if (nextFingerprint == observedFingerprint) return false
+            if (nextFingerprint == observedFingerprint) {
+                candidateFingerprint = null
+                candidateObservations = 0
+                return false
+            }
+            if (candidateFingerprint == nextFingerprint) {
+                candidateObservations += 1
+            } else {
+                candidateFingerprint = nextFingerprint
+                candidateObservations = 1
+                return false
+            }
+            if (candidateObservations < REQUIRED_STABLE_OBSERVATIONS) return false
 
-            // 即使 JSON 无效也记录本次文件状态，避免每个轮询周期重复报同一错误。
+            // 标记已处理，避免无效 Metadata 在每次轮询中重复加载；文件再次变化会重新检测。
             observedFingerprint = nextFingerprint
+            candidateFingerprint = null
+            candidateObservations = 0
             val metadata = MetadataRegistry.loadFromDirectory(root)
             val previous = snapshots.current()
             val published = snapshots.publish(buildSnapshot(metadata, previous))
@@ -81,7 +106,7 @@ class MetadataFileWatcher(
 
         val digest = MessageDigest.getInstance("SHA-256")
         files.forEach { file ->
-            val relative = root.relativize(file).toString().replace('\\', '/')
+            val relative = root.relativize(file).toString().replace('\\\\', '/')
             digest.update(relative.toByteArray(StandardCharsets.UTF_8))
             Files.newInputStream(file).use { input ->
                 val buffer = ByteArray(8192)
@@ -101,7 +126,14 @@ class MetadataFileWatcher(
         logger.log(System.Logger.Level.ERROR, "Metadata 热更新加载失败，继续使用旧快照", failure)
     }
 
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         scheduler.shutdownNow()
+    }
+
+    private companion object {
+        const val REQUIRED_STABLE_OBSERVATIONS = 2
     }
 }
