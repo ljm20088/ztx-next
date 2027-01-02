@@ -116,7 +116,7 @@ async function submit() {
     @update:open="emit('update:open', $event)"
   >
     <div class="flex min-h-0 flex-col gap-3">
-      <ZAlert v-if="error" tone="danger">{{ error }}</ZAlert>
+      <ZAlert v-if="error" tone="error">{{ error }}</ZAlert>
       <p v-if="loading" class="py-4 text-center text-ztx-body text-ztx-muted" role="status">正在加载档案字段…</p>
       <template v-else>
         <ZFormField
