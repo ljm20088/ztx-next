@@ -186,6 +186,7 @@ class MetadataRegistry private constructor(
         val definition = get(name)
         DocumentPermissionEvaluator.require(context, definition.scope, DocumentOperation.READ, definition)
         val metadata = raw(name)
+        metadata.put("canCreate", DocumentPermissionEvaluator.canCreate(context, definition.scope, definition))
         val visibleRootFields = definition.fields.filter { field ->
             DocumentPermissionEvaluator.canReadField(context, definition.scope, definition, field.name)
         }
@@ -197,6 +198,16 @@ class MetadataRegistry private constructor(
             fieldJson.put(
                 "readOnly",
                 field.readOnly || !DocumentPermissionEvaluator.canWriteField(context, definition.scope, definition, field.name),
+            )
+            fieldJson.put(
+                "createReadOnly",
+                field.readOnly || !DocumentPermissionEvaluator.canWriteField(
+                    context,
+                    definition.scope,
+                    definition,
+                    field.name,
+                    DocumentOperation.CREATE,
+                ),
             )
             rootFields.add(fieldJson)
         }
