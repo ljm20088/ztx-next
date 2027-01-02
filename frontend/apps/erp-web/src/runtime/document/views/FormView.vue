@@ -9,7 +9,8 @@ import { normalizeMetadata, numberInputStep, type RuntimeDefinition, type Runtim
 import { buildLinkAdvancedSearchFilters } from '../link-advanced-search'
 import { calculatedFieldValue } from '../field-calculation'
 import { isRuntimeFieldReadOnly, useFormRuntime } from '../form-runtime'
-import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'\nimport LinkAdvancedSearchDialog from './LinkAdvancedSearchDialog.vue'
+import { getFieldOptionOptions, invalidateOptionDictionaries, loadFieldOptionDictionaries } from '../option-dictionaries'
+import LinkAdvancedSearchDialog from './LinkAdvancedSearchDialog.vue'
 import { confirmAction, notify } from '../../../shared/overlays'
 
 type DocumentData = Record<string, unknown>
