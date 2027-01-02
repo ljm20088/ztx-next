@@ -30,7 +30,6 @@ const fields = computed(() => {
   return (definition.value?.fields ?? []).filter(field =>
     allowed.has(field.name) &&
     !field.createReadOnly &&
-    !field.readOnly &&
     ['input', 'select', 'date', 'money', 'quantity', 'decimal'].includes(field.type),
   )
 })
