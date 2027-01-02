@@ -23,6 +23,7 @@ const values = ref<Record<string, unknown>>({})
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
+const fieldErrors = ref<Record<string, string>>({})
 let generation = 0
 
 const fields = computed(() => {
@@ -42,6 +43,7 @@ async function load() {
   definition.value = null
   values.value = {}
   error.value = ''
+  fieldErrors.value = {}
   loading.value = true
   try {
     const result = await props.dataSource.getMetadata(props.target)
@@ -74,6 +76,22 @@ watch(() => [props.open, props.target] as const, ([open]) => {
 
 function setValue(field: RuntimeField, value: unknown) {
   values.value = { ...values.value, [field.name]: value }
+  if (String(value ?? '').trim()) {
+    const nextErrors = { ...fieldErrors.value }
+    delete nextErrors[field.name]
+    fieldErrors.value = nextErrors
+  }
+}
+
+function validateRequiredFields() {
+  const nextErrors: Record<string, string> = {}
+  for (const field of fields.value) {
+    if (field.required && !String(values.value[field.name] ?? '').trim()) {
+      nextErrors[field.name] = '此字段为必填项'
+    }
+  }
+  fieldErrors.value = nextErrors
+  return Object.keys(nextErrors).length === 0
 }
 
 function createResultRecord(result: DocumentRecord | DocumentCreateResult): DocumentRecord {
@@ -84,6 +102,7 @@ function createResultRecord(result: DocumentRecord | DocumentCreateResult): Docu
 
 async function submit() {
   if (!canSubmit.value || !definition.value) return
+  if (!validateRequiredFields()) return
   saving.value = true
   error.value = ''
   try {
@@ -124,6 +143,7 @@ async function submit() {
           :label="field.label || field.name"
           :field-id="'quick-entry-' + field.name"
           :required="field.required"
+          :error="fieldErrors[field.name]"
         >
           <ZSelect
             v-if="field.type === 'select'"
