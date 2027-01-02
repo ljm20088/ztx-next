@@ -122,16 +122,17 @@ function choose(row: DocumentRecord) {
 
 async function searchLinkFilter(name: string, target: string | undefined, query: string) {
   if (!target) return
+  const dialogGeneration = generation
   const requestGeneration = (linkGenerations[name] ?? 0) + 1
   linkGenerations[name] = requestGeneration
   linkLoading.value = { ...linkLoading.value, [name]: true }
   try {
     const result = await props.dataSource.searchReferences(target, query)
-    if (linkGenerations[name] === requestGeneration && props.open) {
+    if (linkGenerations[name] === requestGeneration && dialogGeneration === generation && props.open) {
       linkOptions.value = { ...linkOptions.value, [name]: result.items }
     }
   } catch {
-    if (linkGenerations[name] === requestGeneration) {
+    if (linkGenerations[name] === requestGeneration && dialogGeneration === generation) {
       linkOptions.value = { ...linkOptions.value, [name]: [] }
     }
   } finally {
