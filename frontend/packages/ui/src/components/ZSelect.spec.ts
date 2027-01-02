@@ -318,7 +318,8 @@ describe('ZSelect', () => {
     await flushPromises()
     // Then Portal 弹层层级高于对话框遮罩。
     const content = document.querySelector<HTMLElement>('[role="listbox"]')
-    expect(content?.getAttribute('style')).toContain('z-index: calc(var(--ztx-layer-dialog) + 1)')
+    expect(content?.dataset.ztxSelectLayer).toBe('dialog')
+    expect(content ? getComputedStyle(content).zIndex : '').toBe('calc(var(--ztx-layer-dialog) + 1)')
     wrapper.unmount()
   })
 })
