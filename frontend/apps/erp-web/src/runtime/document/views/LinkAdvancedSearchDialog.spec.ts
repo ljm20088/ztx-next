@@ -165,7 +165,7 @@ describe('LinkAdvancedSearchDialog', () => {
     await wrapper.get('[aria-label="分类"]').setValue('五金')
     await flushPromises()
     expect(searchReferences).toHaveBeenCalledWith('Item Category', '五金')
-    await wrapper.get('button').trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '五金件')!.trigger('click')
     await flushPromises()
 
     // Then 目标列表按关联分类 UUID 等值过滤，而不是按显示文本 contains 查询。
