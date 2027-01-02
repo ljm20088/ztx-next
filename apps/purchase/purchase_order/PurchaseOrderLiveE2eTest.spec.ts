@@ -340,7 +340,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   const supplierInput = page.getByTestId('link-field-supplier')
   const quickSupplierCode = 'QE-' + suffix
   const quickSupplierName = 'Quick Entry Supplier ' + suffix
-  // Given Supplier Metadata 开启 Quick Entry，When 用户在候选下拉创建供应商，Then 创建成功后应自动关联并带出档案名称。
+  // Given Supplier Metadata 开启 Quick Entry。
+  // When 用户在候选下拉创建供应商。
+  // Then 创建成功后自动关联并带出档案名称。
   await supplierInput.fill(quickSupplierCode)
   await page.getByTestId('link-select-quick-entry').click()
   const supplierQuickEntry = page.getByRole('dialog', { name: /新建供应商/ })
@@ -513,7 +515,9 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(Math.abs(pinnedIndexBounds!.x - detailScrollBounds!.x - 1)).toBeLessThan(3)
   expect(Math.abs(pinnedActionBounds!.x + pinnedActionBounds!.width - detailScrollBounds!.x - detailScrollBounds!.width + 1)).toBeLessThan(3)
   await detailScroll.evaluate(element => { element.scrollLeft = 0 })
-  // Given Item Metadata 开启 Quick Entry，When 用户在明细 Link 中快速创建物料，Then 新物料应自动写入当前明细行。
+  // Given Item Metadata 开启 Quick Entry。
+  // When 用户在明细 Link 中快速创建物料。
+  // Then 新物料自动写入当前明细行。
   const quickItemCode = 'QE-' + suffix
   const quickItemName = 'Quick Entry Item ' + suffix
   await itemCell.fill(quickItemCode)
