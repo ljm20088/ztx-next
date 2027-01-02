@@ -338,6 +338,19 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   await expect(orderDateClearButton).not.toBeFocused()
 
   const supplierInput = page.getByTestId('link-field-supplier')
+  const quickSupplierCode = 'QE-' + suffix
+  const quickSupplierName = 'Quick Entry Supplier ' + suffix
+  // Given Supplier Metadata 开启 Quick Entry，When 用户在候选下拉创建供应商，Then 创建成功后应自动关联并带出档案名称。
+  await supplierInput.fill(quickSupplierCode)
+  await page.getByTestId('link-select-quick-entry').click()
+  const supplierQuickEntry = page.getByRole('dialog', { name: /新建供应商/ })
+  await expect(supplierQuickEntry).toBeVisible()
+  await supplierQuickEntry.getByLabel('供应商编码', { exact: true }).fill(quickSupplierCode)
+  await supplierQuickEntry.getByLabel('供应商名称', { exact: true }).fill(quickSupplierName)
+  await supplierQuickEntry.getByRole('button', { name: '创建并关联' }).click()
+  await expect(supplierQuickEntry).toHaveCount(0)
+  await expect(supplierInput).toHaveValue(quickSupplierName)
+  await expect(page.getByLabel('付款条件', { exact: true })).toHaveValue('')
   await supplierInput.fill(supplierCode)
   await expect(page.getByRole('option', { name: supplierName, exact: true })).toBeVisible()
   // Given 供应商 Link 已打开候选列表，When 进入高级搜索，Then 搜索列由 Supplier Metadata 提供而不是采购订单硬编码。
@@ -500,6 +513,21 @@ test('真实 API：浏览器创建、保存、重新打开并查询采购订单'
   expect(Math.abs(pinnedIndexBounds!.x - detailScrollBounds!.x - 1)).toBeLessThan(3)
   expect(Math.abs(pinnedActionBounds!.x + pinnedActionBounds!.width - detailScrollBounds!.x - detailScrollBounds!.width + 1)).toBeLessThan(3)
   await detailScroll.evaluate(element => { element.scrollLeft = 0 })
+  // Given Item Metadata 开启 Quick Entry，When 用户在明细 Link 中快速创建物料，Then 新物料应自动写入当前明细行。
+  const quickItemCode = 'QE-' + suffix
+  const quickItemName = 'Quick Entry Item ' + suffix
+  await itemCell.fill(quickItemCode)
+  await page.getByTestId('link-select-quick-entry').click()
+  const itemQuickEntry = page.getByRole('dialog', { name: /新建物料/ })
+  await expect(itemQuickEntry).toBeVisible()
+  await itemQuickEntry.getByLabel('物料编码', { exact: true }).fill(quickItemCode)
+  await itemQuickEntry.getByLabel('物料名称', { exact: true }).fill(quickItemName)
+  await itemQuickEntry.getByLabel('物料类型', { exact: true }).click()
+  await itemQuickEntry.getByRole('option', { name: 'Raw Material', exact: true }).click()
+  await itemQuickEntry.getByRole('button', { name: '创建并关联' }).click()
+  await expect(itemQuickEntry).toHaveCount(0)
+  await expect(itemCell).toHaveValue(quickItemName)
+
   // Given 采购明细中的 Item Link 使用同一通用关联控件，When 打开高级搜索，Then 目标列来自 Item Metadata。
   await itemCell.fill(itemName)
   await expect(page.getByRole('option', { name: itemName })).toBeVisible()
